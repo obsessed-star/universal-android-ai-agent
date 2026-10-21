@@ -24,7 +24,7 @@ class GrokProvider(
 ) : AiProvider {
     @Volatile private var active: Call? = null
     override fun cancel() { active?.cancel() }
-    suspend fun models(): List<String> {
+    override suspend fun models(): List<String> {
         val data = request("/models", null).getJSONArray("data")
         return (0 until data.length()).map { data.getJSONObject(it).getString("id") }.sorted()
     }

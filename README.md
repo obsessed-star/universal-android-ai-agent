@@ -1,6 +1,28 @@
 # Universal Android AI Agent
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. İlk sürüm 0.1.0'dır; her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Güncel sürüm 0.2.2'dir; her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+
+## 0.2.2 — Onaysız gezinme ve Groq istek bütçesi
+
+Dokunma, uzun basma ve kaydırma ek onay istemez. Metin/dosya yazma, dosya açma/ad değiştirme ve görüntü aktarımı onayları korunur. Durdur denetimi her görevde kullanılabilir. Groq istekleri en az 8 saniye aralıkla ilerler; sunucunun kalan token ve sıfırlanma başlıklarına göre daha uzun bekleyebilir. 429 yanıtı yeniden gönderilmez; varsa Retry-After süresi gösterilir. Bu değişiklik hesabın gerçek günlük kotasını artırmaz. Görev kipi hatırlanır; yerel kip genel görevleri Ayarlar'a yönlendirmez.
+
+## 0.2.1 — Görev başlatma ve servis durumu
+
+Hizmet bağlı değilken **Görevi başlat** sessizce pasif kalmaz; Android kontrolünün neden gerekli olduğunu ve sistem hizmet ekranına geçişi gösterir. Hizmetin Android'de açık görünmesi, gerçekten bağlandığı anlamına gelmeyebilir. Ekrana dönüldüğünde gerçek bağlantı yeniden okunur. Eski bir servis bağlantısının gecikmiş kapanış callback'i yeni bağlantıyı silemez. Görev zaten çalışıyorsa Durdur, komut boşsa komut yazma açıklaması görünür.
+
+RedMagic 11 Air üzerinde güncelleme sonrası `enabled=true; connected=true; running=false` doğrulandı; gerçek ekranda başlatma düğmesi aktifti ve yerel Ayarlar açma doğrulaması görüldü. Telefon servisi tekrar 'hatalı çalışıyor' diye gösterirse hizmeti sistem ekranından kapatıp açın ve uygulamanın pil/arka plan çalışma tercihini kontrol edin. Sistem korumaları değiştirilmez; hizmet otomatik etkinleştirilmez. Ayrıntılar: [START_BUTTON_FIX.md](START_BUTTON_FIX.md).
+
+## 0.2.0 — Groq ve xAI ayrı sağlayıcılardır
+
+**Groq** (`console.groq.com`) için `https://api.groq.com/openai/v1/chat/completions`; **xAI Grok** (`console.x.ai`) için `https://api.x.ai/v1/responses` kullanılır. Ayarlar ekranında sağlayıcı seçilir. Varsayılan Groq'tur. Kaydedilen anahtarlar, modeller ve veri aktarımı onayları sağlayıcıya göre ayrılır. Önceki sürümde kaydedilen `gsk_` anahtarı cihazdan çıkarılmadan Groq için kullanılabilir; xAI'ye gönderilmez. Önceki `xai-` anahtarı yalnızca xAI seçilirse kullanılır.
+
+Groq bağlantısı öncesinde model erişimi `/models` listesinden kontrol edilir; mevcut model listede yoksa listede bulunan ve araç desteği belgelenmiş bir model seçilir. `openai/gpt-oss-20b` varsayılan adaydır; erişim garantisi değildir. Görüntü araçları yalnızca görüntü onayı ve desteklenen görsel model seçiliyse sunulur. Resmî belgelerde `qwen/qwen3.6-27b` ve `qwen/qwen3.8-27b` görüntü/araç desteğiyle listelenir; hesap erişimi ayrıca gerekir.
+
+Groq için ekran gözlemi 50 kısa satıra ve model geçmişi son 3 araç alışverişine indirilir; önceki ekran metinleri yeniden yollanmaz. API hatalarında otomatik model çağrısı tekrarı yapılmaz. Model listesi sorgusu çıkarım değildir; bağlantı testi bir küçük model çağrısı yapar. Groq Free sınırları hesabınıza bağlıdır; Limits bölümünü kontrol edin. Ücretli plana geçiş/otomatik bakiye satın alma yoktur. 413/429 durumlarında görev durur.
+
+Debug sürümünde `android.permission.DUMP` ile yalnızca yetkili geliştirici araçlarına/sisteme açık küçük bir bağlantı tanı receiver'ı vardır. `LIST_MODELS` yalnızca model kimliklerini, `TEST_CONNECTION` yalnızca sabit bir araç çağrısı testini işler. Gerçek ekran/cihaz verisi göndermez ve anahtarı dışarı aktarmaz. Release kaynak setinde receiver bulunmaz.
+
+Resmî kaynaklar: [Groq modeller](https://console.groq.com/docs/models), [yerel araç çağrıları](https://console.groq.com/docs/tool-use/local-tool-calling), [görsel modeller](https://console.groq.com/docs/vision).
 
 ## Kurulum ve ilk deneme
 
@@ -10,15 +32,15 @@ Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması.
 2. Kurulum sihirbazını izleyin. Ayarlar → Erişilebilirlik bölümünden **Universal Agent • Telefon kontrolü** servisini kendiniz açın. Dışarıdan kurulumlarda Android ek kısıtlanmış ayar adımı gösterebilir. Sistem korumalarını atlatmayın.
 3. Durdurma bildirimi iznini verin. Görev sırasında ekranın üstünde ayrıca **■ Durdur** kontrolü gösterilir.
 4. İlk deneme: **Yerel kontrol** seçili halde “Telefonun ayarlarını aç.” → **Görevi başlat**. Bu kip API kullanmaz; ayarlar ekranının önde olduğunu UI ağacından doğrular. Bluetooth, Wi-Fi, ekran ve depolama ekranlarını da açabilir. “Karanlık modu aç” yerel kipte yalnızca ekran ayarlarını açar; modu değiştirdiğini iddia etmez.
-5. Genel görevler için **Ayarlar** sekmesinden **xAI** anahtarınızı girip güvenli kaydedin. Anahtar Groq anahtarı değildir. Anahtar kaynak koduna, APK'ya veya loglara gömülmez.
-6. Modeli seçin; **Modelleri getir** hesabın erişebildiği `/v1/models` listesini getirir. Listede olmak görüntü ve araç desteği garantisi değildir. Varsayılan `grok-4.7`, 21 Ekim 2026'da resmî model/görüntü/araç belgelerinden doğrulandı. Model düzenlenebilir. Seçtiğiniz modelin hesabınızdaki izinleri değişebilir.
-7. Veri aktarımı ve harcama ayarlarını okuyup onaylayın. **Bağlantıyı test et** gerçek `/v1/responses` isteğiyle zorunlu `get_device_info` araç çağrısı bekler. Bu test bir API isteği tüketir. Görüntü yeteneği canlı test edilmez; görevde ekran görüntüsü gerektiğinde sınanır.
-8. **Grok ajanı** kipinde komut verin. Her görevin başlangıcında xAI veri aktarımı/maliyet onayı gösterilir. Görüntü, dokunma, yazma, dosya oluşturma/açma/ad değiştirme için ayrı fiziksel işlem onayı çıkar. Ekranı inceleyip yalnızca istediğiniz işlemi onaylayın.
+5. Genel görevler için **Ayarlar → API sağlayıcısı** altında Groq veya xAI Grok seçin; o servisin anahtarını güvenli kaydedin. Anahtar kaynak koduna, APK'ya veya loglara gömülmez.
+6. **Modelleri getir** ile hesabın erişebildiği modelleri görün ve araç destekli bir model seçin. Listeye erişim, görüntü/araç desteği garantisi değildir; model yetenekleri resmî belgelerden kontrol edilir.
+7. Seçilen sağlayıcı için veri aktarımı ve kota koşullarını okuyup onaylayın. **Bağlantıyı test et** seçilen API üzerinde `get_device_info` araç çağrısı bekler; gerçek cihaz bilgisi göndermez. Bu test bir model isteği tüketir. Görüntü yeteneği ayrıca denenmelidir.
+8. **Groq ajanı** veya **xAI Grok ajanı** kipinde komut verin. Her görevin başında seçilen sağlayıcıya aktarım onayı gösterilir. Dokunma ve kaydırma onaysız çalışır. Görüntü, yazma, dosya oluşturma/açma/ad değiştirme için ayrı fiziksel onay çıkar.
 9. Dosya araçları için **Ayarlar → Dosya klasörü seç (SAF)** ile bir klasör seçin. İndirilen dosyaları görmek için sistemin izin verdiği bir alt klasörü seçin. Sistem, Downloads köküne izin vermeyebilir.
 
 ## Ücretsiz kullanım sınırı
 
-Uygulama veya kütüphaneler için abonelik/sunucu gerekmiyor. **xAI API genel olarak ücretli bir API'dir.** Hesabınızdaki promosyon hakkının ücretsiz ve geçerli olduğunu uygulama güvenilir biçimde ölçemez; ücretsiz kullanım garantisi vermez. Ücretsiz koşulunuz korunamıyorsa Grok kipini açmayın; yerel denemeyi kullanın.
+Uygulama veya kütüphaneler için abonelik/sunucu gerekmiyor. Groq Free hesabı kendi kota sınırlarına tabidir; uygulama kalan ücretsiz hakkı güvenilir biçimde ölçemez. xAI isteğe bağlı seçilirse **xAI API genel olarak ücretli bir API'dir**; promosyon hakkının geçerliliği hesap koşullarınıza bağlıdır. Ücretsiz koşulunuz korunamıyorsa yapay zekâ kipini açmayın; yerel denemeyi kullanın.
 
 [xAI API Billing](https://docs.x.ai/console/billing) ve [API Billing FAQ](https://docs.x.ai/developers/faq/billing): Console'da takımınızın Billing ayarlarında **invoiced spending limit = $0** olduğunu ve **otomatik kredi yüklemenin kapalı** olduğunu kontrol edin. Uygulama bu ayarları değiştirmez, kredi satın almaz ve ücretli yedek sağlayıcıya geçmez. Önceden satın alınmış bakiye tüketilebilir. Bu ayarlar hesap ve arayüz değişikliklerine tabidir; API konsolunu X/Grok sohbet aboneliğiyle karıştırmayın.
 
@@ -40,7 +62,7 @@ Uygulama veya kütüphaneler için abonelik/sunucu gerekmiyor. **xAI API genel o
 
 Şifre alanları ve düzenlenebilir alan değerleri gözlemlerden çıkarılır; şifre alanı olan ekranın görüntüsü reddedilir, düzenlenebilir alanlar görüntüde siyaha boyanır. UI ağacında temsil edilmeyen/canvas üzerindeki kişisel veriler otomatik olarak tespit edilemeyebilir. Görüntüyü ve hedef uygulamayı onaylamadan kontrol edin. Kimlik doğrulama, banka ve ödeme ekranları için kullanmayın. Korunan ekranlar zorlanmaz. Telefon kilitliyken çalışmaz.
 
-Her dokunma/yazma için fiziksel onay, duyarlı işlemleri modelin sınıflandırmasına bırakmadan uygulanır. Ajan kendi arayüzüne araçlarla erişemez; izin, anahtar ve onay arayüzünü otomatik kabul edemez. Onay sırasında ekran değişirse eylem reddedilir. Reddetmek görevi durdurur. Başlayan bir işletim sistemi hareketi durdurma anında geri alınamaz (en fazla 1.5 saniye); sonraki adımlar iptal edilir.
+Dokunma, uzun basma ve kaydırma kullanıcının isteğiyle ayrıca onaylanmaz. Metin/dosya yazma ve görüntü aktarımı için fiziksel onay uygulanır. Ekrandaki düğmelere dokunmak da değişiklik yapabileceğinden görev sürerken hedef uygulamayı kullanıcı izlemelidir. Ajan kendi arayüzüne araçlarla erişemez; izin, anahtar ve onay arayüzünü otomatik kabul edemez. Onay sırasında ekran değişirse eylem reddedilir. Reddetmek görevi durdurur. Başlayan bir işletim sistemi hareketi durdurma anında geri alınamaz (en fazla 1.5 saniye); sonraki adımlar iptal edilir.
 
 **Internet** yalnızca xAI istemcisi ve isteğe bağlı yerel MCP için. **Bildirim** görev durdurma için. **SAF** yalnızca seçilen klasöre kullanıcı tarafından verilen erişimdir; tüm dosyalar izni yoktur. Kamera, mikrofon, SMS, root veya yönetici izni istenmez.
 

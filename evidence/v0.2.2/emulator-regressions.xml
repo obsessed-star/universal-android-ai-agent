@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="4" failures="0" errors="0" skipped="0" time="28.162" timestamp="2026-10-21T14:45:13" hostname="localhost">
+  <testsuite name="com.universal.agent.DeviceAcceptanceTest" tests="4" failures="0" errors="0" skipped="0" time="26.207" timestamp="2026-10-21T14:45:13" hostname="localhost">
+    <properties>
+      <property name="device" value="shorts_monitor_api36(AVD) - 16" />
+      <property name="flavor" value="" />
+      <property name="project" value=":app" />
+    </properties>
+    <testcase name="rejectingApprovalCancelsWithoutClicking" classname="com.universal.agent.DeviceAcceptanceTest" time="8.632" />
+    <testcase name="navigationTapAndSwipeDoNotAskForApproval" classname="com.universal.agent.DeviceAcceptanceTest" time="5.262" />
+    <testcase name="localAgentVerifiesAndCanStop" classname="com.universal.agent.DeviceAcceptanceTest" time="6.737" />
+    <testcase name="unsupportedLocalTaskDoesNotOpenSettings" classname="com.universal.agent.DeviceAcceptanceTest" time="5.576" />
+  </testsuite>
+</testsuites>

@@ -28,7 +28,7 @@ import java.security.MessageDigest
 class AndroidToolExecutor(private val service: AgentAccessibilityService) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
-    private val gated = setOf("tap", "long_press", "swipe", "type_text", "create_document", "save_file", "open_file", "rename_file")
+    private val gated = setOf("type_text", "create_document", "save_file", "open_file", "rename_file")
     private fun tree(): DocumentFile {
         check(settings.treeUri.isNotEmpty()) { "Önce uygulamada bir klasör seçin" }
         return DocumentFile.fromTreeUri(service, Uri.parse(settings.treeUri)) ?: error("Klasör izni geçersiz")
@@ -77,7 +77,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                     val screen = service.snapshot()
                     val nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
-                    if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Grok görevinde xAI'ye, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
+                    if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
                     delay(300)
                     check(service.snapshot().toString() == screen.toString()) { "Ekran değişti; tekrar deneyin" }
                     val original = service.screenshot()

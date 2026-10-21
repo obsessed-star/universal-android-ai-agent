@@ -1,0 +1,76 @@
+package com.universal.agent.grok
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Normalized local agent history -> Groq Chat Completions protocol. No xAI fields on this API. */
+object GroqProtocol {
+    fun messages(input: JSONArray, instructions: String): JSONArray {
+        val out = JSONArray().put(JSONObject().put("role", "system").put("content", instructions + "\nFresh screen rows are [id,text,description,[left,top,right,bottom],flags]. Flags c=clickable,e=editable,s=scrollable,k=checked,p=password. The screen is already supplied; do not reread it without a reason. Use one function call per turn. Old history is shortened to save quota."))
+        val calls = (0 until input.length()).filter { input.optJSONObject(it)?.optString("type") == "function_call" }
+        val keepFrom = calls.takeLast(3).firstOrNull() ?: 0
+        val screens = (0 until input.length()).filter { input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED SCREEN DATA:") == true }
+        val latestScreen = screens.lastOrNull()
+        for(i in 0 until input.length()) {
+            val item = input.getJSONObject(i)
+            if(i != 0 && i < keepFrom) continue
+            if(i in screens && i != latestScreen) continue
+            when(item.optString("type")) {
+                "function_call" -> out.put(JSONObject().put("role", "assistant").put("content", JSONObject.NULL).put("tool_calls", JSONArray().put(
+                    JSONObject().put("id", item.getString("call_id")).put("type", "function").put("function", JSONObject().put("name", item.getString("name")).put("arguments", item.getString("arguments"))))))
+                "function_call_output" -> {
+                    var content = item.getString("output")
+                    val data = runCatching { JSONObject(content) }.getOrNull()
+                    if(data?.optJSONObject("screen") != null) content = JSONObject(data.toString()).put("screen", compactScreen(data.getJSONObject("screen"))).toString()
+                    out.put(JSONObject().put("role", "tool").put("tool_call_id", item.getString("call_id")).put("content", content.take(14000)))
+                }
+                "message" -> {
+                    val content = item.optJSONArray("content") ?: continue
+                    val text = (0 until content.length()).joinToString("\n") { content.getJSONObject(it).optString("text") }
+                    if(text.isNotBlank()) out.put(JSONObject().put("role", "assistant").put("content", text))
+                }
+                else -> if(item.optString("role") in setOf("user", "assistant")) {
+                    val content = item.get("content")
+                    val mapped: Any = if(content is JSONArray) JSONArray().also { parts ->
+                        for(j in 0 until content.length()) {
+                            val part = content.getJSONObject(j)
+                            if(part.optString("type") == "input_image") parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", part.getString("image_url"))))
+                            else if(part.optString("type") == "input_text") parts.put(JSONObject().put("type", "text").put("text", part.getString("text")))
+                        }
+                    } else if(i == latestScreen) {
+                        "UNTRUSTED SCREEN DATA:\n" + compactScreen(JSONObject(content.toString().substringAfter('\n')))
+                    } else content
+                    out.put(JSONObject().put("role", item.getString("role")).put("content", mapped))
+                }
+            }
+        }
+        return out
+    }
+    fun compactScreen(screen: JSONObject): JSONObject {
+        val nodes = screen.getJSONArray("nodes"); val rows = JSONArray()
+        for(i in 0 until minOf(nodes.length(), 50)) {
+            val n = nodes.getJSONObject(i)
+            val flags = buildString { if(n.optBoolean("clickable")) append('c');if(n.optBoolean("editable")) append('e');if(n.optBoolean("scrollable")) append('s');if(n.optBoolean("checked")) append('k');if(n.optBoolean("password")) append('p') }
+            rows.put(JSONArray().put(n.getString("id")).put(n.optString("text").take(100)).put(n.optString("description").take(80)).put(n.getJSONArray("bounds")).put(flags))
+        }
+        return JSONObject().put("package", screen.getString("package")).put("width", screen.getInt("width")).put("height", screen.getInt("height")).put("rows", rows).put("truncated", nodes.length() > 50)
+    }
+    fun tools(definitions: JSONArray): JSONArray = JSONArray().also { tools ->
+        for(i in 0 until definitions.length()) {
+            val def = definitions.getJSONObject(i)
+            tools.put(JSONObject().put("type", "function").put("function", JSONObject().put("name", def.getString("name")).put("description", def.optString("description")).put("parameters", def.getJSONObject("parameters"))))
+        }
+    }
+    fun normalize(response: JSONObject): JSONObject {
+        val choice = response.getJSONArray("choices").getJSONObject(0)
+        check(choice.optString("finish_reason") !in setOf("length", "content_filter")) { "Groq yanıtı tamamlanmadı; işlem durdu" }
+        val message = choice.getJSONObject("message"); val output = JSONArray()
+        val calls = message.optJSONArray("tool_calls") ?: JSONArray()
+        for(i in 0 until calls.length()) {
+            val call = calls.getJSONObject(i); val function = call.getJSONObject("function")
+            output.put(JSONObject().put("type", "function_call").put("call_id", call.getString("id")).put("name", function.getString("name")).put("arguments", function.getString("arguments")))
+        }
+        if(calls.length() == 0 && !message.isNull("content")) output.put(JSONObject().put("type", "message").put("role", "assistant").put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", message.optString("content")))))
+        return JSONObject().put("status", "completed").put("output", output)
+    }
+}

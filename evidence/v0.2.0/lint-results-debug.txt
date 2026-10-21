@@ -1,0 +1,231 @@
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:70: Warning: Consider using apply() instead; commit writes its data to persistent storage immediately, whereas apply will handle it in the background [ApplySharedPref]
+    fun clear() { prefs.edit().clear().commit(); KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key") } }
+                                       ~~~~~~~~
+
+   Explanation for issues of type "ApplySharedPref":
+   Consider using apply() instead of commit on shared preferences. Whereas
+   commit blocks and writes its data to persistent storage immediately, apply
+   will handle it in the background.
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\res\xml\accessibility_service.xml:6: Warning: Attribute isAccessibilityTool is only used in API level 31 and higher (current min is 30) [UnusedAttribute]
+    android:isAccessibilityTool="false" android:description="@string/service_description"
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "UnusedAttribute":
+   This check finds attributes set in XML files that were introduced in a
+   version newer than the oldest version targeted by your application (with
+   the minSdkVersion attribute).
+
+   This is not an error; the application will simply ignore the attribute.
+   However, if the attribute is important to the appearance or functionality
+   of your application, you should consider finding an alternative way to
+   achieve the same result with only available attributes, and then you can
+   optionally create a copy of the layout in a layout-vNN folder which will be
+   used on API NN or higher where you can take advantage of the newer
+   attribute.
+
+   Note: This check does not only apply to attributes. For example, some tags
+   can be unused too, such as the new <tag> element in layouts introduced in
+   API 21.
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\gradle\wrapper\gradle-wrapper.properties:3: Warning: A newer version of Gradle than 9.3.1 is available: 9.8.2 [AndroidGradlePluginVersion]
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-all.zip
+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "AndroidGradlePluginVersion":
+   This detector looks for usage of the Android Gradle Plugin where the
+   version you are using is not the current stable release. Using older
+   versions is fine, and there are cases where you deliberately want to stick
+   with an older version. However, you may simply not be aware that a more
+   recent version is available, and that is what this lint check helps find.
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:23: Warning: A newer version of androidx.compose:compose-bom than 2025.10.01 is available: 2026.09.00 [GradleDependency]
+    implementation(platform("androidx.compose:compose-bom:2025.10.01"))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:28: Warning: A newer version of androidx.lifecycle:lifecycle-runtime-ktx than 2.9.4 is available: 2.11.0 [GradleDependency]
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:37: Warning: A newer version of androidx.test.uiautomator:uiautomator than 2.3.0 is available: 2.4.0 [GradleDependency]
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "GradleDependency":
+   This detector looks for usages of libraries where the version you are using
+   is not the current stable release. Using older versions is fine, and there
+   are cases where you deliberately want to stick with an older version.
+   However, you may simply not be aware that a more recent version is
+   available, and that is what this lint check helps find.
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:29: Warning: A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.10.2 is available: 1.11.0 [NewerVersionAvailable]
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:31: Warning: A newer version of com.squareup.okhttp3:okhttp than 4.12.0 is available: 5.5.0 [NewerVersionAvailable]
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:33: Warning: A newer version of org.json:json than 20250517 is available: 20260814 [NewerVersionAvailable]
+    testImplementation("org.json:json:20250517")
+                       ~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\build.gradle.kts:34: Warning: A newer version of com.squareup.okhttp3:mockwebserver than 4.12.0 is available: 5.5.0 [NewerVersionAvailable]
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "NewerVersionAvailable":
+   This detector checks with a central repository to see if there are newer
+   versions available for the dependencies used by this project. This is
+   similar to the GradleDependency check, which checks for newer versions
+   available in the Android SDK tools and libraries, but this works with any
+   MavenCentral dependency, and connects to the library every time, which
+   makes it more flexible but also much slower.
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\AndroidManifest.xml:9: Warning: The attribute android:dataExtractionRules only applies for Android 12 and higher; since minSdkVersion is API 30 you should also set android:fullBackupContent [DataExtractionRules]
+        android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config" android:supportsRtl="true">
+                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "DataExtractionRules":
+   Before Android 12, the attributes android:allowBackup and
+   android:fullBackupContent were used to configure all forms of backup,
+   including cloud backups, device-to-device transfers and adb backup.
+
+   In Android 12 and higher, these attributes have been deprecated and will
+   only apply to cloud backups. You should instead use the attribute
+   android:dataExtractionRules, specifying an @xml resource that configures
+   which files to back up, for cloud backups and for device-to-device
+   transfers, separately. If your minSdkVersion supports older versions,
+   you'll still want to specify an android:fullBackupContent resource if the
+   default behavior is not right for your app.
+
+   https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   https://goo.gle/DataExtractionRules
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\tools\AndroidToolExecutor.kt:34: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+        return DocumentFile.fromTreeUri(service, Uri.parse(settings.treeUri)) ?: error("Klasör izni geçersiz")
+                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\tools\AndroidToolExecutor.kt:91: Warning: Use the KTX extension function Bitmap.scale instead? [UseKtx]
+                    val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width*scale).toInt(), (bitmap.height*scale).toInt(), true)
+                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\MainActivity.kt:145: Warning: Use the KTX extension function String.toUri instead? [UseKtx]
+                    OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Dosya klasörü seç (SAF)")}
+                                                                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:24: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
+                               ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:28: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
+        ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:47: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { require(value in setOf("groq", "xai")); prefs.edit().putString("provider", value).apply() }
+                                                             ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:51: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putString(if(providerId == "groq") "model_groq" else "model", value.trim()).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:54: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putBoolean("setup", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:57: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putBoolean("cloud_$providerId", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:60: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putBoolean("billing_$providerId", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:63: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putBoolean("image_$providerId", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:66: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putString("tree", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:69: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+        set(value) { prefs.edit().putInt("requests", value).apply() }
+                     ~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\storage\SecureSettings.kt:70: Warning: Use the KTX extension function SharedPreferences.edit instead? [UseKtx]
+    fun clear() { prefs.edit().clear().commit(); KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key") } }
+                  ~~~~~~~~~~~~
+
+   Explanation for issues of type "UseKtx":
+   The Android KTX libraries decorates the Android platform SDK as well as
+   various libraries with more convenient extension functions available from
+   Kotlin, allowing you to use default parameters, named parameters, and
+   more.
+
+   Available options:
+
+   **remove-defaults** (default is true):
+   Whether to skip arguments that match the defaults provided by the extension.
+
+   Extensions often provide default values for some of the parameters. For example:
+   ```kotlin
+   fun Path.readLines(charset: Charset = Charsets.UTF_8): List<String> { return Files.readAllLines(this, charset) }
+   ```
+   This lint check will by default automatically omit parameters that match the default, so if your code was calling
+
+   ```kotlin
+   Files.readAllLines(file, Charset.UTF_8)
+   ```
+   lint would replace this with
+   ```kotlin
+   file.readLines()
+   ```
+   rather than
+
+   ```kotlin
+   file.readLines(Charset.UTF_8
+   ```
+   You can turn this behavior off using this option.
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="remove-defaults" value="true" />
+       </issue>
+   </lint>
+   ```
+
+   **require-present** (default is true):
+   Whether to only offer extensions already available.
+
+   This option lets you only have lint suggest extension replacements if those extensions are already available on the class path (in other words, you're already depending on the library containing the extension method.)
+
+   To configure this option, use a `lint.xml` file with an <option> like this:
+
+   ```xml
+   <lint>
+       <issue id="UseKtx">
+           <option name="require-present" value="true" />
+       </issue>
+   </lint>
+   ```
+
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\control\AgentAccessibilityService.kt:34: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+        val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+                                                                 ~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\security\ApprovalGate.kt:30: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+                addView(TextView(service).apply { text = "İşlem onayı\n$summary\nYalnızca bu adım için geçerli. 45 saniye içinde yanıt verin."; setTextColor(Color.WHITE); textSize = 15f })
+                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\security\ApprovalGate.kt:30: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+                addView(TextView(service).apply { text = "İşlem onayı\n$summary\nYalnızca bu adım için geçerli. 45 saniye içinde yanıt verin."; setTextColor(Color.WHITE); textSize = 15f })
+                                                          ~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\security\ApprovalGate.kt:30: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+                addView(TextView(service).apply { text = "İşlem onayı\n$summary\nYalnızca bu adım için geçerli. 45 saniye içinde yanıt verin."; setTextColor(Color.WHITE); textSize = 15f })
+                                                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\security\ApprovalGate.kt:32: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+            addView(Button(service).apply { text = "Bu işlemi onayla"; isAllCaps = false; setOnClickListener { answer.complete(true) } })
+                                                    ~~~~~~~~~~~~~~~~
+C:\Users\chaos\Documents\Codex\2026-10-21\files-pasted-by-the-user-proje\outputs\UniversalAndroidAgent\app\src\main\java\com\universal\agent\security\ApprovalGate.kt:33: Warning: String literal in setText can not be translated. Use Android resources instead. [SetTextI18n]
+            addView(Button(service).apply { text = "Reddet ve durdur"; isAllCaps = false; setOnClickListener { answer.complete(false) } })
+                                                    ~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "SetTextI18n":
+   When calling TextView#setText
+   * Never call Number#toString() to format numbers; it will not handle
+   fraction separators and locale-specific digits properly. Consider using
+   String#format with proper format specifications (%d or %f) instead.
+   * Do not pass a string literal (e.g. "Hello") to display text. Hardcoded
+   text can not be properly translated to other languages. Consider using
+   Android resource strings instead.
+   * Do not build messages by concatenating text chunks. Such messages can not
+   be properly translated.
+
+   https://developer.android.com/guide/topics/resources/localization.html
+
+0 errors, 31 warnings

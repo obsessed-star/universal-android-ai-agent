@@ -39,10 +39,19 @@ class AgentAccessibilityService : AccessibilityService() {
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
     }
     fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
-    override fun onServiceConnected() { instance = this; AgentState.connected.value = true }
+    override fun onServiceConnected() { super.onServiceConnected(); instance = this; AgentState.connected.value = true }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* No passive logging or screen collection. */ }
-    override fun onInterrupt() { AgentController.stop() }
-    override fun onDestroy() { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); approval.cancel(); hideStop(); instance = null; AgentState.connected.value = false; super.onDestroy() }
+    override fun onInterrupt() { if(instance === this) AgentController.stop() }
+    private fun detach() {
+        // A late callback from an older binding must not clear a newer connection.
+        if(instance === this) {
+            AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
+            instance = null; AgentState.connected.value = false
+        }
+        approval.cancel(); hideStop()
+    }
+    override fun onUnbind(intent: android.content.Intent?): Boolean { detach(); return super.onUnbind(intent) }
+    override fun onDestroy() { detach(); super.onDestroy() }
     fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     fun snapshot(): JSONObject {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.universal.agent.TaskBudgetTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-10-21T14:44:08.171Z" hostname="TUNA" time="0.014">
+  <properties/>
+  <testcase name="noRetryWhenGroqReturns429AndNoRawMessageLeak" classname="com.universal.agent.TaskBudgetTest" time="0.01"/>
+  <testcase name="localModeOnlyAcceptsNavigation" classname="com.universal.agent.TaskBudgetTest" time="0.003"/>
+  <testcase name="respectsTokenResetAndMinRequestSpacing" classname="com.universal.agent.TaskBudgetTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

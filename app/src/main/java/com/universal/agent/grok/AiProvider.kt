@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 interface AiProvider {
+    suspend fun models(): List<String> = error("Model listesi bu sağlayıcıda kullanılamıyor")
     suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any = "auto"): JSONObject
     fun cancel()
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.universal.agent.GroqProtocolTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-10-21T14:44:07.487Z" hostname="TUNA" time="0.595">
+  <properties/>
+  <testcase name="translatesToolResultsAndImages" classname="com.universal.agent.GroqProtocolTest" time="0.074"/>
+  <testcase name="usesGroqEndpointAndChatToolSchema" classname="com.universal.agent.GroqProtocolTest" time="0.485"/>
+  <testcase name="trimsHistoryWithoutOrphanedToolResults" classname="com.universal.agent.GroqProtocolTest" time="0.004"/>
+  <testcase name="limitedResponseIsNotSuccess" classname="com.universal.agent.GroqProtocolTest" time="0.002"/>
+  <testcase name="selectsOnlyAvailableToolModels" classname="com.universal.agent.GroqProtocolTest" time="0.001"/>
+  <testcase name="rejectsWrongProviderBeforeAnyRequest" classname="com.universal.agent.GroqProtocolTest" time="0.004"/>
+  <testcase name="compactsLargeUiAndKeepsDynamicIds" classname="com.universal.agent.GroqProtocolTest" time="0.006"/>
+  <testcase name="safelyReportsGroq400And429WithoutRawServerBody" classname="com.universal.agent.GroqProtocolTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -21,36 +21,52 @@ class SecureSettings(context: Context) {
         }.generateKey()
     }
     fun saveKey(value: String) {
-        if (value.isBlank()) { prefs.edit().remove("secret").remove("iv").apply(); return }
+        if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
+        require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "Bu bir xAI anahtarı; Groq seçili." }
+        require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "Bu bir Groq anahtarı; xAI seçili." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        prefs.edit().putString("secret", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
+        prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
+            .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     fun readKey(): String {
-        val secret = prefs.getString("secret", null) ?: return ""
+        val scoped = prefs.contains("secret_$providerId")
+        val secret = prefs.getString(if(scoped) "secret_$providerId" else "secret", null) ?: return ""
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString("iv", ""), Base64.NO_WRAP)))
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString(if(scoped) "iv_$providerId" else "iv", ""), Base64.NO_WRAP)))
         }
-        return String(cipher.doFinal(Base64.decode(secret, Base64.NO_WRAP)))
+        val plaintext = String(cipher.doFinal(Base64.decode(secret, Base64.NO_WRAP)))
+        if (!scoped) {
+            // Legacy keys are routed only to their matching provider; never disclose to another API.
+            if(providerId == "groq" && !plaintext.startsWith("gsk_")) return ""
+            if(providerId == "xai" && !plaintext.startsWith("xai-")) return ""
+        }
+        return plaintext
     }
+    var providerId: String
+        get() = prefs.getString("provider", "groq")!!
+        set(value) { require(value in setOf("groq", "xai")); prefs.edit().putString("provider", value).apply() }
+    val providerLabel get() = if(providerId == "groq") "Groq" else "xAI Grok"
     var model: String
-        get() = prefs.getString("model", "grok-4.7")!!
-        set(value) { prefs.edit().putString("model", value.trim()).apply() }
+        get() = if(providerId == "groq") prefs.getString("model_groq", "openai/gpt-oss-20b")!! else prefs.getString("model", "grok-4.7")!!
+        set(value) { prefs.edit().putString(if(providerId == "groq") "model_groq" else "model", value.trim()).apply() }
     var setupDone: Boolean
         get() = prefs.getBoolean("setup", false)
         set(value) { prefs.edit().putBoolean("setup", value).apply() }
     var cloudConsent: Boolean
-        get() = prefs.getBoolean("cloud", false)
-        set(value) { prefs.edit().putBoolean("cloud", value).apply() }
+        get() = prefs.getBoolean("cloud_$providerId", false)
+        set(value) { prefs.edit().putBoolean("cloud_$providerId", value).apply() }
     var billingConfirmed: Boolean
-        get() = prefs.getBoolean("billing", false)
-        set(value) { prefs.edit().putBoolean("billing", value).apply() }
+        get() = prefs.getBoolean("billing_$providerId", false)
+        set(value) { prefs.edit().putBoolean("billing_$providerId", value).apply() }
     var imageConsent: Boolean
-        get() = prefs.getBoolean("image", false)
-        set(value) { prefs.edit().putBoolean("image", value).apply() }
+        get() = prefs.getBoolean("image_$providerId", false)
+        set(value) { prefs.edit().putBoolean("image_$providerId", value).apply() }
     var treeUri: String
         get() = prefs.getString("tree", "")!!
         set(value) { prefs.edit().putString("tree", value).apply() }
+    var taskUsesCloud: Boolean
+        get() = prefs.getBoolean("task_cloud", cloudConsent && billingConfirmed)
+        set(value) { prefs.edit().putBoolean("task_cloud", value).apply() }
     var requests: Int
         get() = prefs.getInt("requests", 0)
         set(value) { prefs.edit().putInt("requests", value).apply() }

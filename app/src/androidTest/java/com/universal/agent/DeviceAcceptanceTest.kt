@@ -32,6 +32,11 @@ class DeviceAcceptanceTest {
         UiDevice.getInstance(instrumentation)
     }
     @Before fun prepare() {
+        // Fresh installs may remain stopped until their first foreground activity is launched.
+        device.wakeUp()
+        SecureSettings(context).setupDone=true
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.wait(Until.hasObject(By.pkg("com.universal.agent")),5000)
         device.executeShellCommand("settings put secure enabled_accessibility_services com.universal.agent/.control.AgentAccessibilityService")
         device.executeShellCommand("settings put secure accessibility_enabled 1")
         val deadline=System.currentTimeMillis()+10000
@@ -51,14 +56,28 @@ class DeviceAcceptanceTest {
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),8000))
         device.findObject(By.text("Ayarlar")).click()
-        assertTrue(device.wait(Until.hasObject(By.text("xAI Grok / Responses API")),5000))
-        assertTrue(device.hasObject(By.text("xAI API anahtarı")))
+        assertTrue(device.wait(Until.hasObject(By.text("Groq / Chat Completions API")),5000))
+        assertTrue(device.hasObject(By.text("Groq API anahtarı")))
     }
     @Test fun keystoreRoundtripAndNoPlaintextAtRest() {
         val settings=SecureSettings(context);settings.saveKey("test-only-secret-value")
         assertEquals("test-only-secret-value",settings.readKey())
-        assertFalse(context.getSharedPreferences("settings",0).getString("secret","")!!.contains("test-only-secret-value"))
+        assertFalse(context.getSharedPreferences("settings",0).getString("secret_groq","")!!.contains("test-only-secret-value"))
         settings.saveKey("");assertEquals("",settings.readKey())
+    }
+    @Test fun startWithoutServiceExplainsAndOpensSystemSettings() {
+        // Isolated emulator only: simulate the disconnected state reported on the phone.
+        device.executeShellCommand("settings delete secure enabled_accessibility_services")
+        device.executeShellCommand("settings put secure accessibility_enabled 0")
+        val deadline=System.currentTimeMillis()+5000
+        while(AgentAccessibilityService.instance!=null && System.currentTimeMillis()<deadline) Thread.sleep(100)
+        assertNull(AgentAccessibilityService.instance)
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val button=device.wait(Until.findObject(By.text("Görevi başlat")),8000)
+        assertNotNull(button);button.click()
+        assertTrue(device.wait(Until.hasObject(By.text("Android kontrolü gerekli")),5000))
+        device.findObject(By.text("Hizmet ayarlarını aç")).click()
+        assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)),8000))
     }
     @Test fun readsRealUiHierarchyAndOpensSettingsThroughTool()=runBlocking {
         val executor=AndroidToolExecutor(service())
@@ -72,18 +91,27 @@ class DeviceAcceptanceTest {
         val bitmap=withContext(Dispatchers.Main){service().screenshot()}
         assertTrue(bitmap.width>100);assertTrue(bitmap.height>100);assertEquals(Bitmap.Config.ARGB_8888,bitmap.config);bitmap.recycle()
     }
-    @Test fun approvalActuallyGatesDynamicTap()=runBlocking {
+    @Test fun navigationTapAndSwipeDoNotAskForApproval()=runBlocking {
         settingsScreen()
+        val executor=AndroidToolExecutor(service())
         val screen=withContext(Dispatchers.Main){service().snapshot()}
         val nodes=screen.getJSONArray("nodes")
         val target=(0 until nodes.length()).map{nodes.getJSONObject(it)}.first{it.getBoolean("clickable") && it.getJSONArray("bounds").getInt(1)>200}
-        val approve=async(Dispatchers.IO) {
-            val button=device.wait(Until.findObject(By.text("Bu işlemi onayla")),8000)
-            if(button != null) button.click()
-            button != null
-        }
-        val result=AndroidToolExecutor(service()).execute("tap",JSONObject().put("id",target.getString("id")))
-        assertTrue(result.toString(),result.getBoolean("ok"));assertTrue("Physical approval button was not found",approve.await());assertFalse(result.getBoolean("verified"))
+        val tapped=withTimeout(3000){executor.execute("tap",JSONObject().put("id",target.getString("id")))}
+        assertTrue(tapped.toString(),tapped.getBoolean("ok"))
+        delay(600)
+        val width=screen.getInt("width");val height=screen.getInt("height")
+        val swiped=withTimeout(3000){executor.execute("swipe",JSONObject().put("x",width/2).put("y",height*3/4).put("endX",width/2).put("endY",height/3))}
+        assertTrue(swiped.toString(),swiped.getBoolean("ok"))
+        assertFalse(device.hasObject(By.text("Bu işlemi onayla")))
+    }
+    @Test fun unsupportedLocalTaskDoesNotOpenSettings()=runBlocking {
+        val before=withContext(Dispatchers.Main){service().snapshot().getString("package")}
+        withContext(Dispatchers.Main){AgentController.start(context,"ekran arka plan fotoğrafını değiştir",false)}
+        delay(300)
+        assertFalse(AgentState.running.value)
+        assertEquals(before,withContext(Dispatchers.Main){service().snapshot().getString("package")})
+        assertTrue(AgentState.status.value.contains("Groq ajanını seç"))
     }
     @Test fun invalidActionIsNotSuccess()=runBlocking {
         settingsScreen()
@@ -95,7 +123,7 @@ class DeviceAcceptanceTest {
         val before=withContext(Dispatchers.Main){service().snapshot().toString()}
         val reject=async(Dispatchers.IO){val button=device.wait(Until.findObject(By.text("Reddet ve durdur")),8000);if(button!=null)button.click();button!=null}
         var cancelled=false
-        try{AndroidToolExecutor(service()).execute("tap",JSONObject().put("id","0"))}catch(e:CancellationException){cancelled=true}
+        try{AndroidToolExecutor(service()).execute("create_document",JSONObject().put("name","must-not-be-written.txt").put("text","test"))}catch(e:CancellationException){cancelled=true}
         assertTrue(reject.await());assertTrue(cancelled);delay(300)
         assertEquals(before,withContext(Dispatchers.Main){service().snapshot().toString()})
     }
