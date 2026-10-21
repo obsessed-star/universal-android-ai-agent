@@ -1,0 +1,54 @@
+# Test sonuçları — 21 Ekim 2026
+
+Sürüm: 0.1.0, `com.universal.agent`, Android 11+; debug APK.
+
+**Gerçek fiziksel telefonda test edilmedi.** Cihaz testleri Android 16 / API 36 x86_64 emülatörde yapıldı. OEM cihazları ve Android 11–15 ayrıca denenmedi. **Gerçek xAI API anahtarı kullanılmadı:** canlı Grok bağlantısı, canlı görüntü anlama ve canlı Grok → telefon uçtan uca akışı çalıştırılamadı. Protokol testlerindeki model yanıtları MockWebServer ile sentetiktir; Android eylemleri gerçek emülatör API'leriyle test edildi.
+
+## Ölçülen sonuçlar
+
+- `assembleDebug`: başarılı; APK üretildi.
+- JVM testleri: **14 test, 0 hata/başarısızlık**.
+- Android instrumentation: **10 test, 0 hata/başarısızlık**.
+- `lintDebug`: **0 hata**; daha yeni bağımlılık sürümleri, Türkçe sabit metinler, KTX önerileri ve API 31 niteliğinin API 30'da kullanılmaması gibi uyarılar bulunur. Uyarılar gizlenmedi; ham rapor `evidence/lint-results-debug.txt` içindedir.
+- APK `apksigner verify --verbose`: **başarılı, v2 imzası geçerli**, Android Debug / RSA 2048. v3/v4 imzası yok; varmış gibi raporlanmaz.
+- `adb install -r`: **Success**. Ana activity açıldı; sihirbaz ve ana ekran ayrıca görsel olarak incelendi.
+- APK SHA-256: `de79578b1ec994fe274204037d4ca36dbc45d549271ce993bff67cd11b9252cc`.
+
+JVM testleri: JSON şemaları, bilinmeyen araç/parametre, eksik/yanlış tür, hedefi olmayan dokunma, içerik boyutu, Responses HTTP gövdesi/araç devamı, 401 gizlilik/hata yönetimi, 402/429 açıklamaları, kesilen bağlantıda tekrar yapmama, yerel istek sınırının ağı durdurması, gönderilmiş görüntünün sonraki istek geçmişinden çıkarılması.
+
+Emülatör testleri: ana ekran/API alanı, Keystore şifreleme geri okuması, gerçek UI ağacı ve ayar açma, gerçek erişilebilirlik screenshot API'si, fiziksel onaylı dinamik öğe tıklaması, geçersiz eylemin başarısız dönmesi, reddedilen onayın tıklamayı iptal etmesi, yerel ajan doğrulama/durdurma, MCP gerçek HTTP kimlik/Origin denetimi ve gerçek cihaz aracı, sistem SAF klasör seçimi/izin verme/yeni belge yazma/geri okuma/listeleme. Oluşturulan geçici test belgesi test sonunda verilen SAF izniyle silindi.
+
+## İstenen 18 kabul senaryosu
+
+| # | Senaryo | Gerçek sonuç |
+|---|---|---|
+| 1 | APK derlemesi | Başarılı. Gerçek APK, wrapper ve kaynaklar teslim edildi. |
+| 2 | Android'de açılış | Emülatörde başarılı; fiziksel telefon: **Çalıştırılamadı**. |
+| 3 | Ana ekran | UIAutomator ve görsel inceleme başarılı; `evidence/home.png`. |
+| 4 | Anahtar girişi | API metin alanının varlığı doğrulandı; Keystore kaydetme/okuma ayrı Android testiyle geçti. Gerçek anahtar girilmedi. |
+| 5 | Grok bağlantı testi | Test düğmesi gerçek Responses API'ye bağlı; **canlı test çalıştırılamadı**. Yerel HTTP protokol/401/bağlantı kesilmesi testleri başarılı. |
+| 6 | Erişilebilirlik servisi | Emülatörde bağlandı. Test için UiAutomation'ın servis bastırması kapatıldı; etkinleştirme yalnızca ayrılmış emülatörde ADB ile yapıldı. Kullanıcı cihazında manuel izin gerekir. |
+| 7 | UI hiyerarşisi | Gerçek `com.android.settings` ağacında 5'ten fazla öğe okundu. |
+| 8 | Ekran görüntüsü | Gerçek AccessibilityService API'siyle ARGB görüntü alındı. xAI'ye canlı görsel gönderilmedi. |
+| 9 | Butona dokunma | Gerçek ayar ekranında dinamik öğe kimliği, ekrandaki onay ve sistemin eylem kabulü doğrulandı. Bu, hedef görev anlamının otomatik doğrulandığı iddiası değildir. |
+| 10 | Ayarlar uygulaması | Gerçek Intent ile açıldı; öndeki paketin ayarlar olduğu doğrulandı. |
+| 11 | Grok araç çağrısı | Sentetik Responses araç çağrısı ayrıştırıldı. **Canlı Grok çalıştırılamadı**. |
+| 12 | Grok → gerçek eylem | Android yürütücü ve MCP'den gerçek araç ayrı ayrı geçti. **Canlı Grok → cihaz zinciri çalıştırılamadı**. |
+| 13 | Sonuç doğrulama | Yerel ayar açma ve dosya geri okuması başarılı. Genel görevlerde Grok'un semantik değerlendirmesi garanti edilmez. |
+| 14 | Durdurma | Başlatılan yerel görev durduruldu; red onayı mutasyon yapmadan iptal etti. Uygulama, üst ekran kontrolü ve bildirim durdurma yolları içerir; her OEM bildirimi denenmedi. |
+| 15 | API kesilmesi | MockWebServer bağlantıyı kestiğinde güvenli hata ve tek istek doğrulandı; gerçek xAI kesintisi denenmedi. |
+| 16 | Dosya oluştur/kaydet | Gerçek sistem klasör seçicisi, kalıcı SAF izni, Türkçe UTF-8 belge kaydı, geri okuma ve listeleme emülatörde geçti. PDF görüntüleyicide açma ve ad değiştirme ayrıca çalıştırılmadı. |
+| 17 | Başarısız eylem | Olmayan uygulama için `ok:false`; onay reddinde iptal; kabul edilmiş dokunma için `verified:false`. |
+| 18 | MCP parametreleri | `initialize`, `tools/list`, `tools/call`, token/Origin, cihaz bilgisi ve bilinmeyen araç hatası gerçek yerel HTTP üzerinden geçti. Üçüncü taraf resmî MCP istemcisiyle birlikte çalışma ayrıca denenmedi. |
+
+## Düzeltme kaydı
+
+İlk derlemede en yeni Compose BOM SDK 37 gerektirdi; SDK 36 ile uyumlu BOM seçildi. İlk cihaz testlerinde UiAutomation erişilebilirliği bastırdı; test yapılandırması düzeltildi. Varsayılan Android Button büyük harf dönüşümü nedeniyle onay düğmesini test bulamadı; görünür metin ve test düzeltildi. SAF testinin ilk dönüş türü JUnit için void değildi; düzeltildi. Lint'in Windows SDK yolu, ağ güvenliği şeması ve Compose StateFlow kullanım hataları düzeltildi. Son sonuçlar yukarıdaki başarılı çalıştırmalardır; ilk hatalar gizlenmedi.
+
+## Tekrarlama
+
+```powershell
+.\gradlew.bat assembleDebug testDebugUnitTest connectedDebugAndroidTest lintDebug --console=plain
+```
+
+Emülatör testi için API 36 cihazı gerekir; MCP testinde API düzeyi 36 varsayımı vardır. Testler erişilebilirlik ayarını değiştirir; kişisel telefon üzerinde çalıştırmayın. Ham JUnit XML, son build logları ve lint raporu `evidence/` içindedir. Gerçek API testi için uygulamaya anahtarı kendiniz girin; CI/depo sırrı gerektirmez.

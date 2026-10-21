@@ -72,6 +72,7 @@ object AgentController {
                         input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n$screen"))
                         AgentState.log("${step+1}/12 • Grok sonraki adımı seçiyor")
                         val response = grok.respond(input, functions, INSTRUCTIONS)
+                        com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                         check(response.optString("status", "completed") == "completed") { "Grok yanıtı tamamlanmadı; görev durdu" }
                         val output = response.optJSONArray("output") ?: error("Grok araç yanıtı vermedi")
                         var call: JSONObject? = null

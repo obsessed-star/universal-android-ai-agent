@@ -11,6 +11,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProtocolTest {
+    @Test fun sentImagesAreNotRepeatedInLaterRequests() {
+        val history=JSONArray().put(JSONObject().put("role","user").put("content","goal"))
+            .put(JSONObject().put("role","user").put("content",JSONArray().put(JSONObject().put("type","input_image").put("image_url","data:test"))))
+            .put(JSONObject().put("type","function_call_output").put("call_id","c1").put("output","ok"))
+        com.universal.agent.grok.ResponsesHistory.dropSentImages(history)
+        assertEquals(2,history.length());assertEquals("goal",history.getJSONObject(0).getString("content"));assertEquals("c1",history.getJSONObject(1).getString("call_id"))
+    }
     @Test fun rejectsUnknownTool() { assertThrows(IllegalStateException::class.java) {ToolCatalog.validate("shell",JSONObject())} }
     @Test fun rejectsUnknownParameter() { assertThrows(IllegalArgumentException::class.java) {ToolCatalog.validate("press_home",JSONObject().put("command","rm"))} }
     @Test fun rejectsMissingParameter() { assertThrows(IllegalArgumentException::class.java) {ToolCatalog.validate("type_text",JSONObject().put("id","0.1"))} }

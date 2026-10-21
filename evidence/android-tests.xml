@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="10" failures="0" errors="0" skipped="0" time="48.256" timestamp="2026-10-21T08:23:01" hostname="localhost">
+  <testsuite name="com.universal.agent.DeviceAcceptanceTest" tests="10" failures="0" errors="0" skipped="0" time="46.028" timestamp="2026-10-21T08:23:01" hostname="localhost">
+    <properties>
+      <property name="device" value="shorts_monitor_api36(AVD) - 16" />
+      <property name="flavor" value="" />
+      <property name="project" value=":app" />
+    </properties>
+    <testcase name="mcpHttpAuthOriginAndRealDeviceTool" classname="com.universal.agent.DeviceAcceptanceTest" time="1.674" />
+    <testcase name="rejectingApprovalCancelsWithoutClicking" classname="com.universal.agent.DeviceAcceptanceTest" time="5.183" />
+    <testcase name="keystoreRoundtripAndNoPlaintextAtRest" classname="com.universal.agent.DeviceAcceptanceTest" time="0.39" />
+    <testcase name="capturesRealScreenWithAccessibilityApi" classname="com.universal.agent.DeviceAcceptanceTest" time="2.922" />
+    <testcase name="invalidActionIsNotSuccess" classname="com.universal.agent.DeviceAcceptanceTest" time="1.568" />
+    <testcase name="localAgentVerifiesAndCanStop" classname="com.universal.agent.DeviceAcceptanceTest" time="4.78" />
+    <testcase name="readsRealUiHierarchyAndOpensSettingsThroughTool" classname="com.universal.agent.DeviceAcceptanceTest" time="2.442" />
+    <testcase name="appOpensAndApiEntryExists" classname="com.universal.agent.DeviceAcceptanceTest" time="5.404" />
+    <testcase name="safDocumentWriteReadbackAndList" classname="com.universal.agent.DeviceAcceptanceTest" time="18.706" />
+    <testcase name="approvalActuallyGatesDynamicTap" classname="com.universal.agent.DeviceAcceptanceTest" time="2.959" />
+  </testsuite>
+</testsuites>
