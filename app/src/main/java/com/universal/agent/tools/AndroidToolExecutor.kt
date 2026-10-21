@@ -1,0 +1,155 @@
+package com.universal.agent.tools
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import android.os.Build
+import android.os.StatFs
+import android.provider.Settings
+import android.util.Base64
+import androidx.documentfile.provider.DocumentFile
+import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.core.AgentController
+import com.universal.agent.core.AgentState
+import com.universal.agent.storage.SecureSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+
+class AndroidToolExecutor(private val service: AgentAccessibilityService) {
+    private val settings = SecureSettings(service)
+    private var lastImageHash = ""
+    private val gated = setOf("tap", "long_press", "swipe", "type_text", "create_document", "save_file", "open_file", "rename_file")
+    private fun tree(): DocumentFile {
+        check(settings.treeUri.isNotEmpty()) { "Önce uygulamada bir klasör seçin" }
+        return DocumentFile.fromTreeUri(service, Uri.parse(settings.treeUri)) ?: error("Klasör izni geçersiz")
+    }
+    private fun filename(name: String): String {
+        require(name.isNotBlank() && name.length <= 120 && !name.contains('/') && !name.contains('\\') && name != "." && name != "..") { "Geçersiz dosya adı" }
+        return name
+    }
+    private fun launch(intent: Intent) { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        try {
+            ToolCatalog.validate(name, args)
+            check(service.unlocked()) { "Telefon kilitli" }
+            if (name in gated) {
+                val before = service.snapshot().toString()
+                val summary = when (name) {
+                    "tap" -> if(args.optString("id").isNotBlank()) {
+                        val node = service.resolve(args.getString("id"))
+                        "Dokunulacak öğe: " + (node.text ?: node.contentDescription ?: "Metinsiz düğme").toString().take(140) + "\nUygulama: " + node.packageName
+                    } else "Ekrana dokunulacak: x=${args.getInt("x")}, y=${args.getInt("y")}. Hedefi ekranda kontrol edin."
+                    "long_press" -> "Ekrana uzun basılacak: x=${args.getInt("x")}, y=${args.getInt("y")}."
+                    "swipe" -> "Ekran kaydırılacak: (${args.getInt("x")}, ${args.getInt("y")}) → (${args.getInt("endX")}, ${args.getInt("endY")})."
+                    "type_text" -> "Metin alanına ${args.getString("text").length} karakter yazılacak.\nUygulama: ${service.resolve(args.getString("id")).packageName}\nYazılacak metnin tamamı:\n${args.getString("text")}"
+                    "save_file", "create_document" -> "${args.getString("name")} oluşturulacak (${args.getString("text").length} karakter).\nBelgenin tamamı:\n${args.getString("text")}"
+                    "rename_file" -> "${args.getString("name")} dosyasının adı ${args.getString("newName")} olarak değiştirilecek."
+                    else -> "${args.getString("name")} dosyası uygun uygulamada açılacak."
+                }
+                if (!service.approval.confirm(summary)) throw CancellationException("Kullanıcı işlemi reddetti")
+                delay(250)
+                check(service.snapshot().toString() == before) { "Onay sırasında ekran değişti. Yeni ekranı inceleyin ve yeniden onay alın." }
+            }
+            val result = JSONObject().put("ok", true)
+            when(name) {
+                "get_ui_hierarchy" -> result.put("screen", service.snapshot())
+                "get_screen_text" -> {
+                    val nodes = service.snapshot().getJSONArray("nodes")
+                    result.put("text", (0 until nodes.length()).joinToString("\n") { nodes.getJSONObject(it).optString("text") })
+                }
+                "find_element" -> {
+                    val nodes = service.snapshot().getJSONArray("nodes"); val matches = JSONArray()
+                    for (i in 0 until nodes.length()) { val n = nodes.getJSONObject(i); if ((n.optString("text") + n.optString("description")).contains(args.getString("text"), true)) matches.put(n) }
+                    result.put("matches", matches)
+                }
+                "get_screen" -> {
+                    check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
+                    val screen = service.snapshot()
+                    val nodes = screen.getJSONArray("nodes")
+                    check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
+                    if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Grok görevinde xAI'ye, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
+                    delay(300)
+                    check(service.snapshot().toString() == screen.toString()) { "Ekran değişti; tekrar deneyin" }
+                    val original = service.screenshot()
+                    val bitmap = original.copy(Bitmap.Config.ARGB_8888, true); original.recycle()
+                    val canvas = Canvas(bitmap); val paint = Paint().apply { color = Color.BLACK }
+                    for (i in 0 until nodes.length()) {
+                        val node = nodes.getJSONObject(i)
+                        if (node.optBoolean("editable")) { val b = node.getJSONArray("bounds"); canvas.drawRect(b.getInt(0).toFloat(), b.getInt(1).toFloat(), b.getInt(2).toFloat(), b.getInt(3).toFloat(), paint) }
+                    }
+                    val scale = minOf(1f, 960f / maxOf(bitmap.width, bitmap.height))
+                    val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width*scale).toInt(), (bitmap.height*scale).toInt(), true)
+                    val bytes = ByteArrayOutputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 65, it); it.toByteArray() }
+                    if (small !== bitmap) small.recycle(); bitmap.recycle()
+                    val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+                    result.put("screenWidth", screen.getInt("width")).put("screenHeight", screen.getInt("height"))
+                    if (hash == lastImageHash) result.put("unchanged", true) else { lastImageHash = hash; result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+                }
+                "tap" -> {
+                    val id = args.optString("id")
+                    val accepted = if (id.isNotBlank()) {
+                        val n = service.resolve(id)
+                        n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
+                    check(accepted) { "Dokunma sistem tarafından kabul edilmedi" }; result.put("accepted", true).put("verified", false)
+                }
+                "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Uzun basma iptal edildi" }; result.put("verified", false) }
+                "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), 450)) { "Kaydırma iptal edildi" }; result.put("verified", false) }
+                "type_text" -> { check(service.setText(args.getString("id"), args.getString("text"))) { "Metin yazılamadı" }; result.put("verified", false) }
+                "press_back" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Geri eylemi başarısız" }
+                "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Ana ekran eylemi başarısız" }
+                "open_settings" -> {
+                    val action = when(args.getString("section")) {
+                        "general" -> Settings.ACTION_SETTINGS; "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                        "wifi" -> Settings.ACTION_WIFI_SETTINGS; "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                        "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS; "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+                        else -> error("Desteklenmeyen ayarlar bölümü")
+                    }; launch(Intent(action)); result.put("verified", false)
+                }
+                "list_installed_apps" -> {
+                    val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    result.put("apps", JSONArray(list.distinctBy { it.activityInfo.packageName }.map { JSONObject().put("package", it.activityInfo.packageName).put("label", it.loadLabel(service.packageManager).toString()) }))
+                }
+                "launch_app" -> {
+                    val pkg = args.getString("package"); check(pkg != service.packageName) { "Ajan kendi izin/anahtar ekranını kontrol edemez" }
+                    launch(service.packageManager.getLaunchIntentForPackage(pkg) ?: error("Başlatılabilir uygulama bulunamadı")); result.put("verified", false)
+                }
+                "get_device_info" -> result.put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT).put("appStorageFreeBytes", StatFs(service.filesDir.path).availableBytes)
+                "create_document", "save_file" -> {
+                    val folder = tree(); val fileName = filename(args.getString("name")); check(folder.findFile(fileName) == null) { "Bu dosya zaten var; üzerine yazılmaz" }
+                    val text = args.getString("text"); val file = folder.createFile("text/plain", fileName) ?: error("Dosya oluşturulamadı")
+                    withContext(Dispatchers.IO) {
+                        (service.contentResolver.openOutputStream(file.uri, "wt") ?: error("Dosya açılamadı")).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        val read = service.contentResolver.openInputStream(file.uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        check(read == text) { "Kaydedilen dosya doğrulanamadı" }
+                    }
+                    result.put("uri", file.uri.toString()).put("name", file.name).put("verified", true)
+                }
+                "list_files" -> result.put("files", JSONArray(tree().listFiles().filter { it.name.orEmpty().contains(args.optString("query"), true) }.take(100).map { JSONObject().put("name", it.name).put("type", it.type).put("bytes", it.length()) }))
+                "open_file" -> {
+                    val file = tree().findFile(filename(args.getString("name"))) ?: error("Dosya bulunamadı")
+                    launch(Intent(Intent.ACTION_VIEW).setDataAndType(file.uri, file.type ?: "application/octet-stream").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); result.put("verified", false)
+                }
+                "rename_file" -> {
+                    val folder = tree(); val target = filename(args.getString("newName")); check(folder.findFile(target) == null) { "Hedef dosya zaten var" }
+                    val file = folder.findFile(filename(args.getString("name"))) ?: error("Dosya bulunamadı")
+                    check(file.renameTo(target) && folder.findFile(target) != null) { "Yeniden adlandırma doğrulanamadı" }; result.put("verified", true)
+                }
+                "get_task_status" -> result.put("running", AgentState.running.value).put("status", AgentState.status.value)
+                "stop_task" -> { AgentController.stop(); result.put("stopped", true) }
+                "finish_task" -> result.put("verified", args.getBoolean("verified")).put("summary", args.getString("summary")).put("evidence", args.getString("evidence"))
+            }
+            result
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "İşlem başarısız") }
+    }
+}

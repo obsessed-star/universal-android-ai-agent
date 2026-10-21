@@ -1,0 +1,10 @@
+<resources>
+    <string name="service_description">Yalnızca başlattığınız görevlerde ekran öğelerini okur ve telefonu kontrol eder. Mutasyonlar ekrandaki açık onayınızdan sonra yürütülür. Grok görevlerinde ekran metni xAI servisine gönderilir; görüntü aktarımı ayrıca etkinleştirilir. Şifre alanları okunmaz. İstediğiniz anda durdurabilir veya bu servisi kapatabilirsiniz.</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0B1020</item>
+        <item name="android:navigationBarColor">#0B1020</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

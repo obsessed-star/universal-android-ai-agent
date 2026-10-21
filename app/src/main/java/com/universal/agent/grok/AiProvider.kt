@@ -1,0 +1,15 @@
+package com.universal.agent.grok
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+interface AiProvider {
+    suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any = "auto"): JSONObject
+    fun cancel()
+}
+
+/** Extension point only; no local weights or inference engine is bundled. */
+class LocalModelProvider : AiProvider {
+    override suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any): JSONObject = error("Yerel model motoru bu sürümde kurulu değil")
+    override fun cancel() = Unit
+}

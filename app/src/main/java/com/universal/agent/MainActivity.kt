@@ -1,0 +1,213 @@
+package com.universal.agent
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.core.AgentController
+import com.universal.agent.core.AgentState
+import com.universal.agent.grok.GrokProvider
+import com.universal.agent.mcp.LocalMcpServer
+import com.universal.agent.storage.SecureSettings
+import com.universal.agent.tools.ToolCatalog
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+class MainActivity : ComponentActivity() {
+    private lateinit var settings: SecureSettings
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let {
+            try {
+                contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                settings.treeUri = it.toString(); AgentState.log("Dosya klasörü erişimi kaydedildi")
+            } catch (_: Exception) { AgentState.log("Klasör izni kaydedilemedi") }
+        }
+    }
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Prevent this app's credential/approval UI appearing in screenshots or recent-app previews.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        settings = SecureSettings(this)
+        setContent { AgentApp() }
+    }
+    @Composable private fun AgentApp() {
+        val colors = darkColorScheme(primary = Color(0xFFA8F0CD), onPrimary = Color(0xFF06372B), background = Color(0xFF0B1020), surface = Color(0xFF151D30), secondary = Color(0xFFBAC7EA))
+        MaterialTheme(colorScheme = colors) {
+            var setup by remember { mutableStateOf(!settings.setupDone) }
+            Surface(Modifier.fillMaxSize()) {
+                if (setup) Setup { settings.setupDone = true; setup = false }
+                else Home { setup = true }
+            }
+        }
+    }
+    @Composable private fun Setup(done: () -> Unit) {
+        var step by remember { mutableIntStateOf(0) }
+        SideEffect { if(step==3) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        val titles = listOf("Telefonunla yeni bir çalışma şekli", "Kontrol sende", "Android kontrolünü etkinleştir", "Grok bağlantısını kur", "İlk görevin hazır")
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("UNIVERSAL  /  AGENT", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            Text("Universal Android AI Agent", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Yapay zekâ ile telefonunu kontrol et.", color = MaterialTheme.colorScheme.secondary)
+            LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
+            Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
+            when(step) {
+                0 -> Text("Android 11 ve üzeri. Root, Termux veya bilgisayar bağlantısı gerekmez. Yerel denemeyle ayarları açabilir; Grok ile daha genel görevler deneyebilirsin.")
+                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Grok görevlerinde ekran metni xAI'ye gider. Görüntü aktarımı isteğe bağlıdır ve her görüntü için onay istenir. Dokunma, yazma ve dosya değişiklikleri de ayrı onaylanır. Her zaman durdurabilirsin.")
+                2 -> {
+                    Text("Android ayarlarında Universal Agent servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
+                    Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik ayarlarını aç") }
+                    Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Durdurma bildirimi izni") }
+                    val connected by AgentState.connected.collectAsState()
+                    Text(if(connected) "● Servis bağlı" else "○ Servis henüz bağlı değil")
+                }
+                3 -> ApiSettings()
+                4 -> Text("Ana ekrandaki 'Yerel kontrol' kipinde 'Telefonun ayarlarını aç' komutuyla başlayabilirsin. Bu deneme API anahtarı veya internet istemez. Grok için ayarlarda anahtarını kaydet ve bağlantı testini çalıştır.")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Geri") }
+                Button(onClick = { if(step < 4) step++ else done() }) { Text(if(step == 4) "Kullanmaya başla" else "Devam") }
+            }
+        }
+    }
+    @Composable private fun Home(reopenSetup: () -> Unit) {
+        var tab by remember { mutableIntStateOf(0) }
+        SideEffect { if(tab>0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        val running by AgentState.running.collectAsState()
+        val connected by AgentState.connected.collectAsState()
+        val status by AgentState.status.collectAsState()
+        val history by AgentState.history.collectAsState()
+        val api by AgentState.api.collectAsState()
+        val mcp by AgentState.mcp.collectAsState()
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.padding(horizontal=24.dp, vertical=20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("UNIVERSAL", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Text("Android AI Agent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Yapay zekâ ile telefonunu kontrol et.", color = MaterialTheme.colorScheme.secondary)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Görev", "Ayarlar", "Araçlar").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={tab=i}, label={Text(label)}) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if(tab == 0) {
+                    Card {
+                        Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Text(if(connected) "● Android kontrolü bağlı" else "○ Erişilebilirlik servisi kapalı", color = MaterialTheme.colorScheme.primary)
+                            Text("Grok: $api", style=MaterialTheme.typography.bodySmall)
+                            Text("MCP: $mcp", style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    var command by remember { mutableStateOf("Telefonun ayarlarını aç.") }
+                    var cloud by remember { mutableStateOf(false) }
+                    var confirmCloud by remember { mutableStateOf(false) }
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        FilterChip(selected=!cloud, onClick={cloud=false}, label={Text("Yerel kontrol")})
+                        FilterChip(selected=cloud, onClick={cloud=true}, label={Text("Grok ajanı")})
+                    }
+                    OutlinedTextField(value=command, onValueChange={if(it.length<=3000) command=it}, label={Text("Telefonun için bir görev yaz")}, minLines=3, modifier=Modifier.fillMaxWidth(), enabled=!running)
+                    Text(if(cloud) "Genel görev • Ekranı okuyarak adım adım ilerler." else "Ücretsiz yerel deneme • Ayarlar, Bluetooth, Wi-Fi, ekran ve depolama ekranlarını açar.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.secondary)
+                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Button(onClick={ if(cloud) confirmCloud=true else AgentController.start(this@MainActivity, command, false) }, enabled=connected && !running && command.isNotBlank()) { Text("Görevi başlat") }
+                        OutlinedButton(onClick={AgentController.stop(); LocalMcpServer.active?.stop()}, enabled=running || LocalMcpServer.active!=null) { Text("Durdur") }
+                    }
+                    if(confirmCloud) AlertDialog(onDismissRequest={confirmCloud=false}, title={Text("Grok görevini başlat")}, text={Text("Bu görevde görünen ekran metinleri ve komutun xAI API'ye gönderilir. Kişisel içerik bulunan uygulamaları önce kapat. Ücretsiz bakiye uygulamadan ölçülemez; istekler hesabının ücret koşullarına tabidir. En fazla 12 adım ve 4 dakika. Görüntü ve dokunmalar ayrıca onaylanır.")}, confirmButton={TextButton(onClick={confirmCloud=false; AgentController.start(this@MainActivity, command, true)}){Text("Bu görevi onayla")}}, dismissButton={TextButton(onClick={confirmCloud=false}){Text("Vazgeç")}})
+                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F))) { Text(status, Modifier.padding(18.dp), style=MaterialTheme.typography.bodyLarge) }
+                    Text("İşlem geçmişi", style=MaterialTheme.typography.titleMedium)
+                    if(history.isEmpty()) Text("Henüz görev yok. İlk yerel denemeni başlat.", color=MaterialTheme.colorScheme.secondary)
+                    history.take(40).forEach { Text(it, style=MaterialTheme.typography.bodySmall) }
+                } else if(tab == 1) {
+                    Text("Bağlantı ve güvenlik", style=MaterialTheme.typography.titleLarge)
+                    ApiSettings()
+                    HorizontalDivider()
+                    Button(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("Android kontrol servisi")}
+                    OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}) { Text("Bildirim izni") }
+                    OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Dosya klasörü seç (SAF)")}
+                    Text("Dosya araçları yalnızca seçtiğin klasörde çalışır. Silme aracı yoktur. Uygulamayı kaldırmak yerel ayarları ve anahtarı siler; seçtiğin klasörde oluşturulan belgeler kalır.", style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick=reopenSetup) {Text("Kurulum kılavuzunu aç")}
+                    var clearDialog by remember { mutableStateOf(false) }
+                    OutlinedButton(onClick={clearDialog=true}) {Text("Anahtarı ve yerel ayarları sil")}
+                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı ve tercihler silinecek. Klasördeki dosyalar silinmez.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
+                } else {
+                    Text("Yerel MCP", style=MaterialTheme.typography.titleLarge)
+                    Text("Aynı telefondaki yetkilendirdiğin istemciler için. İnternete açılmaz. Oturum açıkken ekran verisine erişilebilir; eylemler fiziksel onay gerektirir. Grok bu adrese doğrudan bağlanmaz.")
+                    var token by remember { mutableStateOf(LocalMcpServer.active?.token.orEmpty()) }
+                    var mcpConsent by remember {mutableStateOf(false)}
+                    Button(onClick={if(LocalMcpServer.active==null) mcpConsent=true else {LocalMcpServer.active?.stop();token=""}}) {Text(if(LocalMcpServer.active==null) "MCP oturumu aç" else "MCP oturumunu kapat")}
+                    if(mcpConsent) AlertDialog(onDismissRequest={mcpConsent=false}, title={Text("Yerel istemci erişimi")}, text={Text("MCP anahtarını verdiğin uygulama, ekran metni ve izinli klasör listesini okuyabilir. Yalnızca güvendiğin istemciye ver. Uygulama kapanınca servis oturumu cihaz belleğinde açık kalabilir; Durdur ile kapat.")}, confirmButton={TextButton(onClick={mcpConsent=false;runCatching{ LocalMcpServer().also{it.start();token=it.token} }.onFailure{AgentState.log(it.message ?: "MCP açılamadı")}}){Text("Yerel erişimi etkinleştir")}}, dismissButton={TextButton(onClick={mcpConsent=false}){Text("Vazgeç")}})
+                    if(token.isNotBlank()) {
+                        Text("http://127.0.0.1:8766/mcp")
+                        OutlinedTextField(value=token, onValueChange={}, readOnly=true, label={Text("Oturum Bearer anahtarı")}, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
+                        OutlinedButton(onClick={getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("MCP session token", token))}) {Text("Yerel istemci için anahtarı kopyala")}
+                    }
+                    Text("${ToolCatalog.all.size} gerçek araç", style=MaterialTheme.typography.titleMedium)
+                    ToolCatalog.all.forEach { def -> Text(def.name + "  ·  " + def.fields.keys.joinToString(), style=MaterialTheme.typography.bodySmall) }
+                    HorizontalDivider()
+                    Text("Sınırlar: Gerçek zamanlı oyun, root, banka koruması aşma, gizli uygulama verileri ve yerel LLM bu sürümde yoktur. Ekran görüntüsü Android 11+ erişilebilirlik API'siyle, ayrıca onay alınarak yakalanır.", style=MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    @Composable private fun ApiSettings() {
+        val scope = rememberCoroutineScope()
+        var key by remember { mutableStateOf("") }
+        var hasKey by remember { mutableStateOf(runCatching {settings.readKey().isNotBlank()}.getOrDefault(false)) }
+        var model by remember { mutableStateOf(settings.model) }
+        var consent by remember { mutableStateOf(settings.cloudConsent) }
+        var billing by remember { mutableStateOf(settings.billingConfirmed) }
+        var images by remember { mutableStateOf(settings.imageConsent) }
+        var busy by remember { mutableStateOf(false) }
+        var models by remember { mutableStateOf<List<String>>(emptyList()) }
+        val api by AgentState.api.collectAsState()
+        val taskRunning by AgentState.running.collectAsState()
+        Text("xAI Grok / Responses API", style=MaterialTheme.typography.titleMedium)
+        OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "Yeni anahtar (mevcut anahtar saklı)" else "xAI API anahtarı")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model değişti • yeniden test edin"}, label={Text("Model")}, singleLine=true, modifier=Modifier.fillMaxWidth())
+        if(models.isNotEmpty()) {
+            Text("Hesabında görünen modeller (özellik uyumu bağlantı testinde sınanır):",style=MaterialTheme.typography.bodySmall)
+            models.take(25).forEach { name -> TextButton(onClick={model=name;settings.model=name;AgentState.api.value="Model seçildi • yeniden test edin"}) {Text(name)} }
+        }
+        Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Anahtar Keystore ile kaydedildi • test edin"}.onFailure{AgentState.api.value="Anahtar kaydedilemedi"}}, enabled=key.isNotBlank() && !busy) {Text("Anahtarı güvenli kaydet")}
+        Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it});Text("Grok görevlerinde komut ve ekran metninin xAI'ye aktarılmasını kabul ediyorum.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        Text("Ücretsiz bakiye doğrulanamaz. Console → Billing: invoiced spending limit = $0 ve otomatik kredi yükleme kapalı olmalı. Mevcut satın alınmış kredinin tüketimini uygulama engelleyemez. Yerel sayaç ödeme koruması değildir.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+        Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it});Text("xAI hesabımın bakiye ve harcama ayarlarını kontrol ettim; API maliyet koşullarını biliyorum.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it});Text("Gerekirse görüntü analizi kullan (her yakalamada ayrıca onay).",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{models=GrokProvider(settings.readKey(),model).models();AgentState.api.value="Model listesi alındı"}catch(e:Exception){AgentState.api.value=e.message?:"Bağlantı hatası"}finally{busy=false}}}) {Text("Modelleri getir")}
+            Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
+                busy=true;scope.launch {
+                    try {
+                        check(settings.requests<40){"Yerel istek sınırı doldu"};settings.requests++
+                        val def=ToolCatalog.all.first{it.name=="get_device_info"}
+                        val response=GrokProvider(settings.readKey(),model).respond(JSONArray().put(JSONObject().put("role","user").put("content","Call get_device_info. This is a tool protocol connectivity test.")),JSONArray().put(def.function()),"Return exactly one tool call.",JSONObject().put("type","function").put("name","get_device_info"))
+                        val output=response.getJSONArray("output")
+                        check((0 until output.length()).any{output.getJSONObject(it).optString("type")=="function_call" && output.getJSONObject(it).optString("name")=="get_device_info"}){"Model araç çağrısı üretmedi"}
+                        AgentState.api.value="Bağlı • araç çağrısı doğrulandı ($model)"
+                    }catch(e:Exception){AgentState.api.value=e.message?:"API testi başarısız"}finally{busy=false}
+                }
+            }) {Text(if(busy) "Bekleniyor…" else "Bağlantıyı test et")}
+        }
+        Text(api, style=MaterialTheme.typography.bodySmall)
+        Text("Yerel istek sayısı: ${settings.requests}/40. Test ve görev çağrıları sayılır; gerçek ücretsiz hak değildir.",style=MaterialTheme.typography.bodySmall)
+    }
+}

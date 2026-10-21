@@ -1,0 +1,112 @@
+package com.universal.agent.control
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.hardware.display.DisplayManager
+import android.os.Bundle
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.universal.agent.core.AgentController
+import com.universal.agent.core.AgentState
+import com.universal.agent.security.ApprovalGate
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+class AgentAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile private var reference = java.lang.ref.WeakReference<AgentAccessibilityService>(null)
+        var instance: AgentAccessibilityService?
+            get() = reference.get()
+            private set(value) { reference = java.lang.ref.WeakReference(value) }
+    }
+    val approval by lazy { ApprovalGate(this) }
+    private var stopView: android.widget.Button? = null
+    fun showStop() {
+        if(stopView != null) return
+        val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+        stopView = button
+        getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT
+        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
+    }
+    fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
+    override fun onServiceConnected() { instance = this; AgentState.connected.value = true }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* No passive logging or screen collection. */ }
+    override fun onInterrupt() { AgentController.stop() }
+    override fun onDestroy() { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); approval.cancel(); hideStop(); instance = null; AgentState.connected.value = false; super.onDestroy() }
+    fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    fun snapshot(): JSONObject {
+        check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }
+        val root = rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
+        val pkg = root.packageName?.toString().orEmpty()
+        check(pkg != packageName) { "Ajanın kendi ekranı okunmaz. Başka bir uygulamaya geçin." }
+        val items = JSONArray()
+        var count = 0
+        fun walk(node: AccessibilityNodeInfo, path: String, depth: Int) {
+            if (count >= 180 || depth > 24 || !node.isVisibleToUser) return
+            val bounds = Rect().also { node.getBoundsInScreen(it) }
+            // Passwords and editable values are never included in cloud observations.
+            val hidden = node.isPassword || node.isEditable
+            val text = if (hidden) "[gizli alan]" else node.text?.toString().orEmpty().take(220)
+            val desc = if (hidden) "" else node.contentDescription?.toString().orEmpty().take(160)
+            if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
+                items.put(JSONObject().put("id", path).put("text", text).put("description", desc)
+                    .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable)
+                    .put("editable", node.isEditable).put("password", node.isPassword).put("scrollable", node.isScrollable)
+                    .put("checked", node.isChecked).put("bounds", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom))))
+                count++
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, "$path.$i", depth + 1) }
+        }
+        walk(root, "0", 0)
+        val dm = resources.displayMetrics
+        return JSONObject().put("package", pkg).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
+    }
+    fun resolve(id: String): AccessibilityNodeInfo {
+        require(id.matches(Regex("0(\\.\\d+)*"))) { "Geçersiz öğe kimliği" }
+        var node = rootInActiveWindow ?: error("Ekran okunamıyor")
+        id.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
+        check(!node.isPassword) { "Şifre alanı kontrol edilmez" }
+        return node
+    }
+    fun setText(id: String, text: String): Boolean {
+        val node = resolve(id)
+        check(node.isEditable) { "Öğe metin alanı değil" }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+    }
+    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean = suspendCancellableCoroutine { cont ->
+        val dm = resources.displayMetrics
+        require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
+        val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
+        val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+            override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+        }, null)
+        if (!accepted && cont.isActive) cont.resume(false)
+    }
+    suspend fun screenshot(): Bitmap = suspendCancellableCoroutine { cont ->
+        check(unlocked()) { "Telefon kilitli" }
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(result: ScreenshotResult) {
+                val buffer = result.hardwareBuffer
+                try {
+                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Görüntü oluşturulamadı")
+                    val bitmap = hw.copy(Bitmap.Config.ARGB_8888, false)
+                    hw.recycle()
+                    if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()
+                } catch (e: Exception) { if (cont.isActive) cont.resumeWithException(e) } finally { buffer.close() }
+            }
+            override fun onFailure(errorCode: Int) { if (cont.isActive) cont.resumeWithException(IllegalStateException("Ekran görüntüsü alınamadı ($errorCode). Korunan ekran veya sistem sınırı; işlem durdu.")) }
+        })
+    }
+}
