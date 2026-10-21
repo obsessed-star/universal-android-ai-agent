@@ -4,6 +4,8 @@ Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması.
 
 ## Kurulum ve ilk deneme
 
+**RedMagic 11 Air kurulum notu (21 Ekim 2026):** Tarayıcıdan indirilen APK, Play Protect'in hassas izin korumasıyla engellendi. Kullanıcının yetkilendirdiği USB geliştirici bağlantısında aynı APK `adb install -r UniversalAndroidAgent-debug.apk` ile başarıyla kuruldu ve açıldı. Koruma ayarları değiştirilmedi. Bu, her cihazdaki engelin kalkacağı garantisi değildir. USB/ADB yalnızca bu geliştirici kurulumu için kullanıldı; uygulamanın normal çalışmasında bilgisayar gerekmez. İşlem sonrası USB hata ayıklamayı kapatabilirsiniz. [Android resmî ADB kılavuzu](https://developer.android.com/tools/adb), [Play Protect açıklaması](https://developers.google.com/android/play-protect/warning-dev-guidance).
+
 1. Releases bölümündeki `UniversalAndroidAgent-debug.apk` dosyasını telefona indirin. Debug imzalı geliştirme sürümüdür. Android'in sunduğu kurulum izin akışını kullanın.
 2. Kurulum sihirbazını izleyin. Ayarlar → Erişilebilirlik bölümünden **Universal Agent • Telefon kontrolü** servisini kendiniz açın. Dışarıdan kurulumlarda Android ek kısıtlanmış ayar adımı gösterebilir. Sistem korumalarını atlatmayın.
 3. Durdurma bildirimi iznini verin. Görev sırasında ekranın üstünde ayrıca **■ Durdur** kontrolü gösterilir.

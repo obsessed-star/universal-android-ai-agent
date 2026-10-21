@@ -2,7 +2,9 @@
 
 Sürüm: 0.1.0, `com.universal.agent`, Android 11+; debug APK.
 
-**Gerçek fiziksel telefonda test edilmedi.** Cihaz testleri Android 16 / API 36 x86_64 emülatörde yapıldı. OEM cihazları ve Android 11–15 ayrıca denenmedi. **Gerçek xAI API anahtarı kullanılmadı:** canlı Grok bağlantısı, canlı görüntü anlama ve canlı Grok → telefon uçtan uca akışı çalıştırılamadı. Protokol testlerindeki model yanıtları MockWebServer ile sentetiktir; Android eylemleri gerçek emülatör API'leriyle test edildi.
+**Fiziksel cihaz güncellemesi:** Kullanıcının RedMagic 11 Air (NX799J, Android 16 / API 36) telefonunda tarayıcıdan APK kurulumu Play Protect tarafından engellendi. Kullanıcının yetkilendirdiği USB geliştirici bağlantısıyla aynı APK için `adb install -r` **Success**, ana activity için `am start -W` **Status: ok** döndürdü; kurulu paket ve öndeki activity ayrıca doğrulandı. Play Protect ayarları değiştirilmedi. Kullanıcı kurulum sihirbazından sistem Erişilebilirlik ekranına ilerledi ve servis listede görüldü; bu aşamada kapalıydı. Fiziksel cihazda tüm kontrol araçları ve canlı Grok akışı henüz test edilmedi.
+
+Otomatik cihaz testleri Android 16 / API 36 x86_64 emülatörde yapıldı. Diğer OEM cihazları ve Android 11–15 ayrıca denenmedi. **Gerçek xAI API anahtarı kullanılmadı:** canlı Grok bağlantısı, canlı görüntü anlama ve canlı Grok → telefon uçtan uca akışı çalıştırılamadı. Protokol testlerindeki model yanıtları MockWebServer ile sentetiktir; Android eylemleri gerçek emülatör API'leriyle test edildi.
 
 ## Ölçülen sonuçlar
 
@@ -23,7 +25,7 @@ Emülatör testleri: ana ekran/API alanı, Keystore şifreleme geri okuması, ge
 | # | Senaryo | Gerçek sonuç |
 |---|---|---|
 | 1 | APK derlemesi | Başarılı. Gerçek APK, wrapper ve kaynaklar teslim edildi. |
-| 2 | Android'de açılış | Emülatörde başarılı; fiziksel telefon: **Çalıştırılamadı**. |
+| 2 | Android'de açılış | Emülatörde başarılı. RedMagic 11 Air fiziksel telefonda USB geliştirici kurulumu ve ana activity açılışı başarılı; tarayıcıdan kurulum Play Protect engeline takıldı. |
 | 3 | Ana ekran | UIAutomator ve görsel inceleme başarılı; `evidence/home.png`. |
 | 4 | Anahtar girişi | API metin alanının varlığı doğrulandı; Keystore kaydetme/okuma ayrı Android testiyle geçti. Gerçek anahtar girilmedi. |
 | 5 | Grok bağlantı testi | Test düğmesi gerçek Responses API'ye bağlı; **canlı test çalıştırılamadı**. Yerel HTTP protokol/401/bağlantı kesilmesi testleri başarılı. |
