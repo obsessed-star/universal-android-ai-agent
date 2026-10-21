@@ -1,6 +1,10 @@
 # Universal Android AI Agent
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Güncel sürüm 0.2.2'dir; her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Güncel sürüm 0.2.3'dir; her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+
+## 0.2.3 — Arama döngüsü ve ajan ekranında bekleme
+
+Ekran her turda zaten gözlemlendiği için bulut modeline `find_element`, `get_ui_hierarchy`, `get_screen_text` ve `get_task_status` tekrar sunulmaz; bu araçlar MCP'de kullanılabilir. Tüm görevde gerçekten yürütülen araçların kısa kaydı konuşma geçmişi kısaltıldığında korunur. Bekleme sırasında hedef ekran değişmişse eski eylem uygulanmaz. Ajanın arayüzüne dönüldüğünde görev ekran metnini okumadan bekler; **Göreve dön** ajanı arka plana alır; hedef ekrana geçildiğinde görev devam eder. Durdur katmanı uygulama ekranından ayrı tutulur. Alt etiketlere dokunma gerektiğinde tıklanabilir üst öğe kullanılır. Kalıcı toplam 40 çağrı engeli kaldırılmıştır; toplam sayaç bilgi amaçlıdır, görev başına 12 adım / 4 dakika sınırı sürer.
 
 ## 0.2.2 — Onaysız gezinme ve Groq istek bütçesi
 

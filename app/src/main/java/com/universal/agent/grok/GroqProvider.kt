@@ -31,6 +31,7 @@ class GroqProvider(
         require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
         val choice = if(toolChoice is JSONObject) JSONObject().put("type", "function").put("function", JSONObject().put("name", toolChoice.getString("name"))) else toolChoice
         val messages = GroqProtocol.messages(input, instructions)
+        com.universal.agent.core.AgentState.debugLedger.value = messages.getJSONObject(0).optString("content").substringAfter("Executed tool receipts in order", "").take(1000)
         val body = JSONObject().put("model", model).put("messages", messages).put("tools", GroqProtocol.tools(tools))
             .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", 1000).put("temperature", 0)
         GroqRateBudget.awaitTurn(model, body.toString().length / 3L + 1000, onWait)

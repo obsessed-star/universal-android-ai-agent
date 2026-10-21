@@ -35,7 +35,7 @@ class DeviceAcceptanceTest {
         // Fresh installs may remain stopped until their first foreground activity is launched.
         device.wakeUp()
         SecureSettings(context).setupDone=true
-        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         device.wait(Until.hasObject(By.pkg("com.universal.agent")),5000)
         device.executeShellCommand("settings put secure enabled_accessibility_services com.universal.agent/.control.AgentAccessibilityService")
         device.executeShellCommand("settings put secure accessibility_enabled 1")
@@ -44,6 +44,7 @@ class DeviceAcceptanceTest {
         assertNotNull("Accessibility service must be connected", AgentAccessibilityService.instance)
         instrumentation.runOnMainSync { AgentController.stop(); LocalMcpServer.active?.stop() }
         device.pressHome()
+        device.wait(Until.gone(By.pkg("com.universal.agent").depth(0)),5000)
     }
     private fun service()=AgentAccessibilityService.instance!!
     private fun settingsScreen() {
@@ -53,7 +54,7 @@ class DeviceAcceptanceTest {
     }
     @Test fun appOpensAndApiEntryExists() {
         SecureSettings(context).setupDone=true
-        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),8000))
         device.findObject(By.text("Ayarlar")).click()
         assertTrue(device.wait(Until.hasObject(By.text("Groq / Chat Completions API")),5000))
@@ -118,6 +119,20 @@ class DeviceAcceptanceTest {
         val result=AndroidToolExecutor(service()).execute("launch_app",JSONObject().put("package","does.not.exist"))
         assertFalse(result.getBoolean("ok"));assertTrue(result.has("error"))
     }
+    @Test fun stopOverlayIsExcludedAndAgentForegroundIsDetected()=runBlocking {
+        settingsScreen()
+        withContext(Dispatchers.Main){service().showStop()}
+        try {
+            delay(300)
+            assertEquals("com.android.settings",withContext(Dispatchers.Main){service().snapshot().getString("package")})
+            assertFalse(withContext(Dispatchers.Main){service().agentInForeground()})
+            context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),5000))
+            delay(300)
+            assertTrue(withContext(Dispatchers.Main){service().agentInForeground()})
+            try {withContext(Dispatchers.Main){service().snapshot()};fail("Agent contents must not be read")} catch(e:IllegalStateException){assertTrue(e.message.orEmpty().contains("Ajan ekranı"))}
+        }finally{withContext(Dispatchers.Main){service().hideStop()}}
+    }
     @Test fun rejectingApprovalCancelsWithoutClicking()=runBlocking {
         settingsScreen()
         val before=withContext(Dispatchers.Main){service().snapshot().toString()}
@@ -130,7 +145,7 @@ class DeviceAcceptanceTest {
     @Test fun safDocumentWriteReadbackAndList()=runBlocking {
         device.executeShellCommand("mkdir -p /sdcard/Documents")
         val prefs=SecureSettings(context);prefs.setupDone=true
-        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),8000))
         device.findObject(By.text("Ayarlar")).click()
         androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))

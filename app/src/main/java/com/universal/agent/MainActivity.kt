@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         OutlinedButton(onClick={AgentController.stop(); LocalMcpServer.active?.stop()}, enabled=running || LocalMcpServer.active!=null) { Text("Durdur") }
                     }
                     if(running) Text("Bir görev çalışıyor. Yeni görev için önce Durdur'a dokun.",style=MaterialTheme.typography.bodySmall)
+                    if(running) TextButton(onClick={moveTaskToBack(true)}) { Text("Göreve dön") }
                     if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
                     if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
                     if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Universal Agent • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
@@ -223,7 +224,7 @@ class MainActivity : ComponentActivity() {
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
                 busy=true;scope.launch {
                     try {
-                        check(settings.requests<40){"Yerel istek sınırı doldu"};settings.requests++
+                        settings.requests++
                         val def=ToolCatalog.all.first{it.name=="get_device_info"}
                         val apiProvider=ProviderFactory.prepare(settings);model=settings.model
                         val response=apiProvider.respond(JSONArray().put(JSONObject().put("role","user").put("content","Call get_device_info. This is a tool protocol connectivity test.")),JSONArray().put(def.function()),"Return exactly one tool call.",JSONObject().put("type","function").put("name","get_device_info"))
@@ -235,6 +236,6 @@ class MainActivity : ComponentActivity() {
             }) {Text(if(busy) "Bekleniyor…" else "Bağlantıyı test et")}
         }
         Text(api, style=MaterialTheme.typography.bodySmall)
-        Text("Yerel istek sayısı: ${settings.requests}/40. Test ve görev çağrıları sayılır; gerçek ücretsiz hak değildir.",style=MaterialTheme.typography.bodySmall)
+        Text("Toplam yerel istek sayısı: ${settings.requests}. Görev başına en fazla 12 adım; bu sayaç gerçek kalan kotayı göstermez.",style=MaterialTheme.typography.bodySmall)
     }
 }

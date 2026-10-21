@@ -1,0 +1,10 @@
+RedMagic 11 Air / Android 16; installed version 0.2.3 code 5.
+Provider: Groq. Saved model: openai/gpt-oss-120b.
+Controlled task: open general Settings, scroll down twice in its list, inspect and finish; do not change settings.
+Live task: 19:24:11 -> 19:25:17 local Europe/Istanbul, 2026-10-21.
+Tool receipt sequence: swipe, tap, swipe, swipe, finish_task.
+Cloud requests for this run: 5 (total counter 46 -> 51); running=false at finish.
+Final screen independently inspected: com.android.settings/.homepage.SettingsHomepageActivity, main Settings list scrolled to Apps, Battery, Storage, Location, Security, Accounts, Google, System, About phone.
+No gesture confirmation appeared. Stop overlay disappeared on completion. No setting was changed.
+Earlier 20b attempts failed/repeated scrolling; they are not counted as successful acceptance. The user's earlier full original task was not supplied and is not claimed verified.
+Phone photos and credentials were not included in repository evidence.

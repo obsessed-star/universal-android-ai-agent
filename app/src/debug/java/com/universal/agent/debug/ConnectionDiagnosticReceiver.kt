@@ -21,6 +21,27 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData("enabled=$enabled; connected=${com.universal.agent.control.AgentAccessibilityService.instance!=null}; running=${AgentState.running.value}")
             return
         }
+        if(intent.action == "com.universal.agent.debug.READ_DIAGNOSTICS") {
+            val settings=SecureSettings(context)
+            setResultCode(Activity.RESULT_OK)
+            setResultData(JSONObject().put("provider",settings.providerId).put("model",settings.model)
+                .put("requests",settings.requests).put("cloudMode",settings.taskUsesCloud)
+                .put("running",AgentState.running.value).put("status",AgentState.status.value)
+                .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
+                .put("history",JSONArray(AgentState.history.value.take(25))).toString())
+            return
+        }
+        if(intent.action == "com.universal.agent.debug.RUN_NAVIGATION_TEST") {
+            if(AgentState.running.value) { setResultData("A task is already running"); return }
+            intent.getStringExtra("model")?.takeIf { it in com.universal.agent.grok.GroqModels.toolModels }?.let { SecureSettings(context).model=it }
+            com.universal.agent.core.AgentController.start(context,
+                "Telefonun genel ayarlar ekranını aç. Ayarlar listesinde aşağı doğru iki kez kaydır. Son ekranı inceleyip finish_task ile bitir. Ayarları değiştirme, hiçbir kişisel uygulamayı açma.", true)
+            setResultCode(Activity.RESULT_OK);setResultData("Navigation test started")
+            return
+        }
+        if(intent.action == "com.universal.agent.debug.STOP_TASK") {
+            com.universal.agent.core.AgentController.stop();setResultCode(Activity.RESULT_OK);return
+        }
         if(intent.action !in setOf("com.universal.agent.debug.TEST_CONNECTION", "com.universal.agent.debug.LIST_MODELS")) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
@@ -32,7 +53,6 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                     if(settings.providerId=="groq" && settings.model !in models) settings.model=com.universal.agent.grok.GroqModels.recommend(models)
                     pending.setResultCode(Activity.RESULT_OK);pending.setResultData("selected=${settings.model}; models="+models.joinToString(","));return@launch
                 }
-                check(settings.requests < 40) { "Yerel istek sınırı doldu" }
                 val provider = ProviderFactory.prepare(settings) { settings.requests += 1 }
                 val def = ToolCatalog.all.first { it.name == "get_device_info" }
                 val response = withTimeout(8000) {

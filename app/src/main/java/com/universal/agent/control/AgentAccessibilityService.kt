@@ -11,6 +11,7 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.security.ApprovalGate
@@ -35,7 +36,7 @@ class AgentAccessibilityService : AccessibilityService() {
         stopView = button
         getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
         ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
     }
     fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
@@ -54,9 +55,19 @@ class AgentAccessibilityService : AccessibilityService() {
     override fun onDestroy() { detach(); super.onDestroy() }
     fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
+    private fun applicationRoot(): AccessibilityNodeInfo {
+        val appWindow = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }
+        val root = appWindow?.root ?: rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
+        check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
+        return root
+    }
+    fun agentInForeground(): Boolean = windows.any {
+        it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) && it.root?.packageName?.toString() == packageName
+    }
+
     fun snapshot(): JSONObject {
         check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }
-        val root = rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
+        val root = applicationRoot()
         val pkg = root.packageName?.toString().orEmpty()
         check(pkg != packageName) { "Ajanın kendi ekranı okunmaz. Başka bir uygulamaya geçin." }
         val items = JSONArray()
@@ -79,11 +90,11 @@ class AgentAccessibilityService : AccessibilityService() {
         }
         walk(root, "0", 0)
         val dm = resources.displayMetrics
-        return JSONObject().put("package", pkg).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
+        return JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
     }
     fun resolve(id: String): AccessibilityNodeInfo {
         require(id.matches(Regex("0(\\.\\d+)*"))) { "Geçersiz öğe kimliği" }
-        var node = rootInActiveWindow ?: error("Ekran okunamıyor")
+        var node = applicationRoot()
         id.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
         check(!node.isPassword) { "Şifre alanı kontrol edilmez" }
         return node
@@ -94,6 +105,7 @@ class AgentAccessibilityService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
     }
     suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean = suspendCancellableCoroutine { cont ->
+        applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
         val dm = resources.displayMetrics
         require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
         val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }

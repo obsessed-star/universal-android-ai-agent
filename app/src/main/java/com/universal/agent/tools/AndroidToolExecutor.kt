@@ -98,7 +98,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                 "tap" -> {
                     val id = args.optString("id")
                     val accepted = if (id.isNotBlank()) {
-                        val n = service.resolve(id)
+                        var n = service.resolve(id)
+                        while(!n.isClickable && n.parent != null) n = n.parent
                         n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Dokunma sistem tarafından kabul edilmedi" }; result.put("accepted", true).put("verified", false)
@@ -114,7 +115,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                         "wifi" -> Settings.ACTION_WIFI_SETTINGS; "display" -> Settings.ACTION_DISPLAY_SETTINGS
                         "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS; "apps" -> Settings.ACTION_APPLICATION_SETTINGS
                         else -> error("Desteklenmeyen ayarlar bölümü")
-                    }; launch(Intent(action)); result.put("verified", false)
+                    }; launch(Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); result.put("verified", false)
                 }
                 "list_installed_apps" -> {
                     val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)

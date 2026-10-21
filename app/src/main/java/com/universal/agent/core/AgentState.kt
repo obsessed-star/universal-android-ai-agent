@@ -13,6 +13,8 @@ object AgentState {
     val api = MutableStateFlow("Henüz test edilmedi")
     val mcp = MutableStateFlow("Kapalı • Yalnızca yerel bağlantı")
     val history = MutableStateFlow<List<String>>(emptyList())
+    val debugLedger = MutableStateFlow("")
+    val debugPlan = MutableStateFlow("")
     fun log(text: String) {
         status.value = text
         val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())

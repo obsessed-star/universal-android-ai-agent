@@ -6,7 +6,13 @@ import org.json.JSONObject
 /** Normalized local agent history -> Groq Chat Completions protocol. No xAI fields on this API. */
 object GroqProtocol {
     fun messages(input: JSONArray, instructions: String): JSONArray {
-        val out = JSONArray().put(JSONObject().put("role", "system").put("content", instructions + "\nFresh screen rows are [id,text,description,[left,top,right,bottom],flags]. Flags c=clickable,e=editable,s=scrollable,k=checked,p=password. The screen is already supplied; do not reread it without a reason. Use one function call per turn. Old history is shortened to save quota."))
+        val executed = (0 until input.length()).map { input.getJSONObject(it) }.filter {
+            it.optString("type") == "function_call_output" && runCatching { JSONObject(it.optString("output")).optBoolean("ok") }.getOrDefault(false)
+        }.mapNotNull { result -> (0 until input.length()).map { input.getJSONObject(it) }.firstOrNull {
+            it.optString("type") == "function_call" && it.optString("call_id") == result.optString("call_id")
+        }?.optString("name") }
+        val ledger = "\nExecuted tool receipts in order (entire task, including compacted history): " + executed.joinToString(", ") + ". Do not redo these steps just because old messages were compacted. Failed/skipped actions are excluded. A receipt alone does not prove task completion."
+        val out = JSONArray().put(JSONObject().put("role", "system").put("content", instructions + "\nFresh screen rows are [id,text,description,[left,top,right,bottom],flags]. Flags c=clickable,e=editable,s=scrollable,k=checked,p=password. The screen is already supplied; do not reread it without a reason. Use one function call per turn. Old history is shortened to save quota." + ledger))
         val calls = (0 until input.length()).filter { input.optJSONObject(it)?.optString("type") == "function_call" }
         val keepFrom = calls.takeLast(3).firstOrNull() ?: 0
         val screens = (0 until input.length()).filter { input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED SCREEN DATA:") == true }

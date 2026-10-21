@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="13" failures="0" errors="0" skipped="0" time="80.066" timestamp="2026-10-21T16:25:54" hostname="localhost">
+  <testsuite name="com.universal.agent.DeviceAcceptanceTest" tests="13" failures="0" errors="0" skipped="0" time="77.763" timestamp="2026-10-21T16:25:54" hostname="localhost">
+    <properties>
+      <property name="device" value="shorts_monitor_api36(AVD) - 16" />
+      <property name="flavor" value="" />
+      <property name="project" value=":app" />
+    </properties>
+    <testcase name="mcpHttpAuthOriginAndRealDeviceTool" classname="com.universal.agent.DeviceAcceptanceTest" time="4.765" />
+    <testcase name="rejectingApprovalCancelsWithoutClicking" classname="com.universal.agent.DeviceAcceptanceTest" time="6.789" />
+    <testcase name="keystoreRoundtripAndNoPlaintextAtRest" classname="com.universal.agent.DeviceAcceptanceTest" time="2.447" />
+    <testcase name="capturesRealScreenWithAccessibilityApi" classname="com.universal.agent.DeviceAcceptanceTest" time="3.968" />
+    <testcase name="navigationTapAndSwipeDoNotAskForApproval" classname="com.universal.agent.DeviceAcceptanceTest" time="5.604" />
+    <testcase name="invalidActionIsNotSuccess" classname="com.universal.agent.DeviceAcceptanceTest" time="5.049" />
+    <testcase name="localAgentVerifiesAndCanStop" classname="com.universal.agent.DeviceAcceptanceTest" time="6.906" />
+    <testcase name="unsupportedLocalTaskDoesNotOpenSettings" classname="com.universal.agent.DeviceAcceptanceTest" time="2.879" />
+    <testcase name="readsRealUiHierarchyAndOpensSettingsThroughTool" classname="com.universal.agent.DeviceAcceptanceTest" time="4.107" />
+    <testcase name="stopOverlayIsExcludedAndAgentForegroundIsDetected" classname="com.universal.agent.DeviceAcceptanceTest" time="5.708" />
+    <testcase name="appOpensAndApiEntryExists" classname="com.universal.agent.DeviceAcceptanceTest" time="4.571" />
+    <testcase name="startWithoutServiceExplainsAndOpensSystemSettings" classname="com.universal.agent.DeviceAcceptanceTest" time="7.34" />
+    <testcase name="safDocumentWriteReadbackAndList" classname="com.universal.agent.DeviceAcceptanceTest" time="17.63" />
+  </testsuite>
+</testsuites>
