@@ -12,6 +12,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskBudgetTest {
+    @Test fun complexTasksAllow120StepsWithinTwentyMinutes() {
+        assertEquals(120,com.universal.agent.core.AgentLimits.MAX_STEPS)
+        assertEquals(20*60*1000L,com.universal.agent.core.AgentLimits.TIMEOUT_MS)
+    }
     @Test fun localModeOnlyAcceptsNavigation() {
         assertEquals("general",LocalTaskPlanner.section("Telefonun ayarlarını aç."))
         assertEquals("bluetooth",LocalTaskPlanner.section("Bluetooth ayarlarını aç"))

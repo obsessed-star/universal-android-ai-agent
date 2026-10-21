@@ -1,5 +1,17 @@
 # Test sonuçları — 21 Ekim 2026
 
+## 0.2.4 güncellemesi
+
+- Görev sınırı **120 adım / 20 dakika**. Fiziksel RedMagic cihazında yeni APK kuruldu; canlı görev günlüğünde `2/120` görüldü. Groq kota ve hız sınırları değişmez.
+- Son JVM çalıştırması: **42 test, 0 başarısızlık**; derleme ve lint başarılı.
+- Android 16 emülatörü: **15/15 test geçti**. Testler kişisel telefonun anahtarını veya erişilebilirlik ayarlarını değiştirmeden ayrı cihazda çalıştırıldı.
+- Hızlı durdur/yeniden başlat akışındaki foreground-service başlangıç yarışı düzeltildi. Son görev durumu ve sınırlı geçmiş şifreli saklanır; kesilen görev otomatik sürdürülmez.
+- Kaynak kimlikleriyle hedef çözümleme, tıklanabilir üst öğe/önizleme bağlantısı, taze UI ağacı, yalnızca sayısal hesap makinesi sonuçlarını okuyabilme ve aynı pencerede sınırlı tuş dizileri eklendi. Pencere/hedef değişirse dizi durur.
+- Canlı Groq + fiziksel cihaz testinde Ayarlar arayüzünden ana ekran duvar kâğıdı değişti; ana ekran kimliği değişirken kilit ekranı kimliği korundu. Kullanıcı doğru kamera fotoğrafının göründüğünü doğruladı. Ajan işlemden sonra gereksiz gezinip döngü korumasına takıldığı için bu deneme uçtan uca ajan başarısı olarak sayılmadı.
+- Önceki çok uygulamalı denemede hesap makinesinde `137 × 24 = 3288` okundu ve otomatik döndürme `0 → 1 → 0` doğrulandı. Deneme önceki 24 adım sınırında kesildi; tamamlandı sayılmadı. 120 adımlık tekrar denemesi hedef ayar yerine geri gezinmeye başladığı için altıncı adımda elle durduruldu; otomatik döndürme başlangıç değerinde kaldı. Genel çok uygulamalı görev başarısı henüz doğrulanmadı.
+
+Aşağıdaki bölüm ilk 0.1.0 sürümünün tarihsel kabul kaydıdır; güncel sonuçlar yukarıdadır.
+
 Sürüm: 0.1.0, `com.universal.agent`, Android 11+; debug APK.
 
 **Fiziksel cihaz güncellemesi:** Kullanıcının RedMagic 11 Air (NX799J, Android 16 / API 36) telefonunda tarayıcıdan APK kurulumu Play Protect tarafından engellendi. Kullanıcının yetkilendirdiği USB geliştirici bağlantısıyla aynı APK için `adb install -r` **Success**, ana activity için `am start -W` **Status: ok** döndürdü; kurulu paket ve öndeki activity ayrıca doğrulandı. Play Protect ayarları değiştirilmedi. Kullanıcı kurulum sihirbazından sistem Erişilebilirlik ekranına ilerledi ve servis listede görüldü; bu aşamada kapalıydı. Fiziksel cihazda tüm kontrol araçları ve canlı Grok akışı henüz test edilmedi.

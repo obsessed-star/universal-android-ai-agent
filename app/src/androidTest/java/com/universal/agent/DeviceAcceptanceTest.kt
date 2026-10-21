@@ -66,6 +66,15 @@ class DeviceAcceptanceTest {
         assertFalse(context.getSharedPreferences("settings",0).getString("secret_groq","")!!.contains("test-only-secret-value"))
         settings.saveKey("");assertEquals("",settings.readKey())
     }
+    @Test fun taskJournalRoundtripIsEncrypted() {
+        val settings=SecureSettings(context)
+        try {
+            val record="{\"status\":\"private-task-journal-test\"}"
+            settings.saveTaskRecord(record)
+            assertEquals(record,settings.readTaskRecord())
+            assertFalse(context.getSharedPreferences("settings",0).getString("task_record","")!!.contains("private-task-journal-test"))
+        }finally{AgentState.persist()}
+    }
     @Test fun startWithoutServiceExplainsAndOpensSystemSettings() {
         // Isolated emulator only: simulate the disconnected state reported on the phone.
         device.executeShellCommand("settings delete secure enabled_accessibility_services")
@@ -173,6 +182,18 @@ class DeviceAcceptanceTest {
         assertFalse(AgentState.running.value);assertTrue(AgentState.history.value.any{it.contains("Doğrulandı:")})
         withContext(Dispatchers.Main){AgentController.start(context,"Bluetooth ayarlarını aç",false);AgentController.stop()}
         delay(300);assertFalse(AgentState.running.value)
+    }
+    @Test fun stoppedOldTaskDoesNotOverwriteNewTask()=runBlocking {
+        withContext(Dispatchers.Main) {
+            AgentController.start(context,"Bluetooth ayarlarını aç",false)
+            AgentController.stop()
+            AgentController.start(context,"Telefonun ayarlarını aç",false)
+        }
+        delay(150)
+        assertFalse(AgentState.status.value.contains("kullanıcı tarafından durduruldu"))
+        delay(2400)
+        assertFalse(AgentState.running.value)
+        assertTrue(AgentState.status.value.startsWith("Doğrulandı:"))
     }
     @Test fun mcpHttpAuthOriginAndRealDeviceTool()=runBlocking {
         val server=LocalMcpServer();server.start()

@@ -4,7 +4,7 @@ Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması.
 
 ## 0.2.3 — Arama döngüsü ve ajan ekranında bekleme
 
-Ekran her turda zaten gözlemlendiği için bulut modeline `find_element`, `get_ui_hierarchy`, `get_screen_text` ve `get_task_status` tekrar sunulmaz; bu araçlar MCP'de kullanılabilir. Tüm görevde gerçekten yürütülen araçların kısa kaydı konuşma geçmişi kısaltıldığında korunur. Bekleme sırasında hedef ekran değişmişse eski eylem uygulanmaz. Ajanın arayüzüne dönüldüğünde görev ekran metnini okumadan bekler; **Göreve dön** ajanı arka plana alır; hedef ekrana geçildiğinde görev devam eder. Durdur katmanı uygulama ekranından ayrı tutulur. Alt etiketlere dokunma gerektiğinde tıklanabilir üst öğe kullanılır. Kalıcı toplam 40 çağrı engeli kaldırılmıştır; toplam sayaç bilgi amaçlıdır, görev başına 12 adım / 4 dakika sınırı sürer.
+Ekran her turda zaten gözlemlendiği için bulut modeline `find_element`, `get_ui_hierarchy`, `get_screen_text` ve `get_task_status` tekrar sunulmaz; bu araçlar MCP'de kullanılabilir. Tüm görevde gerçekten yürütülen araçların kısa kaydı konuşma geçmişi kısaltıldığında korunur. Bekleme sırasında hedef ekran değişmişse eski eylem uygulanmaz. Ajanın arayüzüne dönüldüğünde görev ekran metnini okumadan bekler; **Göreve dön** ajanı arka plana alır; hedef ekrana geçildiğinde görev devam eder. Durdur katmanı uygulama ekranından ayrı tutulur. Alt etiketlere dokunma gerektiğinde tıklanabilir üst öğe kullanılır. Kalıcı toplam 40 çağrı engeli kaldırılmıştır; toplam sayaç bilgi amaçlıdır, görev başına 120 adım / 20 dakika sınırı uygulanır. Sağlayıcının kota ve hız sınırları ayrıca geçerlidir. Aynı pencerede önceden görülen en fazla sekiz tuş `tap_sequence` ile işlenebilir; pencere veya hedef değişirse kalan dokunmalar durdurulur.
 
 ## 0.2.2 — Onaysız gezinme ve Groq istek bütçesi
 
@@ -70,7 +70,7 @@ Dokunma, uzun basma ve kaydırma kullanıcının isteğiyle ayrıca onaylanmaz. 
 
 **Internet** yalnızca xAI istemcisi ve isteğe bağlı yerel MCP için. **Bildirim** görev durdurma için. **SAF** yalnızca seçilen klasöre kullanıcı tarafından verilen erişimdir; tüm dosyalar izni yoktur. Kamera, mikrofon, SMS, root veya yönetici izni istenmez.
 
-Anahtar ve MCP token ekranları `FLAG_SECURE` ile korunur; varsayılan Android yedekleme kapalıdır. İşlem geçmişi bellektedir, uygulama süreci bitince silinir. “Anahtarı ve yerel ayarları sil” saklı anahtarı/tercihleri siler. Kaldırma uygulamanın özel verilerini siler; seçtiğiniz klasördeki belgeleri silmez. MCP token kopyalama kullanılırsa pano OS/diğer yetkili uygulamalar tarafından okunabilir; oturumu kapatmak tokenı geçersiz yapar.
+Anahtar ve MCP token ekranları `FLAG_SECURE` ile korunur; varsayılan Android yedekleme kapalıdır. Son görev durumu ve sınırlı işlem geçmişi Keystore anahtarıyla şifrelenerek saklanır. Süreç kesilirse önceki görevin kesildiği gösterilir; görev otomatik olarak devam etmez. Kullanıcının başlattığı görev boyunca görünür bir foreground service çalışır. “Anahtarı ve yerel ayarları sil” saklı anahtarı/tercihleri siler. Kaldırma uygulamanın özel verilerini siler; seçtiğiniz klasördeki belgeleri silmez. MCP token kopyalama kullanılırsa pano OS/diğer yetkili uygulamalar tarafından okunabilir; oturumu kapatmak tokenı geçersiz yapar.
 
 ## MCP kullanımı
 

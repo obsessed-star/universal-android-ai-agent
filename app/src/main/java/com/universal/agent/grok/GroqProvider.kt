@@ -20,6 +20,8 @@ class GroqProvider(
     private val onWait: (Long) -> Unit = {}
 ) : AiProvider {
     @Volatile private var active: Call? = null
+    private var nextEstimate = 4000L
+    override suspend fun awaitReady() { GroqRateBudget.awaitTurn(model,nextEstimate,onWait) }
     override fun cancel() { active?.cancel() }
     override suspend fun models(): List<String> {
         val data = request("/models", null).getJSONArray("data")
@@ -34,7 +36,8 @@ class GroqProvider(
         com.universal.agent.core.AgentState.debugLedger.value = messages.getJSONObject(0).optString("content").substringAfter("Executed tool receipts in order", "").take(1000)
         val body = JSONObject().put("model", model).put("messages", messages).put("tools", GroqProtocol.tools(tools))
             .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", 1000).put("temperature", 0)
-        GroqRateBudget.awaitTurn(model, body.toString().length / 3L + 1000, onWait)
+        nextEstimate=body.toString().length / 3L + 1000
+        GroqRateBudget.awaitTurn(model,nextEstimate,onWait)
         beforeRequest()
         return GroqProtocol.normalize(request("/chat/completions", body))
     }

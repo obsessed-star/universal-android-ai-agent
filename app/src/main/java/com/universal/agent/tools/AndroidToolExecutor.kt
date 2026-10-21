@@ -42,7 +42,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
         try {
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
-            if (name in gated) {
+            val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
+                com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))
+            }
+            if (name in gated && !navigationSearch) {
                 val before = service.snapshot().toString()
                 val summary = when (name) {
                     "tap" -> if(args.optString("id").isNotBlank()) {
@@ -98,11 +101,40 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                 "tap" -> {
                     val id = args.optString("id")
                     val accepted = if (id.isNotBlank()) {
-                        var n = service.resolve(id)
+                        val nodes=service.snapshot().getJSONArray("nodes")
+                        val canonicalId=com.universal.agent.control.UiElements.find(nodes,id)?.getString("id") ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
+                        val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
+                        result.put("actionId",actualId)
+                        var n = service.resolve(actualId)
+                        val bounds=android.graphics.Rect().also { n.getBoundsInScreen(it) }
                         while(!n.isClickable && n.parent != null) n = n.parent
-                        n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                        n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
+                            (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Dokunma sistem tarafından kabul edilmedi" }; result.put("accepted", true).put("verified", false)
+                }
+                "tap_sequence" -> {
+                    val initial=service.snapshot()
+                    val originalNodes=initial.getJSONArray("nodes")
+                    val requested=args.getJSONArray("ids")
+                    val targets=(0 until requested.length()).map { com.universal.agent.control.UiElements.find(originalNodes,requested.getString(it)) ?: error("Dizi hedefi bulunamadı veya belirsiz: ${requested.getString(it)}") }
+                    val receipts=JSONArray()
+                    for(target in targets) {
+                        val current=try { service.snapshot() } catch(e:CancellationException) { throw e } catch(e:Exception) {
+                            result.put("sequenceStopped",e.message ?: "Ekran okunamadı; kalan dokunmalar yapılmadı")
+                            break
+                        }
+                        if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId")) { result.put("sequenceStopped","Pencere değişti; kalan dokunmalar yapılmadı");break }
+                        val selector=target.optString("viewId").takeIf { it.isNotBlank() } ?: target.getString("id")
+                        val now=com.universal.agent.control.UiElements.find(current.getJSONArray("nodes"),selector)
+                        if(now==null || now.optString("text")!=target.optString("text") || now.optString("description")!=target.optString("description")) { result.put("sequenceStopped","Hedef değişti veya belirsiz; kalan dokunmalar yapılmadı");break }
+                        val tapped=execute("tap",JSONObject().put("id",now.getString("id")))
+                        if(!tapped.optBoolean("ok")) { result.put("sequenceStopped",tapped.optString("error"));break }
+                        delay(180)
+                        receipts.put(JSONObject().put("label",(now.optString("text")+" "+now.optString("description")).trim()).put("readOnlyState",com.universal.agent.core.DeviceObservation.capture(service)))
+                    }
+                    result.put("ok",receipts.length()>0).put("completed",receipts.length()).put("requested",requested.length()).put("actions",receipts).put("verified",false)
+                    result.put("targetLabel",(0 until receipts.length()).joinToString(" → ") { receipts.getJSONObject(it).getString("label") })
                 }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Uzun basma iptal edildi" }; result.put("verified", false) }
                 "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), 450)) { "Kaydırma iptal edildi" }; result.put("verified", false) }

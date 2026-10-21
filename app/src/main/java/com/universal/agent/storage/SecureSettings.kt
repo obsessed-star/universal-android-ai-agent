@@ -28,6 +28,17 @@ class SecureSettings(context: Context) {
         prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
+    fun saveTaskRecord(value: String) {
+        require(value.length<=64000)
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }
+        prefs.edit().putString("task_record",Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
+            .putString("task_record_iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)).apply()
+    }
+    fun readTaskRecord(): String {
+        val value=prefs.getString("task_record",null) ?: return ""
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,Base64.decode(prefs.getString("task_record_iv",""),Base64.NO_WRAP))) }
+        return String(cipher.doFinal(Base64.decode(value,Base64.NO_WRAP)),Charsets.UTF_8)
+    }
     fun readKey(): String {
         val scoped = prefs.contains("secret_$providerId")
         val secret = prefs.getString(if(scoped) "secret_$providerId" else "secret", null) ?: return ""
@@ -47,7 +58,7 @@ class SecureSettings(context: Context) {
         set(value) { require(value in setOf("groq", "xai")); prefs.edit().putString("provider", value).apply() }
     val providerLabel get() = if(providerId == "groq") "Groq" else "xAI Grok"
     var model: String
-        get() = if(providerId == "groq") prefs.getString("model_groq", "openai/gpt-oss-20b")!! else prefs.getString("model", "grok-4.7")!!
+        get() = if(providerId == "groq") prefs.getString("model_groq", "openai/gpt-oss-120b")!! else prefs.getString("model", "grok-4.7")!!
         set(value) { prefs.edit().putString(if(providerId == "groq") "model_groq" else "model", value.trim()).apply() }
     var setupDone: Boolean
         get() = prefs.getBoolean("setup", false)

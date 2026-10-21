@@ -58,6 +58,7 @@ class AgentAccessibilityService : AccessibilityService() {
     private fun applicationRoot(): AccessibilityNodeInfo {
         val appWindow = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }
         val root = appWindow?.root ?: rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
+        check(root.refresh()) { "Etkin pencere artık erişilebilir değil" }
         check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
         return root
     }
@@ -73,10 +74,11 @@ class AgentAccessibilityService : AccessibilityService() {
         val items = JSONArray()
         var count = 0
         fun walk(node: AccessibilityNodeInfo, path: String, depth: Int) {
+            if(!node.refresh()) return
             if (count >= 180 || depth > 24 || !node.isVisibleToUser) return
             val bounds = Rect().also { node.getBoundsInScreen(it) }
             // Passwords and editable values are never included in cloud observations.
-            val hidden = node.isPassword || node.isEditable
+            val hidden = com.universal.agent.security.UiRedaction.hide(node.isPassword,node.isEditable,pkg,node.viewIdResourceName.orEmpty(),node.text?.toString().orEmpty())
             val text = if (hidden) "[gizli alan]" else node.text?.toString().orEmpty().take(220)
             val desc = if (hidden) "" else node.contentDescription?.toString().orEmpty().take(160)
             if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
@@ -89,13 +91,27 @@ class AgentAccessibilityService : AccessibilityService() {
             for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, "$path.$i", depth + 1) }
         }
         walk(root, "0", 0)
+        for(i in 0 until items.length()) {
+            val item=items.getJSONObject(i)
+            item.put("actionId",UiActionTargets.resolve(items,item.getString("id"),(64*resources.displayMetrics.density).toInt()))
+        }
         val dm = resources.displayMetrics
         return JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
     }
     fun resolve(id: String): AccessibilityNodeInfo {
-        require(id.matches(Regex("0(\\.\\d+)*"))) { "Geçersiz öğe kimliği" }
+        val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
+            UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Öğe kimliği bulunamadı veya birden fazla öğeyle eşleşti; güncel satır id/actionId değerini kullanın")
         var node = applicationRoot()
-        id.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
+        val expected=UiElements.find(snapshot().getJSONArray("nodes"),id)
+        val resource=expected?.optString("viewId").orEmpty()
+        if(resource.isNotBlank()) {
+            val candidates=node.findAccessibilityNodeInfosByViewId(resource).filter { it.refresh() && it.isVisibleToUser }
+            val b=expected!!.getJSONArray("bounds")
+            val matched=candidates.filter { candidate -> val r=Rect().also { candidate.getBoundsInScreen(it) }; r.left==b.getInt(0) && r.top==b.getInt(1) && r.right==b.getInt(2) && r.bottom==b.getInt(3) }
+            if(matched.size==1) { check(!matched.single().isPassword);return matched.single() }
+        }
+        path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
+        check(node.refresh()) { "Öğe artık erişilebilir değil" }
         check(!node.isPassword) { "Şifre alanı kontrol edilmez" }
         return node
     }

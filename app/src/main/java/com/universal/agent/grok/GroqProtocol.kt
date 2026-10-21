@@ -10,9 +10,13 @@ object GroqProtocol {
             it.optString("type") == "function_call_output" && runCatching { JSONObject(it.optString("output")).optBoolean("ok") }.getOrDefault(false)
         }.mapNotNull { result -> (0 until input.length()).map { input.getJSONObject(it) }.firstOrNull {
             it.optString("type") == "function_call" && it.optString("call_id") == result.optString("call_id")
-        }?.optString("name") }
+        }?.let { call ->
+            val data=JSONObject(result.getString("output"))
+            val context=listOf(data.optString("sourcePackage"),data.optString("targetLabel")).filter { it.isNotBlank() }.joinToString(" / ")
+            call.optString("name") + if(context.isNotBlank()) "[$context]" else ""
+        } }
         val ledger = "\nExecuted tool receipts in order (entire task, including compacted history): " + executed.joinToString(", ") + ". Do not redo these steps just because old messages were compacted. Failed/skipped actions are excluded. A receipt alone does not prove task completion."
-        val out = JSONArray().put(JSONObject().put("role", "system").put("content", instructions + "\nFresh screen rows are [id,text,description,[left,top,right,bottom],flags]. Flags c=clickable,e=editable,s=scrollable,k=checked,p=password. The screen is already supplied; do not reread it without a reason. Use one function call per turn. Old history is shortened to save quota." + ledger))
+        val out = JSONArray().put(JSONObject().put("role", "system").put("content", instructions + "\nFresh screen rows are [id,text,description,[left,top,right,bottom],flags,viewId,actionId]. Flags c=clickable,e=editable,s=scrollable,k=checked,p=password. The screen is already supplied; do not reread it without a reason. Use one function call per turn. Old history is shortened to save quota." + ledger))
         val calls = (0 until input.length()).filter { input.optJSONObject(it)?.optString("type") == "function_call" }
         val keepFrom = calls.takeLast(3).firstOrNull() ?: 0
         val screens = (0 until input.length()).filter { input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED SCREEN DATA:") == true }
@@ -57,9 +61,10 @@ object GroqProtocol {
         for(i in 0 until minOf(nodes.length(), 50)) {
             val n = nodes.getJSONObject(i)
             val flags = buildString { if(n.optBoolean("clickable")) append('c');if(n.optBoolean("editable")) append('e');if(n.optBoolean("scrollable")) append('s');if(n.optBoolean("checked")) append('k');if(n.optBoolean("password")) append('p') }
-            rows.put(JSONArray().put(n.getString("id")).put(n.optString("text").take(100)).put(n.optString("description").take(80)).put(n.getJSONArray("bounds")).put(flags))
+            rows.put(JSONArray().put(n.getString("id")).put(n.optString("text").take(100)).put(n.optString("description").take(80)).put(n.getJSONArray("bounds")).put(flags).put(n.optString("viewId").substringAfter(":id/")).put(n.optString("actionId",n.getString("id"))))
         }
         return JSONObject().put("package", screen.getString("package")).put("width", screen.getInt("width")).put("height", screen.getInt("height")).put("rows", rows).put("truncated", nodes.length() > 50)
+            .put("readOnlyState",screen.optJSONObject("readOnlyState") ?: JSONObject()).put("changedSinceStart",screen.optJSONObject("changedSinceStart") ?: JSONObject())
     }
     fun tools(definitions: JSONArray): JSONArray = JSONArray().also { tools ->
         for(i in 0 until definitions.length()) {

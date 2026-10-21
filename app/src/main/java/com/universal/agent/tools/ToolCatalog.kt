@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 data class ToolDef(val name: String, val description: String, val fields: Map<String, String> = emptyMap(), val required: List<String> = fields.keys.toList()) {
     fun schema(): JSONObject = JSONObject().put("type", "object").put("properties", JSONObject().also { p ->
-        fields.forEach { (key, type) -> p.put(key, JSONObject().put("type", type)) }
+        fields.forEach { (key, type) -> p.put(key, JSONObject().put("type", type).also { if(type=="array") it.put("items",JSONObject().put("type","string")).put("minItems",1).put("maxItems",8) }) }
     }).put("required", JSONArray(required)).put("additionalProperties", false)
     fun mcp() = JSONObject().put("name", name).put("description", description).put("inputSchema", schema())
     fun function() = JSONObject().put("type", "function").put("name", name).put("description", description).put("parameters", schema())
@@ -20,9 +20,10 @@ object ToolCatalog {
         ToolDef("get_screen", "Capture redacted resized screenshot with explicit physical consent. Prefer UI hierarchy first."),
         ToolDef("find_element", "Find visible elements by text or description.", mapOf("text" to "string")),
         ToolDef("tap", "Tap current element id, or coordinates if id is empty. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
+        ToolDef("tap_sequence", "Press 1-8 controls already visible in ONE unchanged window, e.g. calculator keys. Prefer unique viewId names from screen rows. Stops if window or target changes. Never batch navigation across screens.",mapOf("ids" to "array")),
         ToolDef("long_press", "Long press coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer")),
         ToolDef("swipe", "Swipe between screen coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer")),
-        ToolDef("type_text", "Set nonpassword editable element text. User must approve.", mapOf("id" to "string", "text" to "string")),
+        ToolDef("type_text", "Set nonpassword editable text. Known Android Settings search fields execute directly; other text writes require approval.", mapOf("id" to "string", "text" to "string")),
         ToolDef("press_back", "Android back navigation; does not confirm dialogs."),
         ToolDef("press_home", "Return to Android home."),
         ToolDef("launch_app", "Launch an installed launchable package.", mapOf("package" to "string")),
@@ -44,10 +45,11 @@ object ToolCatalog {
         def.required.forEach { require(args.has(it) && !args.isNull(it)) { "Eksik parametre: $it" } }
         def.fields.forEach { (key, type) -> if (args.has(key)) {
             val value = args.get(key)
-            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; else -> value is String }) { "Geçersiz parametre türü: $key" }
+            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; "array" -> value is JSONArray && value.length() in 1..8 && (0 until value.length()).all { value.get(it) is String && value.getString(it).length in 1..150 }; else -> value is String }) { "Geçersiz parametre türü: $key" }
             if (value is String) require(value.length <= 16000) { "Parametre çok uzun" }
         } }
         if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Öğe kimliği veya x,y gerekli" }
+        if(name == "finish_task" && args.optBoolean("verified")) require(args.getString("summary").isNotBlank() && args.getString("evidence").isNotBlank()) { "Başarı için özet ve gözlenen kanıt gerekli" }
         return def
     }
 }

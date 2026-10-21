@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         // Prevent this app's credential/approval UI appearing in screenshots or recent-app previews.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         settings = SecureSettings(this)
+        AgentState.attach(this)
         setContent { AgentApp() }
     }
     override fun onResume() {
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity() {
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
                 0 -> Text("Android 11 ve üzeri. Root, Termux veya bilgisayar bağlantısı gerekmez. Yerel denemeyle ayarları açabilir; Grok ile daha genel görevler deneyebilirsin.")
-                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Görüntü aktarımı isteğe bağlıdır ve her görüntü için onay istenir. Dokunma, yazma ve dosya değişiklikleri de ayrı onaylanır. Her zaman durdurabilirsin.")
+                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Görüntü aktarımı isteğe bağlıdır ve her görüntü için onay istenir. Dokunma ve kaydırma ek onay istemez. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ve görüntü aktarımı ayrıca onaylanır. Her zaman durdurabilirsin.")
                 2 -> {
                     Text("Android ayarlarında Universal Agent servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik ayarlarını aç") }
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
                     if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
                     if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
                     if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Universal Agent • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
-                    if(confirmCloud) AlertDialog(onDismissRequest={confirmCloud=false}, title={Text("${settings.providerLabel} görevini başlat")}, text={Text("Bu görevde görünen ekran metinleri ve komutun ${settings.providerLabel} API'ye gönderilir. Kişisel içerik bulunan uygulamaları önce kapat. Ücretsiz hak uygulamadan ölçülemez; istekler hesabının koşullarına tabidir. En fazla 12 adım ve 4 dakika. Dokunma ve kaydırma ayrıca onay istemez. Metin/dosya yazma ve görüntü aktarımı ayrıca onaylanır.")}, confirmButton={TextButton(onClick={confirmCloud=false; AgentController.start(this@MainActivity, command, true)}){Text("Bu görevi onayla")}}, dismissButton={TextButton(onClick={confirmCloud=false}){Text("Vazgeç")}})
+                    if(confirmCloud) AlertDialog(onDismissRequest={confirmCloud=false}, title={Text("${settings.providerLabel} görevini başlat")}, text={Text("Bu görevde görünen ekran metinleri ve komutun ${settings.providerLabel} API'ye gönderilir. Kişisel içerik bulunan uygulamaları önce kapat. Ücretsiz hak uygulamadan ölçülemez; istekler hesabının koşullarına tabidir. En fazla 120 adım ve 20 dakika. Dokunma ve kaydırma ayrıca onay istemez. Metin/dosya yazma ve görüntü aktarımı ayrıca onaylanır.")}, confirmButton={TextButton(onClick={confirmCloud=false; AgentController.start(this@MainActivity, command, true)}){Text("Bu görevi onayla")}}, dismissButton={TextButton(onClick={confirmCloud=false}){Text("Vazgeç")}})
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F))) { Text(status, Modifier.padding(18.dp), style=MaterialTheme.typography.bodyLarge) }
                     Text("İşlem geçmişi", style=MaterialTheme.typography.titleMedium)
                     if(history.isEmpty()) Text("Henüz görev yok. İlk yerel denemeni başlat.", color=MaterialTheme.colorScheme.secondary)
@@ -161,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick=reopenSetup) {Text("Kurulum kılavuzunu aç")}
                     var clearDialog by remember { mutableStateOf(false) }
                     OutlinedButton(onClick={clearDialog=true}) {Text("Anahtarı ve yerel ayarları sil")}
-                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı ve tercihler silinecek. Klasördeki dosyalar silinmez.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
+                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı ve tercihler silinecek. Klasördeki dosyalar silinmez.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); AgentState.clearLocalState(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
                 } else {
                     Text("Yerel MCP", style=MaterialTheme.typography.titleLarge)
                     Text("Aynı telefondaki yetkilendirdiğin istemciler için. İnternete açılmaz. Oturum açıkken ekran verisine erişilebilir; dokunma ve kaydırma onaysızdır; yazma ve görüntü aktarımı onay gerektirir. Grok bu adrese doğrudan bağlanmaz.")

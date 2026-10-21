@@ -15,6 +15,7 @@ import org.json.JSONObject
 /** Debug builds only. DUMP permission restricts invocation to authorized developer tools/system. */
 class ConnectionDiagnosticReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        AgentState.attach(context)
         if(intent.action == "com.universal.agent.debug.CONTROL_STATUS") {
             val enabled=android.provider.Settings.Secure.getString(context.contentResolver,android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains("com.universal.agent/")
             setResultCode(Activity.RESULT_OK)
@@ -41,6 +42,19 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
         }
         if(intent.action == "com.universal.agent.debug.STOP_TASK") {
             com.universal.agent.core.AgentController.stop();setResultCode(Activity.RESULT_OK);return
+        }
+        if(intent.action == "com.universal.agent.debug.READ_UI") {
+            try {
+                setResultData(com.universal.agent.control.AgentAccessibilityService.instance?.snapshot()?.toString() ?: "Service not connected")
+                setResultCode(Activity.RESULT_OK)
+            } catch(e:Exception) { setResultData(e.message);setResultCode(Activity.RESULT_CANCELED) }
+            return
+        }
+        if(intent.action == "com.universal.agent.debug.RUN_USER_TASK") {
+            val goal=runCatching { String(android.util.Base64.decode(intent.getStringExtra("goal_b64").orEmpty(),android.util.Base64.DEFAULT),Charsets.UTF_8) }.getOrDefault("")
+            if(goal.isBlank() || goal.length > 3000 || AgentState.running.value) { setResultData("Invalid goal or task already running");return }
+            com.universal.agent.core.AgentController.start(context,goal,true)
+            setResultCode(Activity.RESULT_OK);setResultData("User task started");return
         }
         if(intent.action !in setOf("com.universal.agent.debug.TEST_CONNECTION", "com.universal.agent.debug.LIST_MODELS")) return
         val pending = goAsync()
