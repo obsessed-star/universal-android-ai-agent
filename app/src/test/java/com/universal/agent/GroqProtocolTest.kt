@@ -47,9 +47,9 @@ class GroqProtocolTest {
         val input=JSONArray().put(JSONObject().put("role","user").put("content","goal"))
         repeat(8){i ->input.put(JSONObject().put("type","function_call").put("call_id","c$i").put("name","press_back").put("arguments","{}"));input.put(JSONObject().put("type","function_call_output").put("call_id","c$i").put("output","ok"))}
         val messages=GroqProtocol.messages(input,"")
-        assertEquals(8,messages.length());assertEquals("goal",messages.getJSONObject(1).getString("content"))
-        assertEquals("c5",messages.getJSONObject(2).getJSONArray("tool_calls").getJSONObject(0).getString("id"))
-        for(i in listOf(2,4,6)) assertEquals(messages.getJSONObject(i).getJSONArray("tool_calls").getJSONObject(0).getString("id"),messages.getJSONObject(i+1).getString("tool_call_id"))
+        assertEquals(6,messages.length());assertEquals("goal",messages.getJSONObject(1).getString("content"))
+        assertEquals("c6",messages.getJSONObject(2).getJSONArray("tool_calls").getJSONObject(0).getString("id"))
+        for(i in listOf(2,4)) assertEquals(messages.getJSONObject(i).getJSONArray("tool_calls").getJSONObject(0).getString("id"),messages.getJSONObject(i+1).getString("tool_call_id"))
     }
     @Test fun compactsLargeUiAndKeepsDynamicIds() {
         val nodes=JSONArray();repeat(100){i->nodes.put(JSONObject().put("id","0.$i").put("text","x".repeat(200)).put("description","desc").put("bounds",JSONArray(listOf(1,2,3,4))).put("clickable",true))}
@@ -71,4 +71,7 @@ class GroqProtocolTest {
         assertTrue(GroqProvider.errorMessage(429,"{}").contains("otomatik tekrar"))
     }
     @Test fun limitedResponseIsNotSuccess() {assertThrows(IllegalStateException::class.java){GroqProtocol.normalize(JSONObject("""{"choices":[{"finish_reason":"length","message":{"content":"incomplete"}}]}"""))}}
+    @Test fun reasoningOnlyResponseIsNotCompletedOrExecuted() {
+        assertThrows(IllegalStateException::class.java) { GroqProtocol.normalize(JSONObject("""{"choices":[{"finish_reason":"stop","message":{"content":null,"reasoning":"not visible output"}}]}""")) }
+    }
 }

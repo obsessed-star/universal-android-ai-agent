@@ -39,7 +39,7 @@ class ScreenProgressTest {
             input.put(JSONObject().put("type","function_call").put("call_id","c$i").put("name",if(i<2) "swipe" else "tap").put("arguments","{}"))
             input.put(JSONObject().put("type","function_call_output").put("call_id","c$i").put("output",JSONObject().put("ok",i<2).toString()))
         }
-        val content=GroqProtocol.messages(input,"").getJSONObject(0).getString("content")
-        assertTrue(content.contains("swipe, swipe."));assertFalse(content.contains("swipe, swipe, tap"))
+        val content=GroqProtocol.messages(input,"").getJSONObject(1).getString("content")
+        assertTrue(content.endsWith("[\"swipe\",\"swipe\"]"));assertFalse(content.contains("\"tap\""))
     }
 }

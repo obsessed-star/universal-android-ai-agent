@@ -1,3 +1,13 @@
+# 0.2.5 Orbit — geliştirme doğrulaması (22 Ekim 2026)
+
+- `testDebugUnitTest`: 57 test, 0 başarısızlık. Token bütçesi varken iki ardışık istekte ek bekleme olmadığı; yetersiz token için yalnızca eksik miktarın ve geçen zamanın hesaba katıldığı; 429 Retry-After ve günlük istek sıfırlanmasının korunduğu; seçilen 120B modelinin değiştirilmediği test edildi. Bunlar sahte HTTP sunucusu ve deterministik saat girdileriyle yapılan testlerdir.
+- `connectedDebugAndroidTest`: Android 16/API36 emülatörde 20/20 geçti. OCR motoru, ekran kimlikleri, yanlış Ayarlar alt sayfasını sürdürmeme, 429 sonrası ilerleme/taze gözlem, beklerken durdurma ve bağlantısız hizmetten başlatma açıklaması dahil. Kişisel telefonda instrumentation çalıştırılmadı.
+- `assembleDebug` ve `lintDebug` başarılı. Lint uyarıları gizlenmedi.
+- Fiziksel RedMagic üzerinde canlı Groq 120B, 15 Görev Atlama Kuponu sonucunu gözledi. Yeni yedek anahtara şifreli geçişten sonra canlı model yanıtı alındı.
+- Geliştirici görsel ADB denetiminde: 240 Düşsel Çekirdek; Layla 250 puan deneme kademesi; Chou yan ödülleri ve kalıcı Yıldız Döven kostümü; karnaval 16. seviye ödülleri; ücretsiz üyelik ödülleri; ücretsiz mağaza sandığı; ücretsiz çarktan 50 Sihir Tozu; 10 Yıllık Serüven unvanı alındı. Gün yenilenince ayrıca giriş ödülleri toplandı (kupon toplamı30, Layla330, karnaval seviye17). Özel fotoğraflar ve oyun ekranları repoya eklenmedi.
+- Bu elle denetlenmiş alımlar, ajanın tüm oyunu kendi başına tamamladığına kanıt değildir. Son ödül taraması USB kesildiği için eksik; tüm alınabilir ödüller doğrulanmış değildir. Yeni hız sürümünün fiziksel cihaz hızı ve karmaşık genel görev başarısı henüz ölçülmedi. Oyun içinde ajan süreci kapanması da gözlendi; nedeni henüz doğrulanmadı.
+
+Aşağıdaki bölüm eski sürümlerin tarihsel kaydıdır.
 # Test sonuçları — 21 Ekim 2026
 
 ## 0.2.4 güncellemesi

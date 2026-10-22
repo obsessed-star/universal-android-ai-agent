@@ -8,7 +8,7 @@ import java.util.Locale
 
 object AgentState {
     private var journal: com.universal.agent.storage.SecureSettings? = null
-    fun clearLocalState() { journal=null;history.value=emptyList();status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="" }
+    fun clearLocalState() { journal=null;history.value=emptyList();lastCommand.value="";status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="" }
     fun attach(context: android.content.Context) {
         if(journal!=null) return
         val storage=com.universal.agent.storage.SecureSettings(context.applicationContext)
@@ -17,12 +17,14 @@ object AgentState {
             val lines=saved.optJSONArray("history") ?: org.json.JSONArray()
             history.value=(0 until lines.length()).map { lines.getString(it) }
             status.value=saved.optString("status",status.value)
+            lastCommand.value=saved.optString("goal")
             if(saved.optBoolean("running")) status.value="Önceki görev süreç kapanınca kesildi; otomatik eylem yapılmadı. Son durum: "+status.value
         }
         journal=storage
         persist()
     }
-    fun persist() { runCatching { journal?.saveTaskRecord(org.json.JSONObject().put("running",running.value).put("status",status.value.take(2000)).put("history",org.json.JSONArray(history.value.take(40).map { it.take(1000) })).toString()) } }
+    fun persist() { runCatching { journal?.saveTaskRecord(org.json.JSONObject().put("goal",lastCommand.value.take(3000)).put("running",running.value).put("status",status.value.take(2000)).put("history",org.json.JSONArray(history.value.take(40).map { it.take(1000) })).toString()) } }
+    val lastCommand=MutableStateFlow("")
     val connected = MutableStateFlow(false)
     val running = MutableStateFlow(false)
     val status = MutableStateFlow("Hazır • Bir görev başlatın")

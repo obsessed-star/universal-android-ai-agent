@@ -1,0 +1,63 @@
+package com.universal.agent.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Task-scoped observations, never a model declaration of successful completion. */
+class TaskMemory {
+    private val apps=linkedMapOf<String,JSONObject>()
+    private val changes=ArrayDeque<JSONObject>()
+    private val rewardReceipts=linkedSetOf<String>()
+    private var proposedPlan=JSONObject()
+
+    fun acceptPlan(name:String,args:JSONObject) {
+        val current=args.getString("task_step")
+        val remaining=args.getJSONArray("remaining_steps")
+        require(current.isNotBlank() && current.length<=400) { "Geçerli alt görev planı gerekli" }
+        require(remaining.length()<=12 && (0 until remaining.length()).all {
+            remaining.get(it) is String && remaining.getString(it).isNotBlank() && remaining.getString(it).length<=300
+        }) { "Kalan alt görev planı geçersiz" }
+        require(name!="finish_task" || !args.optBoolean("verified") || remaining.length()==0) { "Doğrulanmamış alt görevler varken başarı bildirilemez" }
+        proposedPlan=JSONObject().put("currentSubgoal",current).put("remainingAfterCurrent",JSONArray(remaining.toString()))
+        args.remove("task_step");args.remove("remaining_steps")
+    }
+
+    fun observe(screen:JSONObject) {
+        val pkg=screen.getString("package")
+        val nodes=screen.getJSONArray("nodes")
+        val texts=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filterNot { it.optBoolean("password") }
+            .flatMap { listOf(it.optString("text"),it.optString("description")) }
+            .filter { it.isNotBlank() && it!="[gizli alan]" }.distinct()
+        val remembered=JSONArray();var size=0
+        texts.filter { text->Regex("alındı|toplandı|alınan ödül|ödülleri? kazand|elde etti|tebrikler|reward.{0,20}(claimed|received|obtained)|congratulations",RegexOption.IGNORE_CASE).containsMatchIn(text) }
+            .forEach { rewardReceipts.add(it.take(160)) }
+        while(rewardReceipts.size>12) rewardReceipts.remove(rewardReceipts.first())
+        for(text in texts) {
+            val value=text.take(100)
+            if(size+value.length>1000 || remembered.length()>=32) break
+            remembered.put(value);size+=value.length
+        }
+        apps.remove(pkg)
+        apps[pkg]=JSONObject().put("package",pkg).put("observedText",remembered)
+        while(apps.size>6) apps.remove(apps.keys.first())
+    }
+
+    fun recordChanges(step:Int,action:String,before:JSONObject,after:JSONObject) {
+        val delta=DeviceObservation.changes(before,after)
+        if(delta.length()==0) return
+        changes.addLast(JSONObject().put("step",step).put("action",action).put("changes",delta))
+        while(changes.size>16) changes.removeFirst()
+    }
+
+    fun context(currentPackage:String?=null):JSONObject=JSONObject().put("modelProposedPlan",JSONObject(proposedPlan.toString()))
+        .put("lastObservedApps",JSONArray(apps.filterKeys { it!=currentPackage }.values.toList())).put("observedStateTransitions",JSONArray(changes.toList()))
+        .put("observedRewardReceipts",JSONArray(rewardReceipts.toList()))
+    fun hasRewardReceipt()=rewardReceipts.isNotEmpty()
+    companion object {
+        fun requiresRewardReceipt(goal:String):Boolean {
+            val normalized=goal.lowercase(java.util.Locale.ROOT)
+            return (normalized.contains("ödül") && normalized.contains("topla")) ||
+                (normalized.contains("reward") && (normalized.contains("collect") || normalized.contains("claim")))
+        }
+    }
+}

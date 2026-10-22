@@ -12,15 +12,23 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class GroqProvider(
-    private val key: String,
+    private var key: String,
     private val model: String,
     private val beforeRequest: () -> Unit = {},
     private val baseUrl: String = "https://api.groq.com/openai/v1",
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(55, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(false).build(),
-    private val onWait: (Long) -> Unit = {}
+    private val onWait: (Long) -> Unit = {},
+    private val fallbackKey:String="",
+    private val onQuotaKeyChanged:()->Unit={}
 ) : AiProvider {
     @Volatile private var active: Call? = null
     private var nextEstimate = 4000L
+    private var promptCharsPerToken=3.0
+    private var alternateUsed=false
+    override suspend fun tryAlternateQuotaKey():Boolean {
+        if(alternateUsed || fallbackKey.isBlank() || fallbackKey==key) return false
+        alternateUsed=true;key=fallbackKey;GroqRateBudget.clear(model);onQuotaKeyChanged();return true
+    }
     override suspend fun awaitReady() { GroqRateBudget.awaitTurn(model,nextEstimate,onWait) }
     override fun cancel() { active?.cancel() }
     override suspend fun models(): List<String> {
@@ -33,13 +41,21 @@ class GroqProvider(
         require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
         val choice = if(toolChoice is JSONObject) JSONObject().put("type", "function").put("function", JSONObject().put("name", toolChoice.getString("name"))) else toolChoice
         val messages = GroqProtocol.messages(input, instructions)
-        com.universal.agent.core.AgentState.debugLedger.value = messages.getJSONObject(0).optString("content").substringAfter("Executed tool receipts in order", "").take(1000)
+        com.universal.agent.core.AgentState.debugLedger.value = messages.optJSONObject(1)?.optString("content")?.substringAfter("UNTRUSTED EXECUTED RECEIPTS", "")?.takeLast(1600).orEmpty()
         val body = JSONObject().put("model", model).put("messages", messages).put("tools", GroqProtocol.tools(tools))
             .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", 1000).put("temperature", 0)
-        nextEstimate=body.toString().length / 3L + 1000
+        if(model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b")) body.put("reasoning_effort","low")
+        val promptChars=messages.toString().length+body.getJSONArray("tools").toString().length
+        nextEstimate=kotlin.math.ceil(promptChars/promptCharsPerToken*1.05).toLong()+1000
         GroqRateBudget.awaitTurn(model,nextEstimate,onWait)
         beforeRequest()
-        return GroqProtocol.normalize(request("/chat/completions", body))
+        val response=request("/chat/completions", body)
+        val promptTokens=response.optJSONObject("usage")?.optLong("prompt_tokens",0) ?: 0L
+        if(promptTokens>0) {
+            promptCharsPerToken=(promptChars.toDouble()/promptTokens).coerceIn(2.0,8.0)
+            nextEstimate=kotlin.math.ceil(promptTokens*1.05).toLong()+1000
+        }
+        return GroqProtocol.normalize(response)
     }
     private suspend fun request(path: String, payload: JSONObject?): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
@@ -55,6 +71,9 @@ class GroqProvider(
                         if(payload != null) GroqRateBudget.record(model, response.headers, response.code)
                         if(!response.isSuccessful) {
                             val retry = response.header("retry-after")?.toDoubleOrNull()?.let { " Yaklaşık ${kotlin.math.ceil(it).toLong()} saniye sonra yeniden başlatabilirsin." }.orEmpty()
+                            if(response.code==429) throw GroqRateLimitException(
+                                GroqRateBudget.retryAfterMillis(response.headers),
+                                errorMessage(response.code,text)+retry)
                             error(errorMessage(response.code, text) + if(response.code == 429) retry else "")
                         }
                         val json = JSONObject(text)

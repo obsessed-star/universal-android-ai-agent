@@ -30,6 +30,9 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     val approval by lazy { ApprovalGate(this) }
     private var stopView: android.widget.Button? = null
+    private val screenReader=lazy { LocalScreenReader() }
+    private var visualFrame:JSONObject?=null
+    private var visualAt=0L
     fun showStop() {
         if(stopView != null) return
         val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
@@ -52,7 +55,7 @@ class AgentAccessibilityService : AccessibilityService() {
         approval.cancel(); hideStop()
     }
     override fun onUnbind(intent: android.content.Intent?): Boolean { detach(); return super.onUnbind(intent) }
-    override fun onDestroy() { detach(); super.onDestroy() }
+    override fun onDestroy() { detach();if(screenReader.isInitialized()) screenReader.value.close(); super.onDestroy() }
     fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     private fun applicationRoot(): AccessibilityNodeInfo {
@@ -96,7 +99,37 @@ class AgentAccessibilityService : AccessibilityService() {
             item.put("actionId",UiActionTargets.resolve(items,item.getString("id"),(64*resources.displayMetrics.density).toInt()))
         }
         val dm = resources.displayMetrics
-        return JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
+        val screen=JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
+        visualFrame?.takeIf { it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
+            val ocr=frame.getJSONArray("nodes")
+            for(i in 0 until ocr.length()) items.put(ocr.getJSONObject(i))
+            screen.put("observationMode","on-device OCR").put("width",frame.getInt("width")).put("height",frame.getInt("height"))
+        }
+        return screen
+    }
+    suspend fun observe(forceVisual:Boolean=false):JSONObject {
+        val initial=snapshot()
+        val nodes=initial.getJSONArray("nodes")
+        val native=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filter { it.optString("source")!="ocr" }
+        val sparse=native.size<5 && native.none { it.optBoolean("password") || it.optBoolean("editable") }
+        if(!sparse) return initial
+        if(!forceVisual && initial.optString("observationMode")=="on-device OCR") return initial
+        val age=android.os.SystemClock.elapsedRealtime()-visualAt
+        if(age in 0..600) kotlinx.coroutines.delay(601-age)
+        val bitmap=screenshot()
+        // Do not recognize our own floating stop control as a button in the target app.
+        stopView?.let { view ->
+            val point=IntArray(2);view.getLocationOnScreen(point)
+            android.graphics.Canvas(bitmap).drawRect(point[0].toFloat(),point[1].toFloat(),(point[0]+view.width).toFloat(),(point[1]+view.height).toFloat(),android.graphics.Paint().apply { color=android.graphics.Color.BLACK })
+        }
+        val width=bitmap.width;val height=bitmap.height
+        val recognized=screenReader.value.read(bitmap)
+        val current=snapshot()
+        check(current.optString("package")==initial.optString("package") && current.optInt("windowId")==initial.optInt("windowId")) { "Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı" }
+        visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
+            .put("width",width).put("height",height).put("nodes",recognized)
+        visualAt=android.os.SystemClock.elapsedRealtime()
+        return snapshot()
     }
     fun resolve(id: String): AccessibilityNodeInfo {
         val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
@@ -138,7 +171,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 val buffer = result.hardwareBuffer
                 try {
                     val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Görüntü oluşturulamadı")
-                    val bitmap = hw.copy(Bitmap.Config.ARGB_8888, false)
+                    val bitmap = hw.copy(Bitmap.Config.ARGB_8888, true)
                     hw.recycle()
                     if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()
                 } catch (e: Exception) { if (cont.isActive) cont.resumeWithException(e) } finally { buffer.close() }

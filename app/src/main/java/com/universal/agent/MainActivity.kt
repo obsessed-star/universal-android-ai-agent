@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         AgentState.connected.value = AgentAccessibilityService.instance != null
     }
     @Composable private fun AgentApp() {
-        val colors = darkColorScheme(primary = Color(0xFFA8F0CD), onPrimary = Color(0xFF06372B), background = Color(0xFF0B1020), surface = Color(0xFF151D30), secondary = Color(0xFFBAC7EA))
+        val colors = darkColorScheme(primary = Color(0xFFE5E5E5), onPrimary = Color(0xFF181818), background = Color(0xFF1B1B1B), surface = Color(0xFF242424), secondary = Color(0xFFAAAAAA))
         MaterialTheme(colorScheme = colors) {
             var setup by remember { mutableStateOf(!settings.setupDone) }
             Surface(Modifier.fillMaxSize()) {
@@ -73,15 +73,15 @@ class MainActivity : ComponentActivity() {
         val titles = listOf("Telefonunla yeni bir çalışma şekli", "Kontrol sende", "Android kontrolünü etkinleştir", "Yapay zekâ bağlantısını kur", "İlk görevin hazır")
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("UNIVERSAL  /  AGENT", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            Text("Universal Android AI Agent", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Orbit", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text("Yapay zekâ ile telefonunu kontrol et.", color = MaterialTheme.colorScheme.secondary)
             LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
                 0 -> Text("Android 11 ve üzeri. Root, Termux veya bilgisayar bağlantısı gerekmez. Yerel denemeyle ayarları açabilir; Grok ile daha genel görevler deneyebilirsin.")
-                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Görüntü aktarımı isteğe bağlıdır ve her görüntü için onay istenir. Dokunma ve kaydırma ek onay istemez. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ve görüntü aktarımı ayrıca onaylanır. Her zaman durdurabilirsin.")
+                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır ve her aktarım için onay istenir. Dokunma ve kaydırma ek onay istemez. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ve görüntü aktarımı ayrıca onaylanır. Her zaman durdurabilirsin.")
                 2 -> {
-                    Text("Android ayarlarında Universal Agent servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
+                    Text("Android ayarlarında Orbit servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik ayarlarını aç") }
                     Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Durdurma bildirimi izni") }
                     val connected by AgentState.connected.collectAsState()
@@ -97,7 +97,19 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun Home(reopenSetup: () -> Unit) {
-        var tab by remember { mutableIntStateOf(0) }
+        var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+        if(page!=0) {
+            LegacyHome(reopenSetup,page) {page=0}
+            return
+        }
+        SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
+        com.universal.agent.ui.OrbitTaskScreen(settings,
+            onStart={command,cloud->AgentController.start(this@MainActivity,command,cloud)},
+            onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
+            onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+    }
+    @Composable private fun LegacyHome(reopenSetup: () -> Unit,initialTab:Int,onBack:()->Unit) {
+        var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
         SideEffect { if(tab>0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         val running by AgentState.running.collectAsState()
         val connected by AgentState.connected.collectAsState()
@@ -107,12 +119,10 @@ class MainActivity : ComponentActivity() {
         val mcp by AgentState.mcp.collectAsState()
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.padding(horizontal=24.dp, vertical=20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("UNIVERSAL", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                Text("Android AI Agent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Yapay zekâ ile telefonunu kontrol et.", color = MaterialTheme.colorScheme.secondary)
+                TextButton(onClick=onBack){Text("‹  Orbit",style=MaterialTheme.typography.titleLarge)}
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Görev", "Ayarlar", "Araçlar").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={tab=i}, label={Text(label)}) }
+                listOf("Görev", "Ayarlar", "Araçlar").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={if(i==0)onBack() else tab=i}, label={Text(label)}) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if(tab == 0) {
@@ -145,7 +155,7 @@ class MainActivity : ComponentActivity() {
                     if(running) TextButton(onClick={moveTaskToBack(true)}) { Text("Göreve dön") }
                     if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
                     if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
-                    if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Universal Agent • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
+                    if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Orbit • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
                     if(confirmCloud) AlertDialog(onDismissRequest={confirmCloud=false}, title={Text("${settings.providerLabel} görevini başlat")}, text={Text("Bu görevde görünen ekran metinleri ve komutun ${settings.providerLabel} API'ye gönderilir. Kişisel içerik bulunan uygulamaları önce kapat. Ücretsiz hak uygulamadan ölçülemez; istekler hesabının koşullarına tabidir. En fazla 120 adım ve 20 dakika. Dokunma ve kaydırma ayrıca onay istemez. Metin/dosya yazma ve görüntü aktarımı ayrıca onaylanır.")}, confirmButton={TextButton(onClick={confirmCloud=false; AgentController.start(this@MainActivity, command, true)}){Text("Bu görevi onayla")}}, dismissButton={TextButton(onClick={confirmCloud=false}){Text("Vazgeç")}})
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F))) { Text(status, Modifier.padding(18.dp), style=MaterialTheme.typography.bodyLarge) }
                     Text("İşlem geçmişi", style=MaterialTheme.typography.titleMedium)
@@ -216,7 +226,7 @@ class MainActivity : ComponentActivity() {
         }
         Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Anahtar Keystore ile kaydedildi • test edin"}.onFailure{AgentState.api.value="Anahtar kaydedilemedi"}}, enabled=key.isNotBlank() && !busy) {Text("Anahtarı güvenli kaydet")}
         Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("Görevlerde komut ve ekran metninin ${settings.providerLabel} servisine aktarılmasını kabul ediyorum.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        Text(if(settings.providerId=="groq") "Groq Free hesabındaki kota ve hız sınırlarını Console → Limits bölümünden kontrol et. Uygulama ücretli plana geçmez; 429 hatasında durur. Yerel sayaç gerçek kalan ücretsiz hak değildir." else "Ücretsiz bakiye doğrulanamaz. xAI Console → Billing: invoiced spending limit = $0 ve otomatik kredi yükleme kapalı olmalı. Yerel sayaç ödeme koruması değildir.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+        Text(if(settings.providerId=="groq") "Groq Free hesabındaki kota ve hız sınırlarını Console → Limits bölümünden kontrol et. Uygulama ücretli plana geçmez; 429 yanıtında verilen süreyi bekler; görev başına en fazla iki kez yeniden dener. Yerel sayaç gerçek kalan ücretsiz hak değildir." else "Ücretsiz bakiye doğrulanamaz. xAI Console → Billing: invoiced spending limit = $0 ve otomatik kredi yükleme kapalı olmalı. Yerel sayaç ödeme koruması değildir.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
         Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("Seçilen sağlayıcının hesap, kota ve kullanım koşullarını kontrol ettim.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it});Text("Gerekirse görüntü analizi kullan (her yakalamada ayrıca onay).",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         if(settings.providerId=="groq") Text("Varsayılan model metin ve ekran ağacı kullanır. Görüntü gerekiyorsa hesabında erişebildiğin qwen/qwen3.8-27b veya qwen/qwen3.6-27b modelini seç. Desteklenmeyen modelde görüntü aracı sunulmaz.",style=MaterialTheme.typography.bodySmall)
@@ -237,6 +247,6 @@ class MainActivity : ComponentActivity() {
             }) {Text(if(busy) "Bekleniyor…" else "Bağlantıyı test et")}
         }
         Text(api, style=MaterialTheme.typography.bodySmall)
-        Text("Toplam yerel istek sayısı: ${settings.requests}. Görev başına en fazla 12 adım; bu sayaç gerçek kalan kotayı göstermez.",style=MaterialTheme.typography.bodySmall)
+        Text("Toplam yerel istek sayısı: ${settings.requests}. Görev başına en fazla 120 adım; bu sayaç gerçek kalan kotayı göstermez.",style=MaterialTheme.typography.bodySmall)
     }
 }

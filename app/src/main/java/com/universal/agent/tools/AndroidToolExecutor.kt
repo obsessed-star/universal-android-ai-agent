@@ -102,7 +102,12 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                     val id = args.optString("id")
                     val accepted = if (id.isNotBlank()) {
                         val nodes=service.snapshot().getJSONArray("nodes")
-                        val canonicalId=com.universal.agent.control.UiElements.find(nodes,id)?.getString("id") ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
+                        val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
+                        val canonicalId=target.getString("id")
+                        if(target.optString("source")=="ocr") {
+                            val b=target.getJSONArray("bounds")
+                            service.gesture((b.getInt(0)+b.getInt(2))/2f,(b.getInt(1)+b.getInt(3))/2f)
+                        } else {
                         val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
                         result.put("actionId",actualId)
                         var n = service.resolve(actualId)
@@ -110,6 +115,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                         while(!n.isClickable && n.parent != null) n = n.parent
                         n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
                             (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
+                        }
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Dokunma sistem tarafından kabul edilmedi" }; result.put("accepted", true).put("verified", false)
                 }
@@ -118,6 +124,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                     val originalNodes=initial.getJSONArray("nodes")
                     val requested=args.getJSONArray("ids")
                     val targets=(0 until requested.length()).map { com.universal.agent.control.UiElements.find(originalNodes,requested.getString(it)) ?: error("Dizi hedefi bulunamadı veya belirsiz: ${requested.getString(it)}") }
+                    check(targets.none { it.optString("source")=="ocr" }) { "Görsel oyun menülerinde her dokunmadan sonra ekran yeniden okunmalı; tap kullanın" }
                     val receipts=JSONArray()
                     for(target in targets) {
                         val current=try { service.snapshot() } catch(e:CancellationException) { throw e } catch(e:Exception) {
@@ -141,17 +148,24 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                 "type_text" -> { check(service.setText(args.getString("id"), args.getString("text"))) { "Metin yazılamadı" }; result.put("verified", false) }
                 "press_back" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Geri eylemi başarısız" }
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Ana ekran eylemi başarısız" }
+                "wait" -> {delay(args.getLong("milliseconds"));result.put("verified",false)}
                 "open_settings" -> {
                     val action = when(args.getString("section")) {
                         "general" -> Settings.ACTION_SETTINGS; "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
                         "wifi" -> Settings.ACTION_WIFI_SETTINGS; "display" -> Settings.ACTION_DISPLAY_SETTINGS
                         "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS; "apps" -> Settings.ACTION_APPLICATION_SETTINGS
                         else -> error("Desteklenmeyen ayarlar bölümü")
-                    }; launch(Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); result.put("verified", false)
+                    }
+                    // OEM Settings often reuses a task with a different SubSettings fragment.
+                    // CLEAR_TOP alone can resume that old page instead of delivering this category.
+                    launch(Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    result.put("requestedSection",args.getString("section")).put("verified", false)
                 }
                 "list_installed_apps" -> {
                     val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                    result.put("apps", JSONArray(list.distinctBy { it.activityInfo.packageName }.map { JSONObject().put("package", it.activityInfo.packageName).put("label", it.loadLabel(service.packageManager).toString()) }))
+                    val query=args.optString("query").trim()
+                    result.put("apps", JSONArray(list.distinctBy { it.activityInfo.packageName }.map { JSONObject().put("package", it.activityInfo.packageName).put("label", it.loadLabel(service.packageManager).toString()) }
+                        .filter { query.isBlank() || it.getString("package").contains(query,true) || it.getString("label").contains(query,true) }))
                 }
                 "launch_app" -> {
                     val pkg = args.getString("package"); check(pkg != service.packageName) { "Ajan kendi izin/anahtar ekranını kontrol edemez" }

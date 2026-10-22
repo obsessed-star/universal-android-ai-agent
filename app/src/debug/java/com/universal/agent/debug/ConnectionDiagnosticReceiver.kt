@@ -16,6 +16,14 @@ import org.json.JSONObject
 class ConnectionDiagnosticReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AgentState.attach(context)
+        if(intent.action=="com.universal.agent.debug.GET_IMPORT_PUBLIC_KEY") {
+            setResultData(SecureSettings(context).importPublicKey());setResultCode(Activity.RESULT_OK);return
+        }
+        if(intent.action=="com.universal.agent.debug.IMPORT_BACKUP_KEY") {
+            try {SecureSettings(context).importEncryptedBackup(intent.getStringExtra("envelope").orEmpty());setResultCode(Activity.RESULT_OK);setResultData("Backup key encrypted and saved")}
+            catch(_:Exception) {setResultCode(Activity.RESULT_CANCELED);setResultData("Encrypted key import failed")}
+            return
+        }
         if(intent.action == "com.universal.agent.debug.CONTROL_STATUS") {
             val enabled=android.provider.Settings.Secure.getString(context.contentResolver,android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains("com.universal.agent/")
             setResultCode(Activity.RESULT_OK)
@@ -28,6 +36,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData(JSONObject().put("provider",settings.providerId).put("model",settings.model)
                 .put("requests",settings.requests).put("cloudMode",settings.taskUsesCloud)
                 .put("running",AgentState.running.value).put("status",AgentState.status.value)
+                .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
                 .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
                 .put("history",JSONArray(AgentState.history.value.take(25))).toString())
             return
@@ -50,9 +59,25 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             } catch(e:Exception) { setResultData(e.message);setResultCode(Activity.RESULT_CANCELED) }
             return
         }
+        if(intent.action=="com.universal.agent.debug.READ_OBSERVATION") {
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    pending.setResultData(withTimeout(8000) {service.observe(true)}.toString());pending.setResultCode(Activity.RESULT_OK)
+                } catch(e:Exception) {pending.setResultData(e.message);pending.setResultCode(Activity.RESULT_CANCELED)}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action == "com.universal.agent.debug.RUN_USER_TASK") {
             val goal=runCatching { String(android.util.Base64.decode(intent.getStringExtra("goal_b64").orEmpty(),android.util.Base64.DEFAULT),Charsets.UTF_8) }.getOrDefault("")
             if(goal.isBlank() || goal.length > 3000 || AgentState.running.value) { setResultData("Invalid goal or task already running");return }
+            val testModel=intent.getStringExtra("model")
+            if(testModel!=null) {
+                if(testModel !in com.universal.agent.grok.GroqModels.toolModels) { setResultData("Unknown tool model");return }
+                SecureSettings(context).model=testModel
+            }
             com.universal.agent.core.AgentController.start(context,goal,true)
             setResultCode(Activity.RESULT_OK);setResultData("User task started");return
         }

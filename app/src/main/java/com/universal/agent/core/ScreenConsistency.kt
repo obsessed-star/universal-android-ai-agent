@@ -3,6 +3,23 @@ package com.universal.agent.core
 import org.json.JSONObject
 
 object ScreenConsistency {
+    /** Detect a stuck scroll in its own pane; animations elsewhere are not progress. */
+    fun actionSignature(name:String,args:JSONObject,screen:JSONObject):String {
+        if(name!="swipe") return signature(screen)
+        val vertical=kotlin.math.abs(args.optInt("endY")-args.optInt("y"))>=kotlin.math.abs(args.optInt("endX")-args.optInt("x"))
+        val center=if(vertical) (args.optInt("x")+args.optInt("endX"))/2 else (args.optInt("y")+args.optInt("endY"))/2
+        val radius=if(vertical) screen.optInt("width")/8 else screen.optInt("height")/8
+        val nodes=screen.getJSONArray("nodes")
+        return screen.getString("package")+(0 until nodes.length()).map {nodes.getJSONObject(it)}.mapNotNull {n->
+            val bounds=n.optJSONArray("bounds") ?: return@mapNotNull null
+            val x=(bounds.getInt(0)+bounds.getInt(2))/2;val y=(bounds.getInt(1)+bounds.getInt(3))/2
+            if(kotlin.math.abs((if(vertical)x else y)-center)>radius) return@mapNotNull null
+            if(y<80 && n.optString("source")=="ocr") return@mapNotNull null
+            val text=(n.optString("text")+" "+n.optString("description")).trim()
+            if(text.isBlank()) return@mapNotNull null
+            "$text@${kotlin.math.round(x/64f)},${kotlin.math.round(y/64f)}"
+        }.sorted().joinToString("|")
+    }
     fun canExecute(name: String, before: JSONObject, after: JSONObject, args: JSONObject = JSONObject()): Boolean {
         if(before.optString("package") != after.optString("package")) return false
         if(before.optInt("windowId",-1) != after.optInt("windowId",-1)) return false
@@ -14,6 +31,11 @@ object ScreenConsistency {
             }
             val old=target(before) ?: return false
             val current=target(after) ?: return false
+            if(old.optString("source")=="ocr" || current.optString("source")=="ocr") {
+                if(old.optString("source")!=current.optString("source") || old.optString("text")!=current.optString("text")) return false
+                val a=old.getJSONArray("bounds");val b=current.getJSONArray("bounds")
+                return (0..3).all { kotlin.math.abs(a.getInt(it)-b.getInt(it))<=12 }
+            }
             return listOf("text", "description", "viewId", "bounds", "editable", "clickable", "actionId").all { old.opt(it)?.toString() == current.opt(it)?.toString() }
         }
         return signature(before) == signature(after)

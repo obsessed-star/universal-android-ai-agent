@@ -83,7 +83,14 @@ class DeviceAcceptanceTest {
         while(AgentAccessibilityService.instance!=null && System.currentTimeMillis()<deadline) Thread.sleep(100)
         assertNull(AgentAccessibilityService.instance)
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        val button=device.wait(Until.findObject(By.text("Görevi başlat")),8000)
+        device.waitForIdle();Thread.sleep(600)
+        val input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),8000)
+        assertNotNull(input);input.text="Telefonun ayarlarını aç"
+        device.waitForIdle()
+        assertTrue(device.wait(Until.hasObject(By.text("Telefonun ayarlarını aç")),5000))
+        // Compose exports the accessible label as a child of the clickable button.
+        // UiObject2.click taps its observed bounds, as the user does.
+        val button=device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),8000)
         assertNotNull(button);button.click()
         assertTrue(device.wait(Until.hasObject(By.text("Android kontrolü gerekli")),5000))
         device.findObject(By.text("Hizmet ayarlarını aç")).click()
@@ -96,10 +103,102 @@ class DeviceAcceptanceTest {
         val screen=executor.execute("get_ui_hierarchy",JSONObject()).getJSONObject("screen")
         assertEquals("com.android.settings",screen.getString("package"));assertTrue(screen.getJSONArray("nodes").length()>5)
     }
+    @Test fun openingDisplaySettingsDoesNotResumeThePreviousAccessibilitySubpage()=runBlocking {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertTrue("Accessibility contents must be visible before switching",device.wait(Until.hasObject(By.text("Magnification")),8000))
+        val opened=AndroidToolExecutor(service()).execute("open_settings",JSONObject().put("section","display"))
+        assertTrue(opened.toString(),opened.getBoolean("ok"))
+        assertTrue("Display contents must replace accessibility contents",device.wait(Until.hasObject(By.text("Brightness level")),8000))
+        delay(400)
+        val texts=withContext(Dispatchers.Main) { service().snapshot().getJSONArray("nodes") }.let { nodes->
+            (0 until nodes.length()).map { nodes.getJSONObject(it).optString("text") }
+        }
+        assertTrue(texts.toString(),texts.contains("Brightness level"))
+        assertFalse(texts.contains("Magnification"))
+    }
+    @Test fun appQueryAvoidsSendingTheEntireInventory()=runBlocking {
+        val result=AndroidToolExecutor(service()).execute("list_installed_apps",JSONObject().put("query","com.android.settings"))
+        assertTrue(result.toString(),result.getBoolean("ok"))
+        assertEquals(1,result.getJSONArray("apps").length())
+        assertEquals("com.android.settings",result.getJSONArray("apps").getJSONObject(0).getString("package"))
+    }
+    @Test fun rateLimitPauseRetainsExecutedWorkAndReobservesBeforeContinuing()=runBlocking {
+        settingsScreen()
+        val prefs=SecureSettings(context);val consent=prefs.cloudConsent;val billing=prefs.billingConfirmed
+        prefs.cloudConsent=true;prefs.billingConfirmed=true
+        var calls=0
+        val fake=object:com.universal.agent.grok.AiProvider {
+            override fun cancel()=Unit
+            override suspend fun respond(input:org.json.JSONArray,tools:org.json.JSONArray,instructions:String,toolChoice:Any):JSONObject {
+                calls++
+                assertEquals("required",toolChoice)
+                if(calls==2) throw com.universal.agent.grok.GroqRateLimitException(1000,"test cooldown")
+                if(calls==3) {
+                    val results=(0 until input.length()).map { input.getJSONObject(it) }.filter { it.optString("type")=="function_call_output" }
+                    assertEquals(1,results.size)
+                    assertEquals("test1",results.single().getString("call_id"))
+                    assertTrue(JSONObject(results.single().getString("output")).getBoolean("ok"))
+                    val fresh=JSONObject(input.getJSONObject(input.length()-1).getString("content").substringAfter('\n'))
+                    assertEquals("com.android.settings",fresh.getString("package"))
+                    assertEquals("Verify Settings contents",fresh.getJSONObject("taskMemory").getJSONObject("modelProposedPlan").getString("currentSubgoal"))
+                }
+                val args=JSONObject().put("task_step","Verify Settings contents").put("remaining_steps",org.json.JSONArray())
+                val name=if(calls==1) "open_settings" else "finish_task"
+                if(calls==1) args.put("section","general") else args.put("verified",true).put("summary","Test tamamlandı").put("evidence","Settings package observed")
+                return JSONObject().put("output",org.json.JSONArray().put(JSONObject().put("type","function_call").put("call_id","test$calls").put("name",name).put("arguments",args.toString())))
+            }
+        }
+        try {
+            withContext(Dispatchers.Main) { AgentController.start(context,"Settings recovery test",true,fake) }
+            withTimeout(12000) { while(AgentState.running.value) delay(100) }
+            assertEquals(3,calls)
+            assertTrue(AgentState.status.value.startsWith("Model değerlendirmesi:"))
+            assertTrue(AgentState.history.value.any { it.contains("İlerleme korunuyor") })
+        } finally {
+            withContext(Dispatchers.Main) { AgentController.stop() };prefs.cloudConsent=consent;prefs.billingConfirmed=billing
+        }
+    }
+    @Test fun stopCancelsRateLimitWaitWithoutAnotherProviderCall()=runBlocking {
+        settingsScreen()
+        val prefs=SecureSettings(context);val consent=prefs.cloudConsent;val billing=prefs.billingConfirmed
+        prefs.cloudConsent=true;prefs.billingConfirmed=true
+        var calls=0
+        val fake=object:com.universal.agent.grok.AiProvider {
+            override fun cancel()=Unit
+            override suspend fun respond(input:org.json.JSONArray,tools:org.json.JSONArray,instructions:String,toolChoice:Any):JSONObject {
+                calls++;throw com.universal.agent.grok.GroqRateLimitException(30000,"test cooldown")
+            }
+        }
+        try {
+            withContext(Dispatchers.Main) { AgentController.start(context,"Cancellation test",true,fake) }
+            withTimeout(7000) { while(!AgentState.status.value.contains("İlerleme korunuyor")) delay(100) }
+            withContext(Dispatchers.Main) { AgentController.stop() }
+            delay(300)
+            assertFalse(AgentState.running.value);assertEquals(1,calls)
+        } finally {
+            withContext(Dispatchers.Main) { AgentController.stop() };prefs.cloudConsent=consent;prefs.billingConfirmed=billing
+        }
+    }
     @Test fun capturesRealScreenWithAccessibilityApi()=runBlocking {
         settingsScreen()
         val bitmap=withContext(Dispatchers.Main){service().screenshot()}
-        assertTrue(bitmap.width>100);assertTrue(bitmap.height>100);assertEquals(Bitmap.Config.ARGB_8888,bitmap.config);bitmap.recycle()
+        assertTrue(bitmap.width>100);assertTrue(bitmap.height>100);assertEquals(Bitmap.Config.ARGB_8888,bitmap.config)
+        assertTrue("OCR overlay masking needs a mutable bitmap",bitmap.isMutable)
+        android.graphics.Canvas(bitmap).drawColor(android.graphics.Color.BLACK)
+        bitmap.recycle()
+    }
+    @Test fun bundledOcrRecognizesMenuTextAndReturnsRealPixelBounds()=runBlocking {
+        val bitmap=Bitmap.createBitmap(1200,300,Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(bitmap);canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawText("CLAIM DAILY REWARD",40f,160f,android.graphics.Paint().apply {color=android.graphics.Color.BLACK;textSize=72f;isAntiAlias=true})
+        val reader=com.universal.agent.control.LocalScreenReader()
+        try {
+            val nodes=withTimeout(15000) {reader.read(bitmap)}
+            val found=(0 until nodes.length()).map {nodes.getJSONObject(it)}.firstOrNull {it.getString("text").contains("DAILY")}
+            assertNotNull(nodes.toString(),found)
+            val b=found!!.getJSONArray("bounds")
+            assertTrue(b.getInt(0)>=0 && b.getInt(2)<=1200 && b.getInt(1)>=0 && b.getInt(3)<=300)
+        } finally {reader.close()}
     }
     @Test fun navigationTapAndSwipeDoNotAskForApproval()=runBlocking {
         settingsScreen()
@@ -191,7 +290,7 @@ class DeviceAcceptanceTest {
         }
         delay(150)
         assertFalse(AgentState.status.value.contains("kullanıcı tarafından durduruldu"))
-        delay(2400)
+        withTimeout(8000) { while(AgentState.running.value) delay(100) }
         assertFalse(AgentState.running.value)
         assertTrue(AgentState.status.value.startsWith("Doğrulandı:"))
     }

@@ -12,6 +12,13 @@ import org.junit.Test
 
 class BugfixRegressionTest {
     private fun node(id: String, click: Boolean, vararg bounds: Int)=JSONObject().put("id",id).put("clickable",click).put("bounds",JSONArray(bounds.toList()))
+    @Test fun ocrTapAllowsSmallRecognitionJitterButRejectsMovedOrChangedTargets() {
+        fun screen(x:Int,text:String="Claim")=JSONObject().put("package","game").put("windowId",7).put("nodes",JSONArray().put(node("ocr.claim.0",true,x,100,x+100,150).put("text",text).put("source","ocr")))
+        val args=JSONObject().put("id","ocr.claim.0")
+        assertTrue(ScreenConsistency.canExecute("tap",screen(100),screen(104),args))
+        assertFalse(ScreenConsistency.canExecute("tap",screen(100),screen(180),args))
+        assertFalse(ScreenConsistency.canExecute("tap",screen(100),screen(100,"Buy"),args))
+    }
     @Test fun inertCaptionLinksToItsOwnPreviewInsteadOfAnotherTile() {
         val nodes=JSONArray().put(node("0.1",true,10,10,100,150)).put(node("0.2",false,10,160,100,185))
             .put(node("0.3",true,110,10,200,150))

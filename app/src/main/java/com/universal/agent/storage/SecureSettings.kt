@@ -34,6 +34,34 @@ class SecureSettings(context: Context) {
         prefs.edit().putString("task_record",Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
             .putString("task_record_iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)).apply()
     }
+    fun saveBackupKey(value:String) {
+        require(providerId=="groq")
+        if(value.isBlank()) {prefs.edit().remove("backup_groq").remove("backup_iv_groq").apply();return}
+        require(value.trim().startsWith("gsk_")) {"Groq yedek anahtarı gerekli"}
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
+        prefs.edit().putString("backup_groq",Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()),Base64.NO_WRAP))
+            .putString("backup_iv_groq",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)).apply()
+    }
+    fun readBackupKey():String {
+        if(providerId!="groq") return ""
+        val encrypted=prefs.getString("backup_groq",null) ?: return ""
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,Base64.decode(prefs.getString("backup_iv_groq",""),Base64.NO_WRAP)))}
+        return String(cipher.doFinal(Base64.decode(encrypted,Base64.NO_WRAP)),Charsets.UTF_8)
+    }
+    fun importPublicKey():String {
+        val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
+        if(!store.containsAlias("orbit-key-import")) java.security.KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore").apply {
+            initialize(KeyGenParameterSpec.Builder("orbit-key-import",KeyProperties.PURPOSE_DECRYPT).setKeySize(2048)
+                .setDigests(KeyProperties.DIGEST_SHA1).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP).build())
+        }.generateKeyPair()
+        return Base64.encodeToString(store.getCertificate("orbit-key-import").publicKey.encoded,Base64.NO_WRAP)
+    }
+    fun importEncryptedBackup(envelope:String) {
+        require(envelope.length<=1024)
+        val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
+        val cipher=Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding").apply {init(Cipher.DECRYPT_MODE,store.getKey("orbit-key-import",null))}
+        saveBackupKey(String(cipher.doFinal(Base64.decode(envelope,Base64.NO_WRAP)),Charsets.UTF_8))
+    }
     fun readTaskRecord(): String {
         val value=prefs.getString("task_record",null) ?: return ""
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,Base64.decode(prefs.getString("task_record_iv",""),Base64.NO_WRAP))) }
@@ -81,5 +109,5 @@ class SecureSettings(context: Context) {
     var requests: Int
         get() = prefs.getInt("requests", 0)
         set(value) { prefs.edit().putInt("requests", value).apply() }
-    fun clear() { prefs.edit().clear().commit(); KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key") } }
+    fun clear() { prefs.edit().clear().commit(); KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key");deleteEntry("orbit-key-import") } }
 }

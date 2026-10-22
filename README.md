@@ -1,7 +1,20 @@
-# Universal Android AI Agent
+# Orbit — Android AI Agent
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Güncel sürüm 0.2.3'dir; her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.5 (Orbit); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
 
+## 0.2.5 — Orbit, oyun ekranı okuma ve daha kısa bekleme
+
+Koyu sohbet arayüzü, görev çekmecesi ve alt komut alanı eklendi; uygulama adı Orbit oldu. Paket kimliği korunur. Görev sınırı 120 adım / 20 dakikadır. Yerel kip yalnızca ayar sayfası açar; genel görevler Groq veya xAI modelini kullanır.
+
+- Unity gibi erişilebilirlik metni bulunmayan ekranlarda cihazdaki ML Kit OCR kullanılır. Bu yol görüntü dosyasını buluta göndermez; tanınan metinler mevcut bulut aktarım izni kapsamında gönderilir. Yalnızca simgeden oluşan kontroller OCR ile anlaşılmayabilir.
+- Alt görev planı, önceki uygulama gözlemleri, doğrulanmış durum değişimleri ve ödül sonuçları görev belleğinde tutulur. Görünen ilerleme sayacı ödülün alındığı anlamına gelmez. Aynı bölmede etkisiz kaydırma tekrarları algılanır.
+- Başarılı Groq isteklerinden sonraki sabit 8 saniye ve adım sonundaki ek 850 ms bekleme kaldırıldı. TPM başlıklarıyla sıradaki isteğin eksik token miktarı hesaplanır; eksik başlıklarda bildirilen sıfırlanma süresine dönülür. Gerçek prompt kullanımı tahmini kalibre eder. GPT-OSS modellerinde `reasoning_effort=low` kullanılır. Sunucunun `Retry-After` ve günlük istek sınırları korunur; 429 olmayacağı garanti edilmez.
+- 429 sırasında ilerleme korunur, sınırlı tekrar yapılır. Yetkilendirilmiş farklı bir Groq yedek anahtarı varsa bir kez ona geçilebilir. Yedek AES-GCM/Android Keystore ile saklanır; debug kurulumda RSA şifreli içe aktarma vardır. Yedek anahtar giriş arayüzü henüz eklenmedi.
+- Fiziksel telefonda bir Groq turu 15 kuponu gerçekten topladı. Daha kapsamlı Mobile Legends ödül kontrolü geliştirici tarafından ADB ile görsel denetlenerek tamamlanmaya devam ediyor: kalıcı Chou Yıldız Döven kostümü, etkinlik/giriş ödülleri, ücretsiz üyelik kademeleri ve ücretsiz mağaza sandığı alındı. Bunlar tam otonom ajan başarısı olarak sunulmaz; bütün alınabilir ödüller henüz kesinleştirilmedi. Telefon bağlantısı son kontrol sırasında kesildi.
+
+Doğrulama: 57 JVM testi, 20 Android emülatör kabul testi, debug derlemesi ve lint başarılı. Fiziksel telefonda yeni hız değişikliklerinin uçtan uca ölçümü, farklı oyunlar ve genel karmaşık görev testleri devam ediyor. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md).
+
+Aşağıdaki eski sürüm bölümleri tarihsel kayıttır; bekleme ve hata kurtarma davranışında bu bölüm geçerlidir.
 ## 0.2.3 — Arama döngüsü ve ajan ekranında bekleme
 
 Ekran her turda zaten gözlemlendiği için bulut modeline `find_element`, `get_ui_hierarchy`, `get_screen_text` ve `get_task_status` tekrar sunulmaz; bu araçlar MCP'de kullanılabilir. Tüm görevde gerçekten yürütülen araçların kısa kaydı konuşma geçmişi kısaltıldığında korunur. Bekleme sırasında hedef ekran değişmişse eski eylem uygulanmaz. Ajanın arayüzüne dönüldüğünde görev ekran metnini okumadan bekler; **Göreve dön** ajanı arka plana alır; hedef ekrana geçildiğinde görev devam eder. Durdur katmanı uygulama ekranından ayrı tutulur. Alt etiketlere dokunma gerektiğinde tıklanabilir üst öğe kullanılır. Kalıcı toplam 40 çağrı engeli kaldırılmıştır; toplam sayaç bilgi amaçlıdır, görev başına 120 adım / 20 dakika sınırı uygulanır. Sağlayıcının kota ve hız sınırları ayrıca geçerlidir. Aynı pencerede önceden görülen en fazla sekiz tuş `tap_sequence` ile işlenebilir; pencere veya hedef değişirse kalan dokunmalar durdurulur.
@@ -33,7 +46,7 @@ Resmî kaynaklar: [Groq modeller](https://console.groq.com/docs/models), [yerel 
 **RedMagic 11 Air kurulum notu (21 Ekim 2026):** Tarayıcıdan indirilen APK, Play Protect'in hassas izin korumasıyla engellendi. Kullanıcının yetkilendirdiği USB geliştirici bağlantısında aynı APK `adb install -r UniversalAndroidAgent-debug.apk` ile başarıyla kuruldu ve açıldı. Koruma ayarları değiştirilmedi. Bu, her cihazdaki engelin kalkacağı garantisi değildir. USB/ADB yalnızca bu geliştirici kurulumu için kullanıldı; uygulamanın normal çalışmasında bilgisayar gerekmez. İşlem sonrası USB hata ayıklamayı kapatabilirsiniz. [Android resmî ADB kılavuzu](https://developer.android.com/tools/adb), [Play Protect açıklaması](https://developers.google.com/android/play-protect/warning-dev-guidance).
 
 1. Releases bölümündeki `UniversalAndroidAgent-debug.apk` dosyasını telefona indirin. Debug imzalı geliştirme sürümüdür. Android'in sunduğu kurulum izin akışını kullanın.
-2. Kurulum sihirbazını izleyin. Ayarlar → Erişilebilirlik bölümünden **Universal Agent • Telefon kontrolü** servisini kendiniz açın. Dışarıdan kurulumlarda Android ek kısıtlanmış ayar adımı gösterebilir. Sistem korumalarını atlatmayın.
+2. Kurulum sihirbazını izleyin. Ayarlar → Erişilebilirlik bölümünden **Orbit • Telefon kontrolü** servisini kendiniz açın. Dışarıdan kurulumlarda Android ek kısıtlanmış ayar adımı gösterebilir. Sistem korumalarını atlatmayın.
 3. Durdurma bildirimi iznini verin. Görev sırasında ekranın üstünde ayrıca **■ Durdur** kontrolü gösterilir.
 4. İlk deneme: **Yerel kontrol** seçili halde “Telefonun ayarlarını aç.” → **Görevi başlat**. Bu kip API kullanmaz; ayarlar ekranının önde olduğunu UI ağacından doğrular. Bluetooth, Wi-Fi, ekran ve depolama ekranlarını da açabilir. “Karanlık modu aç” yerel kipte yalnızca ekran ayarlarını açar; modu değiştirdiğini iddia etmez.
 5. Genel görevler için **Ayarlar → API sağlayıcısı** altında Groq veya xAI Grok seçin; o servisin anahtarını güvenli kaydedin. Anahtar kaynak koduna, APK'ya veya loglara gömülmez.

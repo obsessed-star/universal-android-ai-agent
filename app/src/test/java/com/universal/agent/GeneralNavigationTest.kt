@@ -28,6 +28,6 @@ class GeneralNavigationTest {
         val input=JSONArray().put(JSONObject().put("role","user").put("content","goal"))
             .put(JSONObject().put("type","function_call").put("call_id","1").put("name","tap").put("arguments","{}"))
             .put(JSONObject().put("type","function_call_output").put("call_id","1").put("output",JSONObject().put("ok",true).put("sourcePackage","settings").put("targetLabel","Wallpaper").toString()))
-        assertTrue(GroqProtocol.messages(input,"").getJSONObject(0).getString("content").contains("tap[settings / Wallpaper]"))
+        assertTrue(GroqProtocol.messages(input,"").getJSONObject(1).getString("content").contains("tap[settings / Wallpaper]"))
     }
 }
