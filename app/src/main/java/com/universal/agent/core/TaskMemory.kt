@@ -8,6 +8,7 @@ class TaskMemory {
     private val apps=linkedMapOf<String,JSONObject>()
     private val changes=ArrayDeque<JSONObject>()
     private val rewardReceipts=linkedSetOf<String>()
+    private val rewardDetails=linkedMapOf<String,JSONObject>()
     private var proposedPlan=JSONObject()
 
     fun acceptPlan(name:String,args:JSONObject) {
@@ -31,6 +32,21 @@ class TaskMemory {
         val remembered=JSONArray();var size=0
         texts.filter { text->Regex("alındı|toplandı|alınan ödül|ödülleri? kazand|elde etti|tebrikler|reward.{0,20}(claimed|received|obtained)|congratulations",RegexOption.IGNORE_CASE).containsMatchIn(text) }
             .forEach { rewardReceipts.add(it.take(160)) }
+        // A shared "Congratulations" heading is not the identity of a reward.
+        // Retain bounded observed item labels/counts with it, never a model summary.
+        val receiptHeading=texts.indexOfFirst { text->Regex("alınan ödül|tebrikler|congratulations|rewards? (claimed|received|obtained)",RegexOption.IGNORE_CASE).containsMatchIn(text) }
+        if(receiptHeading>=0) {
+            val receiptTexts=JSONArray();var receiptSize=0
+            for(text in texts.drop(receiptHeading)) {
+                val value=text.take(120)
+                if(receiptTexts.length()>=16 || receiptSize+value.length>600) break
+                receiptTexts.put(value);receiptSize+=value.length
+            }
+            val identity=pkg+receiptTexts.toString()
+            rewardDetails.remove(identity)
+            rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",receiptTexts)
+            while(rewardDetails.size>4) rewardDetails.remove(rewardDetails.keys.first())
+        }
         while(rewardReceipts.size>12) rewardReceipts.remove(rewardReceipts.first())
         for(text in texts) {
             val value=text.take(100)
@@ -52,6 +68,7 @@ class TaskMemory {
     fun context(currentPackage:String?=null):JSONObject=JSONObject().put("modelProposedPlan",JSONObject(proposedPlan.toString()))
         .put("lastObservedApps",JSONArray(apps.filterKeys { it!=currentPackage }.values.toList())).put("observedStateTransitions",JSONArray(changes.toList()))
         .put("observedRewardReceipts",JSONArray(rewardReceipts.toList()))
+        .put("observedRewardDetails",JSONArray(rewardDetails.values.toList()))
     fun hasRewardReceipt()=rewardReceipts.isNotEmpty()
     companion object {
         fun requiresRewardReceipt(goal:String):Boolean {

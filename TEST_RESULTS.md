@@ -1,5 +1,6 @@
 # 0.2.5 Orbit — geliştirme doğrulaması (22 Ekim 2026)
 
+- Yayın sonrası kaynak düzeltmesi: aynı `Tebrikler` başlığını taşıyan farklı ödüllerin gözlenen adları/miktarları artık sınırlı ayrı kayıtlarda korunur. Tekrar okunan aynı ekran çoğaltılmaz; bu kayıtlar tüm ödüllerin alındığına dair bağımsız kanıt sayılmaz. Güncel kaynakta 58 JVM testi, derleme ve lint geçti. Bu ek düzeltme yayımlanan 0.2.5 APK içinde henüz bulunmaz; aşağıdaki 20 cihaz testi yayımlanan APK sürümüne aittir.
 - `testDebugUnitTest`: 57 test, 0 başarısızlık. Token bütçesi varken iki ardışık istekte ek bekleme olmadığı; yetersiz token için yalnızca eksik miktarın ve geçen zamanın hesaba katıldığı; 429 Retry-After ve günlük istek sıfırlanmasının korunduğu; seçilen 120B modelinin değiştirilmediği test edildi. Bunlar sahte HTTP sunucusu ve deterministik saat girdileriyle yapılan testlerdir.
 - `connectedDebugAndroidTest`: Android 16/API36 emülatörde 20/20 geçti. OCR motoru, ekran kimlikleri, yanlış Ayarlar alt sayfasını sürdürmeme, 429 sonrası ilerleme/taze gözlem, beklerken durdurma ve bağlantısız hizmetten başlatma açıklaması dahil. Kişisel telefonda instrumentation çalıştırılmadı.
 - `assembleDebug` ve `lintDebug` başarılı. Lint uyarıları gizlenmedi.

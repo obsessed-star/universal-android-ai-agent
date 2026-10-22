@@ -14,6 +14,21 @@ class TaskMemoryTest {
         memory.observe(screen("game","Tebrikler! Bu Ödülü Kazandın","Görev Atlama Kuponu","15"))
         assertTrue(memory.hasRewardReceipt())
     }
+    @Test fun differentItemsWithSameReceiptHeadingSurviveNavigationAndCompaction() {
+        val memory=TaskMemory()
+        val coupon=screen("game","Tebrikler!","Görev Atlama Kuponu","15")
+        memory.observe(coupon);memory.observe(coupon)
+        memory.observe(screen("game","Tebrikler!","Sihir Tozu","50"))
+        val menu=screen("game","Etkinlikler","Günlük")
+        memory.observe(menu)
+        val context=GroqProtocol.compactScreen(menu.put("taskMemory",memory.context("game"))).getJSONObject("taskMemory")
+        val details=context.getJSONArray("observedRewardDetails")
+        assertEquals(2,details.length())
+        assertTrue(details.getJSONObject(0).getJSONArray("observedText").toString().contains("Kuponu"))
+        assertTrue(details.getJSONObject(0).getJSONArray("observedText").toString().contains("15"))
+        assertTrue(details.getJSONObject(1).getJSONArray("observedText").toString().contains("50"))
+        assertFalse(context.getJSONObject("modelProposedPlan").has("completed"))
+    }
     private fun screen(pkg:String,vararg texts:String)=JSONObject().put("package",pkg).put("width",100).put("height",200)
         .put("nodes",JSONArray(texts.mapIndexed { index,text->JSONObject().put("id","0.$index").put("text",text).put("bounds",JSONArray(listOf(0,0,50,50))) }))
 
