@@ -264,6 +264,7 @@ class DeviceAcceptanceTest {
             val nodes=withTimeout(15000) {reader.read(bitmap)}
             val found=(0 until nodes.length()).map {nodes.getJSONObject(it)}.firstOrNull {it.getString("text").contains("DAILY")}
             assertNotNull(nodes.toString(),found)
+            assertFalse("OCR text is not proof of a clickable button",found!!.getBoolean("clickable"))
             val b=found!!.getJSONArray("bounds")
             assertTrue(b.getInt(0)>=0 && b.getInt(2)<=1200 && b.getInt(1)>=0 && b.getInt(3)<=300)
         } finally {reader.close()}

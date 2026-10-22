@@ -4,12 +4,12 @@ Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması.
 
 ## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)
 
-- Normal metin adımlarında seçilen model korunur. Görev boyunca görüntü izni varsa erişilebilirlik metni yetersiz oyun ekranlarında her karara güncel görüntü eklenir; ayrıca görüntü isteme kararı için model çağrılmaz. Görüntü varsa ve hesabın model listesinde erişim görülürse Qwen 3.8 kullanılır; sonraki metin adımında seçilen modele dönülür. Erişilebilir görsel model yoksa görüntü metin modeline gönderilmez.
+- Normal metin adımlarında seçilen model korunur. Görev boyunca görüntü izni varsa erişilebilirlik metni yetersiz oyun ekranlarında her karara güncel görüntü eklenir; ayrıca görüntü isteme kararı için model çağrılmaz. Görüntü varsa ve hesapta erişim görülürse Qwen 3.8 yalnız görünür ekranı betimler; seçilen model bu güvenilmeyen gözlem ve OCR ile eylemi planlar. Qwen doğrudan seçilmişse görsel eylemi kendisi üretir. Görsel betimlemeye görev hedefi eklenmez; görsel planlamada GPT-OSS orta akıl yürütme kullanır. Bu yol iki API isteği gerektirebilir. Erişilebilir görsel model yoksa görüntü metin modeline gönderilmez.
 - Görüntü aktarımı kapalı başlayabilir; mevcut kullanıcı tercihi korunur. Varsayılan her görüntüde fiziksel onaydır. Kullanıcı ayrıca başlattığı yapay zekâ görevi boyunca görüntülere izin verebilir. MCP her görüntüde ayrı onay ister. Görev izni şifre alanı reddini ve düzenlenebilir alan maskelemesini kaldırmaz.
 - Görüntü base64 verisi metin tokenı sayılmaz; resmî görsel token tahmini ayrı bütçelenir. Görseller yalnız gerektiğinde istenir, görüntü analizi adımı her zaman daha hızlı değildir. Kota ve 429 sınırları korunur. Sunucu ayrıca7000 ITPM gibi ayrı giriş sınırı bildirirse bu bütçe genel TPM başlıklarından ayrı tutulur ve başarılı istekler de bu bütçeden düşülür.
 - Aynı oyun penceresindeki animasyon, salt okuma/görüntü adımlarını eski eylem gibi reddetmez. Dokunmanın hedef/pencere denetimleri korunur. OCR kimliği değişse veya simge etiketsiz olsa bile aynı paket/pencerede, hedef çevresindeki96 piksellik alan değişmemişse yerel görüntüyle konum doğrulanabilir; değişen hedefe dokunulmaz. Bu karşılaştırma cihaz belleğinde yapılır. OCR ve bulut görüntü yakalaması aynı ekran yakalama sırasını paylaşır; yalnız Android'in geçici kısa-aralık hatası bir kez yeniden denenir, korunan ekranlar zorlanmaz.
 - Modelin geçersiz parametresi yürütülmez; tek yeniden planlamada sınırlı doğrulama nedeni verilir. Ham ekran görüntüsü veya anahtar tanılama alanına yazılmaz.
-- Bu sürüm henüz yayımlanmadı. Fiziksel testte ilk Qwen eylemleri reddedildi; ardından eyleme özel türlenmiş şemayla geçerli eylemler alındı. Kısa turun sonunda davet penceresi hâlâ açıktı; geniş görev tekrarlanıyor. Tüm oyun ödülleri ve genel karmaşık görev başarısı henüz doğrulanmadı. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md).
+- Son kaynakta 84 JVM testi ve 24/24 emülatör testi geçti. Görsel istek hazırlığında görüntü maliyetinin kullanım tahminiyle düşürülmesi engellendi; odaklı uygulama penceresi önceliklendirildi ve OCR metinleri kesin tıklanabilir diye işaretlenmez. Canlı test günlük kota nedeniyle durduruldu; telefon şu an bağlı değil. Son derlemedeki düzeltmeler fiziksel telefonda henüz doğrulanmadı. Tüm oyun ödülleri ve genel karmaşık görev başarısı henüz doğrulanmadı. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md).
 
 ## 0.2.6 — Daha küçük istekler ve etkisiz işlem denetimi
 
@@ -20,7 +20,7 @@ Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması.
 - `tool_use_failed` sonrasında hiçbir başarısız çıktı uygulanmadan bir taze plan denemesi yapılır. Hata bütçesi ardışık hataları sınırlar; başarılı yanıttan sonra sıfırlanır. Hatalı yanıt tam kota başlıkları içeriyorsa bunlar da hesaba katılır.
 - Fiziksel cihazda model yanıtları yaklaşık 0.6–1.4 saniyeydi; hesabın 8000 TPM sınırı ve birkaç bin tokenlık girdiler nedeniyle beklemeler devam etti. Bazı sonraki girdiler yaklaşık 2770 tokene indi; bu kontrollü hız karşılaştırması veya 429 olmayacağı garantisi değildir. Tüm oyun ödülleri ve genel karmaşık görev başarısı hâlâ doğrulanmadı.
 
-Güncel test/cihaz durumu [TEST_RESULTS.md](TEST_RESULTS.md) içindedir. Aşağıdaki sürüm bölümleri tarihsel kayıttır.
+Öncelik, hata örnekleri ve başarı ölçütleri [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) içindedir. Güncel test/cihaz durumu [TEST_RESULTS.md](TEST_RESULTS.md) içindedir. Aşağıdaki sürüm bölümleri tarihsel kayıttır.
 
 ## 0.2.5 — Orbit, oyun ekranı okuma ve daha kısa bekleme
 

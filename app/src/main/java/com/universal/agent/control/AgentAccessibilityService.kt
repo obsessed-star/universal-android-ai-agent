@@ -74,16 +74,18 @@ class AgentAccessibilityService : AccessibilityService() {
     override fun onDestroy() { detach();if(screenReader.isInitialized()) screenReader.value.close(); super.onDestroy() }
     fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
+    private fun foregroundWindow():AccessibilityWindowInfo? {
+        val apps=windows.filter {it.type==AccessibilityWindowInfo.TYPE_APPLICATION}
+        return apps.firstOrNull {it.isFocused} ?: apps.firstOrNull {it.isActive}
+    }
     private fun applicationRoot(): AccessibilityNodeInfo {
-        val appWindow = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }
+        val appWindow = foregroundWindow()
         val root = appWindow?.root ?: rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
         check(root.refresh()) { "Etkin pencere artık erişilebilir değil" }
         check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
         return root
     }
-    fun agentInForeground(): Boolean = windows.any {
-        it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) && it.root?.packageName?.toString() == packageName
-    }
+    fun agentInForeground(): Boolean = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()==packageName
 
     fun snapshot(): JSONObject {
         check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }

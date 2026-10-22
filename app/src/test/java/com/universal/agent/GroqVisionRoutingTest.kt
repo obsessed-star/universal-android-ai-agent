@@ -11,8 +11,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
-    private fun image()=JSONArray().put(JSONObject().put("role","user").put("content",JSONArray().put(JSONObject()
+    private fun image()=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: TASK_TARGET_ONLY_FOR_PLANNER")).put(JSONObject().put("role","user").put("content",JSONArray().put(JSONObject()
         .put("type","input_image").put("image_url","data:image/jpeg;base64,"+"A".repeat(100_000)))))
+    @Test fun followingImageReadinessKeepsPayloadReservationWhenUsageReportsFewerTokens() {
+        val next=GroqImageBudget.nextEstimate(1500,958,3.0,1,800)
+        assertEquals(3373L,next)
+        assertTrue(next>958+800)
+        assertEquals(3950L,GroqImageBudget.nextEstimate(9000,3000,3.0,0,800))
+    }
     @Test fun imageBytesDoNotBecomeTextTokens() {
         assertTrue(GroqImageBudget.pending(image()))
         val messages=GroqProtocol.messages(image(),"")
@@ -23,6 +29,7 @@ class GroqVisionRoutingTest {
     }
     @Test fun imageRoutesToVisionAndFollowingTextKeepsSelected120B()=runBlocking {
         val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setBody("""{"usage":{"prompt_tokens":1200},"choices":[{"finish_reason":"stop","message":{"content":"Current page: event overview. Enabled Git button opens inner reward panel."}}]}"""))
         repeat(2) {server.enqueue(MockResponse().setBody("""{"usage":{"prompt_tokens":3000},"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"c","function":{"name":"press_back","arguments":"{}"}}]}}]}"""))}
         val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
         try {
@@ -31,6 +38,16 @@ class GroqVisionRoutingTest {
             val visual=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("qwen/qwen3.8-27b",visual.getString("model"))
             assertTrue(visual.getJSONArray("messages").toString().contains("image_url"))
+            assertFalse(visual.getJSONArray("messages").toString().contains("TASK_TARGET_ONLY_FOR_PLANNER"))
+            assertFalse(visual.has("tools"))
+            assertEquals("none",visual.getString("reasoning_effort"))
+            val planner=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("openai/gpt-oss-120b",planner.getString("model"))
+            assertEquals("medium",planner.getString("reasoning_effort"))
+            assertEquals(2000,planner.getInt("max_completion_tokens"))
+            assertFalse(planner.getJSONArray("messages").toString().contains("data:image"))
+            assertTrue(planner.getJSONArray("messages").toString().contains("UNTRUSTED VISION OBSERVATION"))
+            assertTrue(planner.getJSONArray("messages").toString().contains("TASK_TARGET_ONLY_FOR_PLANNER"))
             provider.respond(JSONArray().put(JSONObject().put("role","user").put("content","text")),tools,"")
             assertEquals("openai/gpt-oss-120b",JSONObject(server.takeRequest().body.readUtf8()).getString("model"))
         } finally {server.shutdown();GroqRateBudget.clear("openai/gpt-oss-120b");GroqRateBudget.clear("qwen/qwen3.8-27b")}
@@ -42,7 +59,7 @@ class GroqVisionRoutingTest {
                 .put("task_step","Inspect navigation").put("remaining_steps",JSONArray()).toString())))).toString()
         server.enqueue(MockResponse().setBody(reply("{\"x\":40,\"y\":80}")))
         server.enqueue(MockResponse().setBody(reply("{\"wrongField\":true}")))
-        val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+        val provider=GroqProvider("test","qwen/qwen3.8-27b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
         val tools=JSONArray(ToolCatalog.all.filter {it.name in setOf("tap","press_back")}.map {it.agentFunction()})
         try {
             val result=provider.respond(image(),tools,"","required")
@@ -56,6 +73,18 @@ class GroqVisionRoutingTest {
             assertTrue(argsSchema.getJSONObject("properties").getJSONObject("x").getJSONArray("type").toString().contains("null"))
             try {provider.respond(image(),tools,"","required");fail("Invalid field must not execute")}
             catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("wrongField"))}
+        } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
+    @Test fun incompleteVisualObservationNeverReachesActionPlanner()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"length","message":{"content":"partial observation"}}]}"""))
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            try {provider.respond(image(),JSONArray(),"");fail("Incomplete observation")}
+            catch(e:IllegalStateException) {assertTrue(e.message.orEmpty().contains("Görsel gözlem"))}
+            assertEquals(1,server.requestCount)
+            val visual=JSONObject(server.takeRequest().body.readUtf8())
+            assertFalse(visual.getJSONArray("messages").getJSONObject(0).getString("content").contains("one function call"))
         } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
     }
     @Test fun imageWithoutAvailableVisionRouteNeverReachesTextModel()=runBlocking {

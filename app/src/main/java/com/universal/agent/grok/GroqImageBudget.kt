@@ -6,6 +6,11 @@ import org.json.JSONObject
 /** Image base64 bytes are not text tokens. Groq Qwen vision charges 2048 tokens/image. */
 object GroqImageBudget {
     const val TOKENS_PER_IMAGE=2048L
+    fun nextEstimate(promptChars:Int,promptTokens:Long,charsPerToken:Double,imageCount:Int,reserve:Long):Long {
+        val fromPayload=kotlin.math.ceil(promptChars/charsPerToken*1.05).toLong()+imageCount*TOKENS_PER_IMAGE+reserve
+        val fromUsage=kotlin.math.ceil(promptTokens*1.05).toLong()+reserve
+        return maxOf(fromPayload,fromUsage)
+    }
     fun pending(input:JSONArray):Boolean=(0 until input.length()).any {i->
         val parts=input.optJSONObject(i)?.optJSONArray("content")
         parts!=null && (0 until parts.length()).any {parts.optJSONObject(it)?.optString("type")=="input_image"}

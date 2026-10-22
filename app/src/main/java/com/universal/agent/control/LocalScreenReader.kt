@@ -26,7 +26,7 @@ class LocalScreenReader {
                 val occurrence=occurrences.getOrDefault(hash,0);occurrences[hash]=occurrence+1
                 val id="ocr.$hash.$occurrence"
                 rows.put(JSONObject().put("id",id).put("actionId",id).put("text",text).put("description","")
-                    .put("source","ocr").put("viewId","").put("clickable",true).put("editable",false).put("password",false)
+                    .put("source","ocr").put("viewId","").put("clickable",false).put("editable",false).put("password",false)
                     .put("bounds",JSONArray(listOf(bounds.left,bounds.top,bounds.right,bounds.bottom))))
             }
             if(continuation.isActive) continuation.resume(rows)
