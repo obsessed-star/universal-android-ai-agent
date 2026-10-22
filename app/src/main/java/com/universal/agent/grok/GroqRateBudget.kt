@@ -7,9 +7,12 @@ import okhttp3.Headers
 object GroqRateBudget {
     private data class Budget(val recordedAt:Long, val notBefore: Long, val remaining: Long?, val limit:Long?, val resetAt: Long, val requestResetAt:Long)
     private val budgets = mutableMapOf<String, Budget>()
-    @Synchronized fun clear(model:String) {budgets.remove(model)}
+    @Synchronized fun clear(model:String) {budgets.remove(model);budgets.remove("$model#ITPM")}
     @Synchronized fun waitMillis(model: String, estimatedTokens: Long, now: Long): Long {
-        val budget = budgets[model] ?: return 0
+        return maxOf(waitFor(budgets[model],estimatedTokens,now),waitFor(budgets["$model#ITPM"],estimatedTokens,now))
+    }
+    private fun waitFor(budget:Budget?,estimatedTokens:Long,now:Long):Long {
+        if(budget==null) return 0
         var tokenReadyAt=0L
         if(budget.remaining!=null && now<budget.resetAt && estimatedTokens>0) {
             // TPM is a replenishing budget. Wait for this request's deficit, not a full bucket.
@@ -26,19 +29,32 @@ object GroqRateBudget {
         val wait = waitMillis(model, estimatedTokens, System.currentTimeMillis())
         if(wait > 0) { onWait((wait + 999) / 1000); delay(wait) }
     }
-    @Synchronized fun record(model: String, headers: Headers, status: Int, now: Long = System.currentTimeMillis()) {
+    @Synchronized fun record(model: String, headers: Headers, status: Int, now: Long = System.currentTimeMillis(), estimatedTokens:Long=0) {
         // Rejected generations can still consume tokens. Trust their complete quota
         // headers, but do not erase a known budget on a headerless validation error.
         if(status !in 200..299 && status!=429 &&
             (headers["x-ratelimit-remaining-tokens"]?.toLongOrNull()==null ||
              headers["x-ratelimit-limit-tokens"]?.toLongOrNull()==null ||
              headers["x-ratelimit-reset-tokens"].isNullOrBlank())) return
+        if(status in 200..299 && estimatedTokens>0) budgets["$model#ITPM"]?.let {input->
+            val limit=input.limit ?: return@let
+            val replenished=(now-input.recordedAt).coerceAtLeast(0)*limit/60_000.0
+            val remaining=(minOf(limit.toDouble(),(input.remaining ?: 0)+replenished)-estimatedTokens).coerceAtLeast(0.0).toLong()
+            budgets["$model#ITPM"]=Budget(now,0,remaining,limit,now+kotlin.math.ceil((limit-remaining)*60_000.0/limit).toLong(),0)
+        }
         val retry = if(status == 429) retryAfterMillis(headers,now) else 0L
         val reset = durationMillis(headers["x-ratelimit-reset-tokens"].orEmpty())
         val requestsExhausted=headers["x-ratelimit-remaining-requests"]?.toLongOrNull()==0L
         budgets[model] = Budget(now,now + retry, headers["x-ratelimit-remaining-tokens"]?.toLongOrNull(),
             headers["x-ratelimit-limit-tokens"]?.toLongOrNull(),now + reset,
             if(requestsExhausted) now+durationMillis(headers["x-ratelimit-reset-requests"].orEmpty()) else 0L)
+    }
+    @Synchronized fun recordTokenError(model:String,body:String,now:Long=System.currentTimeMillis()) {
+        val details=GroqQuotaEstimate.tokenLimit(body) ?: return
+        if(!details.inputOnly) return
+        val remaining=(details.limit-details.used).coerceAtLeast(0.0).toLong()
+        budgets["$model#ITPM"]=Budget(now,0,remaining,details.limit,
+            now+kotlin.math.ceil(details.used*60_000/details.limit).toLong(),0)
     }
     fun retryAfterMillis(headers:Headers,now:Long=System.currentTimeMillis()):Long {
         val numeric=headers["retry-after"]?.toDoubleOrNull()?.takeIf { it.isFinite() && it>=0 }

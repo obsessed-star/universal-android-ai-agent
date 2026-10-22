@@ -25,9 +25,11 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
-class AndroidToolExecutor(private val service: AgentAccessibilityService) {
+class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
+    var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
+        private set
     private val gated = setOf("type_text", "create_document", "save_file", "open_file", "rename_file")
     private fun tree(): DocumentFile {
         check(settings.treeUri.isNotEmpty()) { "Önce uygulamada bir klasör seçin" }
@@ -77,14 +79,31 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                 }
                 "get_screen" -> {
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
-                    val screen = service.snapshot()
-                    val nodes = screen.getJSONArray("nodes")
+                    var screen = service.snapshot()
+                    var nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
-                    if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
-                    delay(300)
-                    check(service.snapshot().toString() == screen.toString()) { "Ekran değişti; tekrar deneyin" }
+                    val initialPackage=screen.getString("package");val initialWindow=screen.getInt("windowId")
+                    if(!taskImagesApproved) {
+                        if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
+                        delay(300)
+                    }
+                    screen=service.snapshot();nodes=screen.getJSONArray("nodes")
+                    check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"Görüntü onayı sırasında uygulama/pencere değişti"}
+                    check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Şifre alanı bulunan ekran görüntülenmez"}
                     val original = service.screenshot()
+                    if(original.width!=screen.getInt("width") || original.height!=screen.getInt("height")) {original.recycle();error("Ekran yönü değişti; görüntü gönderilmedi")}
                     val bitmap = original.copy(Bitmap.Config.ARGB_8888, true); original.recycle()
+                    service.redactStopOverlay(bitmap)
+                    val after=service.snapshot()
+                    val afterNodes=after.getJSONArray("nodes")
+                    val sensitiveLayout=(0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable")} ||
+                        (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("editable") || afterNodes.getJSONObject(it).optBoolean("password")}
+                    if(after.getString("package")!=initialPackage || after.getInt("windowId")!=initialWindow ||
+                        (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("password")} ||
+                        (sensitiveLayout && com.universal.agent.core.ScreenConsistency.signature(screen)!=com.universal.agent.core.ScreenConsistency.signature(after))) {
+                        bitmap.recycle();error("Yakalama sırasında ekran veya hassas alan değişti; görüntü gönderilmedi")
+                    }
+                    lastImageFrame=service.visualTargetFrame(bitmap,initialPackage,initialWindow)
                     val canvas = Canvas(bitmap); val paint = Paint().apply { color = Color.BLACK }
                     for (i in 0 until nodes.length()) {
                         val node = nodes.getJSONObject(i)
@@ -96,7 +115,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                     if (small !== bitmap) small.recycle(); bitmap.recycle()
                     val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
                     result.put("screenWidth", screen.getInt("width")).put("screenHeight", screen.getInt("height"))
-                    if (hash == lastImageHash) result.put("unchanged", true) else { lastImageHash = hash; result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+                        .put("imageWidth",(screen.getInt("width")*scale).toInt()).put("imageHeight",(screen.getInt("height")*scale).toInt())
+                    if (hash == lastImageHash && !taskImagesApproved) result.put("unchanged", true) else { lastImageHash = hash; result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)) }
                 }
                 "tap" -> {
                     val id = args.optString("id")

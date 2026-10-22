@@ -1,0 +1,40 @@
+package com.universal.agent
+import com.universal.agent.grok.GroqQuotaEstimate
+import com.universal.agent.grok.GroqRateBudget
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+class GroqQuotaEstimateTest {
+    @Test fun explicitAdmissionCostRaisesOnlyItsOwnEstimateWithoutReducingCooldowns() {
+        val key="test:visual";GroqQuotaEstimate.clear(key)
+        try {
+            assertEquals(4000L,GroqQuotaEstimate.estimate(key,4000))
+            GroqQuotaEstimate.learn(key,4000,6000)
+            assertTrue(GroqQuotaEstimate.estimate(key,4000)>=6000)
+            assertEquals(4000L,GroqQuotaEstimate.estimate("test:text",4000))
+            val learned=GroqQuotaEstimate.estimate(key,4000)
+            GroqQuotaEstimate.learn(key,4000,2000)
+            assertEquals(learned,GroqQuotaEstimate.estimate(key,4000))
+        } finally {GroqQuotaEstimate.clear(key)}
+    }
+    @Test fun separateInputLimitSurvivesTotalHeadersAndChargesSuccessfulRequests() {
+        val model="test-hidden-input";GroqRateBudget.clear(model)
+        val headers=okhttp3.Headers.Builder().add("x-ratelimit-limit-tokens","8000").add("x-ratelimit-remaining-tokens","5000").add("x-ratelimit-reset-tokens","22.5s").build()
+        val body="""{"error":{"type":"tokens","message":"on input tokens per minute (ITPM): Limit 7000, Used 3000, Requested 5000."}}"""
+        try {
+            GroqRateBudget.record(model,headers,200,now=1000)
+            GroqRateBudget.recordTokenError(model,body,now=1000)
+            assertTrue(GroqRateBudget.waitMillis(model,5000,1000) in 8600..8800)
+            assertEquals(0L,GroqRateBudget.waitMillis(model,5000,10000))
+            GroqRateBudget.record(model,headers,200,now=10000,estimatedTokens=5000)
+            assertTrue(GroqRateBudget.waitMillis(model,5000,10000)>40000)
+        } finally {GroqRateBudget.clear(model)}
+    }
+    @Test fun onlyExplicitPerMinuteTokenErrorsCanCalibrateTheBudget() {
+        fun body(type:String,limit:String)=JSONObject().put("error",JSONObject().put("type",type).put("message","Rate limit on $limit: Limit 8000, Used 3000, Requested 6123.")).toString()
+        assertEquals(6123L,GroqQuotaEstimate.requestedTokens(body("tokens","(TPM)")))
+        assertEquals(0L,GroqQuotaEstimate.requestedTokens(body("tokens","(TPD)")))
+        assertEquals(6123L,GroqQuotaEstimate.requestedTokens(body("input_tokens","(ITPM)")))
+        assertEquals(0L,GroqQuotaEstimate.requestedTokens("invalid"))
+    }
+}

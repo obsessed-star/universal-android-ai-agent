@@ -16,6 +16,7 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.security.ApprovalGate
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
@@ -33,6 +34,21 @@ class AgentAccessibilityService : AccessibilityService() {
     private val screenReader=lazy { LocalScreenReader() }
     private var visualFrame:JSONObject?=null
     private var visualAt=0L
+    var targetFrame:VisualTargetFrame?=null
+        private set
+    fun visualTargetFrame(bitmap:Bitmap,pkg:String,window:Int):VisualTargetFrame {
+        val scale=minOf(1f,960f/maxOf(bitmap.width,bitmap.height))
+        val small=Bitmap.createScaledBitmap(bitmap,(bitmap.width*scale).toInt(),(bitmap.height*scale).toInt(),true)
+        val pixels=IntArray(small.width*small.height)
+        small.getPixels(pixels,0,small.width,0,0,small.width,small.height)
+        val frame=VisualTargetFrame(pkg,window,bitmap.width,bitmap.height,small.width,small.height,pixels)
+        if(small!==bitmap) small.recycle()
+        return frame
+    }
+    fun stopOverlayContains(x:Int,y:Int):Boolean=stopView?.let {view->
+        val p=IntArray(2);view.getLocationOnScreen(p)
+        x in p[0] until p[0]+view.width && y in p[1] until p[1]+view.height
+    } ?: false
     fun showStop() {
         if(stopView != null) return
         val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
@@ -118,18 +134,23 @@ class AgentAccessibilityService : AccessibilityService() {
         if(age in 0..600) kotlinx.coroutines.delay(601-age)
         val bitmap=screenshot()
         // Do not recognize our own floating stop control as a button in the target app.
-        stopView?.let { view ->
-            val point=IntArray(2);view.getLocationOnScreen(point)
-            android.graphics.Canvas(bitmap).drawRect(point[0].toFloat(),point[1].toFloat(),(point[0]+view.width).toFloat(),(point[1]+view.height).toFloat(),android.graphics.Paint().apply { color=android.graphics.Color.BLACK })
-        }
+        redactStopOverlay(bitmap)
         val width=bitmap.width;val height=bitmap.height
+        val frame=visualTargetFrame(bitmap,initial.getString("package"),initial.getInt("windowId"))
         val recognized=screenReader.value.read(bitmap)
         val current=snapshot()
         check(current.optString("package")==initial.optString("package") && current.optInt("windowId")==initial.optInt("windowId")) { "Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı" }
+        targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
             .put("width",width).put("height",height).put("nodes",recognized)
         visualAt=android.os.SystemClock.elapsedRealtime()
         return snapshot()
+    }
+    fun redactStopOverlay(bitmap:android.graphics.Bitmap) {
+        stopView?.let { view ->
+            val point=IntArray(2);view.getLocationOnScreen(point)
+            android.graphics.Canvas(bitmap).drawRect(point[0].toFloat(),point[1].toFloat(),(point[0]+view.width).toFloat(),(point[1]+view.height).toFloat(),android.graphics.Paint().apply { color=android.graphics.Color.BLACK })
+        }
     }
     fun resolve(id: String): AccessibilityNodeInfo {
         val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
@@ -157,6 +178,7 @@ class AgentAccessibilityService : AccessibilityService() {
         applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
         val dm = resources.displayMetrics
         require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
+        require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
         val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
         val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
@@ -164,7 +186,22 @@ class AgentAccessibilityService : AccessibilityService() {
         }, null)
         if (!accepted && cont.isActive) cont.resume(false)
     }
-    suspend fun screenshot(): Bitmap = suspendCancellableCoroutine { cont ->
+    private val captureLock=kotlinx.coroutines.sync.Mutex()
+    private var lastCaptureAttempt=0L
+    private class CaptureFailure(val code:Int):IllegalStateException("Ekran görüntüsü alınamadı ($code). Sistem görüntü yakalamayı reddetti.")
+    suspend fun screenshot():Bitmap=captureLock.withLock {
+        val elapsed=android.os.SystemClock.elapsedRealtime()-lastCaptureAttempt
+        if(elapsed<350) kotlinx.coroutines.delay(350-elapsed)
+        lastCaptureAttempt=android.os.SystemClock.elapsedRealtime()
+        try {captureOnce()} catch(e:CaptureFailure) {
+            if(e.code!=ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) throw e
+            // Only the transient platform throttle can retry; protected screens never retry.
+            kotlinx.coroutines.delay(600)
+            lastCaptureAttempt=android.os.SystemClock.elapsedRealtime()
+            captureOnce()
+        }
+    }
+    private suspend fun captureOnce(): Bitmap = suspendCancellableCoroutine { cont ->
         check(unlocked()) { "Telefon kilitli" }
         takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
@@ -176,7 +213,7 @@ class AgentAccessibilityService : AccessibilityService() {
                     if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()
                 } catch (e: Exception) { if (cont.isActive) cont.resumeWithException(e) } finally { buffer.close() }
             }
-            override fun onFailure(errorCode: Int) { if (cont.isActive) cont.resumeWithException(IllegalStateException("Ekran görüntüsü alınamadı ($errorCode). Korunan ekran veya sistem sınırı; işlem durdu.")) }
+            override fun onFailure(errorCode: Int) { if (cont.isActive) cont.resumeWithException(CaptureFailure(errorCode)) }
         })
     }
 }

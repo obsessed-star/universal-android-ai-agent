@@ -12,7 +12,7 @@ import com.universal.agent.core.AgentState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
 
-/** The model cannot approve its own calls. Every gesture/write requires a physical confirmation. */
+/** The model cannot approve its own calls. Writes and per-capture image requests use physical confirmation. */
 class ApprovalGate(private val service: AgentAccessibilityService) {
     private var pending: CompletableDeferred<Boolean>? = null
     private var panel: LinearLayout? = null

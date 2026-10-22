@@ -93,6 +93,10 @@ class GroqProtocolTest {
             val detail=com.universal.agent.core.AgentState.debugProviderError.value
             assertFalse(detail.contains("gsk_fakecredential"));assertTrue(detail.contains("[redacted]"))
             assertFalse(detail.contains("untrusted generation"))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(400).setBody("""{"error":{"code":"json_validate_failed","message":"Failed to validate JSON","failed_generation":"must never execute"}}"""))
+            try {provider.respond(JSONArray(),JSONArray(),"");fail("Rejected schema must not normalize")} catch(_:com.universal.agent.grok.GroqToolCallException) { }
+            assertEquals(2,server.requestCount)
+            assertFalse(com.universal.agent.core.AgentState.debugProviderError.value.contains("must never execute"))
         } finally {server.shutdown()}
     }
     @Test fun limitedResponseIsNotSuccess() {assertThrows(IllegalStateException::class.java){GroqProtocol.normalize(JSONObject("""{"choices":[{"finish_reason":"length","message":{"content":"incomplete"}}]}"""))}}

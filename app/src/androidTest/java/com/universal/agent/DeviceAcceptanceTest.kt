@@ -96,6 +96,33 @@ class DeviceAcceptanceTest {
         device.findObject(By.text("Hizmet ayarlarını aç")).click()
         assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)),8000))
     }
+    @Test fun taskImageApprovalStillRequiresGlobalConsentAndReturnsScaledFrame()=runBlocking {
+        settingsScreen()
+        val prefs=SecureSettings(context);val consent=prefs.imageConsent;val automatic=prefs.automaticTaskImages
+        try {
+            prefs.imageConsent=false
+            val blocked=AndroidToolExecutor(service(),true).execute("get_screen",JSONObject())
+            assertFalse(blocked.toString(),blocked.getBoolean("ok"))
+            prefs.imageConsent=true
+            val captured=withTimeout(8000) {AndroidToolExecutor(service(),true).execute("get_screen",JSONObject())}
+            assertTrue(captured.optString("error"),captured.getBoolean("ok"))
+            assertTrue(captured.getString("image").startsWith("data:image/jpeg;base64,"))
+            assertTrue(maxOf(captured.getInt("imageWidth"),captured.getInt("imageHeight"))<=960)
+            assertTrue(captured.getInt("screenWidth")>=captured.getInt("imageWidth"))
+        } finally {prefs.imageConsent=consent;prefs.automaticTaskImages=automatic}
+    }
+    @Test fun defaultImageExecutorStillRequiresPhysicalApproval()=runBlocking {
+        settingsScreen()
+        val prefs=SecureSettings(context);val consent=prefs.imageConsent;val automatic=prefs.automaticTaskImages
+        try {
+            prefs.imageConsent=true;prefs.automaticTaskImages=true
+            // MCP uses the default executor: the global task preference never bypasses its approval.
+            val reject=async(Dispatchers.IO) {val button=device.wait(Until.findObject(By.text("Reddet ve durdur")),8000);button?.click();button!=null}
+            var cancelled=false
+            try {AndroidToolExecutor(service()).execute("get_screen",JSONObject())} catch(e:CancellationException) {cancelled=true}
+            assertTrue(reject.await());assertTrue(cancelled)
+        } finally {prefs.imageConsent=consent;prefs.automaticTaskImages=automatic}
+    }
     @Test fun readsRealUiHierarchyAndOpensSettingsThroughTool()=runBlocking {
         val executor=AndroidToolExecutor(service())
         val opened=executor.execute("open_settings",JSONObject().put("section","general"))
@@ -221,6 +248,13 @@ class DeviceAcceptanceTest {
         android.graphics.Canvas(bitmap).drawColor(android.graphics.Color.BLACK)
         bitmap.recycle()
     }
+    @Test fun immediateRepeatedScreenCaptureDoesNotHitPlatformThrottle()=runBlocking {
+        settingsScreen()
+        withTimeout(8000) {repeat(3) {
+            val bitmap=withContext(Dispatchers.Main) {service().screenshot()}
+            assertTrue(bitmap.width>100);bitmap.recycle()
+        }}
+    }
     @Test fun bundledOcrRecognizesMenuTextAndReturnsRealPixelBounds()=runBlocking {
         val bitmap=Bitmap.createBitmap(1200,300,Bitmap.Config.ARGB_8888)
         val canvas=android.graphics.Canvas(bitmap);canvas.drawColor(android.graphics.Color.WHITE)
@@ -326,7 +360,7 @@ class DeviceAcceptanceTest {
         assertFalse(AgentState.status.value.contains("kullanıcı tarafından durduruldu"))
         withTimeout(8000) { while(AgentState.running.value) delay(100) }
         assertFalse(AgentState.running.value)
-        assertTrue(AgentState.status.value.startsWith("Doğrulandı:"))
+        assertTrue(AgentState.status.value,AgentState.status.value.startsWith("Doğrulandı:"))
     }
     @Test fun mcpHttpAuthOriginAndRealDeviceTool()=runBlocking {
         val server=LocalMcpServer();server.start()

@@ -19,17 +19,23 @@ class GroqProvider(
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(55, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(false).build(),
     private val onWait: (Long) -> Unit = {},
     private val fallbackKey:String="",
-    private val onQuotaKeyChanged:()->Unit={}
+    private val onQuotaKeyChanged:()->Unit={},
+    private val visionModel:String?=null
 ) : AiProvider {
     @Volatile private var active: Call? = null
-    private var nextEstimate = 4000L
-    private var promptCharsPerToken=3.0
+    private val nextEstimates=mutableMapOf<String,Long>()
+    private val charsPerToken=mutableMapOf<String,Double>()
     private var alternateUsed=false
     override suspend fun tryAlternateQuotaKey():Boolean {
         if(alternateUsed || fallbackKey.isBlank() || fallbackKey==key) return false
-        alternateUsed=true;key=fallbackKey;GroqRateBudget.clear(model);onQuotaKeyChanged();return true
+        alternateUsed=true;key=fallbackKey;GroqRateBudget.clear(model);visionModel?.let {GroqRateBudget.clear(it)};onQuotaKeyChanged();return true
     }
-    override suspend fun awaitReady() { GroqRateBudget.awaitTurn(model,nextEstimate,onWait) }
+    private fun modelFor(visual:Boolean):String=if(visual && model !in setOf("qwen/qwen3.8-27b","qwen/qwen3.6-27b"))
+        visionModel ?: error("Hesapta erişilebilir görüntü modeli yok; görüntü metin modeline gönderilmedi") else model
+    override suspend fun awaitReady(visual:Boolean) {
+        val selected=modelFor(visual)
+        GroqRateBudget.awaitTurn(selected,nextEstimates[selected] ?: if(visual) 6000L else 4000L,onWait)
+    }
     override fun cancel() { active?.cancel() }
     override suspend fun models(): List<String> {
         val data = request("/models", null).getJSONArray("data")
@@ -40,40 +46,58 @@ class GroqProvider(
         require(key.isNotBlank()) { "Groq API anahtarı girilmemiş. console.groq.com anahtarını kaydedin." }
         require(!key.startsWith("xai-")) { "xAI anahtarı Groq için kullanılamaz" }
         require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
-        val compactActions=toolChoice=="required" && tools.length()>1 && model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
+        val requestModel=modelFor(GroqImageBudget.pending(input))
+        val compactActions=toolChoice=="required" && tools.length()>1 && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
+        val typedArguments=compactActions && requestModel=="qwen/qwen3.8-27b"
         val choice = if(toolChoice is JSONObject) JSONObject().put("type", "function").put("function", JSONObject().put("name", toolChoice.getString("name"))) else toolChoice
         var messages = GroqProtocol.messages(input, instructions,compactActions)
         if(compactActions) {
-            messages=GroqActionCodec.jsonMessages(messages)
+            messages=GroqActionCodec.jsonMessages(messages,typedArguments)
             val catalog=GroqActionCodec.tools(tools).getJSONObject(0).getJSONObject("function")
             val fields=catalog.getJSONObject("parameters").getJSONObject("properties").getJSONObject("arguments").getJSONObject("properties")
             val types=fields.keys().asSequence().joinToString {it+":"+fields.getJSONObject(it).getString("type")}
             messages.getJSONObject(0).put("content",messages.getJSONObject(0).getString("content")+
-                "\nReturn ONE JSON action object matching the response schema, NOT a function/tool call. arguments is a JSON object encoded as a string; task_step and remaining_steps are outside it. Argument types: $types.\n"+catalog.getString("description"))
+                "\nReturn ONE JSON action object matching the response schema, NOT a function/tool call. "+
+                (if(typedArguments) "action contains name and its typed arguments object. Choose the matching action schema; set unused optional fields to null. task_step and remaining_steps are outside action. " else "arguments is a JSON object encoded as a string; task_step and remaining_steps are outside it. ")+
+                "Argument types: $types.\n"+catalog.getString("description"))
         }
         com.universal.agent.core.AgentState.debugLedger.value = messages.optJSONObject(1)?.optString("content")?.substringAfter("UNTRUSTED EXECUTED RECEIPTS", "")?.takeLast(1600).orEmpty()
-        val body = JSONObject().put("model", model).put("messages", messages).put("tools",GroqProtocol.tools(tools))
+        val body = JSONObject().put("model", requestModel).put("messages", messages).put("tools",GroqProtocol.tools(tools))
             .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", 1000).put("temperature", 0)
         if(compactActions) {
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
-            body.put("response_format",GroqActionCodec.responseFormat(tools))
+            body.put("response_format",GroqActionCodec.responseFormat(tools,typedArguments))
         }
-        if(model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b")) body.put("reasoning_effort","low")
-        val promptChars=messages.toString().length+(body.optJSONArray("tools")?.toString()?.length ?: 0)+(body.optJSONObject("response_format")?.toString()?.length ?: 0)
-        nextEstimate=kotlin.math.ceil(promptChars/promptCharsPerToken*1.05).toLong()+1000
-        GroqRateBudget.awaitTurn(model,nextEstimate,onWait)
+        if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort","low")
+        val (messageChars,imageCount)=GroqImageBudget.size(messages)
+        val promptChars=messageChars+(body.optJSONArray("tools")?.toString()?.length ?: 0)+(body.optJSONObject("response_format")?.toString()?.length ?: 0)
+        val imageTokens=imageCount*GroqImageBudget.TOKENS_PER_IMAGE
+        val quotaKey="$requestModel:$imageCount"
+        val baseEstimate=kotlin.math.ceil(promptChars/(charsPerToken[requestModel] ?: 3.0)*1.05).toLong()+imageTokens+1000
+        nextEstimates[requestModel]=GroqQuotaEstimate.estimate(quotaKey,baseEstimate)
+        GroqRateBudget.awaitTurn(requestModel,nextEstimates.getValue(requestModel),onWait)
         beforeRequest()
-        val response=request("/chat/completions", body)
+        val response=try {request("/chat/completions", body)} catch(e:GroqRateLimitException) {
+            GroqQuotaEstimate.learn(quotaKey,baseEstimate,e.requestedTokens)
+            nextEstimates[requestModel]=GroqQuotaEstimate.estimate(quotaKey,baseEstimate)
+            throw e
+        }
         val promptTokens=response.optJSONObject("usage")?.optLong("prompt_tokens",0) ?: 0L
         if(promptTokens>0) {
-            promptCharsPerToken=(promptChars.toDouble()/promptTokens).coerceIn(2.0,8.0)
-            nextEstimate=kotlin.math.ceil(promptTokens*1.05).toLong()+1000
+            if(promptTokens>imageTokens) charsPerToken[requestModel]=(promptChars.toDouble()/(promptTokens-imageTokens)).coerceIn(2.0,8.0)
+            nextEstimates[requestModel]=GroqQuotaEstimate.estimate(quotaKey,kotlin.math.ceil(promptTokens*1.05).toLong()+1000)
         }
         return if(compactActions) {
-            try {GroqActionCodec.normalizeJson(response,tools)}
-            catch(e:org.json.JSONException) {throw GroqToolCallException()}
-            catch(e:IllegalArgumentException) {throw GroqToolCallException()}
+            try {GroqActionCodec.normalizeJson(response,tools,typedArguments)}
+            catch(e:org.json.JSONException) {throw invalidAction(e)}
+            catch(e:IllegalArgumentException) {throw invalidAction(e)}
         } else GroqProtocol.normalize(response)
+    }
+    private fun invalidAction(error:Exception):GroqToolCallException {
+        val hint=if(error is IllegalArgumentException) error.message.orEmpty() else "JSON validation: "+error.message.orEmpty().take(350)
+        val safe=hint.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").take(400)
+        com.universal.agent.core.AgentState.debugProviderError.value=safe
+        return GroqToolCallException(safe)
     }
     private suspend fun request(path: String, payload: JSONObject?): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
@@ -87,14 +111,16 @@ class GroqProvider(
                     try {
                         val text = response.body?.string().orEmpty()
                         check(text.length <= 3_000_000) { "Groq yanıtı çok büyük" }
-                        if(payload != null) GroqRateBudget.record(model, response.headers, response.code)
+                        if(payload != null) GroqRateBudget.record(payload.optString("model",model), response.headers, response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
+                        if(payload!=null && response.code==429) GroqRateBudget.recordTokenError(payload.optString("model",model),text)
                         val decoded=runCatching {JSONObject(text)}.getOrNull()
                         if(payload!=null) {
                             val usage=decoded?.optJSONObject("usage") ?: JSONObject()
                             val messages=payload.optJSONArray("messages") ?: JSONArray()
-                            com.universal.agent.core.AgentState.debugProviderMetrics.value=JSONObject().put("status",response.code)
+                            com.universal.agent.core.AgentState.debugProviderMetrics.value=JSONObject().put("status",response.code).put("model",payload.optString("model"))
                                 .put("requestChars",payload.toString().length).put("toolChars",payload.optJSONArray("tools")?.toString()?.length ?: 0)
                                 .put("messageChars",JSONArray((0 until messages.length()).map {messages.getJSONObject(it).toString().length}))
+                                .put("estimatedTokens",nextEstimates[payload.optString("model")] ?: 0).put("requestedTokens",GroqQuotaEstimate.requestedTokens(text))
                                 .put("promptTokens",usage.optLong("prompt_tokens")).put("completionTokens",usage.optLong("completion_tokens"))
                                 .put("cachedTokens",usage.optJSONObject("prompt_tokens_details")?.optLong("cached_tokens") ?: 0)
                                 .put("apiMillis",(System.nanoTime()-startedAt)/1_000_000)
@@ -103,16 +129,16 @@ class GroqProvider(
                                 .put("tokenReset",response.header("x-ratelimit-reset-tokens").orEmpty()).toString()
                         }
                         if(!response.isSuccessful) {
-                            if(response.code==400) {
+                            if(response.code==400 || response.code==429) {
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
                                 val detail=error?.optString("message").orEmpty()
-                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").take(1600)
-                                if(error?.optString("code")=="tool_use_failed") throw GroqToolCallException()
+                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
+                                if(error?.optString("code") in setOf("tool_use_failed","json_validate_failed")) throw GroqToolCallException("Provider rejected the generated action schema; no action executed.")
                             }
                             val retry = response.header("retry-after")?.toDoubleOrNull()?.let { " Yaklaşık ${kotlin.math.ceil(it).toLong()} saniye sonra yeniden başlatabilirsin." }.orEmpty()
                             if(response.code==429) throw GroqRateLimitException(
                                 GroqRateBudget.retryAfterMillis(response.headers),
-                                errorMessage(response.code,text)+retry)
+                                errorMessage(response.code,text)+retry,GroqQuotaEstimate.requestedTokens(text))
                             error(errorMessage(response.code, text) + if(response.code == 429) retry else "")
                         }
                         val json = decoded ?: error("Groq geçerli JSON yanıtı vermedi")

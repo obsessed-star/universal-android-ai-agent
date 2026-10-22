@@ -9,6 +9,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenProgressTest {
+    @Test fun readOnlyCaptureSurvivesAnimatedOcrButNeverAnotherWindow() {
+        val before=JSONObject().put("package","game").put("windowId",3).put("nodes",org.json.JSONArray())
+        val after=JSONObject(before.toString()).put("nodes",org.json.JSONArray().put(JSONObject().put("text","animation")))
+        for(name in listOf("get_screen","get_ui_hierarchy","find_element")) {
+            assertTrue(ScreenConsistency.canExecute(name,before,after))
+            assertFalse(ScreenConsistency.canExecute(name,before,JSONObject(after.toString()).put("windowId",4)))
+        }
+        assertFalse(ScreenConsistency.canExecute("tap",before,after,JSONObject().put("x",40).put("y",40)))
+    }
+
     @Test fun coordinateInsideUniqueObservedLabelGetsFreshTargetChecksInsteadOfWholeScreenJitter() {
         val before=screen("12:01","Hepsini Al","game").put("windowId",7)
         before.getJSONArray("nodes").getJSONObject(1).put("source","ocr").put("bounds",JSONArray(listOf(2000,1090,2220,1140)))

@@ -39,6 +39,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
                 .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
                 .put("providerError",AgentState.debugProviderError.value)
+                .put("imageConsent",settings.imageConsent).put("automaticTaskImages",settings.automaticTaskImages)
                 .put("providerMetrics",JSONObject(AgentState.debugProviderMetrics.value))
                 .put("history",JSONArray(AgentState.history.value.take(25))).toString())
             return
@@ -80,7 +81,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 if(testModel !in com.universal.agent.grok.GroqModels.toolModels) { setResultData("Unknown tool model");return }
                 SecureSettings(context).model=testModel
             }
-            com.universal.agent.core.AgentController.start(context,goal,true)
+            com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)
             setResultData(if(AgentState.running.value) "User task started" else AgentState.status.value);return
         }

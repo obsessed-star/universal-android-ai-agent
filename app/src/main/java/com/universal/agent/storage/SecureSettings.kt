@@ -99,7 +99,10 @@ class SecureSettings(context: Context) {
         set(value) { prefs.edit().putBoolean("billing_$providerId", value).apply() }
     var imageConsent: Boolean
         get() = prefs.getBoolean("image_$providerId", false)
-        set(value) { prefs.edit().putBoolean("image_$providerId", value).apply() }
+        set(value) { val edit=prefs.edit().putBoolean("image_$providerId", value);if(!value) edit.putBoolean("task_images_$providerId",false);edit.apply() }
+    var automaticTaskImages:Boolean
+        get()=prefs.getBoolean("task_images_$providerId",false)
+        set(value) {prefs.edit().putBoolean("task_images_$providerId",value).apply()}
     var treeUri: String
         get() = prefs.getString("tree", "")!!
         set(value) { prefs.edit().putString("tree", value).apply() }

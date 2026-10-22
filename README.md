@@ -1,6 +1,15 @@
 # Orbit — Android AI Agent
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.6 (Orbit); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.7 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+
+## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)
+
+- Normal metin adımlarında seçilen model korunur. Görev boyunca görüntü izni varsa erişilebilirlik metni yetersiz oyun ekranlarında her karara güncel görüntü eklenir; ayrıca görüntü isteme kararı için model çağrılmaz. Görüntü varsa ve hesabın model listesinde erişim görülürse Qwen 3.8 kullanılır; sonraki metin adımında seçilen modele dönülür. Erişilebilir görsel model yoksa görüntü metin modeline gönderilmez.
+- Görüntü aktarımı kapalı başlayabilir; mevcut kullanıcı tercihi korunur. Varsayılan her görüntüde fiziksel onaydır. Kullanıcı ayrıca başlattığı yapay zekâ görevi boyunca görüntülere izin verebilir. MCP her görüntüde ayrı onay ister. Görev izni şifre alanı reddini ve düzenlenebilir alan maskelemesini kaldırmaz.
+- Görüntü base64 verisi metin tokenı sayılmaz; resmî görsel token tahmini ayrı bütçelenir. Görseller yalnız gerektiğinde istenir, görüntü analizi adımı her zaman daha hızlı değildir. Kota ve 429 sınırları korunur. Sunucu ayrıca7000 ITPM gibi ayrı giriş sınırı bildirirse bu bütçe genel TPM başlıklarından ayrı tutulur ve başarılı istekler de bu bütçeden düşülür.
+- Aynı oyun penceresindeki animasyon, salt okuma/görüntü adımlarını eski eylem gibi reddetmez. Dokunmanın hedef/pencere denetimleri korunur. OCR kimliği değişse veya simge etiketsiz olsa bile aynı paket/pencerede, hedef çevresindeki96 piksellik alan değişmemişse yerel görüntüyle konum doğrulanabilir; değişen hedefe dokunulmaz. Bu karşılaştırma cihaz belleğinde yapılır. OCR ve bulut görüntü yakalaması aynı ekran yakalama sırasını paylaşır; yalnız Android'in geçici kısa-aralık hatası bir kez yeniden denenir, korunan ekranlar zorlanmaz.
+- Modelin geçersiz parametresi yürütülmez; tek yeniden planlamada sınırlı doğrulama nedeni verilir. Ham ekran görüntüsü veya anahtar tanılama alanına yazılmaz.
+- Bu sürüm henüz yayımlanmadı. Fiziksel testte ilk Qwen eylemleri reddedildi; ardından eyleme özel türlenmiş şemayla geçerli eylemler alındı. Kısa turun sonunda davet penceresi hâlâ açıktı; geniş görev tekrarlanıyor. Tüm oyun ödülleri ve genel karmaşık görev başarısı henüz doğrulanmadı. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md).
 
 ## 0.2.6 — Daha küçük istekler ve etkisiz işlem denetimi
 
@@ -63,7 +72,7 @@ Resmî kaynaklar: [Groq modeller](https://console.groq.com/docs/models), [yerel 
 5. Genel görevler için **Ayarlar → API sağlayıcısı** altında Groq veya xAI Grok seçin; o servisin anahtarını güvenli kaydedin. Anahtar kaynak koduna, APK'ya veya loglara gömülmez.
 6. **Modelleri getir** ile hesabın erişebildiği modelleri görün ve araç destekli bir model seçin. Listeye erişim, görüntü/araç desteği garantisi değildir; model yetenekleri resmî belgelerden kontrol edilir.
 7. Seçilen sağlayıcı için veri aktarımı ve kota koşullarını okuyup onaylayın. **Bağlantıyı test et** seçilen API üzerinde `get_device_info` araç çağrısı bekler; gerçek cihaz bilgisi göndermez. Bu test bir model isteği tüketir. Görüntü yeteneği ayrıca denenmelidir.
-8. **Groq ajanı** veya **xAI Grok ajanı** kipinde komut verin. Her görevin başında seçilen sağlayıcıya aktarım onayı gösterilir. Dokunma ve kaydırma onaysız çalışır. Görüntü, yazma, dosya oluşturma/açma/ad değiştirme için ayrı fiziksel onay çıkar.
+8. **Groq ajanı** veya **xAI Grok ajanı** kipinde komut verin. Her görevin başında seçilen sağlayıcıya aktarım onayı gösterilir. Dokunma ve kaydırma onaysız çalışır. Yazma, dosya oluşturma/açma/ad değiştirme için ayrı fiziksel onay çıkar. Görüntü için varsayılan ayrı fiziksel onaydır; kullanıcı ayarlardan kendi başlattığı yapay zekâ görevleri boyunca görüntü izni verebilir. MCP bu tercihten bağımsız olarak her görüntüde onay ister.
 9. Dosya araçları için **Ayarlar → Dosya klasörü seç (SAF)** ile bir klasör seçin. İndirilen dosyaları görmek için sistemin izin verdiği bir alt klasörü seçin. Sistem, Downloads köküne izin vermeyebilir.
 
 ## Ücretsiz kullanım sınırı

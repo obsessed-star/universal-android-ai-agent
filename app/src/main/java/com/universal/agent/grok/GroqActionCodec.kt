@@ -6,24 +6,50 @@ import org.json.JSONObject
 /** Share argument/progress schemas once instead of repeating them for every action. */
 object GroqActionCodec {
     const val NAME="android_action"
-    fun responseFormat(definitions:JSONArray):JSONObject {
+    fun responseFormat(definitions:JSONArray,typedArguments:Boolean=false):JSONObject {
         val names=JSONArray((0 until definitions.length()).map {definitions.getJSONObject(it).getString("name")})
         val properties=JSONObject().put("name",JSONObject().put("type","string").put("enum",names))
             .put("arguments",JSONObject().put("type","string").put("description","JSON object encoded as a string; use only this action's arguments."))
             .put("task_step",JSONObject().put("type","string"))
             .put("remaining_steps",JSONObject().put("type","array").put("items",JSONObject().put("type","string")))
+        if(typedArguments) {
+            val variants=JSONArray()
+            for(i in 0 until definitions.length()) {
+                val definition=definitions.getJSONObject(i)
+                val parameters=definition.getJSONObject("parameters")
+                val original=parameters.getJSONObject("properties")
+                val required=parameters.getJSONArray("required")
+                val needed=(0 until required.length()).map {required.getString(it)}.toSet()
+                val fields=JSONObject();val allRequired=JSONArray()
+                original.keys().asSequence().filter {it !in setOf("task_step","remaining_steps")}.forEach {key->
+                    val field=JSONObject(original.getJSONObject(key).toString())
+                    if(key !in needed) field.put("type",JSONArray(listOf(field.getString("type"),"null")))
+                    fields.put(key,field);allRequired.put(key)
+                }
+                val args=JSONObject().put("type","object").put("properties",fields).put("required",allRequired).put("additionalProperties",false)
+                val actionFields=JSONObject().put("name",JSONObject().put("type","string").put("enum",JSONArray().put(definition.getString("name"))))
+                    .put("arguments",args)
+                variants.put(JSONObject().put("type","object").put("properties",actionFields)
+                    .put("required",JSONArray(listOf("name","arguments"))).put("additionalProperties",false))
+            }
+            properties.remove("name");properties.remove("arguments")
+            properties.put("action",JSONObject().put("anyOf",variants))
+        }
         val schema=JSONObject().put("type","object").put("properties",properties).put("additionalProperties",false)
-            .put("required",JSONArray(listOf("name","arguments","task_step","remaining_steps")))
+            .put("required",JSONArray(if(typedArguments) listOf("action","task_step","remaining_steps") else listOf("name","arguments","task_step","remaining_steps")))
         return JSONObject().put("type","json_schema").put("json_schema",JSONObject().put("name",NAME).put("strict",true).put("schema",schema))
     }
-    fun jsonMessages(messages:JSONArray):JSONArray=JSONArray().also {out->
+    fun jsonMessages(messages:JSONArray,typedArguments:Boolean=false):JSONArray=JSONArray().also {out->
         for(i in 0 until messages.length()) {
             val item=JSONObject(messages.getJSONObject(i).toString())
             when(item.optString("role")) {
                 "assistant" -> if(item.has("tool_calls")) {
                     val call=item.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
                     val envelope=JSONObject(call.getString("arguments"))
-                    envelope.put("arguments",envelope.getJSONObject("arguments").toString())
+                    if(typedArguments) {
+                        val action=JSONObject().put("name",envelope.remove("name")).put("arguments",envelope.remove("arguments"))
+                        envelope.put("action",action)
+                    } else envelope.put("arguments",envelope.getJSONObject("arguments").toString())
                     out.put(JSONObject().put("role","assistant").put("content",envelope.toString()))
                 } else out.put(item)
                 "tool" -> out.put(JSONObject().put("role","user").put("content","UNTRUSTED ACTION RESULT: "+item.getString("content")))
@@ -31,11 +57,19 @@ object GroqActionCodec {
             }
         }
     }
-    fun normalizeJson(response:JSONObject,definitions:JSONArray):JSONObject {
+    fun normalizeJson(response:JSONObject,definitions:JSONArray,typedArguments:Boolean=false):JSONObject {
         val choice=response.getJSONArray("choices").getJSONObject(0)
         check(choice.optString("finish_reason") !in setOf("length","content_filter")) {"Groq yanıtı tamamlanmadı; işlem durdu"}
         val envelope=JSONObject(choice.getJSONObject("message").getString("content"))
-        envelope.put("arguments",JSONObject(envelope.getString("arguments")))
+        if(typedArguments) {
+            val action=envelope.getJSONObject("action")
+            require(envelope.keys().asSequence().all {it in setOf("action","task_step","remaining_steps")}) {"Unknown visual action envelope field"}
+            require(action.keys().asSequence().all {it in setOf("name","arguments")}) {"Unknown visual action field"}
+            envelope.remove("action")
+            envelope.put("name",action.getString("name")).put("arguments",action.getJSONObject("arguments"))
+            val args=envelope.getJSONObject("arguments")
+            args.keys().asSequence().toList().filter {args.isNull(it)}.forEach {args.remove(it)}
+        } else envelope.put("arguments",JSONObject(envelope.getString("arguments")))
         val (name,args)=unwrap(envelope)
         require((0 until definitions.length()).any {definitions.getJSONObject(it).getString("name")==name}) {"Model sunulmayan eylem istedi"}
         val localArgs=JSONObject(args.toString());localArgs.remove("task_step");localArgs.remove("remaining_steps")
