@@ -38,6 +38,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 .put("running",AgentState.running.value).put("status",AgentState.status.value)
                 .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
                 .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
+                .put("providerError",AgentState.debugProviderError.value)
                 .put("history",JSONArray(AgentState.history.value.take(25))).toString())
             return
         }
@@ -79,7 +80,8 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 SecureSettings(context).model=testModel
             }
             com.universal.agent.core.AgentController.start(context,goal,true)
-            setResultCode(Activity.RESULT_OK);setResultData("User task started");return
+            setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)
+            setResultData(if(AgentState.running.value) "User task started" else AgentState.status.value);return
         }
         if(intent.action !in setOf("com.universal.agent.debug.TEST_CONNECTION", "com.universal.agent.debug.LIST_MODELS")) return
         val pending = goAsync()

@@ -70,6 +70,18 @@ class GroqProtocolTest {
         assertTrue(error.contains("400"));assertTrue(error.contains("tool_use_failed"));assertFalse(error.contains("secret-key"))
         assertTrue(GroqProvider.errorMessage(429,"{}").contains("otomatik tekrar"))
     }
+    @Test fun malformedGenerationIsNotExecutedOrRetriedByTransport()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(400).setBody("""{"error":{"code":"tool_use_failed","message":"Invalid args gsk_fakecredential","failed_generation":"untrusted generation"}}"""))
+        try {
+            val provider=GroqProvider("test","protocol-recovery-test",baseUrl=server.url("/v1").toString().trimEnd('/'))
+            try {provider.respond(JSONArray(),JSONArray(),"");fail("Rejected generation must not normalize")} catch(_:com.universal.agent.grok.GroqToolCallException) { }
+            assertEquals(1,server.requestCount)
+            val detail=com.universal.agent.core.AgentState.debugProviderError.value
+            assertFalse(detail.contains("gsk_fakecredential"));assertTrue(detail.contains("[redacted]"))
+            assertFalse(detail.contains("untrusted generation"))
+        } finally {server.shutdown()}
+    }
     @Test fun limitedResponseIsNotSuccess() {assertThrows(IllegalStateException::class.java){GroqProtocol.normalize(JSONObject("""{"choices":[{"finish_reason":"length","message":{"content":"incomplete"}}]}"""))}}
     @Test fun reasoningOnlyResponseIsNotCompletedOrExecuted() {
         assertThrows(IllegalStateException::class.java) { GroqProtocol.normalize(JSONObject("""{"choices":[{"finish_reason":"stop","message":{"content":null,"reasoning":"not visible output"}}]}""")) }

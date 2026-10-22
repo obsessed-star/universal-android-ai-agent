@@ -7,6 +7,7 @@ import java.util.Date
 import java.util.Locale
 
 object AgentState {
+    val debugProviderError = kotlinx.coroutines.flow.MutableStateFlow("")
     private var journal: com.universal.agent.storage.SecureSettings? = null
     fun clearLocalState() { journal=null;history.value=emptyList();lastCommand.value="";status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="" }
     fun attach(context: android.content.Context) {

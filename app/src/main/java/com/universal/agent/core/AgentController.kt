@@ -77,6 +77,7 @@ Audit every relevant daily/event section by name, including subtabs, scrolling c
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
                     var rateLimitRecoveries=0
+                    var protocolRecoveries=0
                     var unsupportedCompletions=0
                     var verifiedScreen:JSONObject?=null
                     var verifiedAt=0L
@@ -106,6 +107,13 @@ Audit every relevant daily/event section by name, including subtabs, scrolling c
                             AgentState.log("Groq sınırı • İlerleme korunuyor; ${(e.retryAfterMillis+999)/1000} saniye bekleniyor (${rateLimitRecoveries}/2). Durdur ile iptal edebilirsin.")
                             delay(e.retryAfterMillis)
                             // No tool call was returned or executed. Re-observe before the next decision.
+                            return@repeat
+                        }
+                        catch(e:com.universal.agent.grok.GroqToolCallException) {
+                            check(protocolRecoveries++<1) { "Model iki kez geçersiz araç çağrısı üretti; görev tamamlanmadı" }
+                            AgentState.log("Geçersiz model çağrısı uygulanmadı; taze ekranla bir kez yeniden planlanıyor")
+                            input.put(JSONObject().put("role","user").put("content",
+                                "PROTOCOL FEEDBACK: The provider rejected the generated function call. No device action was executed. Read the next fresh screen and return exactly one offered function with valid schema arguments, task_step and remaining_steps. Do not repeat completed actions or invent a receipt."))
                             return@repeat
                         }
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input)

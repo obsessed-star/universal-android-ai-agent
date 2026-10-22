@@ -24,7 +24,7 @@ object ScreenConsistency {
         if(before.optString("package") != after.optString("package")) return false
         if(before.optInt("windowId",-1) != after.optInt("windowId",-1)) return false
         // Scrolling a still-visible list does not rely on old row IDs or labels.
-        if(name in setOf("swipe","finish_task")) return true
+        if(name in setOf("swipe","finish_task","press_back")) return true
         if(name in setOf("tap", "type_text") && args.optString("id").isNotBlank()) {
             fun target(screen: JSONObject): JSONObject? {
                 return com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.getString("id"))
@@ -45,6 +45,10 @@ object ScreenConsistency {
         val nodes=screen.getJSONArray("nodes")
         return screen.getString("package") + (0 until nodes.length()).map { nodes.getJSONObject(it) }
             .filterNot { it.optString("text").matches(Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")) }
+            .filterNot { node ->
+                node.optString("source")=="ocr" && node.optJSONArray("bounds")?.optInt(1,Int.MAX_VALUE)?.let {it<80}==true &&
+                    node.optString("text").matches(Regex("\\d{1,3}\\s*FPS(?:\\s+NEW)?",RegexOption.IGNORE_CASE))
+            }
             .joinToString { listOf(it.optString("id"),it.optString("text"),it.optString("description"),it.optJSONArray("bounds"),it.optBoolean("clickable")).toString() }
     }
 }

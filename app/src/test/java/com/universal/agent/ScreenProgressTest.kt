@@ -9,6 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenProgressTest {
+    @Test fun gameFpsDoesNotInvalidateNavigationButChangedTargetsStillDo() {
+        val before=screen("12:01").put("windowId",7)
+        before.getJSONArray("nodes").put(JSONObject().put("id","fps113").put("source","ocr").put("text","113FPS")
+            .put("bounds",JSONArray(listOf(400,5,600,50))))
+        val after=JSONObject(before.toString())
+        after.getJSONArray("nodes").getJSONObject(2).put("id","fps143").put("text","143FPS")
+        assertEquals(ScreenConsistency.signature(before),ScreenConsistency.signature(after))
+        after.getJSONArray("nodes").getJSONObject(1).put("text","Different menu")
+        assertTrue(ScreenConsistency.canExecute("press_back",before,after))
+        assertFalse(ScreenConsistency.canExecute("tap",before,after,JSONObject().put("id","0.2")))
+        after.put("windowId",8)
+        assertFalse(ScreenConsistency.canExecute("press_back",before,after))
+    }
     private fun screen(clock: String, target: String="Bluetooth", pkg: String="settings"): JSONObject = JSONObject()
         .put("package",pkg).put("nodes",JSONArray().put(JSONObject().put("id","0.1").put("text",clock))
             .put(JSONObject().put("id","0.2").put("text",target).put("clickable",true).put("bounds",JSONArray(listOf(1,2,3,4)))))

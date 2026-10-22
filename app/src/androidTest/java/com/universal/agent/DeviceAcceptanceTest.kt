@@ -158,6 +158,36 @@ class DeviceAcceptanceTest {
             withContext(Dispatchers.Main) { AgentController.stop() };prefs.cloudConsent=consent;prefs.billingConfirmed=billing
         }
     }
+    @Test fun malformedCallGetsOneFreshPlanAndRepeatedFailureStopsWithoutDeviceReceipts()=runBlocking {
+        settingsScreen()
+        val prefs=SecureSettings(context);val consent=prefs.cloudConsent;val billing=prefs.billingConfirmed
+        prefs.cloudConsent=true;prefs.billingConfirmed=true
+        try {
+            for(alwaysFail in listOf(false,true)) {
+                var calls=0
+                val fake=object:com.universal.agent.grok.AiProvider {
+                    override fun cancel()=Unit
+                    override suspend fun respond(input:org.json.JSONArray,tools:org.json.JSONArray,instructions:String,toolChoice:Any):JSONObject {
+                        calls++
+                        assertFalse((0 until input.length()).any {input.getJSONObject(it).optString("type")=="function_call_output"})
+                        if(calls==1 || alwaysFail) throw com.universal.agent.grok.GroqToolCallException()
+                        assertEquals("com.android.settings",JSONObject(input.getJSONObject(input.length()-1).getString("content").substringAfter('\n')).getString("package"))
+                        assertTrue(input.toString().contains("PROTOCOL FEEDBACK"))
+                        val args=JSONObject().put("task_step","Report incomplete test").put("remaining_steps",org.json.JSONArray())
+                            .put("verified",false).put("summary","No action required for test").put("evidence","Fresh settings screen")
+                        return JSONObject().put("output",org.json.JSONArray().put(JSONObject().put("type","function_call").put("call_id","recovery")
+                            .put("name","finish_task").put("arguments",args.toString())))
+                    }
+                }
+                withContext(Dispatchers.Main) {AgentController.start(context,"Protocol recovery test",true,fake)}
+                withTimeout(12000) {while(AgentState.running.value) delay(100)}
+                assertEquals(2,calls)
+                assertTrue(AgentState.status.value.contains(if(alwaysFail) "iki kez geçersiz" else "Tamamlanamadı:"))
+            }
+        } finally {
+            withContext(Dispatchers.Main) {AgentController.stop()};prefs.cloudConsent=consent;prefs.billingConfirmed=billing
+        }
+    }
     @Test fun stopCancelsRateLimitWaitWithoutAnotherProviderCall()=runBlocking {
         settingsScreen()
         val prefs=SecureSettings(context);val consent=prefs.cloudConsent;val billing=prefs.billingConfirmed

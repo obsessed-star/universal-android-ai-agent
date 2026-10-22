@@ -36,6 +36,7 @@ class GroqProvider(
         return (0 until data.length()).map { data.getJSONObject(it).getString("id") }.sorted()
     }
     override suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any): JSONObject {
+        com.universal.agent.core.AgentState.debugProviderError.value=""
         require(key.isNotBlank()) { "Groq API anahtarı girilmemiş. console.groq.com anahtarını kaydedin." }
         require(!key.startsWith("xai-")) { "xAI anahtarı Groq için kullanılamaz" }
         require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
@@ -70,6 +71,12 @@ class GroqProvider(
                         check(text.length <= 3_000_000) { "Groq yanıtı çok büyük" }
                         if(payload != null) GroqRateBudget.record(model, response.headers, response.code)
                         if(!response.isSuccessful) {
+                            if(response.code==400) {
+                                val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
+                                val detail=error?.optString("message").orEmpty()
+                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").take(1600)
+                                if(error?.optString("code")=="tool_use_failed") throw GroqToolCallException()
+                            }
                             val retry = response.header("retry-after")?.toDoubleOrNull()?.let { " Yaklaşık ${kotlin.math.ceil(it).toLong()} saniye sonra yeniden başlatabilirsin." }.orEmpty()
                             if(response.code==429) throw GroqRateLimitException(
                                 GroqRateBudget.retryAfterMillis(response.headers),
@@ -90,7 +97,7 @@ class GroqProvider(
             val code = detail?.optString("code").orEmpty().takeIf { it.matches(Regex("[a-zA-Z0-9_./-]{1,80}")) }.orEmpty()
             val param = detail?.optString("param").orEmpty().takeIf { it.matches(Regex("[a-zA-Z0-9_./-]{1,80}")) }.orEmpty()
             val help = when {
-                code == "tool_use_failed" -> "Model geçerli araç çağrısı üretemedi. llama-3.3-70b-versatile modelini deneyin."
+                code == "tool_use_failed" -> "Model geçerli araç çağrısı üretemedi; bu istekte telefon işlemi uygulanmadı. Modelleri getir ile hesabınıza açık araç destekli modeli kontrol edin."
                 code in setOf("model_not_found", "model_decommissioned") -> "Model bulunamadı veya kullanım dışı. Modelleri getir ile güncel bir model seçin."
                 status == 401 -> "Groq anahtarı geçersiz. console.groq.com anahtarını kontrol edin."
                 status == 403 -> "Groq hesabında bu model için erişim izni yok."
