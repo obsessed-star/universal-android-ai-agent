@@ -1,6 +1,17 @@
 # Orbit — Android AI Agent
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.5 (Orbit); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.6 (Orbit); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+
+## 0.2.6 — Daha küçük istekler ve etkisiz işlem denetimi
+
+- Desteklenen Groq modellerinde (`gpt-oss-120b/20b`, `qwen3.8-27b`) ajan tek bir katı JSON eylem kararı ister. Eylem adı, JSON metni olarak parametreler ve alt görev planı ayrı alanlardır; yerel araç/parametre doğrulaması yürütmeden önce korunur. MCP, diğer modeller ve tek işlevli bağlantı testi normal araç protokolünü kullanır. İlk ortak şema karşılaştırması 5914 → 2671 karakterdi; bu toplam hız veya token kazancı değildir. Katı JSON yolu, canlı testte görülen araç çağırmadan yanıt verme hatalarından sonra eklendi.
+- Ekran satırlarında yinelenen hedef kimliği ve boş alanlar gönderilmez. Eski çağrıların kopya planı/durum verisi çıkarılır; güncel plan, cihaz durumu ve değişim kanıtı korunur. Sistem talimatı kısaltıldı.
+- OCR FPS etiketi ve küçük tanıma/konum farkları etkisiz sekme dokunuşlarını yeni ilerleme gibi göstermemeli. Gerçek sayaç, hedef ve pencere değişimleri korunur. Kaydırma süresi isteğe bağlı 150–1500 ms'dir.
+- Bir koordinat tam olarak tek gözlenmiş OCR etiketinin içindeyse o etiketin kimliğine bağlanır; taze metin/konum kontrolü uygulanır. Belirsiz veya etiketsiz koordinatlar için ekran değişimi denetimi korunur. Böylece ilgisiz OCR hareketleri sabit bir etiket hedefini boşa düşürmemelidir.
+- `tool_use_failed` sonrasında hiçbir başarısız çıktı uygulanmadan bir taze plan denemesi yapılır. Hata bütçesi ardışık hataları sınırlar; başarılı yanıttan sonra sıfırlanır. Hatalı yanıt tam kota başlıkları içeriyorsa bunlar da hesaba katılır.
+- Fiziksel cihazda model yanıtları yaklaşık 0.6–1.4 saniyeydi; hesabın 8000 TPM sınırı ve birkaç bin tokenlık girdiler nedeniyle beklemeler devam etti. Bazı sonraki girdiler yaklaşık 2770 tokene indi; bu kontrollü hız karşılaştırması veya 429 olmayacağı garantisi değildir. Tüm oyun ödülleri ve genel karmaşık görev başarısı hâlâ doğrulanmadı.
+
+Güncel test/cihaz durumu [TEST_RESULTS.md](TEST_RESULTS.md) içindedir. Aşağıdaki sürüm bölümleri tarihsel kayıttır.
 
 ## 0.2.5 — Orbit, oyun ekranı okuma ve daha kısa bekleme
 

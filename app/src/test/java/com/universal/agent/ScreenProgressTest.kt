@@ -9,6 +9,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenProgressTest {
+    @Test fun coordinateInsideUniqueObservedLabelGetsFreshTargetChecksInsteadOfWholeScreenJitter() {
+        val before=screen("12:01","Hepsini Al","game").put("windowId",7)
+        before.getJSONArray("nodes").getJSONObject(1).put("source","ocr").put("bounds",JSONArray(listOf(2000,1090,2220,1140)))
+        val anchor=com.universal.agent.control.UiElements.coordinateAnchor(before.getJSONArray("nodes"),2096,1112)
+        assertEquals("0.2",anchor!!.getString("id"))
+        assertNull(com.universal.agent.control.UiElements.coordinateAnchor(before.getJSONArray("nodes"),1800,1112))
+        val after=JSONObject(before.toString())
+        after.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(2002,1091,2222,1141)))
+        after.getJSONArray("nodes").put(JSONObject().put("id","unrelated").put("text","Animation label").put("bounds",JSONArray(listOf(1,2,3,4))))
+        val args=JSONObject().put("id",anchor.getString("id"))
+        assertTrue(ScreenConsistency.canExecute("tap",before,after,args))
+        after.getJSONArray("nodes").getJSONObject(1).put("text","Buy")
+        assertFalse(ScreenConsistency.canExecute("tap",before,after,args))
+        before.getJSONArray("nodes").put(JSONObject(anchor.toString()).put("id","overlap"))
+        assertNull(com.universal.agent.control.UiElements.coordinateAnchor(before.getJSONArray("nodes"),2096,1112))
+    }
+    @Test fun sameGameTabWithOcrJitterIsNotProgressButCounterAndTargetChangesAre() {
+        val before=screen("12:01","Nana event","game").put("windowId",7).put("observationMode","on-device OCR")
+        before.getJSONArray("nodes").getJSONObject(1).put("source","ocr")
+        repeat(15) {before.getJSONArray("nodes").put(JSONObject().put("id","label$it").put("text","Menu label ${('a'.code+it).toChar()}").put("bounds",JSONArray(listOf(10,20,30,40))))}
+        val after=JSONObject(before.toString())
+        after.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(3,4,5,6)))
+        after.getJSONArray("nodes").put(JSONObject().put("id","noise").put("text","NEW").put("bounds",JSONArray(listOf(10,20,30,40))))
+        val args=JSONObject().put("id","0.2")
+        assertTrue(ScreenConsistency.sameProgressContext("tap",args,before,after))
+        after.getJSONArray("nodes").put(JSONObject().put("id","count").put("text","340").put("bounds",JSONArray(listOf(10,20,30,40))))
+        assertFalse(ScreenConsistency.sameProgressContext("tap",args,before,after))
+        after.getJSONArray("nodes").remove(after.getJSONArray("nodes").length()-1)
+        after.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(200,200,220,240)))
+        assertFalse(ScreenConsistency.sameProgressContext("tap",args,before,after))
+    }
+    @Test fun swipeDurationIsOptionalAndBoundedRatherThanRejectedAsAnUnknownParameter() {
+        val args=JSONObject().put("x",100).put("y",800).put("endX",100).put("endY",200)
+        ToolCatalog.validate("swipe",args)
+        ToolCatalog.validate("swipe",args.put("milliseconds",500))
+        assertThrows(IllegalArgumentException::class.java) {ToolCatalog.validate("swipe",args.put("milliseconds",10000))}
+    }
     @Test fun gameFpsDoesNotInvalidateNavigationButChangedTargetsStillDo() {
         val before=screen("12:01").put("windowId",7)
         before.getJSONArray("nodes").put(JSONObject().put("id","fps113").put("source","ocr").put("text","113FPS")

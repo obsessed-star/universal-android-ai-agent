@@ -27,7 +27,12 @@ object GroqRateBudget {
         if(wait > 0) { onWait((wait + 999) / 1000); delay(wait) }
     }
     @Synchronized fun record(model: String, headers: Headers, status: Int, now: Long = System.currentTimeMillis()) {
-        if(status !in 200..299 && status!=429) return
+        // Rejected generations can still consume tokens. Trust their complete quota
+        // headers, but do not erase a known budget on a headerless validation error.
+        if(status !in 200..299 && status!=429 &&
+            (headers["x-ratelimit-remaining-tokens"]?.toLongOrNull()==null ||
+             headers["x-ratelimit-limit-tokens"]?.toLongOrNull()==null ||
+             headers["x-ratelimit-reset-tokens"].isNullOrBlank())) return
         val retry = if(status == 429) retryAfterMillis(headers,now) else 0L
         val reset = durationMillis(headers["x-ratelimit-reset-tokens"].orEmpty())
         val requestsExhausted=headers["x-ratelimit-remaining-requests"]?.toLongOrNull()==0L

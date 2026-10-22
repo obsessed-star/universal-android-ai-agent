@@ -13,6 +13,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskBudgetTest {
+    @Test fun rejectedGenerationQuotaHeadersAreHonoredAndHeaderlessErrorsDoNotClearThem() {
+        val headers=Headers.Builder().add("x-ratelimit-limit-tokens","6000").add("x-ratelimit-remaining-tokens","300")
+            .add("x-ratelimit-reset-tokens","57s").build()
+        GroqRateBudget.record("rejected-quota",headers,400,1000)
+        assertEquals(7100,GroqRateBudget.waitMillis("rejected-quota",1000,1000))
+        GroqRateBudget.record("rejected-quota",Headers.Builder().build(),400,1100)
+        assertEquals(7000,GroqRateBudget.waitMillis("rejected-quota",1000,1100))
+    }
     @Test fun successfulGroqCallsDoNotInsertEightSecondCooldownAndKeepSelectedComplexModel()=runBlocking {
         val server=MockWebServer();server.start()
         try {

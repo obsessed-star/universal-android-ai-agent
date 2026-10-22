@@ -65,6 +65,19 @@ class GroqProtocolTest {
             assertEquals(0,server.requestCount)
         }finally{server.shutdown()}
     }
+    @Test fun compactRowsKeepRealTargetsAndOnlyIncludeDistinctOptionalData() {
+        val nodes=JSONArray().put(JSONObject().put("id","ocr.claim.0").put("text","Claim").put("source","ocr")
+            .put("actionId","ocr.claim.0").put("bounds",JSONArray(listOf(10,20,40,60))))
+            .put(JSONObject().put("id","0.1").put("text","").put("description","Open menu").put("viewId","app:id/menu")
+                .put("actionId","0").put("bounds",JSONArray(listOf(1,2,3,4))))
+        val rows=GroqProtocol.compactScreen(JSONObject().put("package","test").put("width",100).put("height",200).put("nodes",nodes)).getJSONArray("rows")
+        assertEquals(4,rows.getJSONArray(0).length())
+        assertEquals("ocr.claim.0",rows.getJSONArray(0).getString(0))
+        assertEquals(10,rows.getJSONArray(0).getJSONArray(2).getInt(0))
+        assertTrue(rows.getJSONArray(0).getString(3).contains("o"))
+        val extras=rows.getJSONArray(1).getJSONObject(4)
+        assertEquals("Open menu",extras.getString("d"));assertEquals("menu",extras.getString("v"));assertEquals("0",extras.getString("a"))
+    }
     @Test fun safelyReportsGroq400And429WithoutRawServerBody() {
         val error=GroqProvider.errorMessage(400,"""{"error":{"code":"tool_use_failed","message":"secret-key-should-not-appear"}}""")
         assertTrue(error.contains("400"));assertTrue(error.contains("tool_use_failed"));assertFalse(error.contains("secret-key"))

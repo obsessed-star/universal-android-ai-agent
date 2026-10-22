@@ -32,7 +32,7 @@ object ToolCatalog {
         ToolDef("tap", "Tap current element id, or coordinates if id is empty. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
         ToolDef("tap_sequence", "Press 1-8 controls already visible in ONE unchanged window, e.g. calculator keys. Prefer unique viewId names from screen rows. Stops if window or target changes. Never batch navigation across screens.",mapOf("ids" to "array")),
         ToolDef("long_press", "Long press coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer")),
-        ToolDef("swipe", "Swipe between screen coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer")),
+        ToolDef("swipe", "Swipe between screen coordinates. Optional milliseconds: 150-1500, default450. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer","milliseconds" to "integer"),listOf("x","y","endX","endY")),
         ToolDef("type_text", "Set nonpassword editable text. Known Android Settings search fields execute directly; other text writes require approval.", mapOf("id" to "string", "text" to "string")),
         ToolDef("press_back", "Android back navigation; does not confirm dialogs."),
         ToolDef("press_home", "Return to Android home."),
@@ -62,6 +62,7 @@ object ToolCatalog {
         if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Öğe kimliği veya x,y gerekli" }
         if(name == "finish_task" && args.optBoolean("verified")) require(args.getString("summary").isNotBlank() && args.getString("evidence").isNotBlank()) { "Başarı için özet ve gözlenen kanıt gerekli" }
         if(name=="wait") require(args.getLong("milliseconds") in 500L..10000L) { "Bekleme 500–10000 ms olmalı" }
+        if(name=="swipe" && args.has("milliseconds")) require(args.getLong("milliseconds") in 150L..1500L) { "Kaydırma 150–1500 ms olmalı" }
         return def
     }
 }

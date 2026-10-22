@@ -4,6 +4,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object UiElements {
+    /** Bind a coordinate inside one observed OCR label to that label's fresh identity. */
+    fun coordinateAnchor(nodes:JSONArray,x:Int,y:Int):JSONObject? {
+        val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {node->
+            val bounds=node.optJSONArray("bounds")
+            node.optString("source")=="ocr" && node.optString("text").isNotBlank() && !node.optBoolean("password") && bounds!=null &&
+                x>=bounds.getInt(0) && x<bounds.getInt(2) && y>=bounds.getInt(1) && y<bounds.getInt(3)
+        }
+        return matches.singleOrNull()
+    }
     fun find(nodes: JSONArray, value: String): JSONObject? {
         if(value.isBlank()) return null
         val all=(0 until nodes.length()).map { nodes.getJSONObject(it) }

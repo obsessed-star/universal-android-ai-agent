@@ -39,6 +39,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
                 .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
                 .put("providerError",AgentState.debugProviderError.value)
+                .put("providerMetrics",JSONObject(AgentState.debugProviderMetrics.value))
                 .put("history",JSONArray(AgentState.history.value.take(25))).toString())
             return
         }

@@ -132,7 +132,7 @@ class DeviceAcceptanceTest {
             override suspend fun respond(input:org.json.JSONArray,tools:org.json.JSONArray,instructions:String,toolChoice:Any):JSONObject {
                 calls++
                 assertEquals("required",toolChoice)
-                if(calls==2) throw com.universal.agent.grok.GroqRateLimitException(1000,"test cooldown")
+                if(calls in setOf(2,4,6)) throw com.universal.agent.grok.GroqRateLimitException(1000,"test cooldown")
                 if(calls==3) {
                     val results=(0 until input.length()).map { input.getJSONObject(it) }.filter { it.optString("type")=="function_call_output" }
                     assertEquals(1,results.size)
@@ -143,15 +143,19 @@ class DeviceAcceptanceTest {
                     assertEquals("Verify Settings contents",fresh.getJSONObject("taskMemory").getJSONObject("modelProposedPlan").getString("currentSubgoal"))
                 }
                 val args=JSONObject().put("task_step","Verify Settings contents").put("remaining_steps",org.json.JSONArray())
-                val name=if(calls==1) "open_settings" else "finish_task"
-                if(calls==1) args.put("section","general") else args.put("verified",true).put("summary","Test tamamlandı").put("evidence","Settings package observed")
+                val name=when(calls) {1->"open_settings";3->"get_device_info";5->"wait";else->"finish_task"}
+                when(calls) {1->args.put("section","general");5->args.put("milliseconds",500);7->args.put("verified",true).put("summary","Test tamamlandı").put("evidence","Settings package observed")}
+                if(calls==7) {
+                    val results=(0 until input.length()).map {input.getJSONObject(it)}.filter {it.optString("type")=="function_call_output"}
+                    assertEquals(listOf("test1","test3","test5"),results.map {it.getString("call_id")})
+                }
                 return JSONObject().put("output",org.json.JSONArray().put(JSONObject().put("type","function_call").put("call_id","test$calls").put("name",name).put("arguments",args.toString())))
             }
         }
         try {
             withContext(Dispatchers.Main) { AgentController.start(context,"Settings recovery test",true,fake) }
-            withTimeout(12000) { while(AgentState.running.value) delay(100) }
-            assertEquals(3,calls)
+            withTimeout(20000) { while(AgentState.running.value) delay(100) }
+            assertEquals(7,calls)
             assertTrue(AgentState.status.value.startsWith("Model değerlendirmesi:"))
             assertTrue(AgentState.history.value.any { it.contains("İlerleme korunuyor") })
         } finally {

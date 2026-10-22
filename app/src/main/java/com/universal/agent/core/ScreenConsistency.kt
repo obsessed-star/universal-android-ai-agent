@@ -3,6 +3,31 @@ package com.universal.agent.core
 import org.json.JSONObject
 
 object ScreenConsistency {
+    /** OCR jitter must not make an unchanged menu look like progress after a tap. */
+    fun sameProgressContext(name:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean {
+        if(before.optString("package")!=after.optString("package") || before.optInt("windowId",-1)!=after.optInt("windowId",-1)) return false
+        if(name=="swipe") return actionSignature(name,args,before)==actionSignature(name,args,after)
+        if(before.optString("observationMode")!="on-device OCR" || after.optString("observationMode")!="on-device OCR") return signature(before)==signature(after)
+        if(name=="tap" && args.optString("id").isNotBlank()) {
+            val old=com.universal.agent.control.UiElements.find(before.getJSONArray("nodes"),args.getString("id")) ?: return false
+            val current=com.universal.agent.control.UiElements.find(after.getJSONArray("nodes"),args.getString("id")) ?: return false
+            if(old.optString("text")!=current.optString("text")) return false
+            val a=old.getJSONArray("bounds");val b=current.getJSONArray("bounds")
+            if((0..3).any {kotlin.math.abs(a.getInt(it)-b.getInt(it))>12}) return false
+        }
+        fun labels(screen:JSONObject):Set<String> {
+            val nodes=screen.getJSONArray("nodes")
+            return (0 until nodes.length()).map {nodes.getJSONObject(it)}.flatMap {listOf(it.optString("text"),it.optString("description"))}
+                .map {it.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")}
+                .filter {it.isNotBlank() && !it.matches(Regex("\\d{1,3}\\s*fps(?:\\s+new)?|\\d{1,2}:\\d{2}(?::\\d{2})?"))}.toSet()
+        }
+        val old=labels(before);val current=labels(after)
+        if(old.isEmpty() || current.isEmpty()) return false
+        // Changed counters may be real reward/setting outcomes, never suppress them.
+        val changed=(old-current)+(current-old)
+        if(changed.any {it.any(Char::isDigit)}) return false
+        return old.intersect(current).size.toDouble()/old.union(current).size>=0.85
+    }
     /** Detect a stuck scroll in its own pane; animations elsewhere are not progress. */
     fun actionSignature(name:String,args:JSONObject,screen:JSONObject):String {
         if(name!="swipe") return signature(screen)

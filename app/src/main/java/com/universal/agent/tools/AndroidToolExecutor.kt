@@ -144,7 +144,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService) {
                     result.put("targetLabel",(0 until receipts.length()).joinToString(" → ") { receipts.getJSONObject(it).getString("label") })
                 }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Uzun basma iptal edildi" }; result.put("verified", false) }
-                "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), 450)) { "Kaydırma iptal edildi" }; result.put("verified", false) }
+                "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds",450))) { "Kaydırma iptal edildi" }; result.put("verified", false) }
                 "type_text" -> { check(service.setText(args.getString("id"), args.getString("text"))) { "Metin yazılamadı" }; result.put("verified", false) }
                 "press_back" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Geri eylemi başarısız" }
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Ana ekran eylemi başarısız" }
