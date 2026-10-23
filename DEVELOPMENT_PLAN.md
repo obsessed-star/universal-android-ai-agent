@@ -1,3 +1,9 @@
+# Güncel kabul koşulu — tek komutla keşif
+
+Kullanıcı yalnız `Mobile Legends günlük ödüllerini topla` der. Ödül odalarını, etkinlik adlarını veya kademe konumlarını kullanıcıdan istemek kabul edilmez. Ajan görünür menülerden kendisi keşfeder, görev boyunca kapsam listesini korur, tüm ilgili alt sekmeleri/liste sonlarını ve yeni açılan ödülleri kontrol eder. Bekleyen veya engellenen bölüm varsa eksik raporlanır. Satın alma, para/kupon/bilet harcama ve maç başlatma kapsam dışıdır.
+
+0.2.11 geliştirmesinde kalıcı bölüm listesi ve erken bitiş kontrolü eklendi. Bölüm denetimleri model değerlendirmesidir; yalnız adların ve kanıt satırlarının gözlenmiş olması yerel olarak doğrulanır. İlk tek komutlu telefon denemesinde Android ICU regex uyumsuzluğu bulundu ve düzeltildi. Sonraki kabul testi yine yalnız tek cümle kullanmalı; elle veya oda adıyla yönlendirilen denemeler uçtan uca başarı sayılmaz. Test sayısı veya yayın sayısı kabul koşulunun yerine geçmez.
+
 # Karmaşık görevler için çalışma planı — 22 Ekim 2026
 
 ## Güncel kanıt —23 Ekim0.2.10

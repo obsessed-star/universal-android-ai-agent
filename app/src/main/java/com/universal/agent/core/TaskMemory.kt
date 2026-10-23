@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 /** Task-scoped observations, never a model declaration of successful completion. */
 class TaskMemory {
+    val rewardCoverage=RewardCoverage()
     private val apps=linkedMapOf<String,JSONObject>()
     private val changes=ArrayDeque<JSONObject>()
     private val rewardReceipts=linkedSetOf<String>()
@@ -24,6 +25,7 @@ class TaskMemory {
     }
 
     fun observe(screen:JSONObject) {
+        rewardCoverage.observe(screen)
         val pkg=screen.getString("package")
         val nodes=screen.getJSONArray("nodes")
         val texts=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filterNot { it.optBoolean("password") }
@@ -69,12 +71,19 @@ class TaskMemory {
         .put("lastObservedApps",JSONArray(apps.filterKeys { it!=currentPackage }.values.toList())).put("observedStateTransitions",JSONArray(changes.toList()))
         .put("observedRewardReceipts",JSONArray(rewardReceipts.toList()))
         .put("observedRewardDetails",JSONArray(rewardDetails.values.toList()))
+        .put("rewardCoverage",rewardCoverage.context())
     fun hasRewardReceipt()=rewardReceipts.isNotEmpty()
     companion object {
+        fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) &&
+            Regex("günlük|daily|tüm|bütün|hepsi|all|ödüller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         fun requiresRewardReceipt(goal:String):Boolean {
             val normalized=goal.lowercase(java.util.Locale.ROOT)
-            return (normalized.contains("ödül") && (normalized.contains("topla") || Regex("\\b(?:al|alın|alınız|almanı|alınmasını)\\b").containsMatchIn(normalized))) ||
-                (normalized.contains("reward") && (normalized.contains("collect") || normalized.contains("claim")))
+            // "Görev toplama" can be a prohibition: substring matching treated it as "topla".
+            // Android ICU rejects Java's (?U) flag. Explicit Unicode letter boundaries work on both.
+            val turkishClaim=Regex("(?<![\\p{L}\\p{N}_])(?:topla|toplayın|toplayınız|toplamanı|toplamanızı|toplanmasını|toplamak|al|alın|alınız|almanı|almanızı|alınmasını|almak|alabilir)(?![\\p{L}\\p{N}_])")
+            val english=normalized.replace(Regex("\\b(?:do not|don't|never)\\s+(?:collect|claim)\\b"),"")
+            return (normalized.contains("ödül") && turkishClaim.containsMatchIn(normalized)) ||
+                (normalized.contains("reward") && Regex("\\b(?:collect|claim)(?:ing)?\\b").containsMatchIn(english))
         }
     }
 }

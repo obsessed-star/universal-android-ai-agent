@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IneffectiveActionsTest {
+    @Test fun noisyFpsHeaderCannotHideAnIneffectiveActionButRewardCounterStillCanChange() {
+        fun withFps(value:String,counter:String="15"):JSONObject {
+            val screen=screen(counter=counter)
+            screen.getJSONArray("nodes").put(JSONObject().put("id","fps").put("source","ocr").put("text",value)
+                .put("bounds",JSONArray(listOf(600,20,760,50))))
+            return screen
+        }
+        val before=withFps("144FPS");val after=withFps("O144FPS")
+        val guard=IneffectiveActions();guard.record("tap",tap("ocr-old"),before,after,state,state)
+        assertTrue(guard.repeated("tap",tap("ocr-old"),withFps("141FPS NEW"),state))
+        assertEquals(com.universal.agent.core.ScreenConsistency.signature(before),com.universal.agent.core.ScreenConsistency.signature(after))
+        assertFalse(guard.repeated("tap",tap("ocr-old"),withFps("O144FPS",counter="30"),state))
+    }
     private fun screen(id:String="ocr-old",counter:String="15")=JSONObject().put("package","example.game").put("windowId",7)
         .put("width",1000).put("height",600).put("observationMode","on-device OCR")
         .put("nodes",JSONArray(listOf("Etkinlikler","Günlük","Ödüller","Hepsini Al",counter).mapIndexed {i,text->

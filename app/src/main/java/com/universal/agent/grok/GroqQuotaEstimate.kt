@@ -3,6 +3,10 @@ import org.json.JSONObject
 
 /** Provider admission cost can exceed reported usage; learn only explicit TPM request counts. */
 object GroqQuotaEstimate {
+    fun quotaKind(body:String):String {
+        val text=runCatching {JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()}.getOrDefault("")
+        return Regex("\\((TPD|RPD|TPM|ITPM|OTPM|RPM)\\)",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.uppercase(java.util.Locale.ROOT).orEmpty()
+    }
     private val scales=mutableMapOf<String,Double>()
     @Synchronized fun estimate(key:String,base:Long):Long=kotlin.math.ceil(base*(scales[key] ?: 1.0)).toLong()
     @Synchronized fun learn(key:String,base:Long,requested:Long) {

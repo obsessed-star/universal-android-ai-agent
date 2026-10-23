@@ -1,6 +1,7 @@
 package com.universal.agent.grok
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.delay
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -46,7 +47,7 @@ class GroqProvider(
         if(other>0 && other>=current) return false
         alternateUsed=true;key=otherKey;onQuotaKeyChanged();return true
     }
-    private suspend fun awaitQuota(requestModel:String,estimated:Long,output:Long) {
+    internal suspend fun awaitQuota(requestModel:String,estimated:Long,output:Long) {
         lastQuotaModel=requestModel
         val wait=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
         if(wait>=10_000) switchToBetterKey(requestModel,estimated,output)
@@ -57,10 +58,24 @@ class GroqProvider(
     }
     private fun modelFor(visual:Boolean):String=if(visual && model !in setOf("qwen/qwen3.8-27b","qwen/qwen3.6-27b"))
         visionModel ?: error("Hesapta erişilebilir görüntü modeli yok; görüntü metin modeline gönderilmedi") else model
-    override suspend fun awaitReady(visual:Boolean) {
+    override fun readyWaitMillis(visual:Boolean):Long {
         val selected=modelFor(visual)
-        awaitQuota(selected,nextEstimates[selected] ?: if(visual) 6000L else 4000L,nextOutputEstimates[selected] ?: if(visual) 800L else 1000L)
-        if(visual && selected!=model) awaitQuota(model,nextEstimates[model] ?: 4000L,nextOutputEstimates[model] ?: 1000L)
+        // Preflight does not know the final request/model yet. Do not mutate credentials here.
+        // The actual request selects once using its measured payload and reserve.
+        fun wait(requestModel:String,estimated:Long,output:Long):Long {
+            val now=System.currentTimeMillis()
+            val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
+            val other=if(fallbackKey.isNotBlank() && fallbackKey!=initialKey)
+                GroqRateBudget.waitMillis(quotaBucket(requestModel,if(key==initialKey) fallbackKey else initialKey),estimated,now,output) else current
+            val duration=if(current>=10_000) minOf(current,other) else current
+            return duration
+        }
+        val selectedWait=wait(selected,nextEstimates[selected] ?: if(visual) 6000L else 4000L,nextOutputEstimates[selected] ?: if(visual) 800L else 1000L)
+        return if(visual && selected!=model) maxOf(selectedWait,wait(model,nextEstimates[model] ?: 4000L,nextOutputEstimates[model] ?: 1000L)) else selectedWait
+    }
+    override suspend fun awaitReady(visual:Boolean) {
+        val duration=readyWaitMillis(visual)
+        if(duration>0) {onWait((duration+999)/1000);delay(duration)}
     }
     override fun cancel() { active?.cancel() }
     internal suspend fun inspectImage(input:JSONArray):JSONObject {
@@ -116,7 +131,7 @@ class GroqProvider(
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
             body.put("response_format",GroqActionCodec.responseFormat(tools,typedArguments))
         }
-        if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(deeperPlan) "medium" else "low")
+        if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
         val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${tools.length()}"
         val baseline=body.getLong("max_completion_tokens")
         val outputFloor=if(deeperPlan) 768L else 512L
@@ -288,7 +303,7 @@ class GroqProvider(
                             if(oversizedOutput) throw GroqToolCallException("${schemaHint.takeIf {it.isNotBlank()}?.let {"schema=$it"}.orEmpty()} output_budget_OTPM: per-request output exceeds provider output-token limit; cap learned. Replan with compact output, no action executed. Waiting or changing keys cannot make this unchanged request fit.")
                             if(response.code==429) throw GroqRateLimitException(
                                 GroqRateBudget.retryAfterMillis(response.headers),
-                                errorMessage(response.code,text)+retry,GroqQuotaEstimate.requestedTokens(text))
+                                errorMessage(response.code,text)+retry,GroqQuotaEstimate.requestedTokens(text),GroqQuotaEstimate.quotaKind(text))
                             error(errorMessage(response.code, text) + if(response.code == 429) retry else "")
                         }
                         val json = decoded ?: error("Groq geçerli JSON yanıtı vermedi")

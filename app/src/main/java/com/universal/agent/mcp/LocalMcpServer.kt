@@ -105,7 +105,7 @@ class LocalMcpServer {
             "initialize" -> JSONObject().put("protocolVersion", "2025-11-25").put("capabilities", JSONObject().put("tools", JSONObject().put("listChanged", false)))
                 .put("serverInfo", JSONObject().put("name", "Universal Android Agent").put("version", "0.1.0"))
             "ping" -> JSONObject()
-            "tools/list" -> JSONObject().put("tools", JSONArray(ToolCatalog.all.map { it.mcp() }))
+            "tools/list" -> JSONObject().put("tools", JSONArray(ToolCatalog.deviceTools.map { it.mcp() }))
             "tools/call" -> {
                 val params = request.getJSONObject("params")
                 val name = params.getString("name"); val args = params.optJSONObject("arguments") ?: JSONObject()

@@ -1,5 +1,13 @@
 # Orbit — Android AI Agent
 
+## 0.2.11 — Bölüm keşfi ve erken bitiş kontrolü
+
+[Orbit0.2.11 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.11/Orbit-debug.apk) · [SHA256](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.11/SHA256SUMS.txt)
+
+Hedef tek komuttur: `Mobile Legends günlük ödüllerini topla`. Kullanıcının ödül konumlarını tek tek söylemesi beklenmez. Keşfedilen bölüm/etkinlikler görev belleğinde korunur; bekleyen/engellenen bölüm veya eksik katalog denetimi varken “hepsi tamamlandı” reddedilir. Bölüm durumları model değerlendirmesidir; gözlenmeyen alanların keşfi henüz uçtan uca doğrulanmadı.
+
+Android'de görevi başlangıçta durduran Unicode regex uyumsuzluğu düzeltildi. Doğrudan Qwen yolunda düşünme tokenları kapatıldı; bu yol tek API çağrısıyla görsel karar verir. Günlük kota, dakika kotasından ayrılır; görev süresini aşacak bekleme erkenden eksik sonuçla durur. Son tek komutlu telefon denemesinde iki kayıtlı Groq anahtarı da TPD kotasına takıldı: sunucu1002 saniye istedi; hiçbir oyun eylemi gerçekleşmedi. Farklı sağlayıcı için kayıtlı xAI anahtarı bulunmuyor. Komple ödül toplama ve toplam hız kazancı hâlâ doğrulanmadı.168 JVM testi, derleme ve lint geçti; [ayrıntılar](TEST_RESULTS.md).
+
 ## 0.2.10 — Uzun beklemede diğer kayıtlı anahtar
 
 [Orbit0.2.10 APK indir](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.10/Orbit-debug.apk)

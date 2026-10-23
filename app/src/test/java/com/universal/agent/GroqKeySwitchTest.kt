@@ -12,6 +12,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqKeySwitchTest {
+    @Test fun hybridPreflightUsesConcurrentRefillAndNeverAddsBothModelWaits() {
+        val provider=GroqProvider("hybrid-primary","openai/gpt-oss-120b",visionModel="qwen/qwen3.8-27b")
+        GroqRateBudget.record(provider.quotaBucket("qwen/qwen3.8-27b"),cooldown(10),429)
+        GroqRateBudget.record(provider.quotaBucket("openai/gpt-oss-120b"),cooldown(25),429)
+        val wait=provider.readyWaitMillis(true)
+        assertTrue(wait in 24000L..25000L)
+    }
     private fun cooldown(seconds:Int)=Headers.Builder().add("retry-after",seconds.toString()).build()
     @Test fun longKnownWaitSelectsBackupBeforeSendingAndKeepsOriginalCooldown()=runBlocking {
         val server=MockWebServer();server.start()
@@ -22,7 +29,11 @@ class GroqKeySwitchTest {
                 fallbackKey="test-backup",onQuotaKeyChanged={switches++},onWait={waits.add(it)})
             val original=provider.quotaBucket("test-model")
             GroqRateBudget.record(original,cooldown(60),429)
-            withTimeoutOrNull(3000) {provider.awaitReady();provider.respond(JSONArray(),JSONArray(),"")} ?: fail("Backup should be ready")
+            withTimeoutOrNull(3000) {
+                provider.awaitReady()
+                assertEquals(0,switches);assertEquals(original,provider.quotaBucket("test-model"))
+                provider.respond(JSONArray(),JSONArray(),"")
+            } ?: fail("Backup should be ready")
             assertEquals(1,switches);assertTrue(waits.isEmpty())
             assertEquals("Bearer test-backup",server.takeRequest().getHeader("Authorization"))
             assertTrue(GroqRateBudget.waitMillis(original,4000,System.currentTimeMillis())>55000)
@@ -61,12 +72,12 @@ class GroqKeySwitchTest {
         val primary=provider.quotaBucket("recover-model")
         val backup=provider.quotaBucket("recover-model","recover-backup")
         GroqRateBudget.record(primary,cooldown(60),429)
-        provider.awaitReady()
+        provider.awaitQuota("recover-model",4000,1000)
         assertEquals(backup,provider.quotaBucket("recover-model"))
         // Time passing is represented by old server timestamps; no cooldown is cleared.
         GroqRateBudget.record(primary,cooldown(1),429,now=System.currentTimeMillis()-2000)
         GroqRateBudget.record(backup,cooldown(60),429)
-        provider.awaitReady()
+        provider.awaitQuota("recover-model",4000,1000)
         assertEquals(primary,provider.quotaBucket("recover-model"));assertEquals(2,switches)
         assertTrue(GroqRateBudget.waitMillis(backup,4000,System.currentTimeMillis())>55000)
     }

@@ -30,6 +30,16 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData("enabled=$enabled; connected=${com.universal.agent.control.AgentAccessibilityService.instance!=null}; running=${AgentState.running.value}")
             return
         }
+        if(intent.action=="com.universal.agent.debug.SET_MODEL") {
+            val model=intent.getStringExtra("model")
+            if(AgentState.running.value || model !in com.universal.agent.grok.GroqModels.toolModels) {
+                setResultCode(Activity.RESULT_CANCELED);setResultData("Idle agent and supported model required");return
+            }
+            val settings=SecureSettings(context)
+            if(settings.providerId!="groq") {setResultCode(Activity.RESULT_CANCELED);setResultData("Groq provider required");return}
+            settings.model=model!!
+            setResultCode(Activity.RESULT_OK);setResultData("Model selected");return
+        }
         if(intent.action == "com.universal.agent.debug.READ_DIAGNOSTICS") {
             val settings=SecureSettings(context)
             setResultCode(Activity.RESULT_OK)
@@ -147,7 +157,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             }
             com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false),
                 requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,24),
-                timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,180000L),
+                timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,com.universal.agent.core.AgentLimits.TIMEOUT_MS),
                 preferTextObservation=intent.getBooleanExtra("prefer_text_observation",false))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)
             setResultData(if(AgentState.running.value) "User task started" else AgentState.status.value);return

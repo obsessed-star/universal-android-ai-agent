@@ -11,6 +11,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun directVisionCanSelectFocusedLocalTextWithOneRequest()=runBlocking {
+        val server=MockWebServer();server.start()
+        val envelope=JSONObject().put("action",JSONObject().put("name","tap").put("arguments",JSONObject().put("id","focus.100.200.ocr.2.0")))
+            .put("task_step","Claim focused free item").put("remaining_steps",JSONArray().put("Verify receipt"))
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",envelope.toString())))).toString()))
+        val input=image()
+        input.getJSONObject(1).getJSONObject("screenGeometry").put("cropLeft",100).put("cropTop",200).put("cropWidth",512).put("cropHeight",400)
+        val tools=JSONArray(ToolCatalog.agentTools(true,false,focusedImages=true).map {it.agentFunction()})
+        val provider=GroqProvider("test","qwen/qwen3.8-27b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+        try {
+            val response=provider.respond(input,tools,"","required")
+            val call=response.getJSONArray("output").getJSONObject(0)
+            assertEquals("focus.100.200.ocr.2.0",JSONObject(call.getString("arguments")).getString("id"))
+            assertEquals(1,server.requestCount)
+            val body=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("qwen/qwen3.8-27b",body.getString("model"))
+            assertTrue(body.toString().contains("inspect_target"))
+            assertTrue(body.toString().contains("image_url"))
+        } finally {server.shutdown()}
+    }
     @Test fun oversizedOutputStillRespectsExplicitRetryAfter()=runBlocking {
         val server=MockWebServer();server.start()
         val error=JSONObject().put("error",JSONObject().put("message","Request too large on (OTPM): Limit 1000, Requested 1070."))
@@ -228,6 +249,7 @@ class GroqVisionRoutingTest {
             assertEquals("tap",result.getJSONArray("output").getJSONObject(0).getString("name"))
             val request=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("json_schema",request.getJSONObject("response_format").getString("type"))
+            assertEquals("none",request.getString("reasoning_effort"))
             assertFalse(request.has("tools"))
             val schema=request.getJSONObject("response_format").getJSONObject("json_schema").getJSONObject("schema")
             val argsSchema=schema.getJSONObject("properties").getJSONObject("action").getJSONArray("anyOf").getJSONObject(0).getJSONObject("properties").getJSONObject("arguments")

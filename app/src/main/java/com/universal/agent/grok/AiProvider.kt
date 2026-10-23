@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 interface AiProvider {
+    fun readyWaitMillis(visual:Boolean=false):Long=0L
     suspend fun awaitReady(visual:Boolean=false) {}
     suspend fun tryAlternateQuotaKey():Boolean=false
     suspend fun models(): List<String> = error("Model listesi bu sağlayıcıda kullanılamıyor")

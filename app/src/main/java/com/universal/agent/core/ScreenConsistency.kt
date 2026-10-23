@@ -3,6 +3,8 @@ package com.universal.agent.core
 import org.json.JSONObject
 
 object ScreenConsistency {
+    private fun performanceOverlay(node:JSONObject)=node.optString("source")=="ocr" &&
+        (node.optJSONArray("bounds")?.optInt(1,Int.MAX_VALUE) ?: Int.MAX_VALUE)<80 && node.optString("text").contains("fps",true)
     /** OCR jitter must not make an unchanged menu look like progress after a tap. */
     fun sameProgressContext(name:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId",-1)!=after.optInt("windowId",-1)) return false
@@ -17,7 +19,7 @@ object ScreenConsistency {
         }
         fun labels(screen:JSONObject):Set<String> {
             val nodes=screen.getJSONArray("nodes")
-            return (0 until nodes.length()).map {nodes.getJSONObject(it)}.flatMap {listOf(it.optString("text"),it.optString("description"))}
+            return (0 until nodes.length()).map {nodes.getJSONObject(it)}.filterNot {performanceOverlay(it)}.flatMap {listOf(it.optString("text"),it.optString("description"))}
                 .map {it.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+")," ")}
                 .filter {it.isNotBlank() && !it.matches(Regex("\\d{1,3}\\s*fps(?:\\s+new)?|\\d{1,2}:\\d{2}(?::\\d{2})?"))}.toSet()
         }
@@ -70,10 +72,7 @@ object ScreenConsistency {
         val nodes=screen.getJSONArray("nodes")
         return screen.getString("package") + (0 until nodes.length()).map { nodes.getJSONObject(it) }
             .filterNot { it.optString("text").matches(Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")) }
-            .filterNot { node ->
-                node.optString("source")=="ocr" && node.optJSONArray("bounds")?.optInt(1,Int.MAX_VALUE)?.let {it<80}==true &&
-                    node.optString("text").matches(Regex("\\d{1,3}\\s*FPS(?:\\s+NEW)?",RegexOption.IGNORE_CASE))
-            }
+            .filterNot {performanceOverlay(it)}
             .joinToString { listOf(it.optString("id"),it.optString("text"),it.optString("description"),it.optJSONArray("bounds"),it.optBoolean("clickable")).toString() }
     }
 }

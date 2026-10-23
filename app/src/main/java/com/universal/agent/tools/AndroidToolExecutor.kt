@@ -254,6 +254,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 "get_task_status" -> result.put("running", AgentState.running.value).put("status", AgentState.status.value)
                 "stop_task" -> { AgentController.stop(); result.put("stopped", true) }
                 "finish_task" -> result.put("verified", args.getBoolean("verified")).put("summary", args.getString("summary")).put("evidence", args.getString("evidence"))
+                else -> error("Bu araç yalnız etkin ajanın görev belleğiyle kullanılabilir")
             }
             result
         } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "İşlem başarısız") }

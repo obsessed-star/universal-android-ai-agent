@@ -5,6 +5,12 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 class GroqQuotaEstimateTest {
+    @org.junit.Test fun dailyQuotaIsIdentifiedWithoutInventingAPerMinuteRefillBudget() {
+        val body=org.json.JSONObject().put("error",org.json.JSONObject().put("message","Rate limit on tokens per day (TPD): Limit 200000, Used 198387, Requested 6181.")).toString()
+        org.junit.Assert.assertEquals("TPD",GroqQuotaEstimate.quotaKind(body))
+        org.junit.Assert.assertNull(GroqQuotaEstimate.tokenLimit(body))
+        org.junit.Assert.assertEquals("RPD",GroqQuotaEstimate.quotaKind("""{"error":{"message":"requests per day (RPD)"}}"""))
+    }
     @Test fun outputTokenLimitWithoutUsedCountIsNotAnOrdinaryTotalTokenCooldown() {
         val body="""{"error":{"message":"Request too large on output tokens per minute (OTPM): Limit 1000, Requested 1070."}}"""
         val parsed=GroqQuotaEstimate.tokenLimit(body)!!

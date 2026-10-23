@@ -9,6 +9,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun readOnlyTaskWithACollectionProhibitionDoesNotRequireAClaimReceipt() {
+        assertFalse(TaskMemory.requiresRewardReceipt("Şu iki görevin ilerleme sayılarını oku. Hiçbir düğmeye basma, görev toplama. Tüm oyun ödüllerinin tamamlandığını söyleme."))
+        assertFalse(TaskMemory.requiresRewardReceipt("Ödülleri toplama, yalnız durumunu oku."))
+        assertFalse(TaskMemory.requiresRewardReceipt("Read reward status; do not collect rewards and never claim them."))
+        assertTrue(TaskMemory.requiresRewardReceipt("Ödülleri topla, satın alma ve para harcama."))
+        assertTrue(TaskMemory.requiresRewardReceipt("Collect free rewards, do not claim paid rewards."))
+        assertTrue(TaskMemory.requiresRewardReceipt("Ödüllerimi almak istiyorum."))
+    }
     @Test fun TurkishClaimRequestsNeedAReceiptWhileReadOnlyQuestionsDoNot() {
         assertTrue(TaskMemory.requiresRewardReceipt("Ücretsiz seviye ödüllerini al"))
         assertTrue(TaskMemory.requiresRewardReceipt("Günlük ödülü alın"))

@@ -82,6 +82,7 @@ object GroqProtocol {
             val flags = buildString { if(n.optBoolean("clickable")) append('c');if(n.optBoolean("editable")) append('e');if(n.optBoolean("scrollable")) append('s');if(n.optBoolean("checked")) append('k');if(n.optBoolean("password")) append('p');if(n.optString("source")=="ocr") append('o') }
             val row=JSONArray().put(n.getString("id")).put(n.optString("text").take(100)).put(n.getJSONArray("bounds")).put(flags)
             val extras=JSONObject()
+            if(n.optBoolean("focusedLocalText")) extras.put("focusedLocalText",true)
             n.optString("description").take(80).takeIf {it.isNotBlank()}?.let {extras.put("d",it)}
             n.optString("viewId").substringAfter(":id/").takeIf {it.isNotBlank()}?.let {extras.put("v",it)}
             n.optString("actionId").takeIf {it.isNotBlank() && it!=n.getString("id")}?.let {extras.put("a",it)}
