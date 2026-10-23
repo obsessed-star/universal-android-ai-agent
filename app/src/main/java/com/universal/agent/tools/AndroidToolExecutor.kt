@@ -44,6 +44,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         try {
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
+            if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","get_ui_hierarchy","get_screen_text","find_element")) {
+                com.universal.agent.security.CheckoutGuard.rejection(name,service.snapshot())?.let {error(it)}
+            }
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
                 com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))
             }

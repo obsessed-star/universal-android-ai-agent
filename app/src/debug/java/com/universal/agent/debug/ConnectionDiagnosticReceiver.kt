@@ -30,6 +30,28 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData("enabled=$enabled; connected=${com.universal.agent.control.AgentAccessibilityService.instance!=null}; running=${AgentState.running.value}")
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_FREE_REWARD_GUARD") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val screen=service.observe(true)
+                    val nodes=screen.getJSONArray("nodes")
+                    val results=JSONArray()
+                    for(i in 0 until nodes.length()) {
+                        val node=nodes.getJSONObject(i);val text=node.optString("text")
+                        if(!Regex("yükle|yukle|satın|sat[ıi]n|recharge|top.?up|[₺$€£]",RegexOption.IGNORE_CASE).containsMatchIn(text)) continue
+                        val rejection=com.universal.agent.core.FreeRewardGuard.rejection("Ücretsiz günlük ödüllerini topla","tap",JSONObject().put("id",node.getString("id")),screen)
+                        results.put(JSONObject().put("label",text.take(100)).put("blocked",rejection!=null))
+                    }
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0).put("package",screen.optString("package")).put("probes",results).toString())
+                } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only policy check unavailable")}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.SET_MODEL") {
             val model=intent.getStringExtra("model")
             if(AgentState.running.value || model !in com.universal.agent.grok.GroqModels.toolModels) {

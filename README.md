@@ -1,8 +1,18 @@
 # Orbit — Android AI Agent
 
-## 0.2.12 — Çoklu şifreli Groq anahtarı ve yerel ödül adımları
+## 0.2.13 — Para yükleme yolunu engelleme
 
-[Orbit0.2.12 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.12/Orbit-debug.apk)
+[Orbit0.2.13 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.13/Orbit-debug.apk)
+
+Ödül denemesinde ajan `İlk Yükleme Hediyesi → Git → Yükleme Yap` yoluna girip Google Play satın alma onayını açtı. Test durduruldu ve bekleyen pencere geri ile kapatıldı. Önceki kontrol bu dolaylı para yükleme yolunu kapsamıyordu; önceki sürümlerin ücretsiz ödül toplama güvenilirliği kanıtlanmış değildir.
+
+Ücretsiz ödül görevlerinde para yükleme/ilk yükleme hediyesi/abonelik/fiyat hedefleri reddedilir. Yükleme sayfasında metinsiz koordinat dokunuşları da engellenir; ücretli ön koşullu teklifin `Git` düğmesi ücretsiz toplama sayılmaz. Google Play ödeme ekranları için ayrı yürütücü kontrolü ve buluta ekran gönderiminden önce kontrol eklendi. Ödeme ekranı tespit edilirse ajan geri çıkıp görevi durdurur. Bu değişiklikler bütün oyunlardaki her ödeme tasarımına karşı tam garanti değildir.
+
+179 JVM testi, derleme, lint ve fiziksel telefona kurulum başarılı. Gerçek mağaza ekranında yalnız okuma denetimi `İlk Yükleme Hediyesi`, `Yükleme yap…` ve üç `Satın Al` satırını reddetti; denetimde dokunuş/API çağrısı yapılmadı. Google Play ödeme penceresi yeniden açılmadı. Ajan durdurulmuş durumda; tüm ödüller ve genel karmaşık görevler tamamlandı denmez. Şifreli1 ana+2 yedek Groq kaydı korunur. [Test ayrıntıları](TEST_RESULTS.md).
+
+## 0.2.12 — Çoklu şifreli Groq anahtarı ve yerel ödül adımları (geliştirme)
+
+0.2.12 APK yayımlanmadı; bu değişiklikler0.2.13 sürümüne dahildir.
 
 Önceki tek yedek yerine8 adede kadar şifreli yedek saklanır. Yeni anahtar eklemek eskileri silmez; ana anahtar ve havuz seçimi birlikte kaydedilir. Aynı anahtar tekrar eklenmez. Kota durumuna göre daha erken kullanılabilen anahtar seçilir; eşit beklemeler arasındaki milisaniyelik farklar anahtar değiştirmez. Anahtarlar APK/depo içine konmaz. Fiziksel telefonda1 ana+2 yedek, yeniden açılışta kalıcılık ve iki redden sonra yeni anahtarla başarılı API yanıtı doğrulandı.
 

@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun observedRechargeGiftPathAndRealMoneyPricesAreBlockedBeforeNavigation() {
+        for(label in listOf("ilk Yükleme Hediyesi","Yükleme Yap","YÜKLEME","Ilk Yukleme Hediyesi","First Top-Up Gift","Recharge reward","Abone Ol","₺155,99","155,99 TL","$9.99"))
+            assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))
+        val offer=screen("Git")
+        offer.getJSONArray("nodes").put(JSONObject().put("id","title").put("text","İlk Yükleme Hediyesi").put("bounds",JSONArray(listOf(0,0,100,50))))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),offer))
+    }
+    @Test fun rechargePageRejectsUnlabelledCoordinatesAndKeepsExitAvailable() {
+        val page=screen("YÜKLEME YAP")
+        for(name in listOf("tap","long_press")) assertNotNull(FreeRewardGuard.rejection(goal,name,JSONObject().put("x",900).put("y",900),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_home",JSONObject(),page))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen("Ücretsiz Elmas Ödülü")))
+    }
     private val goal="Ücretsiz görev ve seviye ödüllerini al; para harcama"
     private fun screen(label:String)=JSONObject().put("nodes",JSONArray().put(JSONObject().put("id","target").put("text",label)
         .put("bounds",JSONArray(listOf(100,200,300,300)))))
