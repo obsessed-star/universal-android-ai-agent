@@ -6,6 +6,8 @@
 - Canlı dar görev20:44:51–20:45:28 arası **37 saniye** sürdü. Ajan inspect_target(400), ardından kart içindeki gerçek focus.*3 satırına tap ve finish_task uyguladı. Bekleme kayıtları7+2+16=**25 saniye** kota beklemesiydi. Bu toplam, bağımsız sonuç denetimi/davet temizleme süresini içermez ve önceki sürüme karşı kontrollü hız karşılaştırması değildir.
 - Bağımsız fiziksel ekranda **Tebrikler! Bu Ödülü Kazandın — Kayan Yıldız Mücadele Bileti ×3** doğrulandı. Ödül düğmesine geliştirici dokunmadı. Sonuç üzerinde biriken iki oyun daveti, testten sonra geliştirici tarafından yalnız önceden yetkilendirilmiş “Üzgünüm, şu anda müsait değilim.” hazır yanıtıyla kapatıldı. Ajanın davetleri kendisi yönettiği iddia edilmez.
 - Nana takip testi3 dakika sonunda durdu; yeni kademe ödülü doğrulanmadı. Modelin Git için verdiği tahmini konum, gerçek OCR Git satırıyla uyuşmadı; sonraki yanlış bölme kaydırmaları ödül ilerlemesi sayılmadı. Bunun ardından gezinme/kapatma görsel etiketi ile birebir aynı benzersiz gerçek OCR satırını tercih eden yerel eşleme ve3 regresyon testi eklendi. Ödül claim simgeleri yakındaki eşik yazısına çevrilmez. Tüm Mobile Legends ödülleri, diğer oyunlar ve genel karmaşık Android görevleri tamamlanmış sayılmadı.
+- Gezinme düzeltmesinden sonraki takipte gerçek OCR Git satırına dokunuldu; bağımsız fiziksel ekran, Nana iç panelini (seviye20,2040/2100) ve açık görev çekmecesini doğruladı. Sonraki görsel hedefler doğrulanamadığı için ajan güvenli şekilde durdu;18/19/20 kademeleri veya yeni EXP ödülü alındı sayılmadı. Sağlayıcı beklemeleri devam etti.
+
 # 0.2.8 — Görsel çıktı ve kota maliyeti (23 Ekim 2026)
 
 - 140 JVM testi, derleme ve lint geçti; bu kaynakla tam emülatör instrumentation turu yapılmadı. Fiziksel telefona kurulum başarılıdır.
