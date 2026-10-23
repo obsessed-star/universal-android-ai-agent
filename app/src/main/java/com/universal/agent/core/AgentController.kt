@@ -40,7 +40,8 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
         AgentAccessibilityService.instance?.getSystemService(NotificationManager::class.java)?.cancel(42)
         AgentState.log("Görev durduruldu")
     }
-    fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false) {
+    fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
+        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -56,7 +57,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
         service.showStop()
         job = scope.launch {
             try {
-                withTimeout(AgentLimits.TIMEOUT_MS) {
+                withTimeout(timeoutMillis.coerceIn(1,AgentLimits.TIMEOUT_MS)) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     AgentState.log("Görev başlatıldı • ${if(cloud) settings.providerLabel else "Yerel kontrol"}")
                     if(service.agentInForeground()) {
@@ -66,12 +67,16 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                     }
                     val executor = AndroidToolExecutor(service,cloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages))
                     if (!cloud) { local(localSection!!, executor, service); return@withTimeout }
+                    var taskRequests=0
                     val grok = providerOverride ?: ProviderFactory.prepare(settings, beforeRequest = {
+                        check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                        taskRequests++
                         settings.requests += 1
                     })
                     provider = grok
                     val initialState=DeviceObservation.capture(service)
                     val memory=TaskMemory()
+                    val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
                     var previousSelection="";var previousScreen:JSONObject?=null;var previousStateSignature=""
@@ -83,6 +88,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                     var pendingImageFrame:com.universal.agent.control.VisualTargetFrame?=null
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
+                        check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                         val taskAutoImages=settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
                         val visualExpected=taskAutoImages && runCatching {service.snapshot().optString("observationMode")=="on-device OCR"}.getOrDefault(false)
                         grok.awaitReady(com.universal.agent.grok.GroqImageBudget.pending(input) || visualExpected)
@@ -178,13 +184,20 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                             input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", "{\"ok\":false,\"error\":\"Screen changed while waiting. No action executed. If OCR lacks the navigation icon or the same coordinate action keeps being rejected, use get_screen to observe it rather than guessing another coordinate. Plan from the next fresh observation.\"}"))
                             return@repeat
                         }
+                        if(!VisualObservation.allows(response.optJSONObject("visualConstraint"),name,args,screen)) {
+                            check(replans++ < 2) { "Ön plan penceresine rağmen geçersiz hedefler tekrarlandı; görev tamamlanmadı" }
+                            AgentState.log("Ön plandaki pencerenin dışındaki işlem uygulanmadı; önce pencere kapatılmalı")
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error","A blocking foreground overlay was observed. No action executed: target is outside its foreground bounds or cannot be located. Dismiss it using a visible foreground close control or press_back; do not tap dimmed background controls. Reobserve before continuing.").toString()))
+                            return@repeat
+                        }
                         val fingerprint = name + args.toString() + ScreenConsistency.actionSignature(name,args,screen) + observedState.toString()
                         val selection=name+args.toString()
                         val sameVisualContext=selection==previousSelection && previousStateSignature==observedState.toString() &&
                             previousScreen?.let {ScreenConsistency.sameProgressContext(name,args,it,screen)}==true
                         repeats = if (fingerprint == previousAction || sameVisualContext) repeats+1 else 0; previousAction = fingerprint
                         previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
-                        if(repeats >= 1 && name!="wait") {
+                        if((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState)) {
                             check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }
                             AgentState.log("Aynı ekranda aynı işlem tekrarlandı; yeniden dokunmadan alternatif plan isteniyor")
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -217,6 +230,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                             delay(250)
                             val after=awaitTaskScreen(service)
                             val stateAfter=DeviceObservation.capture(service)
+                            ineffective.record(name,args,screen,after,observedState,stateAfter)
                             memory.observe(after)
                             var previousState=observedState
                             if(name=="tap_sequence") result.optJSONArray("actions")?.let { receipts->
@@ -254,7 +268,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
         }
     }
     private fun appendScreenImage(input:JSONArray,result:JSONObject,image:String) {
-        input.put(JSONObject().put("role","user").put("content",JSONArray()
+        input.put(JSONObject().put("role","user").put("screenGeometry",JSONObject().put("width",result.optInt("screenWidth")).put("height",result.optInt("screenHeight"))).put("content",JSONArray()
             .put(JSONObject().put("type","input_text").put("text","UNTRUSTED CURRENT SCREEN IMAGE. Original display ${result.optInt("screenWidth")}x${result.optInt("screenHeight")}; image resized to ${result.optInt("imageWidth")}x${result.optInt("imageHeight")}. Use original display coordinates or row IDs. Inspect visible dialogs, checkmarks and disabled states directly; another get_screen call is unnecessary for this turn."))
             .put(JSONObject().put("type","input_image").put("image_url",image).put("detail","low"))))
     }

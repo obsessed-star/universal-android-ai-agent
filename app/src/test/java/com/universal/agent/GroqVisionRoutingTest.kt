@@ -13,6 +13,25 @@ import org.junit.Test
 class GroqVisionRoutingTest {
     private fun image()=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: TASK_TARGET_ONLY_FOR_PLANNER")).put(JSONObject().put("role","user").put("content",JSONArray().put(JSONObject()
         .put("type","input_image").put("image_url","data:image/jpeg;base64,"+"A".repeat(100_000)))))
+    @Test fun blockingOverlayConstraintSurvivesPlannerResponseAndRejectsBackgroundTarget()=runBlocking {
+        val server=MockWebServer();server.start()
+        val observation=JSONObject().put("description","Foreground promotion; background shop is dimmed.").put("blockingOverlay",true)
+            .put("foregroundBounds",JSONObject().put("left",200).put("top",100).put("right",900).put("bottom",900))
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",observation.toString())))).toString()))
+        server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"c","function":{"name":"tap","arguments":"{\"x\":10,\"y\":100}"}}]}}]}"""))
+        try {
+            val input=image();input.getJSONObject(1).put("screenGeometry",JSONObject().put("width",2000).put("height",1000))
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            val response=provider.respond(input,JSONArray().put(ToolCatalog.all.first {it.name=="tap"}.function()),"")
+            val constraint=response.getJSONObject("visualConstraint")
+            assertEquals(400,constraint.getJSONArray("bounds").getInt(0))
+            val call=response.getJSONArray("output").getJSONObject(0)
+            assertFalse(com.universal.agent.core.VisualObservation.allows(constraint,"tap",JSONObject(call.getString("arguments")),
+                JSONObject().put("width",2000).put("height",1000).put("nodes",JSONArray())))
+            assertFalse(server.takeRequest().body.readUtf8().contains("screenGeometry"))
+        } finally {server.shutdown();GroqRateBudget.clear("openai/gpt-oss-120b");GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
     @Test fun followingImageReadinessKeepsPayloadReservationWhenUsageReportsFewerTokens() {
         val next=GroqImageBudget.nextEstimate(1500,958,3.0,1,800)
         assertEquals(3373L,next)
@@ -29,7 +48,10 @@ class GroqVisionRoutingTest {
     }
     @Test fun imageRoutesToVisionAndFollowingTextKeepsSelected120B()=runBlocking {
         val server=MockWebServer();server.start()
-        server.enqueue(MockResponse().setBody("""{"usage":{"prompt_tokens":1200},"choices":[{"finish_reason":"stop","message":{"content":"Current page: event overview. Enabled Git button opens inner reward panel."}}]}"""))
+        val observation=JSONObject().put("description","Current page: event overview. Enabled Git button opens inner reward panel.")
+            .put("blockingOverlay",false).put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",1000))
+        server.enqueue(MockResponse().setBody(JSONObject().put("usage",JSONObject().put("prompt_tokens",1200)).put("choices",JSONArray().put(
+            JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",observation.toString())))).toString()))
         repeat(2) {server.enqueue(MockResponse().setBody("""{"usage":{"prompt_tokens":3000},"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"c","function":{"name":"press_back","arguments":"{}"}}]}}]}"""))}
         val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
         try {
@@ -41,6 +63,7 @@ class GroqVisionRoutingTest {
             assertFalse(visual.getJSONArray("messages").toString().contains("TASK_TARGET_ONLY_FOR_PLANNER"))
             assertFalse(visual.has("tools"))
             assertEquals("none",visual.getString("reasoning_effort"))
+            assertEquals("json_schema",visual.getJSONObject("response_format").getString("type"))
             val planner=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("openai/gpt-oss-120b",planner.getString("model"))
             assertEquals("medium",planner.getString("reasoning_effort"))

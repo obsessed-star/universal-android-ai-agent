@@ -1,3 +1,12 @@
+# Yayımdan sonraki düzeltmeler — 23 Ekim 2026
+
+- JVM: **94 test, 0 başarısızlık**; derleme ve lint geçti. Yeni regresyon örnekleri: değişen OCR kimliği/koordinatla etkisiz hedefi tekrar seçme, araya başka eylem girme, gerçek sayaç/pencere/cihaz değişikliğinde yeniden değerlendirme, aynı bölmede etkisiz kaydırma, ön plan penceresi arkasındaki hedefin reddi, yön değişimi ve geçersiz geometri. Mock sağlayıcı zinciri, görsel sınırın planlayıcı yanıtına taşınıp arka plan hedefini engellediğini ayrıca sınar. Bu örnekler genel görsel anlama doğruluğu kanıtı değildir.
+- Fiziksel RedMagic 11 Air'de ilk dar ücretsiz sandık denemesi reklam pencerelerinde kaldı; 12 gerçek API isteğinde durdu. Bir Mağaza dokunuşu ön plan reklamının arkasındaydı. Bu başarısızlık sonrasında yapılandırılmış ön plan sınırı ve yerel yürütme engeli eklendi.
+- İkinci dar deneme mağazaya girdi ve günlük ücretsiz sandığı aldı. Bağımsız ekran kontrolünde **Alınan Ödüller — Cam Kılıç ×1** ve kullanılan sandık simgesi görüldü. Model kararları ve fiziksel ekran birlikte incelendi; geliştirici sandık düğmesine basmadı. Bu tek ödülün alınması için kanıttır.
+- İkinci turda bir Qwen `json_validate_failed`400 yanıtı geldi; başarısız çıktı uygulanmadı ve tek taze deneme yapıldı. Bir arka plan dokunuşu yeni ön plan sınırıyla engellendi; ardından `press_back` ödül penceresini kapattı. Tur 12 API isteğinde (yaklaşık 108 saniye) kesildi; son `finish_task` raporu gelmedi. Bu nedenle eksiksiz uçtan uca başarı veya kontrollü hız kazancı sayılmaz.
+- Son kaynak için Android instrumentation yeniden çalıştırılmadı. Aşağıdaki 24/24 emülatör sonucu önceki 0.2.7 kaynağına aittir. Son sınırlı tekrar engeli derlemesi fiziksel telefona kuruldu (`adb install -r: Success`); ana activity `Status: ok`, servis `enabled=true; connected=true; running=false`. Geçici ekranı açık tutma ayarı önceki değerine döndürüldü. Tüm ödüller ve diğer karmaşık görevler hâlâ açık.
+- Güncel çalışma sırası [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) içinde. Ham ekranlar ve kişisel tanılama kayıtları depoya eklenmez. Bu ek düzeltmeler yayımlanan 0.2.7 APK'da bulunmaz.
+
 # 0.2.7 Orbit — geliştirme doğrulaması (22 Ekim 2026)
 
 - Güncel JVM çalıştırması: **84 test, 0 başarısızlık**; eyleme özel görsel şema, model yönlendirme, görüntü base64 verisinin metin tokenı sayılmaması, desteklenmeyen görüntünün metin modeline gönderilmemesi ve doğrulama geri bildirimi dahil. Hedef çevresindeki görüntü farklarıyla sabit hedef/değişen hedef/pencere/yön kontrolleri ayrıca test edildi.

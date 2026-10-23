@@ -2,7 +2,7 @@
 
 ## Mevcut durum
 
-84 JVM testi ve Android 16 emülatörde son tam turda 24/24 test geçti. Bunlar protokol ve cihaz araçlarını doğrular; Mobile Legends ödül görevinin başarısını doğrulamaz. Tüm ücretsiz ödüller hâlâ doğrulanmadı. Son canlı test günlük sağlayıcı kotasında durduruldu; telefon şu an bağlı değil. Yeni canlı çağrı yapılmayacak.
+23 Ekim: 94 JVM testi, derleme ve lint geçti. Önceki kaynakta Android 16 emülatör turu 24/24 idi; son kaynakla bu tam tur tekrarlanmadı. Telefon yeniden bağlandı. İki dar canlı tur toplam 24 API isteğiyle sınırlandı; ikinci turda günlük ücretsiz mağaza sandığından Cam Kılıç ×1 alınması bağımsız ekran kontrolüyle doğrulandı. Son model raporu istek sınırına takıldı. Tüm ücretsiz ödüller hâlâ doğrulanmadı; geniş tarama henüz yeniden başlatılmayacak.
 
 ## Neden ilerleme yavaş kaldı?
 
@@ -13,9 +13,9 @@
 
 ## Sıra ve kabul ölçütleri
 
-1. **Çevrimdışı başarısızlık örnekleri.** Kişisel görüntüleri yayımlamadan anonim ekran durumları oluştur: yanlış sekme, kapalı/gri ödül, açılır pencere, etkisiz dokunuş, görüntü/OCR uyuşmazlığı ve kota sonrası eski ekran. Her örnek, yanlış eylemin veya yanlış başarı kararının reddedildiğini sınamalı. Sabit koordinatı ezberleten test yazılmamalı. Durum: henüz yapılmadı.
+1. **Çevrimdışı başarısızlık örnekleri.** Kişisel görüntüleri yayımlamadan anonim ekran durumları oluştur: yanlış sekme, kapalı/gri ödül, açılır pencere, etkisiz dokunuş, görüntü/OCR uyuşmazlığı ve kota sonrası eski ekran. Her örnek, yanlış eylemin veya yanlış başarı kararının reddedildiğini sınamalı. Sabit koordinatı ezberleten test yazılmamalı. Durum: değişen OCR kimliğiyle tekrar, araya eylem girmesi, sayaç/pencere farkı ve ön plan dışındaki hedef örnekleri uygulandı; diğer anlamsal örnekler açık.
 2. **Plan ve ilerleme denetimi.** Her alt görev için başlangıç durumu, beklenen sonuç, gözlenen kanıt ve açık kalan iş ayrı tutulmalı. Modelin önerdiği plan bağımsız kanıt sayılmamalı. İki etkisiz eylemden sonra aynı yolu tekrarlamak yerine farklı görünür kontrol denenmeli veya gerekçeli durulmalı. Ekran/alt görev değişmeden OCR kimliği değişmesi ilerleme sayılmamalı. Mevcut korumalar var; kalan açıklar örneklerle gösterilip düzeltilecek.
-3. **Tek dar canlı görev.** Telefon ve kota uygun olduğunda bir etkinlikte tek ücretsiz ödül/tek alt panel seç. En fazla 12 model isteği veya 3 dakika; önce dolan sınırda dur. Görsel analiz ve planlama ayrı istek sayılır. Önce/sonra ödül durumu veya envanter değişimiyle doğrula. Üç bağımsız başarılı deneme görülmeden geniş ödül taramasına geçme. Durum: bekliyor; bu belge çalışma zamanı sınırlarını değiştirmez.
+3. **Tek dar canlı görev.** Telefon ve kota uygun olduğunda bir etkinlikte tek ücretsiz ödül/tek alt panel seç. En fazla 12 model isteği veya 3 dakika; önce dolan sınırda dur. Görsel analiz ve planlama ayrı istek sayılır. Önce/sonra ödül durumu veya envanter değişimiyle doğrula. Üç bağımsız başarılı deneme görülmeden geniş ödül taramasına geçme. Durum: debug çağrı ve süre sınırı artık kodda uygulanıyor. İki turdan birinde gerçek sandık ödülü alındı; son model raporu tamamlanmadığından üç tam başarı eşiği karşılanmadı. Normal kullanıcı görevlerindeki 120 adım sınırı korunuyor.
 4. **Genişletme.** Önce aynı etkinliğin bütün uygun ödülleri, sonra farklı etkinlik ve günlük ödüller. Her alan: doğrulandı / uygun değil / erişilemedi / belirsiz. Belirsiz veya erişilemeyen alan varken “tüm ödüller alındı” sonucu yasak. Sonra alarm kurma, zil sesi ve ses düzeyi görevleri aynı kanıt yaklaşımıyla test edilecek. Durum: bekliyor.
 5. **Hız ölçümü.** Aynı başlangıç durumu ve görevde toplam süre, API süresi, kota beklemesi, model isteği, etkisiz eylem ve doğrulanmış alt görev sayısını ölç. Doğruluk iyileşmeden hızlı sürüm iddiası yapılmayacak. Kota maliyetini artıran ikinci model çağrısı ancak ölçülen başarı kazancı varsa korunacak. Durum: karşılaştırmalı ölçüm yok.
 

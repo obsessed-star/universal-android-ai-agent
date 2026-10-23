@@ -1,0 +1,41 @@
+package com.universal.agent.core
+
+import com.universal.agent.control.UiElements
+import org.json.JSONObject
+import kotlin.math.abs
+
+/** Bounded task-local failures. OCR row hashes and intervening reads are not progress. */
+class IneffectiveActions {
+    private data class Attempt(val name:String,val point:List<Int>,val screen:JSONObject,val state:String)
+    private val attempts=ArrayDeque<Attempt>()
+
+    fun repeated(name:String,args:JSONObject,screen:JSONObject,state:JSONObject):Boolean {
+        val point=point(name,args,screen) ?: return false
+        return attempts.any { old -> old.name==name && old.state==state.toString() &&
+            old.point.size==point.size && point.indices.all {abs(point[it]-old.point[it])<=12} &&
+            ScreenConsistency.sameProgressContext(name,coordinateArgs(name,old.point),old.screen,screen)
+        }
+    }
+
+    fun record(name:String,args:JSONObject,before:JSONObject,after:JSONObject,stateBefore:JSONObject,stateAfter:JSONObject) {
+        val point=point(name,args,before) ?: return
+        if(DeviceObservation.changes(stateBefore,stateAfter).length()!=0 ||
+            !ScreenConsistency.sameProgressContext(name,coordinateArgs(name,point),before,after)) return
+        attempts.addLast(Attempt(name,point,JSONObject(after.toString()),stateAfter.toString()))
+        while(attempts.size>8) attempts.removeFirst()
+    }
+
+    private fun point(name:String,args:JSONObject,screen:JSONObject):List<Int>? {
+        if(name=="swipe") return listOf("x","y","endX","endY").map {if(args.has(it)) args.getInt(it) else return null}
+        if(name!="tap") return null
+        if(args.optString("id").isNotBlank()) {
+            val bounds=UiElements.find(screen.getJSONArray("nodes"),args.getString("id"))?.optJSONArray("bounds") ?: return null
+            return listOf((bounds.getInt(0)+bounds.getInt(2))/2,(bounds.getInt(1)+bounds.getInt(3))/2)
+        }
+        return if(args.has("x") && args.has("y")) listOf(args.getInt("x"),args.getInt("y")) else null
+    }
+
+    private fun coordinateArgs(name:String,point:List<Int>)=JSONObject().put("x",point[0]).put("y",point[1]).also {
+        if(name=="swipe") it.put("endX",point[2]).put("endY",point[3])
+    }
+}

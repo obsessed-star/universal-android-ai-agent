@@ -1,5 +1,12 @@
 # Orbit — Android AI Agent
 
+## Yayımdan sonraki geliştirme — 23 Ekim 2026
+
+- Etkisiz dokunma/kaydırmalar görev içinde son sekiz kayıtla izlenir. OCR kimliğini değiştirmek, koordinata dönmek veya araya başka bir okuma koymak aynı etkisiz hedefin tekrarını ilerleme saydırmaz. Sayaç, pencere veya okunan cihaz durumu değişirse hedef yeniden değerlendirilebilir.
+- Seçilen metin modeliyle görsel betimleme kullanılırken, görsel model ön plandaki engelleyici pencerenin sınırlarını yapılandırılmış olarak bildirir. Bu sınırların dışındaki dokunmalar yürütülmeden reddedilir; sınırlı yeniden planlama istenir. Görsel çıkarım yeni izin veya başarı kanıtı değildir. Qwen doğrudan eylem modeli seçilirse bu ayrı betimleme sınırı uygulanmaz.
+- Geliştirici `RUN_USER_TASK` denemeleri varsayılan 12 gerçek API isteği / 3 dakika ile sınırlıdır; görsel betimleme ve planlama ayrı istek sayılır. Normal kullanıcı görevleri 120 adım / 20 dakika kalır.
+- 23 Ekim fiziksel testinde ajan günlük ücretsiz mağaza sandığını aldı: telefon ekranında **Alınan Ödüller — Cam Kılıç ×1** gözlendi. Sonuç penceresi kapandı; son model başarı raporu istek sınırında tamamlanamadı. Bu, tüm ödüllerin toplandığı veya genel karmaşık görevlerin çözüldüğü anlamına gelmez. Güncel sonuçlar [TEST_RESULTS.md](TEST_RESULTS.md) içinde; bu ek düzeltmeler yayımlanmış 0.2.7 APK'da bulunmaz.
+
 Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.7 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
 
 ## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)

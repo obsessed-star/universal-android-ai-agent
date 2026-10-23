@@ -81,7 +81,9 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 if(testModel !in com.universal.agent.grok.GroqModels.toolModels) { setResultData("Unknown tool model");return }
                 SecureSettings(context).model=testModel
             }
-            com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false))
+            com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false),
+                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,24),
+                timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,180000L))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)
             setResultData(if(AgentState.running.value) "User task started" else AgentState.status.value);return
         }
