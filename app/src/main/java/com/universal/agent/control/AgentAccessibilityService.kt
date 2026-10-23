@@ -132,8 +132,8 @@ class AgentAccessibilityService : AccessibilityService() {
         val sparse=native.size<5 && native.none { it.optBoolean("password") || it.optBoolean("editable") }
         if(!sparse) return initial
         if(!forceVisual && initial.optString("observationMode")=="on-device OCR") return initial
-        val age=android.os.SystemClock.elapsedRealtime()-visualAt
-        if(age in 0..600) kotlinx.coroutines.delay(601-age)
+        // screenshot() already serializes captures and applies the platform interval.
+        // A second 601ms OCR throttle needlessly delayed each fresh action check.
         val bitmap=screenshot()
         // Do not recognize our own floating stop control as a button in the target app.
         redactStopOverlay(bitmap)

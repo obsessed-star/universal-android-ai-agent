@@ -7,6 +7,12 @@ import java.util.Locale
 /** Reward collection never authorizes an exchange or purchase. Restricts observed labels only. */
 object FreeRewardGuard {
     private val spending=Regex("sat[ıi]n\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend)\\b",RegexOption.IGNORE_CASE)
+    private fun gameplay(label:String)=Regex("^\\s*(?:s[ıi]ral[ıi]|ranked|klasik|classic|oyna|play|başlat|start|maç bul|find match)\\b",RegexOption.IGNORE_CASE).containsMatchIn(label) &&
+        !Regex("ödül|reward|görev|task|kılavuz|guide",RegexOption.IGNORE_CASE).containsMatchIn(label)
+    fun rejectionForLabel(goal:String,label:String):String? {
+        val screen=JSONObject().put("nodes",org.json.JSONArray().put(JSONObject().put("id","target").put("text",label)))
+        return rejection(goal,"tap",JSONObject().put("id","target"),screen)
+    }
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
         val normalized=goal.lowercase(Locale.ROOT)
         if(!normalized.contains("ödül") && !normalized.contains("reward") &&
@@ -24,8 +30,8 @@ object FreeRewardGuard {
                 b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
             }
         }
-        return if(targets.any {spending.containsMatchIn(it.optString("text")+" "+it.optString("description"))})
-            "Free reward collection does not authorize purchase/exchange controls, including exchange reminders. No action executed. Leave the shop or find an actually free claim control; do not spend currency or treat a trade as a claimed reward."
+        return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->spending.containsMatchIn(label) || gameplay(label)}})
+            "Free reward collection does not authorize purchases, exchanges or Play/Ranked/Start controls. No action executed. Find an actually free claim control; never spend currency or start gameplay, even if the visual model calls that button a claim."
         else null
     }
 }

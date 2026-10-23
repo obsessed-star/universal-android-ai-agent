@@ -10,6 +10,12 @@ class FreeRewardGuardTest {
     private val goal="Ücretsiz görev ve seviye ödüllerini al; para harcama"
     private fun screen(label:String)=JSONObject().put("nodes",JSONArray().put(JSONObject().put("id","target").put("text",label)
         .put("bounds",JSONArray(listOf(100,200,300,300)))))
+    @Test fun gameplayCannotBecomeAClaimBecauseAVisualModelCallsItOne() {
+        for(label in listOf("SIRALI","SIRALI MVP Korunması Aktif","Ranked","OYNA","Play","BAŞLAT","Start match"))
+            assertNotNull(label,FreeRewardGuard.rejectionForLabel(goal,"$label claim"))
+        assertNull(FreeRewardGuard.rejectionForLabel(goal,"Sıralı Ödülleri navigate"))
+        assertNull(FreeRewardGuard.rejectionForLabel(goal,"Classic Guide navigate"))
+    }
     @Test fun exchangeAndReminderCannotBeCalledFreeRewardsEvenWithAValidObservedId() {
         for(label in listOf("Takas","Takas Hatırlatıcısı","Satın Al","SATIN AL","Buy","Exchange","Redeem"))
             assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))

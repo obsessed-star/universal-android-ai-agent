@@ -6,33 +6,57 @@ import org.json.JSONObject
 
 /** Model-inferred geometry can restrict actions, never authorize or prove an outcome. */
 object VisualObservation {
-    fun format():JSONObject {
-        fun obj(fields:JSONObject)=JSONObject().put("type","object").put("properties",fields)
-            .put("required",JSONArray(fields.keys().asSequence().toList())).put("additionalProperties",false)
-        val bounds=obj(JSONObject().also { fields->listOf("left","top","right","bottom").forEach {
-            fields.put(it,JSONObject().put("type","integer"))
-        } })
-        val schema=obj(JSONObject().put("description",JSONObject().put("type","string"))
-            .put("blockingOverlay",JSONObject().put("type","boolean")).put("foregroundBounds",bounds))
-        return JSONObject().put("type","json_schema").put("json_schema",JSONObject().put("name","screen_observation").put("strict",true).put("schema",schema))
-    }
-
-    fun parse(text:String,geometry:JSONObject?):Pair<String,JSONObject?> {
+    data class Observation(val text:String,val constraint:JSONObject?,val targets:JSONArray)
+    private val roles=setOf("claim","preview","navigate","close","purchase","unknown")
+    private val states=setOf("available","claimed","disabled","unknown")
+    fun parse(text:String,geometry:JSONObject?):Observation {
         val data=JSONObject(text)
         require(data.get("blockingOverlay") is Boolean)
         val description=data.getString("description").trim()
-        require(description.isNotBlank() && description.length<=10000) {"Görsel açıklama geçersiz"}
+        require(description.isNotBlank() && description.length<=600) {"Görsel başlık açıklaması geçersiz; kısa tutun"}
+        val width=geometry?.optInt("width") ?: 0;val height=geometry?.optInt("height") ?: 0
+        val imageWidth=geometry?.optInt("imageWidth") ?: 0;val imageHeight=geometry?.optInt("imageHeight") ?: 0
+        require(width in 1..20000 && height in 1..20000 && imageWidth in 1..4096 && imageHeight in 1..4096) {"Özgün ekran ve gönderilen görüntü boyutları gerekli"}
+        require(kotlin.math.abs(width.toDouble()*imageHeight-height.toDouble()*imageWidth)/(width.toDouble()*imageHeight)<0.01) {"Görsel hedef ekran yönü/oranı değişti"}
         val b=data.getJSONObject("foregroundBounds")
         val coords=listOf("left","top","right","bottom").map {key->
             val value=b.get(key);require(value is Number && value.toDouble()==value.toInt().toDouble()) {"Görsel sınır tam sayı olmalı"}
-            value.toInt().also {require(it in 0..1000) {"Görsel sınır ekran dışında"}}
+            value.toInt().also {require(it in 0..(if(key in setOf("left","right")) imageWidth else imageHeight)) {"Görsel sınır görüntü dışında"}}
         }
         require(coords[0]<coords[2] && coords[1]<coords[3]) {"Görsel pencere sınırları geçersiz"}
         val blocking=data.getBoolean("blockingOverlay")
-        val width=geometry?.optInt("width") ?: 0;val height=geometry?.optInt("height") ?: 0
-        val constraint=if(blocking && width in 1..20000 && height in 1..20000) JSONObject()
-            .put("width",width).put("height",height).put("bounds",JSONArray(coords.mapIndexed {i,v->v*(if(i%2==0) width else height)/1000})) else null
-        return ("Blocking foreground overlay: $blocking. Bounds normalized 0..1000: $coords. If blocking, background controls are unavailable; close the foreground overlay first.\n"+description) to constraint
+        val constraint=if(blocking) JSONObject().put("width",width).put("height",height)
+            .put("bounds",JSONArray(coords.mapIndexed {i,v->v*(if(i%2==0) width else height)/(if(i%2==0) imageWidth else imageHeight)})) else null
+        val controls=data.getJSONArray("controls")
+        require(controls.length()<=6) {"En fazla6 görsel kontrol adayı gerekli"}
+        val targets=JSONArray()
+        val hash=Integer.toUnsignedString((controls.toString()+"/$width/$height/$imageWidth/$imageHeight").hashCode(),16)
+        for(i in 0 until controls.length()) {
+            val c=controls.getJSONObject(i)
+            val label=c.getString("label").trim();val role=c.getString("role");val state=c.getString("state")
+            require(label.length in 1..100 && role in roles && state in states) {"Görsel kontrol etiketi/rolü/durumu geçersiz"}
+            require(!label.startsWith("REPLACE with",ignoreCase=true)) {"Görsel örnek şablon gerçek hedef olarak kullanılamaz"}
+            fun coordinate(key:String,extent:Int,imageExtent:Int):Int {
+                val v=c.get(key)
+                require(v is Number && v.toDouble()==v.toInt().toDouble() && v.toInt() in 0 until imageExtent) {"Görsel hedef konumu gönderilen görüntünün piksel sınırları içinde tam sayı olmalı"}
+                return (v.toInt()*extent/imageExtent).coerceIn(0,extent-1)
+            }
+            val target=JSONObject().put("id","visual.$hash.$i").put("label",label).put("role",role).put("state",state)
+                .put("x",coordinate("x",width,imageWidth)).put("y",coordinate("y",height,imageHeight)).put("width",width).put("height",height)
+            if(constraint!=null && !allows(constraint,"tap",JSONObject().put("x",target.getInt("x")).put("y",target.getInt("y")),geometry!!)) continue
+            targets.put(target)
+        }
+        val catalog=JSONArray((0 until targets.length()).map {i->targets.getJSONObject(i).let {JSONArray(listOf(it.getString("id"),it.getString("label"),it.getString("role"),it.getString("state")))}})
+        return Observation("Blocking foreground overlay: $blocking. If blocking, background controls are unavailable.\n"+description+
+            "\nCURRENT INFERRED VISUAL TARGETS [id,label,role,state]: $catalog\nFor an icon use its EXACT visual.* id in tap.id. The device maps its position; do not invent coordinates or substitute a nearby tier-number/preview label for a reward icon. These model inferences are not outcome evidence.",constraint,targets)
+    }
+
+    fun target(targets:JSONArray?,id:String,screen:JSONObject):JSONObject {
+        val found=targets?.let {list->(0 until list.length()).map {list.getJSONObject(it)}.singleOrNull {it.optString("id")==id}}
+        require(found!=null) {"Görsel hedef güncel listede yok; eski veya uydurma kimlik uygulanmadı"}
+        require(found.getInt("width")==screen.optInt("width") && found.getInt("height")==screen.optInt("height")) {"Görsel hedef ekran boyutu değişti"}
+        require(found.optString("state") !in setOf("claimed","disabled")) {"Görsel hedef alınmış veya devre dışı; işlem uygulanmadı"}
+        return JSONObject(found.toString())
     }
 
     fun allows(constraint:JSONObject?,name:String,args:JSONObject,screen:JSONObject):Boolean {

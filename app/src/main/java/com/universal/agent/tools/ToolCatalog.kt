@@ -29,14 +29,14 @@ object ToolCatalog {
         ToolDef("get_screen_text", "Read noneditable visible screen text; passwords excluded."),
         ToolDef("get_screen", "Capture redacted resized screenshot with explicit physical consent. Prefer UI hierarchy first."),
         ToolDef("find_element", "Find visible elements by text or description.", mapOf("text" to "string")),
-        ToolDef("tap", "Tap a current row id OR a UNIQUE EXACT visible text/description in id. For labeled controls use id with the observed OCR spelling; coordinates are for unlabeled controls only. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
+        ToolDef("tap", "Tap current row id, exact current visual.* target id, OR a UNIQUE EXACT visible text/description in id. For icons prefer the visual target catalog, not a nearby number/preview. For labels use observed OCR spelling. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
         ToolDef("tap_sequence", "Press 1-8 controls already visible in ONE unchanged window, e.g. calculator keys. Prefer unique viewId names from screen rows. Stops if window or target changes. Never batch navigation across screens.",mapOf("ids" to "array")),
         ToolDef("long_press", "Long press coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer")),
         ToolDef("swipe", "Swipe between screen coordinates. Optional milliseconds: 150-1500, default450. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer","milliseconds" to "integer"),listOf("x","y","endX","endY")),
         ToolDef("type_text", "Set nonpassword editable text. Known Android Settings search fields execute directly; other text writes require approval.", mapOf("id" to "string", "text" to "string")),
         ToolDef("press_back", "Android back navigation; does not confirm dialogs."),
         ToolDef("press_home", "Return to Android home."),
-        ToolDef("wait", "Wait for app loading or a menu transition, then observe again. 500-10000 milliseconds.",mapOf("milliseconds" to "integer")),
+        ToolDef("wait", "Only when loading is still visible after the automatic local settle check. 80-10000 milliseconds; prefer short80-250ms checks unless a longer wait is visibly needed.",mapOf("milliseconds" to "integer")),
         ToolDef("launch_app", "Launch an installed launchable package.", mapOf("package" to "string")),
         ToolDef("list_installed_apps", "Find launchable apps. Use a short query from the requested app name to avoid a large app inventory. Empty query lists all launchable apps.",mapOf("query" to "string"),emptyList()),
         ToolDef("open_settings", "Open settings category: general, bluetooth, wifi, display, storage, apps.", mapOf("section" to "string")),
@@ -61,7 +61,7 @@ object ToolCatalog {
         } }
         if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Öğe kimliği veya x,y gerekli" }
         if(name == "finish_task" && args.optBoolean("verified")) require(args.getString("summary").isNotBlank() && args.getString("evidence").isNotBlank()) { "Başarı için özet ve gözlenen kanıt gerekli" }
-        if(name=="wait") require(args.getLong("milliseconds") in 500L..10000L) { "Bekleme 500–10000 ms olmalı" }
+        if(name=="wait") require(args.getLong("milliseconds") in 80L..10000L) { "Bekleme 80–10000 ms olmalı" }
         if(name=="swipe" && args.has("milliseconds")) require(args.getLong("milliseconds") in 150L..1500L) { "Kaydırma 150–1500 ms olmalı" }
         return def
     }

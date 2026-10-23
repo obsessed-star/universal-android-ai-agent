@@ -63,6 +63,39 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             } catch(e:Exception) { setResultData(e.message);setResultCode(Activity.RESULT_CANCELED) }
             return
         }
+        if(intent.action=="com.universal.agent.debug.INSPECT_VISION") {
+            if(!intent.getBooleanExtra("task_images_approved",false) || AgentState.running.value) {
+                setResultCode(Activity.RESULT_CANCELED);setResultData("Explicit diagnostic image consent and idle agent required");return
+            }
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                var provider:com.universal.agent.grok.AiProvider?=null
+                var captured:JSONObject?=null
+                try {
+                    withTimeout(30000) {
+                        val settings=SecureSettings(context)
+                        check(settings.imageConsent && settings.cloudConsent && settings.billingConfirmed) {"Image/cloud consent required"}
+                        val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                        val capture=com.universal.agent.tools.AndroidToolExecutor(service,true).execute("get_screen",JSONObject())
+                        captured=capture
+                        check(capture.optBoolean("ok")) {capture.optString("error")}
+                        var requests=0
+                        provider=ProviderFactory.prepare(settings) {check(requests++<2) {"Diagnostic request limit"};settings.requests+=1}
+                        val input=JSONArray().put(JSONObject().put("role","user").put("content","Read-only diagnostic: report only the exact current screen title and visible labels. Do not propose or execute any action."))
+                            .put(JSONObject().put("role","user").put("screenGeometry",JSONObject().put("width",capture.getInt("screenWidth")).put("height",capture.getInt("screenHeight")))
+                                .put("content",JSONArray().put(JSONObject().put("type","input_image").put("image_url",capture.getString("image")))))
+                        input.getJSONObject(1).getJSONObject("screenGeometry").put("imageWidth",capture.getInt("imageWidth")).put("imageHeight",capture.getInt("imageHeight"))
+                        val response=provider!!.respond(input,JSONArray().put(ToolCatalog.all.first {it.name=="finish_task"}.function()),"Read-only diagnostic. No device tools are offered or executed.")
+                        pending.setResultData(JSONObject().put("capture",capture).put("response",response)
+                            .put("metrics",JSONObject(AgentState.debugProviderMetrics.value)).toString())
+                        pending.setResultCode(Activity.RESULT_OK)
+                    }
+                } catch(e:Exception) {pending.setResultData(JSONObject().put("capture",captured ?: JSONObject.NULL).put("error",e.message)
+                    .put("schemaFailure",JSONObject(AgentState.debugSchemaFailure.value)).toString());pending.setResultCode(Activity.RESULT_CANCELED)}
+                finally {provider?.cancel();pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.READ_OBSERVATION") {
             val pending=goAsync()
             CoroutineScope(Dispatchers.Main).launch {
