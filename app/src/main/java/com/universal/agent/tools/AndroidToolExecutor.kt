@@ -25,7 +25,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
-class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false) {
+class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="") {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
@@ -77,7 +77,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     for (i in 0 until nodes.length()) { val n = nodes.getJSONObject(i); if ((n.optString("text") + n.optString("description")).contains(args.getString("text"), true)) matches.put(n) }
                     result.put("matches", matches)
                 }
-                "get_screen" -> {
+                "get_screen", "inspect_target" -> {
+                    val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
+                    val useGuides=visualCellGuides || name=="inspect_target"
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
                     var screen = service.snapshot()
                     var nodes = screen.getJSONArray("nodes")
@@ -109,13 +111,46 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val node = nodes.getJSONObject(i)
                         if (node.optBoolean("editable")) { val b = node.getJSONArray("bounds"); canvas.drawRect(b.getInt(0).toFloat(), b.getInt(1).toFloat(), b.getInt(2).toFloat(), b.getInt(3).toFloat(), paint) }
                     }
-                    val scale = minOf(1f, 960f / maxOf(bitmap.width, bitmap.height))
-                    val small = Bitmap.createScaledBitmap(bitmap, (bitmap.width*scale).toInt(), (bitmap.height*scale).toInt(), true)
+                    var crop=bitmap
+                    if(requestedFocus.isNotBlank()) {
+                        val anchor=com.universal.agent.control.UiElements.find(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
+                        check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
+                        val b=anchor.getJSONArray("bounds")
+                        val radius=maxOf(256,(b.getInt(3)-b.getInt(1))*8).coerceAtMost(512)
+                        val x=(b.getInt(0)+b.getInt(2))/2;val y=(b.getInt(1)+b.getInt(3))/2
+                        val left=(x-radius).coerceAtLeast(0);val top=(y-radius).coerceAtLeast(0)
+                        val right=(x+radius).coerceAtMost(bitmap.width);val bottom=(y+radius).coerceAtMost(bitmap.height)
+                        require(right>left && bottom>top)
+                        crop=Bitmap.createBitmap(bitmap,left,top,right-left,bottom-top)
+                        result.put("cropLeft",left).put("cropTop",top).put("cropWidth",right-left).put("cropHeight",bottom-top)
+                    }
+                    val scale = minOf(1f, 960f / maxOf(crop.width, crop.height))
+                    val resized = Bitmap.createScaledBitmap(crop, (crop.width*scale).toInt(), (crop.height*scale).toInt(), true)
+                    val small=if(useGuides && !resized.isMutable) resized.copy(Bitmap.Config.ARGB_8888,true) else resized
+                    if(small!==resized && resized!==crop) resized.recycle()
+                    val imageWidth=small.width;val imageHeight=small.height
+                    if(useGuides) {
+                        val columns=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
+                        val rows=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 12 else 24
+                        val guideCanvas=Canvas(small)
+                        val line=Paint().apply {color=Color.argb(70,255,255,255);strokeWidth=0.5f}
+                        val background=Paint().apply {color=Color.argb(195,0,0,0)}
+                        val labelPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.CYAN;textSize=8f}
+                        for(column in 0..columns) guideCanvas.drawLine(column*small.width.toFloat()/columns,0f,column*small.width.toFloat()/columns,small.height.toFloat(),line)
+                        for(row in 0..rows) guideCanvas.drawLine(0f,row*small.height.toFloat()/rows,small.width.toFloat(),row*small.height.toFloat()/rows,line)
+                        for(row in 0 until rows) for(column in 0 until columns) {
+                            val label="${('A'.code+row).toChar()}${column+1}"
+                            val x=column*small.width.toFloat()/columns+1;val y=row*small.height.toFloat()/rows+1
+                            guideCanvas.drawRect(x,y,x+labelPaint.measureText(label)+2,y+10,background)
+                            guideCanvas.drawText(label,x+1,y+8,labelPaint)
+                        }
+                        result.put("gridColumns",columns).put("gridRows",rows)
+                    }
                     val bytes = ByteArrayOutputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 65, it); it.toByteArray() }
-                    if (small !== bitmap) small.recycle(); bitmap.recycle()
+                    if (small !== crop) small.recycle();if(crop!==bitmap) crop.recycle();bitmap.recycle()
                     val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
                     result.put("screenWidth", screen.getInt("width")).put("screenHeight", screen.getInt("height"))
-                        .put("imageWidth",(screen.getInt("width")*scale).toInt()).put("imageHeight",(screen.getInt("height")*scale).toInt())
+                        .put("imageWidth",imageWidth).put("imageHeight",imageHeight)
                     if (hash == lastImageHash && !taskImagesApproved) result.put("unchanged", true) else { lastImageHash = hash; result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)) }
                 }
                 "tap" -> {

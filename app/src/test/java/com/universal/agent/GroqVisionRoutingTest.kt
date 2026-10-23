@@ -11,6 +11,64 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun oversizedOutputIsCappedForReplanInsteadOfWaitingOrExecutingAnAction()=runBlocking {
+        val server=MockWebServer();server.start()
+        val error=JSONObject().put("error",JSONObject().put("code","rate_limit_exceeded")
+            .put("message","Request too large on output tokens per minute (OTPM): Limit 1000, Requested 1070."))
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("x-ratelimit-limit-tokens","8000")
+            .setHeader("x-ratelimit-remaining-tokens","8000").setHeader("x-ratelimit-reset-tokens","38s").setBody(error.toString()))
+        val observation=JSONObject().put("description","Current page").put("blockingOverlay",false)
+            .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",500)).put("controls",JSONArray())
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",observation.toString())))).toString()))
+        try {
+            GroqRateBudget.clear("qwen/qwen3.8-27b")
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            provider.perceptionReasoning="low"
+            try {provider.inspectImage(image());fail("Output cannot fit")}
+            catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("output_budget_OTPM"))}
+            assertEquals(1,server.requestCount)
+            assertEquals(0L,GroqRateBudget.waitMillis("qwen/qwen3.8-27b",1,System.currentTimeMillis()))
+            provider.inspectImage(image())
+            assertEquals(2400,JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens"))
+            assertEquals(1000,JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens"))
+        } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
+    @Test fun validatedVisionUsageLowersRealWireLimitAndTruncationRestoresItWithoutAnAction()=runBlocking {
+        val server=MockWebServer();server.start()
+        val observation=JSONObject().put("description","Current page").put("blockingOverlay",false)
+            .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",500)).put("controls",JSONArray())
+        fun reply(tokens:Int,finish:String="stop")=JSONObject().put("usage",JSONObject().put("prompt_tokens",2300).put("completion_tokens",tokens))
+            .put("choices",JSONArray().put(JSONObject().put("finish_reason",finish).put("message",JSONObject().put("content",observation.toString())))).toString()
+        server.enqueue(MockResponse().setBody(reply(802)));server.enqueue(MockResponse().setBody(reply(624)))
+        server.enqueue(MockResponse().setBody(reply(1152,"length")));server.enqueue(MockResponse().setBody(reply(700)))
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            provider.perceptionReasoning="low"
+            provider.inspectImage(image());provider.inspectImage(image())
+            try {provider.inspectImage(image());fail("Partial output cannot be used")}
+            catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("possible_output_limit"))}
+            provider.inspectImage(image())
+            assertEquals(listOf(2400,2400,1152,2400),(0..3).map {JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens")})
+            assertEquals(4,server.requestCount) // No hidden retry or planner request.
+        } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
+    @Test fun readOnlyInspectionUsesOneVisionRequestAndNeverCallsPlanner()=runBlocking {
+        val server=MockWebServer();server.start()
+        val observation=JSONObject().put("description","Current page").put("blockingOverlay",false)
+            .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",500)).put("controls",JSONArray())
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",observation.toString())))).toString()))
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            provider.perceptionReasoning="low"
+            val result=provider.inspectImage(image())
+            assertFalse(result.has("output"));assertEquals(1,server.requestCount)
+            val body=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("qwen/qwen3.8-27b",body.getString("model"))
+            assertEquals("low",body.getString("reasoning_effort"));assertEquals(2400,body.getInt("max_completion_tokens"))
+        } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
     @Test fun normalizedIconTargetReachesPlannerAsIdAndReturnsDeviceMappedPosition()=runBlocking {
         val server=MockWebServer();server.start()
         val geometry=JSONObject().put("width",2000).put("height",1000).put("imageWidth",1000).put("imageHeight",500)
@@ -171,7 +229,7 @@ class GroqVisionRoutingTest {
         try {
             val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
             try {provider.respond(image(),JSONArray(),"");fail("Incomplete observation")}
-            catch(e:IllegalStateException) {assertTrue(e.message.orEmpty().contains("Görsel gözlem"))}
+            catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("possible_output_limit"))}
             assertEquals(1,server.requestCount)
             val visual=JSONObject(server.takeRequest().body.readUtf8())
             assertFalse(visual.getJSONArray("messages").getJSONObject(0).getString("content").contains("one function call"))

@@ -7,9 +7,9 @@ import okhttp3.Headers
 object GroqRateBudget {
     private data class Budget(val recordedAt:Long, val notBefore: Long, val remaining: Long?, val limit:Long?, val resetAt: Long, val requestResetAt:Long)
     private val budgets = mutableMapOf<String, Budget>()
-    @Synchronized fun clear(model:String) {budgets.remove(model);budgets.remove("$model#ITPM")}
-    @Synchronized fun waitMillis(model: String, estimatedTokens: Long, now: Long): Long {
-        return maxOf(waitFor(budgets[model],estimatedTokens,now),waitFor(budgets["$model#ITPM"],estimatedTokens,now))
+    @Synchronized fun clear(model:String) {budgets.remove(model);budgets.remove("$model#ITPM");budgets.remove("$model#OTPM")}
+    @Synchronized fun waitMillis(model: String, estimatedTokens: Long, now: Long,estimatedOutputTokens:Long=0): Long {
+        return maxOf(waitFor(budgets[model],estimatedTokens,now),waitFor(budgets["$model#ITPM"],estimatedTokens,now),waitFor(budgets["$model#OTPM"],estimatedOutputTokens,now))
     }
     private fun waitFor(budget:Budget?,estimatedTokens:Long,now:Long):Long {
         if(budget==null) return 0
@@ -25,8 +25,8 @@ object GroqRateBudget {
         }
         return (maxOf(budget.notBefore, tokenReadyAt,budget.requestResetAt) - now).coerceAtLeast(0)
     }
-    suspend fun awaitTurn(model: String, estimatedTokens: Long, onWait: (Long) -> Unit) {
-        val wait = waitMillis(model, estimatedTokens, System.currentTimeMillis())
+    suspend fun awaitTurn(model: String, estimatedTokens: Long, onWait: (Long) -> Unit,estimatedOutputTokens:Long=0) {
+        val wait = waitMillis(model, estimatedTokens, System.currentTimeMillis(),estimatedOutputTokens)
         if(wait > 0) { onWait((wait + 999) / 1000); delay(wait) }
     }
     @Synchronized fun record(model: String, headers: Headers, status: Int, now: Long = System.currentTimeMillis(), estimatedTokens:Long=0) {
@@ -51,10 +51,18 @@ object GroqRateBudget {
     }
     @Synchronized fun recordTokenError(model:String,body:String,now:Long=System.currentTimeMillis()) {
         val details=GroqQuotaEstimate.tokenLimit(body) ?: return
-        if(!details.inputOnly) return
+        if(!details.inputOnly && !details.outputOnly) return
         val remaining=(details.limit-details.used).coerceAtLeast(0.0).toLong()
-        budgets["$model#ITPM"]=Budget(now,0,remaining,details.limit,
+        budgets[model+(if(details.outputOnly) "#OTPM" else "#ITPM")]=Budget(now,0,remaining,details.limit,
             now+kotlin.math.ceil(details.used*60_000/details.limit).toLong(),0)
+    }
+    @Synchronized fun recordOutputUsage(model:String,tokens:Long,now:Long=System.currentTimeMillis()) {
+        if(tokens<=0) return
+        val budget=budgets["$model#OTPM"] ?: return
+        val limit=budget.limit ?: return
+        val replenished=(now-budget.recordedAt).coerceAtLeast(0)*limit/60_000.0
+        val remaining=(minOf(limit.toDouble(),(budget.remaining ?: 0)+replenished)-tokens).coerceAtLeast(0.0).toLong()
+        budgets["$model#OTPM"]=Budget(now,0,remaining,limit,now+kotlin.math.ceil((limit-remaining)*60_000.0/limit).toLong(),0)
     }
     fun retryAfterMillis(headers:Headers,now:Long=System.currentTimeMillis()):Long {
         val numeric=headers["retry-after"]?.toDoubleOrNull()?.takeIf { it.isFinite() && it>=0 }

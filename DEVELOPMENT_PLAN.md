@@ -2,7 +2,9 @@
 
 ## Mevcut durum
 
-23 Ekim: son kaynakta124 JVM testi, derleme ve lint geçti. Önceki kaynakta Android 16 emülatör turu24/24 idi; son kaynakla bu tam tur tekrarlanmadı. Günlük ücretsiz sandıktan Cam Kılıç ×1 ve devamındaki Nana görevlerinden240 EXP (1800→2040; seviye18→20) bağımsız telefon ekranı kontrolüyle doğrulandı. Nana18–20 kademe ödülleri hâlâ açık. Devam turları görsel JSON kesilmesini, yanlış koordinatı ve takas/ücretsiz ödül karışıklığını gösterdi; kurtarma ve yerel ret eklendi. Tüm ücretsiz ödüller hâlâ doğrulanmadı; geniş tarama henüz yeniden başlatılmayacak.
+0.2.8: OTPM1000 sınırı ayrı ele alındı; kısa yakın görüntü40 token ve üç başarılı1,65–1,88sn salt okuma sonucu verdi. Bu gözlem hızıdır. Yakın plan Layla400 simgesini doğru konuma ayırsa da gerçek dokunuş güncel hedef denetiminde reddedildi. Öncelikli tek test: piksel farkının nedenini sayısal olarak ölç, animasyonu gerçek hedef/pencere değişiminden ayır; hedef kontrolünü kanıtsız gevşetme. Ödül sonucu gelmeden genel tarama veya başka oyunlar için başarı bildirme.
+
+23 Ekim: son kaynakta140 JVM testi, derleme ve lint geçti. Önceki kaynakta Android 16 emülatör turu24/24 idi; son kaynakla bu tam tur tekrarlanmadı. Günlük ücretsiz sandıktan Cam Kılıç ×1 ve devamındaki Nana görevlerinden240 EXP (1800→2040; seviye18→20) bağımsız telefon ekranı kontrolüyle doğrulandı. Nana18–20 kademe ödülleri hâlâ açık. Devam turları görsel JSON kesilmesini, yanlış koordinatı ve takas/ücretsiz ödül karışıklığını gösterdi; kurtarma ve yerel ret eklendi. Tüm ücretsiz ödüller hâlâ doğrulanmadı; geniş tarama henüz yeniden başlatılmayacak.
 
 Sıradaki temel hata: görsel ödül simgesiyle seviye numarası/önizleme karıştırılıyor. Görevden bağımsız algılama, sınırlı sayıda görünür kontrol adayını gönderilen görüntünün piksel konumu ve rolüyle bildirmeli; cihaz bu konumları orijinal ekrana çevirmeli ve güncel hedef piksel/pencere kontrollerini korumalı. Uzun serbest görsel açıklama veya oyuna özel sabit koordinat bu ayrımı sağlamıyor. Aday eşleme uygulandı; gerçek ödül simgesine doğru dokunma ve ödül sonucu kabul ölçütü henüz karşılanmadı.
 

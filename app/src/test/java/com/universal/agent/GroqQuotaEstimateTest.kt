@@ -5,6 +5,19 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 class GroqQuotaEstimateTest {
+    @Test fun outputTokenLimitWithoutUsedCountIsNotAnOrdinaryTotalTokenCooldown() {
+        val body="""{"error":{"message":"Request too large on output tokens per minute (OTPM): Limit 1000, Requested 1070."}}"""
+        val parsed=GroqQuotaEstimate.tokenLimit(body)!!
+        assertTrue(parsed.outputOnly);assertFalse(parsed.inputOnly)
+        assertEquals(1000L,parsed.limit);assertEquals(1070L,parsed.requested)
+        val model="test-output-separate";GroqRateBudget.clear(model)
+        GroqRateBudget.recordTokenError(model,body,now=1000)
+        assertEquals(0L,GroqRateBudget.waitMillis(model,5000,1000,estimatedOutputTokens=400))
+        GroqRateBudget.recordOutputUsage(model,700,now=1000)
+        assertTrue(GroqRateBudget.waitMillis(model,0,1000,estimatedOutputTokens=400) in 6000..6200)
+        assertEquals(0L,GroqRateBudget.waitMillis(model,0,1000,estimatedOutputTokens=200))
+        GroqRateBudget.clear(model)
+    }
     @Test fun explicitAdmissionCostRaisesOnlyItsOwnEstimateWithoutReducingCooldowns() {
         val key="test:visual";GroqQuotaEstimate.clear(key)
         try {

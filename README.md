@@ -1,18 +1,22 @@
 # Orbit — Android AI Agent
 
-## Yayımdan sonraki geliştirme — 23 Ekim 2026
+## 0.2.8 — Kota maliyeti ve yakın görüntü (geliştirme)
+
+Görsel analiz kısa satırlara geçirildi; OTPM çıktı sınırı ve gerçek yanıta göre küçülen çıktı rezervi eklendi. Aynı yakın ekranın üç salt okuma denemesinde çıktı1070→40 token, yerel yakalama/OCR dahil süre1,65–1,88 saniye oldu. Bu örnekte429 yoktu; karmaşık görev süresi veya tüm ödüller için garanti değildir. Yakın inceleme yeni ödülün konumunu buldu, ancak güncel hedef denetimi canlı dokunuşu reddetti; ödül görevi hâlâ eksik. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md) içinde.
+
+## Önceki geliştirme — 23 Ekim 2026
 
 - İşlemler arası bekleme: salt okuma ve işlem öncesi gözlemde sabit bekleme yoktur. Değişen ekran80ms aralıklı kararlılık kontrolüyle ilerler; eski ekran hâlâ görünüyorsa600ms geçiş payı, sürekli değişimde1200ms üst sınır vardır. OCR için ayrı601ms bekleme kaldırıldı; ortak350ms ekran yakalama sınırı ve yalnız sistemin yakalama hatasına özgü yeniden deneme korunur. Bunlar hazır ekran için bekleme azaltımıdır; API/kota/yükleme süresi80ms değildir.
 - Hız: ödül alma görevinde açık `Alınan Ödüller` başlığı, öğe adı ve tek `Tamam/OK` düğmesi gözlenirse sonuç önce belleğe kaydedilir, değişmeyen pencere yerel olarak kapatılır. Bu kapatma için Groq çağrısı yapılmaz; satın alma, önizleme ve belirsiz onaylar bu yola girmez. Genel görev süresinde karşılaştırmalı hız kazancı henüz ölçülmedi.
 - Görsel simgeler `visual.*` kimlikleriyle seçilebilir; gönderilen görüntünün piksel konumunu cihaz gerçek ekrana çevirir. Hedefin güncel pencere/piksel kontrolü korunur. Görsel gözlem JSON object modunda yerel olarak doğrulanır; eylem şeması ayrı kalır. Bu değişiklikler fiziksel telefona kuruldu, yayımlanmış0.2.7 APK'da yoktur.
-- Görsel JSON hatasının geri bildirimi artık ilgili görsel modele de ulaşır. Kesilen yanıt için yalnız izinli yeniden denemede daha geniş çıktı bütçesi ayrılır; sonraki normal adımda eski hata geri bildirimi ve ek bütçe taşınmaz. Son kaynakta124 JVM testi, derleme ve lint geçti; bütün görsel hataların veya karmaşık görevlerin çözüldüğü anlamına gelmez.
+- Görsel JSON hatasının geri bildirimi artık ilgili görsel modele de ulaşır. Kesilen yanıt için yalnız izinli yeniden denemede daha geniş çıktı bütçesi ayrılır; sonraki normal adımda eski hata geri bildirimi ve ek bütçe taşınmaz. Son kaynakta140 JVM testi, derleme ve lint geçti; bütün görsel hataların veya karmaşık görevlerin çözüldüğü anlamına gelmez.
 - Ücretsiz ödül görevlerinde gözlenen satın alma/takas hedeflerine yerel ret eklendi; modelin bunları ücretsiz diye adlandırması izin oluşturmaz. Canlı Nana görev toplamasında240 EXP ve18→20 seviye ilerlemesi doğrulandı; açılan kademe ödüllerinin alınması hâlâ açık.
 - Etkisiz dokunma/kaydırmalar görev içinde son sekiz kayıtla izlenir. OCR kimliğini değiştirmek, koordinata dönmek veya araya başka bir okuma koymak aynı etkisiz hedefin tekrarını ilerleme saydırmaz. Sayaç, pencere veya okunan cihaz durumu değişirse hedef yeniden değerlendirilebilir.
 - Seçilen metin modeliyle görsel betimleme kullanılırken, görsel model ön plandaki engelleyici pencerenin sınırlarını yapılandırılmış olarak bildirir. Bu sınırların dışındaki dokunmalar yürütülmeden reddedilir; sınırlı yeniden planlama istenir. Görsel çıkarım yeni izin veya başarı kanıtı değildir. Qwen doğrudan eylem modeli seçilirse bu ayrı betimleme sınırı uygulanmaz.
 - Geliştirici `RUN_USER_TASK` denemeleri varsayılan 12 gerçek API isteği / 3 dakika ile sınırlıdır; görsel betimleme ve planlama ayrı istek sayılır. Normal kullanıcı görevleri 120 adım / 20 dakika kalır.
 - 23 Ekim fiziksel testinde ajan günlük ücretsiz mağaza sandığını aldı: telefon ekranında **Alınan Ödüller — Cam Kılıç ×1** gözlendi. Sonuç penceresi kapandı; son model başarı raporu istek sınırında tamamlanamadı. Bu, tüm ödüllerin toplandığı veya genel karmaşık görevlerin çözüldüğü anlamına gelmez. Güncel sonuçlar [TEST_RESULTS.md](TEST_RESULTS.md) içinde; bu ek düzeltmeler yayımlanmış 0.2.7 APK'da bulunmaz.
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.7 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.8 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
 
 ## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)
 

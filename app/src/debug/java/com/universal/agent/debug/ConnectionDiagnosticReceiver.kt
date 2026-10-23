@@ -76,16 +76,25 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                         val settings=SecureSettings(context)
                         check(settings.imageConsent && settings.cloudConsent && settings.billingConfirmed) {"Image/cloud consent required"}
                         val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
-                        val capture=com.universal.agent.tools.AndroidToolExecutor(service,true).execute("get_screen",JSONObject())
+                        val diagnosticScreen=if(intent.getBooleanExtra("cell_guides",false)) service.observe(true) else null
+                        val capture=com.universal.agent.tools.AndroidToolExecutor(service,true,intent.getBooleanExtra("cell_guides",false),intent.getStringExtra("focus_text").orEmpty().take(100)).execute("get_screen",JSONObject())
                         captured=capture
                         check(capture.optBoolean("ok")) {capture.optString("error")}
                         var requests=0
-                        provider=ProviderFactory.prepare(settings) {check(requests++<2) {"Diagnostic request limit"};settings.requests+=1}
+                        provider=ProviderFactory.prepare(settings) {check(requests++<1) {"Diagnostic request limit"};settings.requests+=1}
+                        (provider as? com.universal.agent.grok.GroqProvider)?.perceptionReasoning=
+                            intent.getStringExtra("perception_reasoning")?.takeIf {it in setOf("none","low")} ?: "none"
                         val input=JSONArray().put(JSONObject().put("role","user").put("content","Read-only diagnostic: report only the exact current screen title and visible labels. Do not propose or execute any action."))
                             .put(JSONObject().put("role","user").put("screenGeometry",JSONObject().put("width",capture.getInt("screenWidth")).put("height",capture.getInt("screenHeight")))
                                 .put("content",JSONArray().put(JSONObject().put("type","input_image").put("image_url",capture.getString("image")))))
+                        if(diagnosticScreen!=null) input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$diagnosticScreen"))
                         input.getJSONObject(1).getJSONObject("screenGeometry").put("imageWidth",capture.getInt("imageWidth")).put("imageHeight",capture.getInt("imageHeight"))
-                        val response=provider!!.respond(input,JSONArray().put(ToolCatalog.all.first {it.name=="finish_task"}.function()),"Read-only diagnostic. No device tools are offered or executed.")
+                        if(capture.has("gridColumns")) input.getJSONObject(1).getJSONObject("screenGeometry")
+                            .put("gridColumns",capture.getInt("gridColumns")).put("gridRows",capture.getInt("gridRows"))
+                        if(capture.has("cropWidth")) listOf("cropLeft","cropTop","cropWidth","cropHeight").forEach {
+                            input.getJSONObject(1).getJSONObject("screenGeometry").put(it,capture.getInt(it))
+                        }
+                        val response=(provider as? com.universal.agent.grok.GroqProvider)?.inspectImage(input) ?: provider!!.respond(input,JSONArray().put(ToolCatalog.all.first {it.name=="finish_task"}.function()),"Read-only diagnostic. No device tools are offered or executed.")
                         pending.setResultData(JSONObject().put("capture",capture).put("response",response)
                             .put("metrics",JSONObject(AgentState.debugProviderMetrics.value)).toString())
                         pending.setResultCode(Activity.RESULT_OK)

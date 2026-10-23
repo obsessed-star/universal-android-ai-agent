@@ -11,17 +11,17 @@ object GroqQuotaEstimate {
         scales[key]=maxOf(scales[key] ?: 1.0,needed)
     }
     @Synchronized fun clear(key:String) {scales.remove(key)}
-    data class TokenLimit(val limit:Long,val used:Double,val requested:Long,val inputOnly:Boolean)
+    data class TokenLimit(val limit:Long,val used:Double,val requested:Long,val inputOnly:Boolean,val outputOnly:Boolean=false)
     fun tokenLimit(body:String):TokenLimit? {
         val error=runCatching {JSONObject(body).optJSONObject("error")}.getOrNull() ?: return null
         val text=error.optString("message")
-        val kind=Regex("\\((ITPM|TPM)\\)",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1) ?: return null
-        val match=Regex("Limit\\s+([0-9]+),\\s*Used\\s+([0-9]+(?:\\.[0-9]+)?),\\s*Requested\\s+~?([0-9]+)",RegexOption.IGNORE_CASE).find(text) ?: return null
+        val kind=Regex("\\((ITPM|OTPM|TPM)\\)",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1) ?: return null
+        val match=Regex("Limit\\s+([0-9]+),(?:\\s*Used\\s+([0-9]+(?:\\.[0-9]+)?),)?\\s*Requested\\s+~?([0-9]+)",RegexOption.IGNORE_CASE).find(text) ?: return null
         val limit=match.groupValues[1].toLongOrNull() ?: return null
-        val used=match.groupValues[2].toDoubleOrNull() ?: return null
+        val used=match.groupValues[2].takeIf {it.isNotBlank()}?.toDoubleOrNull() ?: 0.0
         val requested=match.groupValues[3].toLongOrNull() ?: return null
         if(limit !in 1..1_000_000 || requested !in 1..1_000_000 || !used.isFinite() || used<0) return null
-        return TokenLimit(limit,used,requested,kind.equals("ITPM",true))
+        return TokenLimit(limit,used,requested,kind.equals("ITPM",true),kind.equals("OTPM",true))
     }
     fun requestedTokens(body:String):Long=tokenLimit(body)?.requested ?: 0
 }

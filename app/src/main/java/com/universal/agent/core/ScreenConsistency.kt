@@ -49,7 +49,7 @@ object ScreenConsistency {
         if(before.optString("package") != after.optString("package")) return false
         if(before.optInt("windowId",-1) != after.optInt("windowId",-1)) return false
         // Scrolling a still-visible list does not rely on old row IDs or labels.
-        if(name in setOf("swipe","finish_task","press_back","get_screen","get_ui_hierarchy","get_screen_text","find_element","get_device_info","list_installed_apps","list_files","wait")) return true
+        if(name in setOf("swipe","finish_task","press_back","get_screen","inspect_target","get_ui_hierarchy","get_screen_text","find_element","get_device_info","list_installed_apps","list_files","wait")) return true
         if(name in setOf("tap", "type_text") && args.optString("id").isNotBlank()) {
             fun target(screen: JSONObject): JSONObject? {
                 return com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.getString("id"))
