@@ -11,6 +11,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun oversizedOutputStillRespectsExplicitRetryAfter()=runBlocking {
+        val server=MockWebServer();server.start()
+        val error=JSONObject().put("error",JSONObject().put("message","Request too large on (OTPM): Limit 1000, Requested 1070."))
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("retry-after","30")
+            .setHeader("x-ratelimit-limit-tokens","8000").setHeader("x-ratelimit-remaining-tokens","8000").setHeader("x-ratelimit-reset-tokens","1s").setBody(error.toString()))
+        try {
+            GroqRateBudget.clear("qwen/qwen3.8-27b")
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            try {provider.inspectImage(image());fail("Oversized output")}
+            catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("output_budget_OTPM"))}
+            assertTrue(GroqRateBudget.waitMillis("qwen/qwen3.8-27b",1,System.currentTimeMillis())>29000)
+            assertEquals(1,server.requestCount)
+        } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
     @Test fun oversizedOutputIsCappedForReplanInsteadOfWaitingOrExecutingAnAction()=runBlocking {
         val server=MockWebServer();server.start()
         val error=JSONObject().put("error",JSONObject().put("code","rate_limit_exceeded")

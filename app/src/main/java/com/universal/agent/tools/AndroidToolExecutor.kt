@@ -81,7 +81,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
                     val useGuides=visualCellGuides || name=="inspect_target"
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
-                    var screen = service.snapshot()
+                    var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
                     var nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
                     val initialPackage=screen.getString("package");val initialWindow=screen.getInt("windowId")
@@ -89,7 +89,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
                         delay(300)
                     }
-                    screen=service.snapshot();nodes=screen.getJSONArray("nodes")
+                    screen=if(requestedFocus.isNotBlank() && !taskImagesApproved) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
                     check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"Görüntü onayı sırasında uygulama/pencere değişti"}
                     check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Şifre alanı bulunan ekran görüntülenmez"}
                     val original = service.screenshot()
@@ -123,6 +123,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         require(right>left && bottom>top)
                         crop=Bitmap.createBitmap(bitmap,left,top,right-left,bottom-top)
                         result.put("cropLeft",left).put("cropTop",top).put("cropWidth",right-left).put("cropHeight",bottom-top)
+                        // Read actual text before drawing guides, and expose only original-screen coordinates.
+                        val region=com.universal.agent.control.FocusedTextRegion(left,top,right-left,bottom-top,screen,android.os.SystemClock.elapsedRealtime())
+                        result.put("focusedLocalText",region.merge(JSONArray(),service.readLocalCrop(crop)))
+                        service.focusText(left,top,right-left,bottom-top,screen)
                     }
                     val scale = minOf(1f, 960f / maxOf(crop.width, crop.height))
                     val resized = Bitmap.createScaledBitmap(crop, (crop.width*scale).toInt(), (crop.height*scale).toInt(), true)

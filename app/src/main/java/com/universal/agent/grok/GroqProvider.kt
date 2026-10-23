@@ -228,7 +228,7 @@ class GroqProvider(
                         check(text.length <= 3_000_000) { "Groq yanıtı çok büyük" }
                         val tokenConstraint=if(response.code==429) GroqQuotaEstimate.tokenLimit(text) else null
                         val oversizedOutput=tokenConstraint?.let {it.outputOnly && it.requested>it.limit}==true
-                        if(payload != null) GroqRateBudget.record(payload.optString("model",model), response.headers,if(oversizedOutput) 400 else response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
+                        if(payload != null) GroqRateBudget.record(payload.optString("model",model), response.headers,if(oversizedOutput && response.header("retry-after").isNullOrBlank()) 400 else response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
                         if(payload!=null && response.code==429) GroqRateBudget.recordTokenError(payload.optString("model",model),text)
                         if(payload!=null && tokenConstraint?.outputOnly==true) GroqOutputBudget.cap("$baseUrl/${payload.optString("model",model)}",tokenConstraint.limit)
                         val decoded=runCatching {JSONObject(text)}.getOrNull()

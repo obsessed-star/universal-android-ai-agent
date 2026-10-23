@@ -34,6 +34,10 @@ class AgentAccessibilityService : AccessibilityService() {
     private val screenReader=lazy { LocalScreenReader() }
     private var visualFrame:JSONObject?=null
     private var visualAt=0L
+    private var focusedTextRegion:FocusedTextRegion?=null
+    fun focusText(left:Int,top:Int,width:Int,height:Int,screen:JSONObject) {
+        focusedTextRegion=FocusedTextRegion(left,top,width,height,JSONObject(screen.toString()),android.os.SystemClock.elapsedRealtime())
+    }
     var targetFrame:VisualTargetFrame?=null
         private set
     fun visualTargetFrame(bitmap:Bitmap,pkg:String,window:Int):VisualTargetFrame {
@@ -125,6 +129,9 @@ class AgentAccessibilityService : AccessibilityService() {
         }
         return screen
     }
+    /** Reads a separate crop copy: the recognizer owns and recycles only that copy. */
+    suspend fun readLocalCrop(bitmap:Bitmap):JSONArray = screenReader.value.read(bitmap.copy(Bitmap.Config.ARGB_8888,false))
+
     suspend fun observe(forceVisual:Boolean=false):JSONObject {
         val initial=snapshot()
         val nodes=initial.getJSONArray("nodes")
@@ -139,14 +146,26 @@ class AgentAccessibilityService : AccessibilityService() {
         redactStopOverlay(bitmap)
         val width=bitmap.width;val height=bitmap.height
         val frame=visualTargetFrame(bitmap,initial.getString("package"),initial.getInt("windowId"))
-        val recognized=screenReader.value.read(bitmap)
+        val region=focusedTextRegion
+        val crop=region?.takeIf {it.sameWindow(initial,android.os.SystemClock.elapsedRealtime())}?.let {
+            val part=Bitmap.createBitmap(bitmap,it.left,it.top,it.width,it.height)
+            if(part===bitmap) part.copy(Bitmap.Config.ARGB_8888,false) else part
+        }
+        var recognized=screenReader.value.read(bitmap)
+        var focusStatus=if(region==null) "none" else if(crop==null) "window" else "context"
+        if(crop!=null && region!=null) {
+            val local=screenReader.value.read(crop)
+            val fresh=JSONObject(initial.toString()).put("nodes",recognized).put("observationMode","on-device OCR")
+            if(region.valid(fresh,android.os.SystemClock.elapsedRealtime())) {recognized=region.merge(recognized,local);focusStatus="read:${local.length()}"}
+            // A transient OCR miss exposes no targets, but may be retried locally before expiry.
+        } else focusedTextRegion=null
         val current=snapshot()
         check(current.optString("package")==initial.optString("package") && current.optInt("windowId")==initial.optInt("windowId")) { "Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı" }
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
             .put("width",width).put("height",height).put("nodes",recognized)
         visualAt=android.os.SystemClock.elapsedRealtime()
-        return snapshot()
+        return snapshot().put("focusedTextStatus",focusStatus)
     }
     fun redactStopOverlay(bitmap:android.graphics.Bitmap) {
         stopView?.let { view ->

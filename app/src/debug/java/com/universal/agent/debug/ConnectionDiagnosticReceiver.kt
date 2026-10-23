@@ -77,9 +77,16 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                         check(settings.imageConsent && settings.cloudConsent && settings.billingConfirmed) {"Image/cloud consent required"}
                         val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
                         val diagnosticScreen=if(intent.getBooleanExtra("cell_guides",false)) service.observe(true) else null
-                        val capture=com.universal.agent.tools.AndroidToolExecutor(service,true,intent.getBooleanExtra("cell_guides",false),intent.getStringExtra("focus_text").orEmpty().take(100)).execute("get_screen",JSONObject())
+                        val executor=com.universal.agent.tools.AndroidToolExecutor(service,true,intent.getBooleanExtra("cell_guides",false),intent.getStringExtra("focus_text").orEmpty().take(100))
+                        val capture=executor.execute("get_screen",JSONObject())
                         captured=capture
                         check(capture.optBoolean("ok")) {capture.optString("error")}
+                        if(intent.getBooleanExtra("local_only",false)) {
+                            capture.remove("image")
+                            pending.setResultData(JSONObject().put("capture",capture).put("cloudRequests",0).toString())
+                            pending.setResultCode(Activity.RESULT_OK)
+                            return@withTimeout
+                        }
                         var requests=0
                         provider=ProviderFactory.prepare(settings) {check(requests++<1) {"Diagnostic request limit"};settings.requests+=1}
                         (provider as? com.universal.agent.grok.GroqProvider)?.perceptionReasoning=
@@ -95,7 +102,21 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                             input.getJSONObject(1).getJSONObject("screenGeometry").put(it,capture.getInt(it))
                         }
                         val response=(provider as? com.universal.agent.grok.GroqProvider)?.inspectImage(input) ?: provider!!.respond(input,JSONArray().put(ToolCatalog.all.first {it.name=="finish_task"}.function()),"Read-only diagnostic. No device tools are offered or executed.")
+                        val targetChecks=JSONArray()
+                        if(intent.getBooleanExtra("check_target_pixels",false)) {
+                            service.observe(true)
+                            val old=executor.lastImageFrame;val fresh=service.targetFrame
+                            val targets=response.optJSONArray("visualTargets") ?: JSONArray()
+                            for(i in 0 until targets.length()) {
+                                val t=targets.getJSONObject(i)
+                                val difference=if(old!=null && fresh!=null) old.difference(fresh,t.getInt("x"),t.getInt("y")) else null
+                                targetChecks.put(JSONObject().put("id",t.getString("id")).put("matches",difference?.matches==true)
+                                    .put("samples",difference?.samples ?: 0).put("meanDelta",difference?.meanDelta ?: -1)
+                                    .put("changedFraction",difference?.changedFraction ?: -1))
+                            }
+                        }
                         pending.setResultData(JSONObject().put("capture",capture).put("response",response)
+                            .put("targetChecks",targetChecks)
                             .put("metrics",JSONObject(AgentState.debugProviderMetrics.value)).toString())
                         pending.setResultCode(Activity.RESULT_OK)
                     }

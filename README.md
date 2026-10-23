@@ -1,5 +1,14 @@
 # Orbit — Android AI Agent
 
+## 0.2.9 — Animasyonlu hedef ve eski OCR düzeltmesi
+
+Yakın inceleme, 2 saniyelik OCR önbelleği bitmiş olsa da etiketi taze ekran okumasıyla çözer. Görüntüye ızgara çizilmeden önce hedef bölge cihazda ayrıca okunur; gerçek metin `focus.*` kimliği ve özgün ekran sınırlarıyla sunulur. Bölge en fazla60 saniye tutulur; aynı pencere/yön, en az iki sabit çevre etiketi ve hedefin taze metin/konumu yeniden doğrulanır. Başka alanlardaki animasyonlar bu yerel etiketleri bozmaz. Görsel koordinatların piksel kontrolü gevşetilmedi. Görsel modelin gezinme/kapatma etiketiyle birebir aynı tek gerçek OCR satırı varsa, tahmini konum yerine o satır seçilir; ödül simgesi bir eşik yazısına çevrilmez.
+
+Fiziksel RedMagic testinde ajan Layla400 kademesindeki **3 Kayan Yıldız Mücadele Bileti** ödülünü aldı. `inspect_target → tap(focus.*) → finish_task`37 saniye sürdü; kaydedilen kota beklemeleri toplam25 saniyeydi. Sonuç, cihazdaki ödül adı ve miktarıyla bağımsız kontrol edildi; araya giren iki davet geliştirici tarafından kullanıcının izin verdiği hazır ret yanıtıyla kapatıldı. Bu dar test tam oyun denetimi veya genel hız karşılaştırması değildir. Tüm ödüller ve diğer karmaşık görevler hâlâ doğrulanmadı.
+
+150 JVM testi, derleme ve lint geçti. Gerçek `Retry-After`, tek isteğin OTPM tavanını aşması halinde de korunur. [Test ayrıntıları](TEST_RESULTS.md).
+
+
 ## 0.2.8 — Kota maliyeti ve yakın görüntü (geliştirme)
 
 Görsel analiz kısa satırlara geçirildi; OTPM çıktı sınırı ve gerçek yanıta göre küçülen çıktı rezervi eklendi. Aynı yakın ekranın üç salt okuma denemesinde çıktı1070→40 token, yerel yakalama/OCR dahil süre1,65–1,88 saniye oldu. Bu örnekte429 yoktu; karmaşık görev süresi veya tüm ödüller için garanti değildir. Yakın inceleme yeni ödülün konumunu buldu, ancak güncel hedef denetimi canlı dokunuşu reddetti; ödül görevi hâlâ eksik. Ayrıntılar [TEST_RESULTS.md](TEST_RESULTS.md) içinde.
@@ -16,7 +25,7 @@ Görsel analiz kısa satırlara geçirildi; OTPM çıktı sınırı ve gerçek y
 - Geliştirici `RUN_USER_TASK` denemeleri varsayılan 12 gerçek API isteği / 3 dakika ile sınırlıdır; görsel betimleme ve planlama ayrı istek sayılır. Normal kullanıcı görevleri 120 adım / 20 dakika kalır.
 - 23 Ekim fiziksel testinde ajan günlük ücretsiz mağaza sandığını aldı: telefon ekranında **Alınan Ödüller — Cam Kılıç ×1** gözlendi. Sonuç penceresi kapandı; son model başarı raporu istek sınırında tamamlanamadı. Bu, tüm ödüllerin toplandığı veya genel karmaşık görevlerin çözüldüğü anlamına gelmez. Güncel sonuçlar [TEST_RESULTS.md](TEST_RESULTS.md) içinde; bu ek düzeltmeler yayımlanmış 0.2.7 APK'da bulunmaz.
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.8 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.9 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
 
 ## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)
 
@@ -97,7 +106,7 @@ Uygulama veya kütüphaneler için abonelik/sunucu gerekmiyor. Groq Free hesabı
 
 [xAI API Billing](https://docs.x.ai/console/billing) ve [API Billing FAQ](https://docs.x.ai/developers/faq/billing): Console'da takımınızın Billing ayarlarında **invoiced spending limit = $0** olduğunu ve **otomatik kredi yüklemenin kapalı** olduğunu kontrol edin. Uygulama bu ayarları değiştirmez, kredi satın almaz ve ücretli yedek sağlayıcıya geçmez. Önceden satın alınmış bakiye tüketilebilir. Bu ayarlar hesap ve arayüz değişikliklerine tabidir; API konsolunu X/Grok sohbet aboneliğiyle karıştırmayın.
 
-402, 429 ve diğer API hatalarında otomatik tekrar yapılmaz. 429 ücretsiz hakkın bittiğini kesin olarak göstermez; hız sınırı da olabilir. Yerel 40 istek sınırı yeniden kuruluma/veri silmeye kadar sayar; mali koruma veya gerçek bakiye değildir. Bir görev en çok 12 model adımı ve 4 dakika sürer. Onay bekleme süresi 45 saniyedir.
+429, günlük hakkın bittiğini kesin olarak göstermez; hız sınırı da olabilir. Sağlayıcının bildirdiği Retry-After ve giriş/çıktı token bütçeleri sınırlı yeniden denemelerde korunur. Toplam sayaç bilgi amaçlıdır; normal görev en çok120 adım ve20 dakika sürer. Geliştirici denemelerinin ayrı gerçek API isteği ve süre sınırları vardır. Onay bekleme süresi45 saniyedir.
 
 ## Gerçek yetenekler
 
