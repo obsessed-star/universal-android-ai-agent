@@ -78,6 +78,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                     provider = grok
                     val initialState=DeviceObservation.capture(service)
                     val memory=TaskMemory()
+                    val localRewards=LocalRewardActions()
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -94,16 +95,19 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                         ensureActive()
                         check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                         val taskAutoImages=settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
-                        val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
-                        val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
-                        val quotaWait=grok.readyWaitMillis(pendingVisual)
-                        check(quotaWait<remainingTime) {"Groq kota beklemesi ${(quotaWait+999)/1000} saniye; bu görevde kalan süreden uzun. Görev tamamlanmadı; sonuçlar korunuyor."}
-                        grok.awaitReady(pendingVisual)
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
                         val recent=verifiedScreen
-                        val screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
+                        var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
+                        if(localRewards.candidate(command,screen)==null) {
+                            val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
+                            val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
+                            val quotaWait=grok.readyWaitMillis(pendingVisual)
+                            check(quotaWait<remainingTime) {"Groq kota beklemesi ${(quotaWait+999)/1000} saniye; bu görevde kalan süreden uzun. Görev tamamlanmadı; sonuçlar korunuyor."}
+                            grok.awaitReady(pendingVisual)
+                            if(quotaWait>0) screen=awaitTaskScreen(service)
+                        }
                         val pendingFrame=pendingImageFrame
                         if(com.universal.agent.grok.GroqImageBudget.pending(input) && pendingFrame!=null &&
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
@@ -131,7 +135,17 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                         val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
-                        val response = try { grok.respond(input, enabledFunctions, INSTRUCTIONS, "required") }
+                        val localReward=localRewards.candidate(command,screen)
+                        val response = if(localReward!=null) {
+                            localRewards.markAttempt(screen)
+                            localReward.put("task_step","Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                                memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
+                            AgentState.log("Güncel ödül düğmesi yerel yürütülüyor • Groq isteği: 0")
+                            JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
+                                .put("call_id","local_reward_$step").put("name","tap").put("arguments",localReward.toString())))
+                        } else try {
+                            grok.respond(input, enabledFunctions, INSTRUCTIONS, "required")
+                        }
                         catch(e:com.universal.agent.grok.GroqRateLimitException) {
                             val quotaLabel=if(e.quotaKind=="TPD") "Groq günlük token kotası (TPD)" else if(e.quotaKind=="RPD") "Groq günlük istek kotası (RPD)" else "Groq hız/kota sınırı"
                             if(grok.tryAlternateQuotaKey()) {

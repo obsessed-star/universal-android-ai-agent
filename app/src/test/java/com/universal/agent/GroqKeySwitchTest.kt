@@ -12,6 +12,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqKeySwitchTest {
+    @Test fun thirdCredentialIsSelectedWhenFirstTwoHaveLongCooldowns()=runBlocking {
+        val server=MockWebServer();server.start()
+        try {
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"ready"}}]}"""))
+            val selected=mutableListOf<String>()
+            val provider=GroqProvider("pool-primary","pool-model",baseUrl=server.url("/v1").toString().trimEnd('/'),
+                fallbackKeys=listOf("pool-backup1","pool-backup2","pool-backup2"),onQuotaKeyChanged={selected.add(it)})
+            val primary=provider.quotaBucket("pool-model")
+            val first=provider.quotaBucket("pool-model","pool-backup1")
+            GroqRateBudget.record(primary,cooldown(80),429)
+            GroqRateBudget.record(first,cooldown(60),429)
+            assertEquals(0L,provider.readyWaitMillis())
+            assertEquals(emptyList<String>(),selected)
+            assertNotNull(withTimeoutOrNull(3000) {provider.respond(JSONArray(),JSONArray(),"")})
+            assertEquals(listOf("pool-backup2"),selected)
+            assertEquals("Bearer pool-backup2",server.takeRequest().getHeader("Authorization"))
+            assertTrue(GroqRateBudget.waitMillis(primary,4000,System.currentTimeMillis())>75000)
+            assertTrue(GroqRateBudget.waitMillis(first,4000,System.currentTimeMillis())>55000)
+        } finally {server.shutdown()}
+    }
+    @Test fun poolRotatesAfterConsecutiveActualRejectionsWithoutErasingCooldowns()=runBlocking {
+        val selected=mutableListOf<String>()
+        val provider=GroqProvider("rotate1","rotate-model",fallbackKeys=listOf("rotate2","rotate3"),onQuotaKeyChanged={selected.add(it)})
+        GroqRateBudget.record(provider.quotaBucket("rotate-model"),cooldown(60),429)
+        assertTrue(provider.tryAlternateQuotaKey())
+        GroqRateBudget.record(provider.quotaBucket("rotate-model"),cooldown(60),429)
+        assertTrue(provider.tryAlternateQuotaKey())
+        assertEquals(listOf("rotate2","rotate3"),selected)
+        GroqRateBudget.record(provider.quotaBucket("rotate-model"),cooldown(60),429)
+        assertFalse(provider.tryAlternateQuotaKey())
+    }
     @Test fun hybridPreflightUsesConcurrentRefillAndNeverAddsBothModelWaits() {
         val provider=GroqProvider("hybrid-primary","openai/gpt-oss-120b",visionModel="qwen/qwen3.8-27b")
         GroqRateBudget.record(provider.quotaBucket("qwen/qwen3.8-27b"),cooldown(10),429)

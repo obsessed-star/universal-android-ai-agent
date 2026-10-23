@@ -20,7 +20,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData(SecureSettings(context).importPublicKey());setResultCode(Activity.RESULT_OK);return
         }
         if(intent.action=="com.universal.agent.debug.IMPORT_BACKUP_KEY") {
-            try {SecureSettings(context).importEncryptedBackup(intent.getStringExtra("envelope").orEmpty());setResultCode(Activity.RESULT_OK);setResultData("Backup key encrypted and saved")}
+            try {SecureSettings(context).importEncryptedBackup(intent.getStringExtra("envelope").orEmpty());setResultCode(Activity.RESULT_OK);setResultData("Backup key encrypted and added to pool")}
             catch(_:Exception) {setResultCode(Activity.RESULT_CANCELED);setResultData("Encrypted key import failed")}
             return
         }
@@ -47,6 +47,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 .put("requests",settings.requests).put("cloudMode",settings.taskUsesCloud)
                 .put("running",AgentState.running.value).put("status",AgentState.status.value)
                 .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
+                .put("backupKeyCount",runCatching {settings.readBackupKeys().size}.getOrDefault(-1))
                 .put("ledger",AgentState.debugLedger.value).put("plan",AgentState.debugPlan.value)
                 .put("providerError",AgentState.debugProviderError.value)
                 .put("imageConsent",settings.imageConsent).put("automaticTaskImages",settings.automaticTaskImages)
@@ -156,7 +157,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 SecureSettings(context).model=testModel
             }
             com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false),
-                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,24),
+                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,com.universal.agent.core.AgentLimits.MAX_STEPS*2),
                 timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,com.universal.agent.core.AgentLimits.TIMEOUT_MS),
                 preferTextObservation=intent.getBooleanExtra("prefer_text_observation",false))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)

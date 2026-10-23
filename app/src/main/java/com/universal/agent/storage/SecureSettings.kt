@@ -35,18 +35,45 @@ class SecureSettings(context: Context) {
             .putString("task_record_iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)).apply()
     }
     fun saveBackupKey(value:String) {
-        require(providerId=="groq")
-        if(value.isBlank()) {prefs.edit().remove("backup_groq").remove("backup_iv_groq").apply();return}
-        require(value.trim().startsWith("gsk_")) {"Groq yedek anahtarı gerekli"}
-        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
-        prefs.edit().putString("backup_groq",Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()),Base64.NO_WRAP))
-            .putString("backup_iv_groq",Base64.encodeToString(cipher.iv,Base64.NO_WRAP)).apply()
+        saveBackupKeys(if(value.isBlank()) emptyList() else listOf(value))
     }
-    fun readBackupKey():String {
-        if(providerId!="groq") return ""
-        val encrypted=prefs.getString("backup_groq",null) ?: return ""
-        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,Base64.decode(prefs.getString("backup_iv_groq",""),Base64.NO_WRAP)))}
-        return String(cipher.doFinal(Base64.decode(encrypted,Base64.NO_WRAP)),Charsets.UTF_8)
+    fun saveBackupKeys(values:List<String>) {
+        require(providerId=="groq")
+        val pool=values.map {it.trim()}.filter {it.isNotBlank()}.distinct()
+        require(pool.size<=8 && pool.all {it.startsWith("gsk_")}) {"En fazla8 Groq yedek anahtarı destekleniyor"}
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
+        check(prefs.edit().putString("backup_pool_groq",Base64.encodeToString(cipher.doFinal(org.json.JSONArray(pool).toString().toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
+            .putString("backup_pool_iv_groq",Base64.encodeToString(cipher.iv,Base64.NO_WRAP))
+            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Şifreli yedek havuzu kaydedilemedi"}
+    }
+    fun addBackupKey(value:String) {
+        if(value.trim()==readKey()) return
+        saveBackupKeys(readBackupKeys()+value)
+    }
+    fun readBackupKey():String = readBackupKeys().firstOrNull().orEmpty()
+    fun readBackupKeys():List<String> {
+        if(providerId!="groq") return emptyList()
+        val pooled=prefs.contains("backup_pool_groq")
+        val encrypted=prefs.getString(if(pooled) "backup_pool_groq" else "backup_groq",null) ?: return emptyList()
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        val iv=prefs.getString(if(pooled) "backup_pool_iv_groq" else "backup_iv_groq","")
+        cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,Base64.decode(iv,Base64.NO_WRAP)))
+        val value=String(cipher.doFinal(Base64.decode(encrypted,Base64.NO_WRAP)),Charsets.UTF_8)
+        if(!pooled) return listOf(value)
+        val array=org.json.JSONArray(value)
+        return (0 until array.length()).map {array.getString(it)}.distinct()
+    }
+    fun activateGroqKey(value:String) {
+        require(providerId=="groq" && value.startsWith("gsk_"))
+        val pool=(readBackupKeys()+readKey()).filter {it.isNotBlank() && it!=value}.distinct()
+        require(pool.size<=8)
+        val primaryCipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
+        val poolCipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
+        check(prefs.edit().putString("secret_groq",Base64.encodeToString(primaryCipher.doFinal(value.toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
+            .putString("iv_groq",Base64.encodeToString(primaryCipher.iv,Base64.NO_WRAP))
+            .putString("backup_pool_groq",Base64.encodeToString(poolCipher.doFinal(org.json.JSONArray(pool).toString().toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
+            .putString("backup_pool_iv_groq",Base64.encodeToString(poolCipher.iv,Base64.NO_WRAP))
+            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Anahtar seçimi kaydedilemedi"}
     }
     fun importPublicKey():String {
         val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
@@ -60,7 +87,7 @@ class SecureSettings(context: Context) {
         require(envelope.length<=1024)
         val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
         val cipher=Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding").apply {init(Cipher.DECRYPT_MODE,store.getKey("orbit-key-import",null))}
-        saveBackupKey(String(cipher.doFinal(Base64.decode(envelope,Base64.NO_WRAP)),Charsets.UTF_8))
+        addBackupKey(String(cipher.doFinal(Base64.decode(envelope,Base64.NO_WRAP)),Charsets.UTF_8))
     }
     fun readTaskRecord(): String {
         val value=prefs.getString("task_record",null) ?: return ""

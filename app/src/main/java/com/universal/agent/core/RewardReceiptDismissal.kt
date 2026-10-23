@@ -6,7 +6,7 @@ import java.util.Locale
 /** A received-reward receipt may be acknowledged locally; eligibility/preview is never enough. */
 object RewardReceiptDismissal {
     private fun normalized(value:String)=value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
-    private val headings=setOf("alınan ödüller", "alınan ödül", "rewards received", "reward received", "rewards claimed")
+    private val headings=setOf("alınan ödüller", "alınan ödül", "rewards received", "reward received", "rewards claimed", "tebrikler! bu ödülü kazandın")
     private val acknowledgements=setOf("tamam", "ok", "okay")
     private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm|use now|şimdi kullan",RegexOption.IGNORE_CASE)
 

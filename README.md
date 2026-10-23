@@ -1,5 +1,15 @@
 # Orbit — Android AI Agent
 
+## 0.2.12 — Çoklu şifreli Groq anahtarı ve yerel ödül adımları
+
+[Orbit0.2.12 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.12/Orbit-debug.apk)
+
+Önceki tek yedek yerine8 adede kadar şifreli yedek saklanır. Yeni anahtar eklemek eskileri silmez; ana anahtar ve havuz seçimi birlikte kaydedilir. Aynı anahtar tekrar eklenmez. Kota durumuna göre daha erken kullanılabilen anahtar seçilir; eşit beklemeler arasındaki milisaniyelik farklar anahtar değiştirmez. Anahtarlar APK/depo içine konmaz. Fiziksel telefonda1 ana+2 yedek, yeniden açılışta kalıcılık ve iki redden sonra yeni anahtarla başarılı API yanıtı doğrulandı.
+
+Ödül görevinde açık görev başlığı, tamamlanmış sayaç ve tek `Hepsini Al/Claim All` etiketi bulunursa, mevcut pencere/hedef kontrollerinden geçen yerel dokunuş yapılabilir. Aynı görev görünümü tekrar denenmez. Açık alınmış-ödül sonuçları da yerelde kapatılabilir. Bu adımlar için model çağrısı ve kota beklemesi kullanılmaz; ikonlar, belirsiz/davet/önizleme/satın alma ekranları modelde kalır. Yerel yolun tüm oyunlarda başarısı ve toplam hız kazancı henüz doğrulanmadı.
+
+Tek komutlu Qwen denemesinde Layla görev puanı440→480 doğrulandı; etkinliklerin tümü ve tam oyun kapsamı tamamlanmadı.175 JVM testi, derleme ve lint geçti. [Test ayrıntıları](TEST_RESULTS.md).
+
 ## 0.2.11 — Bölüm keşfi ve erken bitiş kontrolü
 
 [Orbit0.2.11 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.11/Orbit-debug.apk) · [SHA256](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.11/SHA256SUMS.txt)

@@ -1,0 +1,45 @@
+package com.universal.agent.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** Bounded task-local shortcuts for explicit task collect-all captions; never icon guessing. */
+class LocalRewardActions {
+    private val attempted=linkedSetOf<String>()
+    fun candidate(goal:String,screen:JSONObject):JSONObject? {
+        if(!TaskMemory.requiresRewardReceipt(goal)) return null
+        if(identity(screen) in attempted || attempted.size>=48) return null
+        RewardReceiptDismissal.candidate(screen)?.let {return it}
+        val pkg=screen.optString("package")
+        if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
+        val array=screen.optJSONArray("nodes") ?: return null
+        val nodes=(0 until array.length()).map {array.getJSONObject(it)}
+        if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        val labels=nodes.map {label(it)}
+        if(labels.any {blocking.containsMatchIn(it)}) return null
+        if(labels.none {taskPanel.matches(it)}) return null
+        if(labels.none {value->fraction.findAll(value).any {m->
+            val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
+            current!=null && total!=null && total>0 && current==total
+        }}) return null
+        val button=nodes.singleOrNull {label(it) in bulk && it.optBoolean("enabled",true)} ?: return null
+        val bounds=button.optJSONArray("bounds") ?: return null
+        if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
+        // Stable task wording/counters, not changing currency/FPS/animation or OCR hashes.
+        return JSONObject().put("id",button.getString("id"))
+    }
+    fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
+    private fun identity(screen:JSONObject):String {
+        val nodes=screen.optJSONArray("nodes") ?: JSONArray()
+        val labels=(0 until nodes.length()).map {label(nodes.getJSONObject(it))}
+        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+labels.filter {it.length>=8 && !it.contains("fps")}.sorted().joinToString("|")
+    }
+    companion object {
+        private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
+        private val bulk=setOf("hepsini al","hepsini ai","tümünü al","collect all","claim all")
+        private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks)")
+        private val blocking=Regex("davet|invitation|invite|emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
+        private val fraction=Regex("(?<![0-9])([0-9]{1,7})\\s*/\\s*([0-9]{1,7})(?![0-9])")
+    }
+}

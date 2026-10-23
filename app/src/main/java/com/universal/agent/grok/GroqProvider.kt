@@ -20,8 +20,9 @@ class GroqProvider(
     private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(55, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(false).build(),
     private val onWait: (Long) -> Unit = {},
     private val fallbackKey:String="",
-    private val onQuotaKeyChanged:()->Unit={},
-    private val visionModel:String?=null
+    private val onQuotaKeyChanged:(String)->Unit={},
+    private val visionModel:String?=null,
+    fallbackKeys:List<String> = emptyList()
 ) : AiProvider {
     internal var perceptionReasoning="none"
         set(value) {require(value in setOf("none","low"));field=value}
@@ -30,7 +31,7 @@ class GroqProvider(
     private val nextOutputEstimates=mutableMapOf<String,Long>()
     private val charsPerToken=mutableMapOf<String,Double>()
     private var alternateUsed=false
-    private val initialKey=key
+    private val credentials=(listOf(key,fallbackKey)+fallbackKeys).filter {it.isNotBlank()}.distinct()
     private var lastQuotaModel=model
     internal fun quotaBucket(requestModel:String,credential:String=key):String {
         val digest=java.security.MessageDigest.getInstance("SHA-256").digest(credential.toByteArray(Charsets.UTF_8))
@@ -38,14 +39,16 @@ class GroqProvider(
         return "$baseUrl/$requestModel#credential:$digest"
     }
     private fun switchToBetterKey(requestModel:String,estimated:Long,output:Long):Boolean {
-        if(fallbackKey.isBlank() || fallbackKey==initialKey) return false
-        val otherKey=if(key==initialKey) fallbackKey else initialKey
+        if(credentials.size<2) return false
         val now=System.currentTimeMillis()
         val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
+        val otherKey=credentials.filter {it!=key}.minByOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: return false
         val other=GroqRateBudget.waitMillis(quotaBucket(requestModel,otherKey),estimated,now,output)
         if(alternateUsed && current==0L) return false
-        if(other>0 && other>=current) return false
-        alternateUsed=true;key=otherKey;onQuotaKeyChanged();return true
+        // Milliseconds between equal cooldown records are not a useful reason to rotate again.
+        if(other>0 && current-other<1000) return false
+        onQuotaKeyChanged(otherKey)
+        alternateUsed=true;key=otherKey;return true
     }
     internal suspend fun awaitQuota(requestModel:String,estimated:Long,output:Long) {
         lastQuotaModel=requestModel
@@ -65,8 +68,7 @@ class GroqProvider(
         fun wait(requestModel:String,estimated:Long,output:Long):Long {
             val now=System.currentTimeMillis()
             val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
-            val other=if(fallbackKey.isNotBlank() && fallbackKey!=initialKey)
-                GroqRateBudget.waitMillis(quotaBucket(requestModel,if(key==initialKey) fallbackKey else initialKey),estimated,now,output) else current
+            val other=credentials.minOfOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: current
             val duration=if(current>=10_000) minOf(current,other) else current
             return duration
         }
