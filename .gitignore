@@ -1,7 +1,7 @@
 .gradle/
 .kotlin/
 **/build/
-dist/*.apk
+dist/
 local.properties
 *.jks
 keystore.properties

@@ -2,6 +2,8 @@
 
 ## 0.2.9 — Animasyonlu hedef ve eski OCR düzeltmesi
 
+[Orbit0.2.9 APK indir (GitHub girişi gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.9/Orbit-debug.apk) · [SHA256](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.9/SHA256SUMS.txt)
+
 Yakın inceleme, 2 saniyelik OCR önbelleği bitmiş olsa da etiketi taze ekran okumasıyla çözer. Görüntüye ızgara çizilmeden önce hedef bölge cihazda ayrıca okunur; gerçek metin `focus.*` kimliği ve özgün ekran sınırlarıyla sunulur. Bölge en fazla60 saniye tutulur; aynı pencere/yön, en az iki sabit çevre etiketi ve hedefin taze metin/konumu yeniden doğrulanır. Başka alanlardaki animasyonlar bu yerel etiketleri bozmaz. Görsel koordinatların piksel kontrolü gevşetilmedi. Görsel modelin gezinme/kapatma etiketiyle birebir aynı tek gerçek OCR satırı varsa, tahmini konum yerine o satır seçilir; ödül simgesi bir eşik yazısına çevrilmez.
 
 Fiziksel RedMagic testinde ajan Layla400 kademesindeki **3 Kayan Yıldız Mücadele Bileti** ödülünü aldı. `inspect_target → tap(focus.*) → finish_task`37 saniye sürdü; kaydedilen kota beklemeleri toplam25 saniyeydi. Sonuç, cihazdaki ödül adı ve miktarıyla bağımsız kontrol edildi; araya giren iki davet geliştirici tarafından kullanıcının izin verdiği hazır ret yanıtıyla kapatıldı. Bu dar test tam oyun denetimi veya genel hız karşılaştırması değildir. Tüm ödüller ve diğer karmaşık görevler hâlâ doğrulanmadı.
