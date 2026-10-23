@@ -21,7 +21,7 @@ class GroqVisionRoutingTest {
             val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
             try {provider.inspectImage(image());fail("Oversized output")}
             catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("output_budget_OTPM"))}
-            assertTrue(GroqRateBudget.waitMillis("qwen/qwen3.8-27b",1,System.currentTimeMillis())>29000)
+            assertTrue(GroqRateBudget.waitMillis(provider.quotaBucket("qwen/qwen3.8-27b"),1,System.currentTimeMillis())>29000)
             assertEquals(1,server.requestCount)
         } finally {server.shutdown();GroqRateBudget.clear("qwen/qwen3.8-27b")}
     }
@@ -42,7 +42,7 @@ class GroqVisionRoutingTest {
             try {provider.inspectImage(image());fail("Output cannot fit")}
             catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.contains("output_budget_OTPM"))}
             assertEquals(1,server.requestCount)
-            assertEquals(0L,GroqRateBudget.waitMillis("qwen/qwen3.8-27b",1,System.currentTimeMillis()))
+            assertEquals(0L,GroqRateBudget.waitMillis(provider.quotaBucket("qwen/qwen3.8-27b"),1,System.currentTimeMillis()))
             provider.inspectImage(image())
             assertEquals(2400,JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens"))
             assertEquals(1000,JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens"))

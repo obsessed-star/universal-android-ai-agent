@@ -41,7 +41,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
         AgentState.log("Görev durduruldu")
     }
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
-        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS) {
+        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -86,13 +86,13 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                     var verifiedScreen:JSONObject?=null
                     var verifiedAt=0L
                     var pendingImageFrame:com.universal.agent.control.VisualTargetFrame?=null
-                    var pendingImageFocused=false
+
+                    var needsVisualRecovery=false
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                         val taskAutoImages=settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
-                        val visualExpected=taskAutoImages && runCatching {service.snapshot().optString("observationMode")=="on-device OCR"}.getOrDefault(false)
-                        grok.awaitReady(com.universal.agent.grok.GroqImageBudget.pending(input) || visualExpected)
+                        grok.awaitReady(com.universal.agent.grok.GroqImageBudget.pending(input))
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
                         val recent=verifiedScreen
                         val screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
@@ -101,10 +101,11 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                         val pendingFrame=pendingImageFrame
                         if(com.universal.agent.grok.GroqImageBudget.pending(input) && pendingFrame!=null &&
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
-                            com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null;pendingImageFocused=false
+                            com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
                         if(taskAutoImages && screen.optString("observationMode")=="on-device OCR" &&
-                            !(pendingImageFocused && com.universal.agent.grok.GroqImageBudget.pending(input))) {
+                            (!preferTextObservation || ScreenImagePolicy.automaticNeeded(screen,needsVisualRecovery)) &&
+                            !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val captured=executor.execute("get_screen",JSONObject())
                             check(captured.optBoolean("ok")) {captured.optString("error","Görsel ekran yakalanamadı")}
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
@@ -113,6 +114,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                             AgentState.log("Oyun/görsel ekran: güncel görüntüyle karar veriliyor")
                         }
                         val decisionFrame=if(com.universal.agent.grok.GroqImageBudget.pending(input)) pendingImageFrame else service.targetFrame
+                        val decisionHasImage=com.universal.agent.grok.GroqImageBudget.pending(input)
                         val observedState=DeviceObservation.capture(service)
                         memory.observe(screen)
                         screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
@@ -142,7 +144,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                                 "PROTOCOL FEEDBACK: The provider rejected the generated function call. Validation feedback: ${e.recoveryHint.ifBlank { "invalid tool call" }}. No device action was executed. Read the next fresh screen and return exactly one offered function with valid schema arguments, task_step and remaining_steps. Do not repeat completed actions or invent a receipt."))
                             return@repeat
                         }
-                        com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null;pendingImageFocused=false
+                        com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         check(response.optString("status", "completed") == "completed") { "Model yanıtı tamamlanmadı; görev durdu" }
                         protocolRecoveries=0;rateLimitRecoveries=0
                         val output = response.optJSONArray("output") ?: error("Model araç yanıtı vermedi")
@@ -183,6 +185,13 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                                 com.universal.agent.control.UiElements.coordinateAnchor(screen.getJSONArray("nodes"),args.getInt("x"),args.getInt("y"))?.let {args.put("id",it.getString("id"))}
                             if(args.optString("id").isNotBlank()) {args.remove("x");args.remove("y");action.put("arguments",args.toString())}
                         }
+                        if(!decisionHasImage && screen.optString("observationMode")=="on-device OCR" && ScreenImagePolicy.requiresImageForAction(name,args)) {
+                            needsVisualRecovery=true
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error","No current image grounds this coordinate action. No action executed. Use a unique current OCR/native row id for an actual visible caption, or get_screen/inspect_target to locate an icon. Never guess coordinates.").toString()))
+                            AgentState.log("Metinle eşleşmeyen koordinat uygulanmadı; güncel görüntü gerekli")
+                            return@repeat
+                        }
                         memory.acceptPlan(name,args)
                         AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
                         check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
@@ -204,6 +213,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                             action.put("arguments",args.toString())
                         }
                         if((visualTarget!=null && !visualCoordinate) || (!consistent && !visualCoordinate)) {
+                            needsVisualRecovery=true
                             if(visualTarget!=null && visualPoint!=null) {
                                 val difference=service.targetFrame?.let {decisionFrame?.difference(it,visualPoint.first,visualPoint.second)}
                                 AgentState.log("Görsel hedef kontrolü • örnek=${difference?.samples ?: 0}, ortalama fark=${difference?.meanDelta ?: -1}, değişen oran=${difference?.changedFraction ?: -1}")
@@ -305,6 +315,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                             result.put("nextPackage",after.optString("package"))
                                 .put("screenChanged",ScreenConsistency.actionSignature(name,args,screen) != ScreenConsistency.actionSignature(name,args,after))
                                 .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
+                            if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
                             if(!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0)
                                 result.put("observation","No visible/state change observed. Do not repeat this target blindly. Check actual clickable actionId, related controls, or finish if the goal is already satisfied.")
                             verifiedScreen=JSONObject(after.toString())
@@ -316,7 +327,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                         val image = result.optString("image")
                         result.remove("image")
                         input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", result.toString()))
-                        if(image.isNotBlank()) {pendingImageFrame=executor.lastImageFrame;pendingImageFocused=result.has("cropWidth")}
+                        if(image.isNotBlank()) {pendingImageFrame=executor.lastImageFrame}
                         if(image.isNotBlank()) appendScreenImage(input,result,image)
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • İşlem sonrası ekran doğrulanıyor")
                     }

@@ -1,6 +1,13 @@
 # Karmaşık görevler için çalışma planı — 22 Ekim 2026
 
-## Mevcut durum
+## Güncel kanıt —23 Ekim0.2.10
+
+- Önceki animasyon engeli giderildi: ajan Layla400 kartından3 Kayan Yıldız Mücadele Bileti aldı; bağımsız öğe/miktar ekranı görüldü. Nana2040→2110 ve20→21 ek70 EXP doğrulandı. Bu sonuçlar tüm etkinliklerin tamamlandığını kanıtlamaz.
+- Uzun beklemede diğer kayıtlı Groq anahtarını10 saniyeden itibaren seçme uygulanıp159 JVM testiyle doğrulandı; canlı geçiş kaydı var. Anahtar/model sınırları ayrı saklanır, gerçek beklemeler silinmez. Varsayılan oyun akışı görseldir; metin öncelikli akışın çekmece kapatma testi başarısız kaldığı için debug denemesi olarak kalır.
+- Sıradaki somut açık: Nana görev çekmecesini doğru kapatma, yatay ücretsiz kademe şeridinde18–21'i açma ve her gerçek öğe sonucunu doğrulama. Yakındaki seviye yazısı veya kabul edilen dokunuş başarı değildir. Sonra etkinlik denetim defterindeki tüm diğer açık alanlar taranacak; belirsiz/erişilemeyen alan kaldıkça tüm ödüller alındı denmeyecek.
+- Davetlerde yalnız izinli hazır ret mesajı kullanıldı; iki davet geliştirici tarafından kapatıldı. Ajanın otomatik davet yönetimi kanıtlanmadı. Alarm, zil sesi, ses düzeyi ve başka oyun görevleri hâlâ kabul testi bekliyor. Aşağıdaki0.2.8 değerlendirmesi tarihsel durumdur.
+
+## Önceki durum (0.2.8)
 
 0.2.8: OTPM1000 sınırı ayrı ele alındı; kısa yakın görüntü40 token ve üç başarılı1,65–1,88sn salt okuma sonucu verdi. Bu gözlem hızıdır. Yakın plan Layla400 simgesini doğru konuma ayırsa da gerçek dokunuş güncel hedef denetiminde reddedildi. Öncelikli tek test: piksel farkının nedenini sayısal olarak ölç, animasyonu gerçek hedef/pencere değişiminden ayır; hedef kontrolünü kanıtsız gevşetme. Ödül sonucu gelmeden genel tarama veya başka oyunlar için başarı bildirme.
 

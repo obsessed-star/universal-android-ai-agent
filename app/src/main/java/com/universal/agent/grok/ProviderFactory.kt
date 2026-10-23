@@ -19,6 +19,7 @@ object ProviderFactory {
             fallbackKey=settings.readBackupKey(),onQuotaKeyChanged={
                 val previous=settings.readKey();val next=settings.readBackupKey()
                 settings.saveKey(next);settings.saveBackupKey(previous)
+                com.universal.agent.core.AgentState.log("Groq • Diğer kayıtlı anahtara geçildi; bilinen kota süreleri korunuyor")
             })
         else GrokProvider(settings.readKey(), settings.model, beforeRequest)
     fun visionSupported(settings: SecureSettings) = settings.providerId == "xai" || settings.model in setOf("qwen/qwen3.6-27b", "qwen/qwen3.8-27b") ||

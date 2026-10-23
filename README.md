@@ -1,5 +1,14 @@
 # Orbit — Android AI Agent
 
+## 0.2.10 — Uzun beklemede diğer kayıtlı anahtar
+
+[Orbit0.2.10 APK indir](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.10/Orbit-debug.apk)
+
+Bilinen kota beklemesi10 saniye veya fazlaysa, daha erken kullanılabilecek kayıtlı Groq anahtarına hata beklemeden geçilir. Kota bilgileri anahtar/model/API adresi için ayrı tutulur; geçiş mevcut Retry-After sürelerini silmez. İki anahtar da sınırlıysa daha geç hazır olacak anahtara geçilmez. Önceki anahtar yeniden daha erken hazır olursa geri seçilebilir. Bu, farklı bir sağlayıcıya geçiş değil, önceden kaydedilmiş iki Groq anahtarı arasındaki seçimdir.
+
+159 JVM testi, derleme ve lint geçti; fiziksel telefondaki canlı kayıtta otomatik geçiş görüldü. Toplam karmaşık görev hızı için kontrollü ölçüm yok. Ayrıca Nana görevlerinden70 EXP daha doğrulandı (2040→2110; seviye20→21); kademe18–21 ve diğer etkinlik ödülleri hâlâ açık. Metin öncelikli görsel tasarruf yolu, gezinme kabul testi başarısız kaldığı için yalnız açık geliştirici denemesiyle açılır; normal oyun görevleri mevcut görsel akışı kullanır.
+
+
 ## 0.2.9 — Animasyonlu hedef ve eski OCR düzeltmesi
 
 [Orbit0.2.9 APK indir (GitHub girişi gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.9/Orbit-debug.apk) · [SHA256](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.9/SHA256SUMS.txt)
@@ -27,7 +36,7 @@ Görsel analiz kısa satırlara geçirildi; OTPM çıktı sınırı ve gerçek y
 - Geliştirici `RUN_USER_TASK` denemeleri varsayılan 12 gerçek API isteği / 3 dakika ile sınırlıdır; görsel betimleme ve planlama ayrı istek sayılır. Normal kullanıcı görevleri 120 adım / 20 dakika kalır.
 - 23 Ekim fiziksel testinde ajan günlük ücretsiz mağaza sandığını aldı: telefon ekranında **Alınan Ödüller — Cam Kılıç ×1** gözlendi. Sonuç penceresi kapandı; son model başarı raporu istek sınırında tamamlanamadı. Bu, tüm ödüllerin toplandığı veya genel karmaşık görevlerin çözüldüğü anlamına gelmez. Güncel sonuçlar [TEST_RESULTS.md](TEST_RESULTS.md) içinde; bu ek düzeltmeler yayımlanmış 0.2.7 APK'da bulunmaz.
 
-Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.9 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
+Türkçe arayüzlü, Android 11+ için yerel Kotlin/Jetpack Compose uygulaması. Root, Termux, masaüstü sunucu ve cihazda ADB gerektirmez. Geliştirme sürümü 0.2.10 (Orbit; canlı doğrulama sürüyor); her uygulamayı veya oyunu kontrol etme garantisi yoktur.
 
 ## 0.2.7 — İsteğe bağlı görsel adımlar (geliştirme)
 

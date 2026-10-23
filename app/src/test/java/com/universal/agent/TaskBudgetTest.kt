@@ -86,7 +86,7 @@ class TaskBudgetTest {
                 assertEquals(31000L,(e as com.universal.agent.grok.GroqRateLimitException).retryAfterMillis)
             }
             assertEquals(1,server.requestCount)
-            assertTrue(GroqRateBudget.waitMillis("test-429",1000,System.currentTimeMillis())>29000)
+            assertTrue(GroqRateBudget.waitMillis(provider.quotaBucket("test-429"),1000,System.currentTimeMillis())>29000)
         }finally{server.shutdown()}
     }
 }

@@ -1,0 +1,23 @@
+package com.universal.agent.core
+
+import org.json.JSONObject
+
+/** OCR can ground real captions; missing icons and ineffective actions still require vision. */
+object ScreenImagePolicy {
+    fun automaticNeeded(screen:JSONObject,ineffectiveAction:Boolean):Boolean {
+        if(screen.optString("observationMode")!="on-device OCR") return false
+        if(ineffectiveAction) return true
+        val nodes=screen.optJSONArray("nodes") ?: return true
+        val labels=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
+            it.optString("source")=="ocr"
+        }.map {it.optString("text")}
+        if(labels.any {Regex("ret nedeni|yakındaki oyunculardan|arkadaştan|emin misiniz|are you sure|confirm purchase|satın al|purchase|izin ver|allow access",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
+        return (0 until nodes.length()).none {
+            val node=nodes.getJSONObject(it)
+            node.optString("source")=="ocr" && !node.optBoolean("password") && !node.optBoolean("editable") &&
+                node.optString("text").any(Char::isLetter)
+        }
+    }
+    fun requiresImageForAction(name:String,args:JSONObject):Boolean =
+        name in setOf("tap","long_press") && args.optString("id").isBlank()
+}

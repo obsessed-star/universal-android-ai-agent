@@ -29,16 +29,38 @@ class GroqProvider(
     private val nextOutputEstimates=mutableMapOf<String,Long>()
     private val charsPerToken=mutableMapOf<String,Double>()
     private var alternateUsed=false
+    private val initialKey=key
+    private var lastQuotaModel=model
+    internal fun quotaBucket(requestModel:String,credential:String=key):String {
+        val digest=java.security.MessageDigest.getInstance("SHA-256").digest(credential.toByteArray(Charsets.UTF_8))
+            .joinToString("") {"%02x".format(it)}
+        return "$baseUrl/$requestModel#credential:$digest"
+    }
+    private fun switchToBetterKey(requestModel:String,estimated:Long,output:Long):Boolean {
+        if(fallbackKey.isBlank() || fallbackKey==initialKey) return false
+        val otherKey=if(key==initialKey) fallbackKey else initialKey
+        val now=System.currentTimeMillis()
+        val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
+        val other=GroqRateBudget.waitMillis(quotaBucket(requestModel,otherKey),estimated,now,output)
+        if(alternateUsed && current==0L) return false
+        if(other>0 && other>=current) return false
+        alternateUsed=true;key=otherKey;onQuotaKeyChanged();return true
+    }
+    private suspend fun awaitQuota(requestModel:String,estimated:Long,output:Long) {
+        lastQuotaModel=requestModel
+        val wait=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
+        if(wait>=10_000) switchToBetterKey(requestModel,estimated,output)
+        GroqRateBudget.awaitTurn(quotaBucket(requestModel),estimated,onWait,output)
+    }
     override suspend fun tryAlternateQuotaKey():Boolean {
-        if(alternateUsed || fallbackKey.isBlank() || fallbackKey==key) return false
-        alternateUsed=true;key=fallbackKey;GroqRateBudget.clear(model);visionModel?.let {GroqRateBudget.clear(it)};onQuotaKeyChanged();return true
+        return switchToBetterKey(lastQuotaModel,nextEstimates[lastQuotaModel] ?: 4000L,nextOutputEstimates[lastQuotaModel] ?: 1000L)
     }
     private fun modelFor(visual:Boolean):String=if(visual && model !in setOf("qwen/qwen3.8-27b","qwen/qwen3.6-27b"))
         visionModel ?: error("Hesapta erişilebilir görüntü modeli yok; görüntü metin modeline gönderilmedi") else model
     override suspend fun awaitReady(visual:Boolean) {
         val selected=modelFor(visual)
-        GroqRateBudget.awaitTurn(selected,nextEstimates[selected] ?: if(visual) 6000L else 4000L,onWait,nextOutputEstimates[selected] ?: if(visual) 800L else 1000L)
-        if(visual && selected!=model) GroqRateBudget.awaitTurn(model,nextEstimates[model] ?: 4000L,onWait,nextOutputEstimates[model] ?: 1000L)
+        awaitQuota(selected,nextEstimates[selected] ?: if(visual) 6000L else 4000L,nextOutputEstimates[selected] ?: if(visual) 800L else 1000L)
+        if(visual && selected!=model) awaitQuota(model,nextEstimates[model] ?: 4000L,nextOutputEstimates[model] ?: 1000L)
     }
     override fun cancel() { active?.cancel() }
     internal suspend fun inspectImage(input:JSONArray):JSONObject {
@@ -194,7 +216,7 @@ class GroqProvider(
         val baseEstimate=kotlin.math.ceil(promptChars/(charsPerToken[requestModel] ?: 3.0)*1.05).toLong()+imageTokens+completionReserve
         nextEstimates[requestModel]=GroqQuotaEstimate.estimate(quotaKey,baseEstimate)
         nextOutputEstimates[requestModel]=completionReserve
-        GroqRateBudget.awaitTurn(requestModel,nextEstimates.getValue(requestModel),onWait,completionReserve)
+        awaitQuota(requestModel,nextEstimates.getValue(requestModel),completionReserve)
         beforeRequest()
         val response=try {request("/chat/completions", body,schemaHint)} catch(e:GroqRateLimitException) {
             GroqQuotaEstimate.learn(quotaKey,baseEstimate,e.requestedTokens)
@@ -228,11 +250,11 @@ class GroqProvider(
                         check(text.length <= 3_000_000) { "Groq yanıtı çok büyük" }
                         val tokenConstraint=if(response.code==429) GroqQuotaEstimate.tokenLimit(text) else null
                         val oversizedOutput=tokenConstraint?.let {it.outputOnly && it.requested>it.limit}==true
-                        if(payload != null) GroqRateBudget.record(payload.optString("model",model), response.headers,if(oversizedOutput && response.header("retry-after").isNullOrBlank()) 400 else response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
-                        if(payload!=null && response.code==429) GroqRateBudget.recordTokenError(payload.optString("model",model),text)
+                        if(payload != null) GroqRateBudget.record(quotaBucket(payload.optString("model",model)), response.headers,if(oversizedOutput && response.header("retry-after").isNullOrBlank()) 400 else response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
+                        if(payload!=null && response.code==429) GroqRateBudget.recordTokenError(quotaBucket(payload.optString("model",model)),text)
                         if(payload!=null && tokenConstraint?.outputOnly==true) GroqOutputBudget.cap("$baseUrl/${payload.optString("model",model)}",tokenConstraint.limit)
                         val decoded=runCatching {JSONObject(text)}.getOrNull()
-                        if(payload!=null && response.isSuccessful) GroqRateBudget.recordOutputUsage(payload.optString("model",model),decoded?.optJSONObject("usage")?.optLong("completion_tokens",0) ?: 0)
+                        if(payload!=null && response.isSuccessful) GroqRateBudget.recordOutputUsage(quotaBucket(payload.optString("model",model)),decoded?.optJSONObject("usage")?.optLong("completion_tokens",0) ?: 0)
                         if(payload!=null) {
                             val usage=decoded?.optJSONObject("usage") ?: JSONObject()
                             val messages=payload.optJSONArray("messages") ?: JSONArray()
