@@ -1,0 +1,46 @@
+package com.universal.agent.grok
+
+import org.json.JSONObject
+
+/** Diagnose a rejected generation without retaining or replaying its screen text/actions. */
+object GroqSchemaFailure {
+    fun describe(error:JSONObject?,schema:String):String {
+        val raw=error?.optString("failed_generation").orEmpty()
+        val parts=mutableListOf("schema="+schema.takeIf {it.matches(Regex("[a-zA-Z0-9_]{1,60}"))}.orEmpty())
+        if(raw.isBlank()) return parts.joinToString("; ")+"; rejected generation unavailable"
+        parts.add("rejectedChars=${raw.length}")
+        if(Regex("max[_ ]?(?:completion[_ ]?)?tokens|(?:token|completion).{0,40}(?:limit|reach)|maximum.{0,30}(?:token|output)",RegexOption.IGNORE_CASE).containsMatchIn(raw))
+            parts.add("possible_output_limit")
+        val parsed=runCatching {JSONObject(raw)}
+        val data=parsed.getOrNull()
+        if(data==null) {
+            parts.add("rejected JSON syntax invalid")
+            val message=parsed.exceptionOrNull()?.message.orEmpty()
+            val kind=when {
+                message.startsWith("Unterminated string")->"unterminated_string"
+                message.startsWith("Unterminated object")->"unterminated_object"
+                message.startsWith("Expected a ':'")->"missing_colon"
+                message.startsWith("Expected a ','")->"missing_separator"
+                message.startsWith("Duplicate key")->"duplicate_key"
+                message.startsWith("A JSONObject text must begin")->"object_prefix"
+                message.startsWith("Illegal escape")->"illegal_escape"
+                else->"syntax"
+            }
+            parts.add("parse=$kind")
+            if(kind in setOf("unterminated_string","unterminated_object") && raw.trimStart().startsWith("{") && !raw.trimEnd().endsWith("}"))
+                parts.add("possible_output_limit")
+            parts.add("firstCodePoint="+(raw.firstOrNull { !it.isWhitespace() }?.code ?: -1))
+            parts.add("lastCodePoint="+(raw.lastOrNull { !it.isWhitespace() }?.code ?: -1))
+            if(raw.trimStart().startsWith("```")) parts.add("unexpected markdown fence")
+        } else if(schema=="screen_observation") {
+            parts.add("description="+if(data.opt("description") is String) "string" else "missing/wrong type")
+            parts.add("blockingOverlay="+if(data.opt("blockingOverlay") is Boolean) "boolean" else "missing/wrong type")
+            val bounds=data.optJSONObject("foregroundBounds")
+            parts.add("bounds="+listOf("left","top","right","bottom").joinToString(",") {key->
+                val value=bounds?.opt(key)
+                key+":"+if(value is Number) value.toString().take(16) else "missing/wrong type"
+            })
+        } else parts.add("rejected JSON object present; action not executed")
+        return parts.joinToString("; ").take(500)
+    }
+}

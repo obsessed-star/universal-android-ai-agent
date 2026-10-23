@@ -73,7 +73,7 @@ class TaskMemory {
     companion object {
         fun requiresRewardReceipt(goal:String):Boolean {
             val normalized=goal.lowercase(java.util.Locale.ROOT)
-            return (normalized.contains("ödül") && normalized.contains("topla")) ||
+            return (normalized.contains("ödül") && (normalized.contains("topla") || Regex("\\b(?:al|alın|alınız|almanı|alınmasını)\\b").containsMatchIn(normalized))) ||
                 (normalized.contains("reward") && (normalized.contains("collect") || normalized.contains("claim")))
         }
     }

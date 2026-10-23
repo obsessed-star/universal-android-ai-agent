@@ -1,0 +1,32 @@
+package com.universal.agent
+
+import com.universal.agent.grok.GroqSchemaFailure
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class GroqSchemaFailureTest {
+    @Test fun truncatedVisualDescriptionRequestsOneLargerBudgetWithoutReplayingItsText() {
+        val detail=GroqSchemaFailure.describe(JSONObject().put("failed_generation","{\"description\":\"PRIVATE_TRUNCATED_TEXT"),"screen_observation")
+        assertTrue(detail.contains("parse=unterminated_string"))
+        assertTrue(detail.contains("possible_output_limit"));assertFalse(detail.contains("PRIVATE_TRUNCATED_TEXT"))
+    }
+    @Test fun providerOutputLimitSentinelIsClassifiedWithoutCopyingItsText() {
+        val detail=GroqSchemaFailure.describe(JSONObject().put("failed_generation","max completion tokens reached before valid output"),"screen_observation")
+        assertTrue(detail.contains("possible_output_limit"))
+        assertFalse(detail.contains("before valid output"))
+    }
+    @Test fun rejectedScreenTextAndProposedActionsAreNeverCopiedIntoFeedback() {
+        val rejected=JSONObject().put("description","PRIVATE SCREEN TEXT gsk_private_value")
+            .put("blockingOverlay","true").put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000.5).put("bottom",1000))
+        val detail=GroqSchemaFailure.describe(JSONObject().put("failed_generation",rejected.toString()),"screen_observation")
+        assertFalse(detail.contains("PRIVATE"));assertFalse(detail.contains("gsk_"))
+        assertTrue(detail.contains("blockingOverlay=missing/wrong type"));assertTrue(detail.contains("right:1000.5"))
+    }
+    @Test fun malformedAndAbsentRejectedGenerationStillGiveBoundedDiagnostics() {
+        val detail=GroqSchemaFailure.describe(JSONObject().put("failed_generation","```json\nPRIVATE SCREEN"),"screen_observation")
+        assertTrue(detail.contains("syntax invalid"));assertTrue(detail.contains("markdown fence"));assertFalse(detail.contains("PRIVATE"))
+        assertTrue(detail.contains("parse=object_prefix"));assertTrue(detail.contains("firstCodePoint=96"))
+        assertTrue(GroqSchemaFailure.describe(JSONObject(),"screen_observation").contains("unavailable"))
+    }
+}

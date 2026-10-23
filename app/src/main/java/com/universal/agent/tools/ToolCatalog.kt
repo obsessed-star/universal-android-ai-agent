@@ -29,7 +29,7 @@ object ToolCatalog {
         ToolDef("get_screen_text", "Read noneditable visible screen text; passwords excluded."),
         ToolDef("get_screen", "Capture redacted resized screenshot with explicit physical consent. Prefer UI hierarchy first."),
         ToolDef("find_element", "Find visible elements by text or description.", mapOf("text" to "string")),
-        ToolDef("tap", "Tap current element id, or coordinates if id is empty. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
+        ToolDef("tap", "Tap a current row id OR a UNIQUE EXACT visible text/description in id. For labeled controls use id with the observed OCR spelling; coordinates are for unlabeled controls only. No additional gesture confirmation.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
         ToolDef("tap_sequence", "Press 1-8 controls already visible in ONE unchanged window, e.g. calculator keys. Prefer unique viewId names from screen rows. Stops if window or target changes. Never batch navigation across screens.",mapOf("ids" to "array")),
         ToolDef("long_press", "Long press coordinates. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer")),
         ToolDef("swipe", "Swipe between screen coordinates. Optional milliseconds: 150-1500, default450. No additional gesture confirmation.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer","milliseconds" to "integer"),listOf("x","y","endX","endY")),

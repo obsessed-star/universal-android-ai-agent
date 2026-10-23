@@ -2,6 +2,8 @@
 
 ## Yayımdan sonraki geliştirme — 23 Ekim 2026
 
+- Görsel JSON hatasının geri bildirimi artık ilgili görsel modele de ulaşır. Kesilen yanıt için yalnız izinli yeniden denemede daha geniş çıktı bütçesi ayrılır; sonraki normal adımda eski hata geri bildirimi ve ek bütçe taşınmaz. Son kaynakta104 JVM testi, derleme ve lint geçti; bütün görsel hataların veya karmaşık görevlerin çözüldüğü anlamına gelmez.
+- Ücretsiz ödül görevlerinde gözlenen satın alma/takas hedeflerine yerel ret eklendi; modelin bunları ücretsiz diye adlandırması izin oluşturmaz. Canlı Nana görev toplamasında240 EXP ve18→20 seviye ilerlemesi doğrulandı; açılan kademe ödüllerinin alınması hâlâ açık.
 - Etkisiz dokunma/kaydırmalar görev içinde son sekiz kayıtla izlenir. OCR kimliğini değiştirmek, koordinata dönmek veya araya başka bir okuma koymak aynı etkisiz hedefin tekrarını ilerleme saydırmaz. Sayaç, pencere veya okunan cihaz durumu değişirse hedef yeniden değerlendirilebilir.
 - Seçilen metin modeliyle görsel betimleme kullanılırken, görsel model ön plandaki engelleyici pencerenin sınırlarını yapılandırılmış olarak bildirir. Bu sınırların dışındaki dokunmalar yürütülmeden reddedilir; sınırlı yeniden planlama istenir. Görsel çıkarım yeni izin veya başarı kanıtı değildir. Qwen doğrudan eylem modeli seçilirse bu ayrı betimleme sınırı uygulanmaz.
 - Geliştirici `RUN_USER_TASK` denemeleri varsayılan 12 gerçek API isteği / 3 dakika ile sınırlıdır; görsel betimleme ve planlama ayrı istek sayılır. Normal kullanıcı görevleri 120 adım / 20 dakika kalır.

@@ -9,6 +9,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun TurkishClaimRequestsNeedAReceiptWhileReadOnlyQuestionsDoNot() {
+        assertTrue(TaskMemory.requiresRewardReceipt("Ücretsiz seviye ödüllerini al"))
+        assertTrue(TaskMemory.requiresRewardReceipt("Günlük ödülü alın"))
+        assertFalse(TaskMemory.requiresRewardReceipt("Ödüller zaten alınmış mı kontrol et"))
+        assertFalse(TaskMemory.requiresRewardReceipt("Ödül durumunu kontrol et"))
+    }
     @Test fun recognizesObservedTurkishCongratulationsReceipt() {
         val memory=TaskMemory()
         memory.observe(screen("game","Tebrikler! Bu Ödülü Kazandın","Görev Atlama Kuponu","15"))

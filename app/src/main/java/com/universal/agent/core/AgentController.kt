@@ -53,6 +53,7 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
         if (cloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Seçilen sağlayıcı için veri aktarımı ve kota koşullarını önce onaylayın"); return }
         AgentState.running.value = true
         AgentState.lastCommand.value=command
+        AgentState.debugSchemaFailure.value="{}"
         val taskGeneration = ++generation
         service.showStop()
         job = scope.launch {
@@ -182,6 +183,14 @@ Games: FREE menu rewards only; never start matches/combat or spend money/diamond
                         if(!consistent && !visualCoordinate) {
                             AgentState.log("Bekleme sırasında ekran değişti; eski ekran için seçilen işlem uygulanmadı")
                             input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", "{\"ok\":false,\"error\":\"Screen changed while waiting. No action executed. If OCR lacks the navigation icon or the same coordinate action keeps being rejected, use get_screen to observe it rather than guessing another coordinate. Plan from the next fresh observation.\"}"))
+                            return@repeat
+                        }
+                        val forbiddenRewardAction=FreeRewardGuard.rejection(command,name,args,currentScreen)
+                        if(forbiddenRewardAction!=null) {
+                            check(replans++ < 2) { "Ücretsiz ödül görevinde satın alma/takas hedefi tekrarlandı; görev tamamlanmadı" }
+                            AgentState.log("Ücretsiz ödül görevinde satın alma/takas hedefi uygulanmadı")
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error",forbiddenRewardAction).toString()))
                             return@repeat
                         }
                         if(!VisualObservation.allows(response.optJSONObject("visualConstraint"),name,args,screen)) {

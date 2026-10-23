@@ -38,6 +38,49 @@ class GroqVisionRoutingTest {
         assertTrue(next>958+800)
         assertEquals(3950L,GroqImageBudget.nextEstimate(9000,3000,3.0,0,800))
     }
+    @Test fun imageSchemaFeedbackReachesPerceptionWithoutLeakingGoalOrRejectedScreenText()=runBlocking {
+        val server=MockWebServer();server.start()
+        val rejected="max completion tokens reached before output PRIVATE_REJECTED_TEXT"
+        server.enqueue(MockResponse().setResponseCode(400).setBody(JSONObject().put("error",JSONObject().put("code","json_validate_failed")
+            .put("message","Invalid output").put("failed_generation",rejected)).toString()))
+        val valid=JSONObject().put("description","Current menu").put("blockingOverlay",false)
+            .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",1000))
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",valid.toString())))).toString()))
+        server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"c","function":{"name":"press_back","arguments":"{}"}}]}}]}"""))
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            val input=image();val tools=JSONArray().put(ToolCatalog.all.first {it.name=="press_back"}.function())
+            var hint=""
+            try {provider.respond(input,tools,"");fail("Invalid schema must stop")}
+            catch(e:GroqToolCallException) {hint=e.recoveryHint}
+            assertTrue(hint.contains("possible_output_limit"))
+            assertEquals(1,server.requestCount) // No unbudgeted automatic retry.
+            input.put(JSONObject().put("role","user").put("content","PROTOCOL FEEDBACK: $hint"))
+            val recovered=provider.respond(input,tools,"")
+            val failure=JSONObject(com.universal.agent.core.AgentState.debugSchemaFailure.value)
+            assertEquals("qwen/qwen3.8-27b",failure.getString("model"))
+            assertTrue(failure.getString("hint").contains("possible_output_limit"))
+            assertFalse(failure.toString().contains("PRIVATE_REJECTED_TEXT"))
+            server.takeRequest()
+            val retryBody=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals(1600,retryBody.getInt("max_completion_tokens"))
+            val retried=retryBody.getJSONArray("messages").toString()
+            assertTrue(retried.contains("PROTOCOL FEEDBACK:"));assertTrue(retried.contains("possible_output_limit"))
+            assertFalse(retried.contains("TASK_TARGET_ONLY_FOR_PLANNER"));assertFalse(retried.contains("PRIVATE_REJECTED_TEXT"))
+            assertEquals(3,server.requestCount)
+            server.takeRequest()
+            server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+                .put("message",JSONObject().put("content",valid.toString())))).toString()))
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"next","function":{"name":"press_back","arguments":"{}"}}]}}]}"""))
+            input.put(recovered.getJSONArray("output").getJSONObject(0))
+            input.put(JSONObject().put("type","function_call_output").put("call_id","c").put("output","{\"ok\":true}"))
+            provider.respond(input,tools,"")
+            val following=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals(800,following.getInt("max_completion_tokens"))
+            assertFalse(following.getJSONArray("messages").toString().contains("PROTOCOL FEEDBACK:"))
+        } finally {server.shutdown();GroqRateBudget.clear("openai/gpt-oss-120b");GroqRateBudget.clear("qwen/qwen3.8-27b")}
+    }
     @Test fun imageBytesDoNotBecomeTextTokens() {
         assertTrue(GroqImageBudget.pending(image()))
         val messages=GroqProtocol.messages(image(),"")

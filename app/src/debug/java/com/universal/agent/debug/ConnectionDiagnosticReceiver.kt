@@ -41,6 +41,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 .put("providerError",AgentState.debugProviderError.value)
                 .put("imageConsent",settings.imageConsent).put("automaticTaskImages",settings.automaticTaskImages)
                 .put("providerMetrics",JSONObject(AgentState.debugProviderMetrics.value))
+                .put("schemaFailure",JSONObject(AgentState.debugSchemaFailure.value))
                 .put("history",JSONArray(AgentState.history.value.take(25))).toString())
             return
         }

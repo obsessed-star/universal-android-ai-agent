@@ -2,7 +2,9 @@
 
 ## Mevcut durum
 
-23 Ekim: 94 JVM testi, derleme ve lint geçti. Önceki kaynakta Android 16 emülatör turu 24/24 idi; son kaynakla bu tam tur tekrarlanmadı. Telefon yeniden bağlandı. İki dar canlı tur toplam 24 API isteğiyle sınırlandı; ikinci turda günlük ücretsiz mağaza sandığından Cam Kılıç ×1 alınması bağımsız ekran kontrolüyle doğrulandı. Son model raporu istek sınırına takıldı. Tüm ücretsiz ödüller hâlâ doğrulanmadı; geniş tarama henüz yeniden başlatılmayacak.
+23 Ekim: son kaynakta104 JVM testi, derleme ve lint geçti. Önceki kaynakta Android 16 emülatör turu24/24 idi; son kaynakla bu tam tur tekrarlanmadı. Günlük ücretsiz sandıktan Cam Kılıç ×1 ve devamındaki Nana görevlerinden240 EXP (1800→2040; seviye18→20) bağımsız telefon ekranı kontrolüyle doğrulandı. Nana18–20 kademe ödülleri hâlâ açık. Devam turları görsel JSON kesilmesini, yanlış koordinatı ve takas/ücretsiz ödül karışıklığını gösterdi; kurtarma ve yerel ret eklendi. Tüm ücretsiz ödüller hâlâ doğrulanmadı; geniş tarama henüz yeniden başlatılmayacak.
+
+Sıradaki temel hata: görsel ödül simgesiyle seviye numarası/önizleme karıştırılıyor. Görevden bağımsız algılama, sınırlı sayıda görünür kontrol adayını normalize konum ve rolüyle bildirmeli; cihaz bu konumları orijinal ekrana çevirmeli ve güncel hedef piksel/pencere kontrollerini korumalı. Uzun serbest görsel açıklama veya oyuna özel sabit koordinat bu ayrımı sağlamıyor. Bu aday eşleme henüz uygulanmadı; bir sonraki değişikliğin kabul ölçütü gerçek ödül simgesine doğru dokunma ve ödül sonucudur.
 
 ## Neden ilerleme yavaş kaldı?
 
@@ -20,6 +22,8 @@
 5. **Hız ölçümü.** Aynı başlangıç durumu ve görevde toplam süre, API süresi, kota beklemesi, model isteği, etkisiz eylem ve doğrulanmış alt görev sayısını ölç. Doğruluk iyileşmeden hızlı sürüm iddiası yapılmayacak. Kota maliyetini artıran ikinci model çağrısı ancak ölçülen başarı kazancı varsa korunacak. Durum: karşılaştırmalı ölçüm yok.
 
 ## Deneme ve yayın disiplini
+
+- İlk dar denemeler varsayılan12 API isteği /3 dakika ile sınırlı. Gezintinin bu bütçeyi tükettiği görülünce, aynı etkinliğin zaten açılmış görev panelindeki toplama denemesi24 isteğe kadar genişletildi;3 dakika sınırı korunur. Bu test bütçesi değişikliği normal görevlerdeki120 adımı azaltmaz; görevin tamamlandığına kanıt değildir.
 
 - Tek seferde bir hata varsayımı değiştir; başarısızlığın kaydı, düzeltme ve hedef test sonucu birlikte değerlendirilsin.
 - Kota hatasından sonra uzun kör tekrar başlatma. Kullanıcının yeni anahtar edinmesini veya telefonla sürekli ilgilenmesini başarı şartına dönüştürme.
