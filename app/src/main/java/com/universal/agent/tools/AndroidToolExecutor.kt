@@ -25,7 +25,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
-class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="") {
+class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
@@ -45,7 +45,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
             if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","get_ui_hierarchy","get_screen_text","find_element")) {
-                com.universal.agent.security.CheckoutGuard.rejection(name,service.snapshot())?.let {error(it)}
+                val current=service.snapshot()
+                com.universal.agent.security.CheckoutGuard.rejection(name,current)?.let {error(it)}
+                rewardGoal?.let {goal->com.universal.agent.core.FreeRewardGuard.rejection(goal,name,args,current)?.let {error(it)}}
             }
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
                 com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))

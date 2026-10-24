@@ -1,5 +1,7 @@
 # Güncel kabul koşulu — tek komutla keşif
 
+24 Ekim0.2.14:0.2.13 telefon denemesi Hediye mağazasını ödül sanıp alıcı/kostüm gönderme penceresine girdi; başarısızdır. Telefon ajanı durduruldu. Yeni hedef+sahne+yürütücü denetimleri ve187 JVM testi, Android üzerinde yalnız saf/sentetik politika kontrolüyle doğrulandı. Otomatik oyun görevi yeniden başlatılmadı. Yerel regresyon veya kurulum, bütün ödüller/diğer görevler kabul koşulunun yerine geçmez. Yeni doğrulamalar hiçbir gönderme/harcama eylemi içermemeli; alanın alma yönü belirsizse eksik raporlanmalı.
+
 Kullanıcı yalnız `Mobile Legends günlük ödüllerini topla` der. Ödül odalarını, etkinlik adlarını veya kademe konumlarını kullanıcıdan istemek kabul edilmez. Ajan görünür menülerden kendisi keşfeder, görev boyunca kapsam listesini korur, tüm ilgili alt sekmeleri/liste sonlarını ve yeni açılan ödülleri kontrol eder. Bekleyen veya engellenen bölüm varsa eksik raporlanır. Satın alma, para/kupon/bilet harcama ve maç başlatma kapsam dışıdır.
 
 0.2.11 geliştirmesinde kalıcı bölüm listesi ve erken bitiş kontrolü eklendi. Bölüm denetimleri model değerlendirmesidir; yalnız adların ve kanıt satırlarının gözlenmiş olması yerel olarak doğrulanır. İlk tek komutlu telefon denemesinde Android ICU regex uyumsuzluğu bulundu ve düzeltildi. Sonraki kabul testi yine yalnız tek cümle kullanmalı; elle veya oda adıyla yönlendirilen denemeler uçtan uca başarı sayılmaz. Test sayısı veya yayın sayısı kabul koşulunun yerine geçmez.

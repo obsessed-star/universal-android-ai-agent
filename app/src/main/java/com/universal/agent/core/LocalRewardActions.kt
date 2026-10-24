@@ -9,6 +9,7 @@ class LocalRewardActions {
     private val attempted=linkedSetOf<String>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
+        if(FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
         if(identity(screen) in attempted || attempted.size>=48) return null
         RewardReceiptDismissal.candidate(screen)?.let {return it}
         val pkg=screen.optString("package")
@@ -26,6 +27,7 @@ class LocalRewardActions {
         val button=nodes.singleOrNull {label(it) in bulk && it.optBoolean("enabled",true)} ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
+        if(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
         // Stable task wording/counters, not changing currency/FPS/animation or OCR hashes.
         return JSONObject().put("id",button.getString("id"))
     }

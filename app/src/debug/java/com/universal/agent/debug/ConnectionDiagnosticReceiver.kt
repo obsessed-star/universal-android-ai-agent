@@ -52,6 +52,13 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             }
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_REWARD_POLICY_REGRESSIONS") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            // Android-runtime regex regression only. No accessibility/gesture/network API is called.
+            setResultCode(Activity.RESULT_OK)
+            setResultData(RewardPolicyRegressions.run().toString())
+            return
+        }
         if(intent.action=="com.universal.agent.debug.SET_MODEL") {
             val model=intent.getStringExtra("model")
             if(AgentState.running.value || model !in com.universal.agent.grok.GroqModels.toolModels) {

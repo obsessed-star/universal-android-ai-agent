@@ -1,5 +1,13 @@
 # Orbit — Android AI Agent
 
+## 0.2.14 — Hediye alma ile göndermeyi ayırma
+
+[Orbit0.2.14 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.14/Orbit-debug.apk)
+
+0.2.13 ödül denemesi `Hediye` mağazasına ve kostüm gönderme/alıcı penceresine girdi. Ajan durduruldu. Bu sürümde belirsiz `Hediye/Gift` düğmesi ödül alma izni sayılmaz; modelin aynı düğmeye `claim/navigate` demesi engeli kaldırmaz. Gönderme başlığı, alıcı formu veya hediye edilebilir elmas göstergesi tespit edilirse ekran modele gönderilmeden geri çıkılıp görev durdurulur. Yürütücü, güncel ekran ve hedefi görev kapsamıyla tekrar denetler; yerel hızlı ödül adımları da bu denetimden geçer.
+
+Açıkça alma yönündeki `Ücretsiz Hediye / Hediye Al / Claim Gift` kontrolleri, alınmış ödül sonuçları ve önceden tamamlanmış bir hediye görevinin ücretsiz toplaması korunur.187 JVM testi, derleme ve lint geçti. APK telefona kuruldu. Android çalışma zamanındaki sentetik kontrol6 riskli etiketi ve alıcı/transfer bağlamını reddetti, açık alma etiketini korudu;0 ekran okuma/dokunuş/API çağrısı kullandı. Bu gerçek oyun görevinin başarısı değildir. Telefon üzerinde otomatik oyun görevi yeniden başlatılmadı; ajan uygulama süreci çalışmıyor. Bütün ödüller ve genel karmaşık görevler hâlâ doğrulanmadı.
+
 ## 0.2.13 — Para yükleme yolunu engelleme
 
 [Orbit0.2.13 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.13/Orbit-debug.apk)
