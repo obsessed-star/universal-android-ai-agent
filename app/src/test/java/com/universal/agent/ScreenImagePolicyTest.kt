@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenImagePolicyTest {
+    @Test fun unlabelledGameTapNeedsFocusedImageEvenWithAFullScreenVisionDecision() {
+        val goal="Git MLBB günlük görevleri topla";val coords=JSONObject().put("x",2632).put("y",152)
+        val game=screen("Etkinlikler")
+        assertTrue(ScreenImagePolicy.focusedRewardTapRequired(goal,"tap",coords,game,false))
+        assertFalse(ScreenImagePolicy.focusedRewardTapRequired(goal,"tap",coords,game,true))
+        assertFalse(ScreenImagePolicy.focusedRewardTapRequired(goal,"inspect_navigation",JSONObject().put("corner","top_right"),game,false))
+        assertFalse(ScreenImagePolicy.focusedRewardTapRequired(goal,"tap",JSONObject().put("id","ocr.events"),game,false))
+        assertFalse(ScreenImagePolicy.focusedRewardTapRequired("Ayarları aç","tap",coords,game,false))
+        assertFalse(ScreenImagePolicy.focusedRewardTapRequired(goal,"tap",coords,game.put("observationMode","accessibility"),false))
+    }
     private fun screen(text:String)=JSONObject().put("observationMode","on-device OCR").put("nodes",JSONArray().put(
         JSONObject().put("source","ocr").put("text",text)))
     @Test fun readableCaptionsDoNotAutomaticallySpendAnotherVisionRequest() {

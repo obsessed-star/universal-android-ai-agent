@@ -89,6 +89,7 @@ object AgentController {
                     var pendingImageFrame:com.universal.agent.control.VisualTargetFrame?=null
 
                     var needsVisualRecovery=false
+                    var navigationCorner:String?=null
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
@@ -116,8 +117,11 @@ object AgentController {
                         if(taskAutoImages && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                             (!preferTextObservation || ScreenImagePolicy.automaticNeeded(screen,needsVisualRecovery)) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
-                            val captured=executor.execute("get_screen",JSONObject())
+                            val corner=navigationCorner
+                            val captured=executor.execute(if(corner==null) "get_screen" else "inspect_navigation",
+                                JSONObject().also {if(corner!=null) it.put("corner",corner)})
                             check(captured.optBoolean("ok")) {captured.optString("error","Görsel ekran yakalanamadı")}
+                            navigationCorner=null
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                             appendScreenImage(input,captured,captured.getString("image"))
                             pendingImageFrame=executor.lastImageFrame
@@ -125,6 +129,12 @@ object AgentController {
                         }
                         val decisionFrame=if(com.universal.agent.grok.GroqImageBudget.pending(input)) pendingImageFrame else service.targetFrame
                         val decisionHasImage=com.universal.agent.grok.GroqImageBudget.pending(input)
+                        val decisionFocusedImage=(0 until input.length()).any {i->
+                            val item=input.getJSONObject(i)
+                            val parts=item.optJSONArray("content")
+                            item.optJSONObject("screenGeometry")?.has("cropWidth")==true && parts!=null &&
+                                (0 until parts.length()).any {parts.getJSONObject(it).optString("type")=="input_image"}
+                        }
                         val observedState=DeviceObservation.capture(service)
                         FreeRewardGuard.annotate(command,screen)
                         memory.observe(screen)
@@ -217,6 +227,15 @@ object AgentController {
                                 com.universal.agent.control.UiElements.coordinateAnchor(screen.getJSONArray("nodes"),args.getInt("x"),args.getInt("y"))?.let {args.put("id",it.getString("id"))}
                             if(args.optString("id").isNotBlank()) {args.remove("x");args.remove("y");action.put("arguments",args.toString())}
                         }
+                        if(ScreenImagePolicy.focusedRewardTapRequired(command,name,args,screen,decisionFocusedImage)) {
+                            needsVisualRecovery=true
+                            navigationCorner=when(visualTarget?.optString("role")) {"close"->"top_right";"navigate"->"top_left";else->null}
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error",
+                                    "Full-screen unlabelled game icon taps are disabled: a guessed close icon can be an invite/friend control. No action executed. Use inspect_navigation for the actual close/back corner or inspect_target for a current observed label, then select the real control in that focused image. Never select friends or invite controls.").toString()))
+                            AgentState.log("Etiketsiz oyun simgesi için yakın inceleme gerekli; dokunuş uygulanmadı")
+                            return@repeat
+                        }
                         if(!decisionHasImage && screen.optString("observationMode")=="on-device OCR" && ScreenImagePolicy.requiresImageForAction(name,args)) {
                             needsVisualRecovery=true
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -286,6 +305,7 @@ object AgentController {
                         previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
                         if((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState)) {
                             needsVisualRecovery=true;executor.recoveryCellGuides=true
+                            if(name=="press_back") navigationCorner="top_left"
                             check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }
                             AgentState.log("Aynı ekranda aynı işlem tekrarlandı; yeniden dokunmadan alternatif plan isteniyor")
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -365,16 +385,26 @@ object AgentController {
                             memory.recordChanges(step+1,name,previousState,stateAfter)
                             AgentState.debugTaskEvidence.value=memory.context().toString()
                             val changes=DeviceObservation.changes(observedState,stateAfter)
-                            if(changesScreen && (changes.length()>0 || !ScreenConsistency.sameProgressContext(name,args,screen,after))) {
-                                // Recovery is bounded per unchanged situation, not across an entire
-                                // twenty-minute task. Read-only calls/animation do not reset it.
+                            if(changes.length()>0) AgentState.log("Cihaz değişikliği: $changes")
+                            val progressArgs=JSONObject(args.toString()).also {a->
+                                // OCR hash churn must not turn an ineffective action into progress.
+                                if(name=="tap" && observedTarget?.optString("source")=="ocr" && visualPoint!=null) {
+                                    a.remove("id");a.put("x",visualPoint.first).put("y",visualPoint.second)
+                                }
+                            }
+                            if(changesScreen && (changes.length()>0 || !ScreenConsistency.sameProgressContext(name,progressArgs,screen,after))) {
+                                // Reset only on observed progress, including after OCR ID churn.
                                 replans=0;unsupportedCompletions=0
                             }
-                            if(changes.length()>0) AgentState.log("Cihaz değişikliği: $changes")
                             result.put("nextPackage",after.optString("package"))
-                                .put("screenChanged",ScreenConsistency.actionSignature(name,args,screen) != ScreenConsistency.actionSignature(name,args,after))
+                                .put("screenChanged",!ScreenConsistency.sameProgressContext(name,progressArgs,screen,after))
                                 .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
                             if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
+                            if(needsVisualRecovery) navigationCorner=when {
+                                name=="press_back" -> "top_left"
+                                visualTarget?.optString("role")=="close" -> "top_right"
+                                else -> navigationCorner
+                            }
                             if(needsVisualRecovery && visualTarget!=null) executor.recoveryCellGuides=true
                             if(!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0)
                                 result.put("observation",if(name=="press_back") "Android Back had no visible effect. Do not repeat it. Inspect the current image for the actual on-screen parent/back arrow or close control; use its grounded target, not unrelated tabs." else "No visible/state change observed. Do not repeat this target blindly. Check actual clickable actionId, related controls, or finish if the goal is already satisfied.")

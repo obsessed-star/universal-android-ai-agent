@@ -1,5 +1,13 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev — Genel günlük görev toplama akışı (kabul testi tamamlanmadı)
+
+`Git MLBB'deki günlük görevleri topla` gibi komutlar artık ödül toplama kapsamını, bölüm keşfini ve erken başarı kontrolünü etkinleştirir. Aynı tanıma oyun adından bağımsızdır. Küçük geri/kapatma simgeleri için `inspect_navigation` köşe yakınlaştırması eklendi; bu bölgeler yalnız görüntü okumak içindir, varsayılan düğme veya dokunuş koordinatı değildir. Ajanın Durdur kontrolü görüntü yakalanırken gizlenir ve bir hareketi kapatıyorsa başka köşeye taşınır. OCR değişimleri ve etkisiz geri işlemleri daha tutarlı izlenir; ödül makbuzları kapatılmadan kaydedilir.
+
+**Bu sürüm her oyunda otomatik ödül toplama garantisi değildir.** MLBB tek komut kabul denemeleri önizleme/gezinme döngüleri, maç daveti pencereleri ve Groq kotaları nedeniyle tamamlanmadı. Son denemeden sonra cihazda `Davet atıldı. Yanıt bekleniyor.` uyarısı okundu; ödül kapsamı dışında bir davet işlemi gerçekleşmiş olabileceği için ajan durduruldu. Davet geçmişi/alıcı bağımsız doğrulanmadı. Son düzeltme Davet/Invite hedeflerini engeller ve etiketsiz oyun simgelerine tam ekran görüntüsünden doğrudan dokunmayı reddeder; yakın inceleme zorunludur. Bu son korumaların ardından canlı otomatik oyun görevi yeniden başlatılmadı.
+
+224 JVM testi, debug derlemesi ve lint geçti. Önceki 0.2.15-dev yapısı fiziksel telefona kuruldu. Son korumaları içeren 0.2.15-dev.2 kurulurken telefon ADB listesinden kayboldu; bu yapının kurulumu ve canlı davranışı doğrulanmadı. Önceki hedefli Nana denemelerinde gözlenen +590 EXP ve alınmış öğeler tek komut kabul testinin kanıtı sayılmaz. [Ayrıntılar](TEST_RESULTS.md).
+
 ## 0.2.14 — Hediye alma ile göndermeyi ayırma
 
 [Orbit0.2.14 APK indir (giriş gerekmez)](https://github.com/obsessed-star/universal-android-ai-agent-downloads/releases/download/v0.2.14/Orbit-debug.apk)

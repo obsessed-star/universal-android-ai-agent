@@ -38,7 +38,7 @@ class FreeRewardGuardTest {
         assertFalse(other.getJSONArray("nodes").getJSONObject(0).optBoolean("excludedFromRewardScope"))
     }
     @Test fun collectingRewardsDoesNotAuthorizeMessagesIncludingCannedInvitationReplies() {
-        for(label in listOf("Gönder","SEND","Paylaş","Send message")) {
+        for(label in listOf("Gönder","SEND","Paylaş","Send message","Davet Et","Davet","Invite","Invite friend")) {
             assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))
             assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",200).put("y",250),screen(label)))
         }

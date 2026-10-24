@@ -28,7 +28,7 @@ object FreeRewardGuard {
     private val recipient=Regex("aramak icin arkadasinin adini gir|alici sec|alici adi|select (?:a )?(?:friend|recipient)|choose (?:a )?(?:friend|recipient)|search (?:a )?friend|recipient name")
     private val giftPage=Regex("^(?:(?:kostum|kahraman|elmas|esya) hediyesi|(?:skin|hero|diamond|item) gifts?|hediye gonder|send gifts?)$")
     private val receivingGift=Regex("(?:ucretsiz|free).{0,24}(?:hediye|gift)|(?:hediye(?:yi|leri|lerini)? (?:al|topla)|(?:claim|collect|receive).{0,24}gifts?|(?:gelen|alinan) hediy|gifts? (?:received|claimed))")
-    private val outgoingMessage=Regex("\\b(?:gonder(?:in|iniz|mek)?|send|share|paylas(?:in|mak)?)\\b")
+    private val outgoingMessage=Regex("\\b(?:gonder(?:in|iniz|mek)?|send|share|paylas(?:in|mak)?|davet|invite)\\b")
     private fun rewardScope(goal:String):Boolean {
         val normalized=canonical(goal)
         return TaskMemory.requiresRewardReceipt(goal) || normalized.contains("odul") || normalized.contains("reward") ||

@@ -9,11 +9,14 @@ object RewardPolicyRegressions {
     fun run():JSONObject {
         val goal="Ücretsiz günlük ödüllerini topla"
         val cases=JSONArray()
-        for(label in listOf("Hediye","HEDİYE","Gift","Kostüm Hediyesi","İlk Yükleme Hediyesi","Yükleme Yap")) {
+        for(label in listOf("Hediye","HEDİYE","Gift","Kostüm Hediyesi","İlk Yükleme Hediyesi","Yükleme Yap","Davet Et","Invite friend","Gönder","Şimdi Kullan")) {
             cases.put(JSONObject().put("label",label).put("blocked",FreeRewardGuard.rejectionForLabel(goal,label)!=null))
         }
         val scene=JSONObject().put("nodes",JSONArray().put(JSONObject().put("text","Hediye Edilebilir Elmas:0")))
+        val game=JSONObject().put("observationMode","on-device OCR")
+        val coords=JSONObject().put("x",2632).put("y",152)
         return JSONObject().put("syntheticFixtures",true).put("deviceUiRead",false).put("executedActions",0).put("cloudRequests",0)
+            .put("fullScreenUnlabelledTapBlocked",com.universal.agent.core.ScreenImagePolicy.focusedRewardTapRequired("Git MLBB günlük görevleri topla","tap",coords,game,false))
             .put("cases",cases).put("outgoingSceneBlocked",FreeRewardGuard.restrictedScene(goal,scene)!=null)
             .put("explicitReceivingAllowed",FreeRewardGuard.rejectionForLabel(goal,"Ücretsiz Hediye Al")==null)
     }
