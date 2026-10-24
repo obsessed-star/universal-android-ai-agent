@@ -110,7 +110,10 @@ class AgentAccessibilityService : AccessibilityService() {
                 items.put(JSONObject().put("id", path).put("text", text).put("description", desc)
                     .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable)
                     .put("editable", node.isEditable).put("password", node.isPassword).put("scrollable", node.isScrollable)
-                    .put("checked", node.isChecked).put("bounds", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom))))
+                    .put("checked", node.isChecked).put("checkable", node.isCheckable)
+                    .put("enabled", node.isEnabled).put("selected", node.isSelected)
+                    .put("stateDescription", if(hidden) "" else node.stateDescription?.toString().orEmpty().take(160))
+                    .put("bounds", JSONArray(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom))))
                 count++
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let { walk(it, "$path.$i", depth + 1) }

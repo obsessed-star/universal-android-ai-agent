@@ -167,6 +167,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val accepted = if (id.isNotBlank()) {
                         val nodes=service.snapshot().getJSONArray("nodes")
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
+                        check(target.optBoolean("enabled",true)) {"Hedef devre dışı; dokunma uygulanmadı"}
                         val canonicalId=target.getString("id")
                         if(target.optString("source")=="ocr") {
                             val b=target.getJSONArray("bounds")
@@ -177,6 +178,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         var n = service.resolve(actualId)
                         val bounds=android.graphics.Rect().also { n.getBoundsInScreen(it) }
                         while(!n.isClickable && n.parent != null) n = n.parent
+                        check(n.isEnabled) {"Hedef kontrol devre dışı; dokunma uygulanmadı"}
                         n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
                             (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
                         }

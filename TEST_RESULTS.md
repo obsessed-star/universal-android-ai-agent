@@ -1,3 +1,10 @@
+# Geliştirme — Yerel Android kontrol durumları (24 Ekim 2026)
+
+- Kaynak gözlemi artık `enabled`, `selected`, `checkable` ve Android `stateDescription` alanlarını korur. Groq satırları devre dışı/seçili/işaretlenebilir durumlarını kısa bayraklarla taşır. OCR'da olmayan durum bilgisi uydurulmaz; özel/düzenlenebilir alanların durum metni gönderilmez.
+- Ekran ilerleme ve taze hedef karşılaştırması açık/kapalı, seçili sekme, etkinlik ve durum açıklaması değişimini kapsar. Tıklanabilir alarm saati satırları pasif durum çubuğu saati gibi karşılaştırmadan çıkarılmaz. Yerel dokunma yürütücüsü devre dışı hedef/kapsayıcıya koordinat yedeğiyle basmaz.
+- 191 JVM testi, sıfır hata/başarısızlık. Yeni regresyonlar yerel anahtar ve sekme değişimi, devre dışı hedef, alarm saati, OCR bilinmeyen durumu ve özel durum metnini kapsar. `testDebugUnitTest assembleDebug lintDebug` başarılı; son çalışma günlüğü `work/orbit-native-state-final-validation.log` (özel çalışma alanı).
+- Telefon ADB üzerinden bağlı; `pidof com.universal.agent` boş. Uygulama veya oyun görevi yeniden başlatılmadı. Bu geliştirme telefona kurulmadı ve yeni sürüm olarak yayımlanmadı; genel indirme 0.2.14 olarak kalır. Canlı oyun/diğer telefon görevleri ve tüm ödüllerin alınması halen doğrulanmamıştır.
+
 # 0.2.14 — Ödül alma / dışarı hediye gönderme ayrımı (24 Ekim 2026)
 
 - Önceki tek komutlu0.2.13 denemesi başarısız: planlayıcı `Hediye` mağazasındaki düğmeleri `Collect first Hediye reward` diye sınıflandırdı ve `Kostüm Hediyesi` alıcı penceresine girdi. Kullanıcı bildirimiyle durduruldu; tekrar hediye/onay düğmesine basılmadan geri çıkıldı. Bazı `Hediye` dokunuşları bildirim öncesinde gerçekleşmişti; gönderim geçmişi bağımsız denetlenmedi, hiçbir hediye gönderilmediği garantisi verilmez. Bu deneme bütün ödüllerin toplandığına kanıt değildir.

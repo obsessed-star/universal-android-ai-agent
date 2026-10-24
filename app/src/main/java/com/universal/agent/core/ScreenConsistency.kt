@@ -63,7 +63,8 @@ object ScreenConsistency {
                 val a=old.getJSONArray("bounds");val b=current.getJSONArray("bounds")
                 return (0..3).all { kotlin.math.abs(a.getInt(it)-b.getInt(it))<=12 }
             }
-            return listOf("text", "description", "viewId", "bounds", "editable", "clickable", "actionId").all { old.opt(it)?.toString() == current.opt(it)?.toString() }
+            return listOf("text", "description", "viewId", "bounds", "editable", "clickable", "actionId",
+                "checked", "checkable", "enabled", "selected", "stateDescription").all { old.opt(it)?.toString() == current.opt(it)?.toString() }
         }
         return signature(before) == signature(after)
     }
@@ -71,8 +72,10 @@ object ScreenConsistency {
     fun signature(screen: JSONObject): String {
         val nodes=screen.getJSONArray("nodes")
         return screen.getString("package") + (0 until nodes.length()).map { nodes.getJSONObject(it) }
-            .filterNot { it.optString("text").matches(Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")) }
+            .filterNot { it.optString("text").matches(Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")) &&
+                !it.optBoolean("clickable") && !it.optBoolean("checkable") && !it.optBoolean("editable") }
             .filterNot {performanceOverlay(it)}
-            .joinToString { listOf(it.optString("id"),it.optString("text"),it.optString("description"),it.optJSONArray("bounds"),it.optBoolean("clickable")).toString() }
+            .joinToString { node -> listOf("id","text","description","bounds","clickable","checked","checkable","enabled","selected","stateDescription")
+                .map {node.opt(it)?.toString()}.toString() }
     }
 }
