@@ -17,6 +17,20 @@ object DeviceObservation {
         runCatching { WallpaperManager.getInstance(context).getWallpaperId(WallpaperManager.FLAG_LOCK) }.onSuccess { out.put("lockWallpaperId",it) }
         runCatching { context.getSystemService(AudioManager::class.java) }.onSuccess { audio ->
             out.put("mediaVolume",audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("ringerMode",audio.ringerMode)
+            listOf("alarm" to AudioManager.STREAM_ALARM,"ring" to AudioManager.STREAM_RING,
+                "notification" to AudioManager.STREAM_NOTIFICATION,"media" to AudioManager.STREAM_MUSIC).forEach { (name,stream) ->
+                out.put(name+"Volume",audio.getStreamVolume(stream)).put(name+"VolumeMax",audio.getStreamMaxVolume(stream))
+                    .put(name+"Muted",audio.isStreamMute(stream))
+            }
+        }
+        // Read-only independent outcomes for alarm/ringtone UI tasks. No alarm is created here.
+        runCatching { context.getSystemService(android.app.AlarmManager::class.java).nextAlarmClock?.triggerTime ?: 0L }
+            .onSuccess {out.put("nextAlarmAt",it)}
+        listOf("alarmTone" to android.media.RingtoneManager.TYPE_ALARM,
+            "ringTone" to android.media.RingtoneManager.TYPE_RINGTONE,
+            "notificationTone" to android.media.RingtoneManager.TYPE_NOTIFICATION).forEach { (name,type) ->
+            runCatching {android.media.RingtoneManager.getActualDefaultRingtoneUri(context,type)?.toString().orEmpty()}
+                .onSuccess {out.put(name,it)}
         }
     }
     fun changes(before: JSONObject, after: JSONObject): JSONObject = JSONObject().also { delta ->

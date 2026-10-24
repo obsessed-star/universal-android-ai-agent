@@ -10,6 +10,7 @@ object AgentState {
     val debugProviderError = kotlinx.coroutines.flow.MutableStateFlow("")
     val debugProviderMetrics = kotlinx.coroutines.flow.MutableStateFlow("{}")
     val debugSchemaFailure = kotlinx.coroutines.flow.MutableStateFlow("{}")
+    val debugTaskEvidence = kotlinx.coroutines.flow.MutableStateFlow("{}")
     private var journal: com.universal.agent.storage.SecureSettings? = null
     fun clearLocalState() { journal=null;history.value=emptyList();lastCommand.value="";status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="";debugSchemaFailure.value="{}" }
     fun attach(context: android.content.Context) {

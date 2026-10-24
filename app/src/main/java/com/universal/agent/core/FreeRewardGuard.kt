@@ -17,6 +17,7 @@ object FreeRewardGuard {
     private val recipient=Regex("aramak icin arkadasinin adini gir|alici sec|alici adi|select (?:a )?(?:friend|recipient)|choose (?:a )?(?:friend|recipient)|search (?:a )?friend|recipient name")
     private val giftPage=Regex("^(?:(?:kostum|kahraman|elmas|esya) hediyesi|(?:skin|hero|diamond|item) gifts?|hediye gonder|send gifts?)$")
     private val receivingGift=Regex("(?:ucretsiz|free).{0,24}(?:hediye|gift)|(?:hediye(?:yi|leri|lerini)? (?:al|topla)|(?:claim|collect|receive).{0,24}gifts?|(?:gelen|alinan) hediy|gifts? (?:received|claimed))")
+    private val outgoingMessage=Regex("\\b(?:gonder(?:in|iniz|mek)?|send|share|paylas(?:in|mak)?)\\b")
     private fun rewardScope(goal:String):Boolean {
         val normalized=canonical(goal)
         return normalized.contains("odul") || normalized.contains("reward") ||
@@ -53,6 +54,8 @@ object FreeRewardGuard {
         if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
         val nodes=screen.getJSONArray("nodes")
         val labels=labels(screen)
+        if(labels.any {it in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")})
+            return "Invitation reply composer is outside reward collection. Use press_back to close it without selecting or sending a message."
         val targets=if(name=="tap_sequence") {
             val ids=args.optJSONArray("ids") ?: return null
             (0 until ids.length()).mapNotNull {UiElements.find(nodes,ids.optString(it))}
@@ -65,11 +68,11 @@ object FreeRewardGuard {
             }
         }
         return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->
-                spending.containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
+                spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
                     (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)})
             }})
-            "Free reward collection does not authorize sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Hediye/Gift alone does NOT mean receive. Do not try another item/recipient or relabel it as a reward. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
+            "Free reward collection does not authorize messages/sharing, sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Close invitation/reply dialogs with press_back without selecting or sending replies. Hediye/Gift alone does NOT mean receive. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
         else null
     }
 }

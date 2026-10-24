@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun collectingRewardsDoesNotAuthorizeMessagesIncludingCannedInvitationReplies() {
+        for(label in listOf("Gönder","SEND","Paylaş","Send message")) {
+            assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))
+            assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",200).put("y",250),screen(label)))
+        }
+        val reply=screen("Bekle, ben davet edeyim.")
+        reply.getJSONArray("nodes").put(JSONObject().put("id","title").put("text","Ret Nedeni"))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),reply))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),reply))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen("Hepsini Al")))
+    }
     @Test fun observedRechargeGiftPathAndRealMoneyPricesAreBlockedBeforeNavigation() {
         for(label in listOf("ilk Yükleme Hediyesi","Yükleme Yap","YÜKLEME","Ilk Yukleme Hediyesi","First Top-Up Gift","Recharge reward","Abone Ol","₺155,99","155,99 TL","$9.99"))
             assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))

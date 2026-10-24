@@ -42,7 +42,7 @@ object ToolCatalog {
         ToolDef("wait", "Only when loading is still visible after the automatic local settle check. 80-10000 milliseconds; prefer short80-250ms checks unless a longer wait is visibly needed.",mapOf("milliseconds" to "integer")),
         ToolDef("launch_app", "Launch an installed launchable package.", mapOf("package" to "string")),
         ToolDef("list_installed_apps", "Find launchable apps. Use a short query from the requested app name to avoid a large app inventory. Empty query lists all launchable apps.",mapOf("query" to "string"),emptyList()),
-        ToolDef("open_settings", "Open settings category: general, bluetooth, wifi, display, storage, apps.", mapOf("section" to "string")),
+        ToolDef("open_settings", "Open settings category: general, bluetooth, wifi, display, sound, storage, apps. Sound includes media/ring/alarm volume and default tones.", mapOf("section" to "string")),
         ToolDef("create_document", "Create a NEW UTF-8 text document in user-selected SAF folder; verify readback. No overwrite.", mapOf("name" to "string", "text" to "string")),
         ToolDef("save_file", "Save a NEW text file into selected SAF folder; no arbitrary paths or overwrite.", mapOf("name" to "string", "text" to "string")),
         ToolDef("list_files", "List files in user-selected SAF folder. Optional name filter.", mapOf("query" to "string"), emptyList()),

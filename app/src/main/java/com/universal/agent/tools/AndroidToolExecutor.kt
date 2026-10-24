@@ -219,6 +219,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val action = when(args.getString("section")) {
                         "general" -> Settings.ACTION_SETTINGS; "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
                         "wifi" -> Settings.ACTION_WIFI_SETTINGS; "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                        "sound" -> Settings.ACTION_SOUND_SETTINGS
                         "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS; "apps" -> Settings.ACTION_APPLICATION_SETTINGS
                         else -> error("Desteklenmeyen ayarlar bölümü")
                     }
