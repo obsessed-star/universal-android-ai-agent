@@ -9,6 +9,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenProgressTest {
+    @Test fun movablePerformanceOverlayIsNotACounterChange() {
+        val before=screen("12:01","Hepsini Al","game").put("windowId",7).put("observationMode","on-device OCR")
+        before.getJSONArray("nodes").put(JSONObject().put("id","fps").put("source","ocr")
+            .put("text","G 144FPS").put("bounds",JSONArray(listOf(614,287,714,313))))
+        val after=JSONObject(before.toString())
+        after.getJSONArray("nodes").getJSONObject(2).put("text","G 120FPS")
+        assertEquals(ScreenConsistency.signature(before),ScreenConsistency.signature(after))
+        assertTrue(ScreenConsistency.sameProgressContext("tap",JSONObject().put("x",2).put("y",3),before,after))
+        after.getJSONArray("nodes").put(JSONObject().put("id","reward").put("text","560"))
+        assertFalse(ScreenConsistency.sameProgressContext("tap",JSONObject().put("x",2).put("y",3),before,after))
+    }
     @Test fun readOnlyCaptureSurvivesAnimatedOcrButNeverAnotherWindow() {
         val before=JSONObject().put("package","game").put("windowId",3).put("nodes",org.json.JSONArray())
         val after=JSONObject(before.toString()).put("nodes",org.json.JSONArray().put(JSONObject().put("text","animation")))

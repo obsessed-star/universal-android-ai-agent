@@ -84,8 +84,8 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     private fun applicationRoot(): AccessibilityNodeInfo {
         val appWindow = foregroundWindow()
-        val root = appWindow?.root ?: rootInActiveWindow ?: error("Ekran ağacı erişilebilir değil.")
-        check(root.refresh()) { "Etkin pencere artık erişilebilir değil" }
+        val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("Ekran ağacı erişilebilir değil.")
+        if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("Etkin pencere artık erişilebilir değil")
         check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
         return root
     }
@@ -163,7 +163,8 @@ class AgentAccessibilityService : AccessibilityService() {
             // A transient OCR miss exposes no targets, but may be retried locally before expiry.
         } else focusedTextRegion=null
         val current=snapshot()
-        check(current.optString("package")==initial.optString("package") && current.optInt("windowId")==initial.optInt("windowId")) { "Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı" }
+        if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
+            throw com.universal.agent.core.ScreenUnavailableException("Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı")
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
             .put("width",width).put("height",height).put("nodes",recognized)

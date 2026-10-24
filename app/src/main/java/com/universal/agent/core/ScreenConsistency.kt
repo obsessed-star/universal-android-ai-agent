@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 object ScreenConsistency {
     private fun performanceOverlay(node:JSONObject)=node.optString("source")=="ocr" &&
-        (node.optJSONArray("bounds")?.optInt(1,Int.MAX_VALUE) ?: Int.MAX_VALUE)<80 && node.optString("text").contains("fps",true)
+        Regex("^(?:[\\p{L}\\p{So}]\\s*)?[0-9]{1,3}\\s*fps(?:\\s+new)?$",RegexOption.IGNORE_CASE)
+            .matches(node.optString("text").trim())
     /** OCR jitter must not make an unchanged menu look like progress after a tap. */
     fun sameProgressContext(name:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId",-1)!=after.optInt("windowId",-1)) return false

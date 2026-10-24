@@ -6,14 +6,24 @@ import org.json.JSONObject
 object ScreenSettler {
     suspend fun await(previous:JSONObject?,read:suspend ()->JSONObject,pause:suspend (Long)->Unit,clock:()->Long):JSONObject {
         val started=clock()
-        var last=read()
+        suspend fun fresh():JSONObject {
+            val deadline=clock()+3000
+            while(true) {
+                try { return read() }
+                catch(e:ScreenUnavailableException) {
+                    if(clock()>=deadline) throw e
+                    pause(80)
+                }
+            }
+        }
+        var last=fresh()
         if(previous==null) return last
         val baseline=ScreenConsistency.signature(previous)
         var signature=ScreenConsistency.signature(last)
         var changed=signature!=baseline
         while(clock()-started<1200) {
             pause(80)
-            val current=read()
+            val current=fresh()
             val next=ScreenConsistency.signature(current)
             changed=changed || next!=baseline
             val nodes=current.optJSONArray("nodes")

@@ -8,6 +8,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenSettlerTest {
+    @Test fun missingRootDuringAppLaunchIsReadAgainWithoutRepeatingTheAction()=runBlocking {
+        var time=0L; var reads=0
+        val result=ScreenSettler.await(null,{
+            reads++
+            if(time<240) throw com.universal.agent.core.ScreenUnavailableException("transition")
+            screen("Game lobby")
+        },{time+=it},{time})
+        assertEquals(240L,time)
+        assertEquals(4,reads)
+        assertEquals("Game lobby",result.getJSONArray("nodes").getJSONObject(0).getString("text"))
+    }
+    @Test fun persistentlyUnavailableRootStopsWithinThreeSeconds()=runBlocking {
+        var time=0L
+        try {
+            ScreenSettler.await(null,{throw com.universal.agent.core.ScreenUnavailableException("gone")},{time+=it},{time})
+            fail("Must report missing observation")
+        } catch(_:com.universal.agent.core.ScreenUnavailableException) { assertTrue(time in 3000L..3080L) }
+    }
+    @Test fun lockOrProtectedScreenErrorsAreNeverRetried()=runBlocking {
+        var sleeps=0
+        try {
+            ScreenSettler.await(null,{throw IllegalStateException("Telefon kilitli")},{sleeps++},{0L})
+            fail("Must preserve the protection error")
+        } catch(e:IllegalStateException) { assertEquals("Telefon kilitli",e.message) }
+        assertEquals(0,sleeps)
+    }
+    @Test fun cancellationIsNotConvertedToAWindowRetry()=runBlocking {
+        var sleeps=0
+        try {
+            ScreenSettler.await(null,{throw kotlinx.coroutines.CancellationException("stop")},{sleeps++},{0L})
+            fail("Must stop")
+        } catch(_:kotlinx.coroutines.CancellationException) { assertEquals(0,sleeps) }
+    }
     @Test fun shortExplicitWaitIsAllowedButNegativeAndUnboundedWaitsAreRejected() {
         com.universal.agent.tools.ToolCatalog.validate("wait",JSONObject().put("milliseconds",80))
         for(value in listOf(-1,0,79,10001)) assertThrows(IllegalArgumentException::class.java) {

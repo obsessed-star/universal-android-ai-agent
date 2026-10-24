@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun animatedArtAndOcrNoiseCannotRearmAnAlreadyAttemptedBulkClaim() {
+        val actions=LocalRewardActions()
+        val first=screen("Düzenli Görevler","Günlük 1/1","Hepsini AI","Layla'nın Ücretsiz Kostümü","26g 15sa","560")
+        assertNotNull(actions.candidate(goal,first))
+        actions.markAttempt(first)
+        // Real-device regression: all checkmarks were already claimed; artwork OCR changed
+        // every frame and the old whole-screen key tapped a disabled Claim All repeatedly.
+        for(noise in listOf("WÜcretsiz Kostüma","Vücretsiz Yeni Kostun","Klasik Sıralı 1.000")) {
+            val next=screen("Düzenli Görevler","Günlük 1/1","Hepsini Al",noise,"26g 14sa","560")
+            assertNull(actions.candidate(goal,next))
+        }
+    }
     private val goal="Mobile Legends günlük ödüllerini topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","game").put("windowId",7)
         .put("nodes",JSONArray(labels.mapIndexed {i,s->JSONObject().put("id","row$i").put("text",s)

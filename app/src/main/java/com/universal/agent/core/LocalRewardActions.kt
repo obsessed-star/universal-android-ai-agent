@@ -35,7 +35,12 @@ class LocalRewardActions {
     private fun identity(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: JSONArray()
         val labels=(0 until nodes.length()).map {label(nodes.getJSONObject(it))}
-        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+labels.filter {it.length>=8 && !it.contains("fps")}.sorted().joinToString("|")
+        // OCR jitter in artwork, timers and task descriptions must not re-arm a bulk tap.
+        // One shortcut per app/window/panel caption is deliberately conservative: another
+        // event with the same caption goes back to the planner with its current image.
+        val panel=labels.filter {taskPanel.matches(it)}.sorted().joinToString("|")
+        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+
+            if(panel.isNotBlank()) "bulk/$panel" else "receipt"
     }
     companion object {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
