@@ -26,10 +26,21 @@ object ScreenConsistency {
         }
         val old=labels(before);val current=labels(after)
         if(old.isEmpty() || current.isEmpty()) return false
-        // Changed counters may be real reward/setting outcomes, never suppress them.
-        val changed=(old-current)+(current-old)
-        if(changed.any {it.any(Char::isDigit)}) return false
-        return old.intersect(current).size.toDouble()/old.union(current).size>=0.85
+        // OCR can corrupt artwork words around an unchanged number, or append a stray
+        // digit to a timer. Compare actual counter values/context, not "any changed line
+        // containing a digit" (which re-armed disabled buttons on the real game screen).
+        val number=Regex("[0-9]+(?:[.,][0-9]+)*")
+        fun counters(values:Set<String>)=values.filter {it.matches(Regex("[0-9]+(?:[.,][0-9]+)*"))}.toSet() +
+            values.flatMap {Regex("[0-9]+\\s*/\\s*[0-9]+").findAll(it).map {m->m.value.replace(" ","")}.toList()}
+        if(counters(old)!=counters(current)) return false
+        fun contextual(values:Set<String>)=values.filter {number.containsMatchIn(it)}.associateBy {number.replace(it,"#")}
+        val oldContexts=contextual(old);val newContexts=contextual(current)
+        if(oldContexts.keys.intersect(newContexts.keys).any {key->
+            number.findAll(oldContexts.getValue(key)).map {it.value}.toList()!=number.findAll(newContexts.getValue(key)).map {it.value}.toList()
+        }) return false
+        val receipt=Regex("alınan ödül|tebrikler|rewards? (?:received|claimed|obtained)",RegexOption.IGNORE_CASE)
+        if(old.filter {receipt.containsMatchIn(it)}.toSet()!=current.filter {receipt.containsMatchIn(it)}.toSet()) return false
+        return old.intersect(current).size.toDouble()/old.union(current).size>=0.75
     }
     /** Detect a stuck scroll in its own pane; animations elsewhere are not progress. */
     fun actionSignature(name:String,args:JSONObject,screen:JSONObject):String {

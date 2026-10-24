@@ -5,6 +5,9 @@ import org.json.JSONObject
 
 /** Prefer a uniquely observed navigation caption over the model's inferred position. */
 object TapGrounding {
+    // Comparison only: neither the observed selector nor user text is transliterated.
+    private fun caption(value:String)=java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").replace('ı','i')
     fun preferObservedText(args:JSONObject,targets:JSONArray?,screen:JSONObject):JSONObject {
         val copy=JSONObject(args.toString())
         if(targets==null) return copy
@@ -20,7 +23,7 @@ object TapGrounding {
         if(label.isBlank()) return copy
         val nodes=screen.optJSONArray("nodes") ?: return copy
         val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
-            it.optString("source")=="ocr" && it.optString("text").trim().equals(label,true) &&
+            it.optString("source")=="ocr" && caption(it.optString("text"))==caption(label) &&
                 !it.optBoolean("password") && !it.optBoolean("editable") && it.optBoolean("enabled",true)
         }
         val actual=matches.singleOrNull() ?: return copy

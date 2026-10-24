@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TapGroundingTest {
+    @Test fun unaccentedVisionCaptionMapsToUniqueActualTurkishNavigationRow() {
+        val targets=target();targets.getJSONObject(0).put("label","Magaza")
+        val screen=screen();screen.getJSONArray("nodes").getJSONObject(0).put("text","Mağaza")
+        val args=JSONObject().put("id","visual.1")
+        assertEquals("ocr.git.0",TapGrounding.preferObservedText(args,targets,screen).getString("id"))
+        assertEquals("Mağaza",screen.getJSONArray("nodes").getJSONObject(0).getString("text"))
+        screen.getJSONArray("nodes").put(node().put("id","other").put("text","Magaza"))
+        assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,screen).toString())
+        targets.getJSONObject(0).put("role","claim")
+        assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,screen).toString())
+    }
     private fun target(role:String="navigate")=JSONArray().put(JSONObject().put("id","visual.1").put("label","Git").put("role",role).put("x",2226).put("y",470))
     private fun node()=JSONObject().put("id","ocr.git.0").put("text","Git").put("source","ocr")
     private fun screen()=JSONObject().put("nodes",JSONArray().put(node()))

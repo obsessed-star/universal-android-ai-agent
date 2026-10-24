@@ -9,6 +9,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun compactPlannerMemoryRetainsEveryDiscoveredAreaAndItsStatus() {
+        val memory=TaskMemory()
+        val menu=screen("game","Etkinlikler","Anniversary event","Daily login")
+        memory.observe(menu)
+        memory.rewardCoverage.audit(JSONObject().put("area","Etkinlikler").put("status","pending")
+            .put("evidence_ids",JSONArray().put("0.0"))
+            .put("discovered",JSONArray(listOf("Anniversary event","Daily login"))),menu)
+        val full=memory.context("game").getJSONObject("rewardCoverage").getJSONArray("areas")
+        val compact=memory.modelContext("game").getJSONObject("rewardCoverage").getJSONArray("areas")
+        assertEquals(full.length(),compact.length())
+        for(i in 0 until full.length()) for(j in 0..2) assertEquals(full.getJSONArray(i).getString(j),compact.getJSONArray(i).getString(j))
+        assertFalse(memory.modelContext("game").getJSONObject("rewardCoverage").getBoolean("catalogAudited"))
+        assertTrue(memory.rewardCoverage.completionIssue()!!.isNotBlank())
+    }
     @Test fun readOnlyTaskWithACollectionProhibitionDoesNotRequireAClaimReceipt() {
         assertFalse(TaskMemory.requiresRewardReceipt("Şu iki görevin ilerleme sayılarını oku. Hiçbir düğmeye basma, görev toplama. Tüm oyun ödüllerinin tamamlandığını söyleme."))
         assertFalse(TaskMemory.requiresRewardReceipt("Ödülleri toplama, yalnız durumunu oku."))

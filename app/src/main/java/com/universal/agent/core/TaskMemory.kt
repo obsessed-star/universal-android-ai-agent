@@ -73,6 +73,22 @@ class TaskMemory {
         .put("observedRewardDetails",JSONArray(rewardDetails.values.toList()))
         .put("rewardCoverage",rewardCoverage.context())
     fun hasRewardReceipt()=rewardReceipts.isNotEmpty()
+    /** Keep the full audit on device; omit duplicate old-screen prose from every request.
+     * Every discovered area and status remains in the planner's frontier. */
+    fun modelContext(currentPackage:String):JSONObject=context(currentPackage).also { out ->
+        val previous=out.getJSONArray("lastObservedApps")
+        for(i in 0 until previous.length()) {
+            val app=previous.getJSONObject(i)
+            val texts=app.getJSONArray("observedText")
+            app.put("observedText",JSONArray((0 until minOf(texts.length(),8)).map {texts.getString(it).take(80)}))
+        }
+        val coverage=out.getJSONObject("rewardCoverage")
+        val rows=coverage.getJSONArray("areas")
+        coverage.put("columns",JSONArray(listOf("package","area","status")))
+        coverage.put("areas",JSONArray((0 until rows.length()).map {i->rows.getJSONArray(i).let {row->
+            JSONArray().put(row.getString(0)).put(row.getString(1)).put(row.getString(2))
+        }}))
+    }
     companion object {
         fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) &&
             Regex("günlük|daily|tüm|bütün|hepsi|all|ödüller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)

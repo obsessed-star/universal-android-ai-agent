@@ -128,7 +128,7 @@ object AgentController {
                         memory.observe(screen)
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
-                            .put("taskMemory",memory.context(screen.getString("package")))
+                            .put("taskMemory",memory.modelContext(screen.getString("package")))
                         input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n$screen"))
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
                         val imagesEnabled=settings.imageConsent && ProviderFactory.visionSupported(settings)

@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenProgressTest {
+    @Test fun realPhoneArtworkJitterDoesNotRearmDisabledClaimAll() {
+        val before=JSONObject(javaClass.getResource("/screen-jitter/still-a.json")!!.readText())
+        val after=JSONObject(javaClass.getResource("/screen-jitter/still-b.json")!!.readText())
+        val args=JSONObject().put("id","ocr.230309c4.0")
+        assertTrue(ScreenConsistency.sameProgressContext("tap",args,before,after))
+        val ineffective=com.universal.agent.core.IneffectiveActions()
+        ineffective.record("tap",args,before,after,JSONObject(),JSONObject())
+        assertTrue(ineffective.repeated("tap",args,after,JSONObject()))
+        val nodes=after.getJSONArray("nodes")
+        (0 until nodes.length()).map {nodes.getJSONObject(it)}.first {it.optString("text")=="560"}.put("text","600")
+        assertFalse(ineffective.repeated("tap",args,after,JSONObject()))
+    }
     @Test fun movablePerformanceOverlayIsNotACounterChange() {
         val before=screen("12:01","Hepsini Al","game").put("windowId",7).put("observationMode","on-device OCR")
         before.getJSONArray("nodes").put(JSONObject().put("id","fps").put("source","ocr")
@@ -111,6 +123,6 @@ class ScreenProgressTest {
             input.put(JSONObject().put("type","function_call_output").put("call_id","c$i").put("output",JSONObject().put("ok",i<2).toString()))
         }
         val content=GroqProtocol.messages(input,"").getJSONObject(1).getString("content")
-        assertTrue(content.endsWith("[\"swipe\",\"swipe\"]"));assertFalse(content.contains("\"tap\""))
+        assertTrue(content.endsWith("[\"swipe ×2\"]"));assertFalse(content.contains("\"tap\""))
     }
 }

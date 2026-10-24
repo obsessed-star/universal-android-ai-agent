@@ -288,7 +288,7 @@ class GroqProvider(
                                 .put("tokenReset",response.header("x-ratelimit-reset-tokens").orEmpty()).toString()
                         }
                         if(!response.isSuccessful) {
-                            if(response.code==400 || response.code==429) {
+                            if(response.code==400 || response.code==413 || response.code==429) {
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
                                 val detail=error?.optString("message").orEmpty()
                                 com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
@@ -326,7 +326,7 @@ class GroqProvider(
                 code in setOf("model_not_found", "model_decommissioned") -> "Model bulunamadı veya kullanım dışı. Modelleri getir ile güncel bir model seçin."
                 status == 401 -> "Groq anahtarı geçersiz. console.groq.com anahtarını kontrol edin."
                 status == 403 -> "Groq hesabında bu model için erişim izni yok."
-                status == 413 -> "İstek Groq token/boyut sınırını aştı. Görevi kısaltın; görüntüyü kapatın."
+                status == 413 -> "Görev bağlamı Groq tek istek token/boyut sınırını aştı; bu yanıttan telefon işlemi uygulanmadı."
                 status == 429 -> "Groq kota veya hız sınırı doldu. Görev durdu; otomatik tekrar yapılmadı."
                 status == 402 -> "Groq bakiye/plan sınırı. Görev durdu; ücretli plana geçilmedi."
                 status in 500..599 -> "Groq servisi geçici olarak kullanılamıyor."

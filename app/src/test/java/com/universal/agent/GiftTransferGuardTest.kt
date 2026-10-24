@@ -46,6 +46,8 @@ class GiftTransferGuardTest {
         val mission=screen("Düzenli Görevler","Bir arkadaşına hediye gönder 1/1","Hepsini Al")
         assertNull(FreeRewardGuard.restrictedScene(goal,mission))
         assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","n2"),mission))
+        assertNull(LocalRewardActions().candidate(goal,mission)) // OCR has no enabled state.
+        mission.getJSONArray("nodes").getJSONObject(2).put("source","native").put("clickable",true).put("enabled",true)
         assertNotNull(LocalRewardActions().candidate(goal,mission))
     }
     @Test fun localShortcutsCannotTouchDimmedCollectControlsBehindOutgoingDialog() {

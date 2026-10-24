@@ -24,7 +24,10 @@ class LocalRewardActions {
             val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
             current!=null && total!=null && total>0 && current==total
         }}) return null
-        val button=nodes.singleOrNull {label(it) in bulk && it.optBoolean("enabled",true)} ?: return null
+        // OCR supplies no enabled/claimed state; a completed fraction can already have
+        // a checkmark. Leave visual Claim All controls to the image-grounded planner.
+        val button=nodes.singleOrNull {label(it) in bulk && it.optString("source")!="ocr" &&
+            it.optBoolean("clickable") && it.optBoolean("enabled",true)} ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null

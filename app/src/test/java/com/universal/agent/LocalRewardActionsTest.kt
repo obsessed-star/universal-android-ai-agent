@@ -7,6 +7,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun ocrFractionCannotProveAGameClaimButtonIsEnabled() {
+        val s=screen("Düzenli Görevler","Günlük 1/1","Hepsini Al")
+        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").remove("enabled")
+        assertNull(LocalRewardActions().candidate(goal,s))
+    }
     @Test fun animatedArtAndOcrNoiseCannotRearmAnAlreadyAttemptedBulkClaim() {
         val actions=LocalRewardActions()
         val first=screen("Düzenli Görevler","Günlük 1/1","Hepsini AI","Layla'nın Ücretsiz Kostümü","26g 15sa","560")
@@ -22,7 +27,7 @@ class LocalRewardActionsTest {
     private val goal="Mobile Legends günlük ödüllerini topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","game").put("windowId",7)
         .put("nodes",JSONArray(labels.mapIndexed {i,s->JSONObject().put("id","row$i").put("text",s)
-            .put("source","ocr").put("bounds",JSONArray(listOf(50,100+i*50,150,140+i*50)))}))
+            .put("source","native").put("clickable",true).put("bounds",JSONArray(listOf(50,100+i*50,150,140+i*50)))}))
     @Test fun uniqueExplicitTaskClaimWithCompletedCounterIsEligible() {
         val actions=LocalRewardActions()
         assertEquals("row2",actions.candidate(goal,screen("Düzenli Görevler","Haftalık 5/5","Hepsini Al"))!!.getString("id"))
