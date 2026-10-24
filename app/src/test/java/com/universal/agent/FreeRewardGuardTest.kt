@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun dailyTasksShorthandKeepsSpendingAndMessagesOutsideCollection() {
+        val command="Git MLBB'deki günlük görevleri topla"
+        for(label in listOf("Satın Al","Gönder","Maç Başlat","Takas"))
+            assertNotNull(label,FreeRewardGuard.rejection(command,"tap",JSONObject().put("id","target"),screen(label)))
+        assertNull(FreeRewardGuard.rejection(command,"tap",JSONObject().put("id","target"),screen("Hepsini Al")))
+    }
+    @Test fun collectionCanAcknowledgeAReceiptButCannotConsumeItsItems() {
+        for(label in listOf("Şimdi Kullan","Use Now"))
+            assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen("Tamam")))
+    }
     @Test fun bareOcrTierNumbersCannotBypassFocusedRewardIconGrounding() {
         val s=screen("22");s.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),s))

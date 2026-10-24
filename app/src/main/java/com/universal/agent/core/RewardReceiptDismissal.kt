@@ -8,7 +8,13 @@ object RewardReceiptDismissal {
     private fun normalized(value:String)=value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
     private val headings=setOf("alınan ödüller", "alınan ödül", "rewards received", "reward received", "rewards claimed", "tebrikler! bu ödülü kazandın")
     private val acknowledgements=setOf("tamam", "ok", "okay")
-    private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm|use now|şimdi kullan",RegexOption.IGNORE_CASE)
+    private val useActions=setOf("şimdi kullan","use now")
+    private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm",RegexOption.IGNORE_CASE)
+    private fun heading(value:String):Boolean {
+        if(value in headings) return true
+        val folded=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").replace('ı','i')
+        return Regex("(?<![a-z])tebrikler[!.,\\s]+bu odulu kazandin(?![a-z])").containsMatchIn(folded)
+    }
 
     fun candidate(screen:JSONObject):JSONObject? {
         if(screen.optString("package").isBlank() || screen.optString("package")=="com.universal.agent") return null
@@ -16,8 +22,9 @@ object RewardReceiptDismissal {
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val labels=nodes.map {normalized(it.optString("text").ifBlank {it.optString("description")})}
-        if(labels.none {it in headings} || labels.any {unsafe.containsMatchIn(it)}) return null
-        if(labels.none {it.isNotBlank() && it !in headings && it !in acknowledgements && !it.matches(Regex("[\\d\\s:./×x]+"))}) return null
+        if(labels.none {heading(it)} || labels.any {unsafe.containsMatchIn(it)}) return null
+        if(nodes.none {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
+                it !in acknowledgements && it !in useActions && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}) return null
         val buttons=nodes.filter {normalized(it.optString("text").ifBlank {it.optString("description")}) in acknowledgements}
         val button=buttons.singleOrNull() ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
@@ -28,6 +35,6 @@ object RewardReceiptDismissal {
 
     fun unchanged(before:JSONObject,after:JSONObject,args:JSONObject):Boolean =
         candidate(after)?.toString()==args.toString() &&
-            ScreenConsistency.signature(before)==ScreenConsistency.signature(after) &&
+            candidate(before)!=null &&
             ScreenConsistency.canExecute("tap",before,after,args)
 }

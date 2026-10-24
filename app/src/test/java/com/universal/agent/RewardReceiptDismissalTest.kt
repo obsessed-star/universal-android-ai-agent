@@ -19,8 +19,17 @@ class RewardReceiptDismissalTest {
     @Test fun previewPaymentConfirmationAndUseActionsAreNeverAcknowledged() {
         for(title in listOf("Alınacak Ödüller","Ödül Önizlemesi","Tebrikler","Emin misiniz?"))
             assertNull(RewardReceiptDismissal.candidate(screen(title,"Cam Kılıç","Tamam")))
-        for(label in listOf("Satın Al","Takas","Confirm","Şimdi Kullan"))
+        for(label in listOf("Satın Al","Takas","Confirm"))
             assertNull(RewardReceiptDismissal.candidate(screen("Alınan Ödüller","Cam Kılıç",label,"Tamam")))
+    }
+    @Test fun decoratedReceiptWithSeparateUseNowClosesOnlyTheUniqueOkDespiteHeaderJitter() {
+        val before=screen("-j Tebrikler! Bu Ödülü Kazandın j","İki Kat SP Kartı: 1 Günlük","144FPS","Tamam","Şimdi Kullan")
+        val args=RewardReceiptDismissal.candidate(before)!!
+        assertEquals("n3",args.getString("id"))
+        val after=screen("-j Tebrikler! Bu Ödülü Kazandın -","İki Kat SP Kartı: 1 Günlük","120FPS","Tamam","Şimdi Kullan")
+        assertTrue(RewardReceiptDismissal.unchanged(before,after,args))
+        assertNull(RewardReceiptDismissal.candidate(screen("Alınan Ödüller","Şimdi Kullan","Tamam")))
+        assertNull(RewardReceiptDismissal.candidate(screen("Alınan Ödüller","Cam Kılıç","Şimdi Kullan")))
     }
     @Test fun ambiguousOrSensitiveOrEmptyReceiptsStayWithPlanner() {
         assertNull(RewardReceiptDismissal.candidate(screen("Alınan Ödüller","Cam Kılıç","Tamam","Tamam")))

@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IneffectiveActionsTest {
+    @Test fun ineffectiveBackRemainsKnownAfterReadsAndExpandedPerformanceOverlayChanges() {
+        fun page(overlay:String)=screen().also {it.getJSONArray("nodes").put(JSONObject()
+            .put("id",overlay).put("source","ocr").put("text",overlay).put("bounds",JSONArray(listOf(400,270,1100,320))))}
+        val before=page("20:50 144FPS 1,65 KB/s 37% 1,3h")
+        val after=page("20:51 142FPS 0,11 KB/s 38% 1,2h")
+        val guard=IneffectiveActions()
+        guard.record("press_back",JSONObject(),before,after,state,state)
+        guard.record("get_screen",JSONObject(),after,after,state,state)
+        assertTrue(guard.repeated("press_back",JSONObject(),after,state))
+        assertFalse(guard.repeated("press_back",JSONObject(),screen(counter="30"),state))
+        assertEquals(com.universal.agent.core.ScreenConsistency.signature(before),com.universal.agent.core.ScreenConsistency.signature(after))
+    }
     @Test fun noisyFpsHeaderCannotHideAnIneffectiveActionButRewardCounterStillCanChange() {
         fun withFps(value:String,counter:String="15"):JSONObject {
             val screen=screen(counter=counter)

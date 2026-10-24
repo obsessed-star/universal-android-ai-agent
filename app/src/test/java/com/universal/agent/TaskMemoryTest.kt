@@ -9,6 +9,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun genericDailyTaskCollectionEnablesDiscoveryAcrossGameNames() {
+        listOf("Git MLBB'deki günlük görevleri topla", "Wild Rift günlük görevlerini topla",
+            "Brawl Stars günlük ödüllerimi al", "Collect daily quests in another game").forEach { goal ->
+            assertTrue(goal,TaskMemory.requiresRewardReceipt(goal))
+            assertTrue(goal,TaskMemory.requiresRewardCoverage(goal))
+        }
+        listOf("Günlük görevleri tamamlamak için maç oyna", "Görevleri toplama, durumunu oku",
+            "Read daily tasks, do not collect them").forEach { assertFalse(it,TaskMemory.requiresRewardReceipt(it)) }
+    }
     @Test fun compactPlannerMemoryRetainsEveryDiscoveredAreaAndItsStatus() {
         val memory=TaskMemory()
         val menu=screen("game","Etkinlikler","Anniversary event","Daily login")

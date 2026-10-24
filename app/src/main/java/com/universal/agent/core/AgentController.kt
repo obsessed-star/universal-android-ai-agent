@@ -76,6 +76,7 @@ object AgentController {
                     val initialState=DeviceObservation.capture(service)
                     val memory=TaskMemory()
                     val localRewards=LocalRewardActions()
+                    val interruptions=GameInterruptionDismissal()
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -98,7 +99,7 @@ object AgentController {
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
                         rejectRestrictedScreen(executor,screen,command)
-                        if(localRewards.candidate(command,screen)==null) {
+                        if(localRewards.candidate(command,screen)==null && !interruptions.candidate(command,screen)) {
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
@@ -112,7 +113,7 @@ object AgentController {
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
-                        if(taskAutoImages && screen.optString("observationMode")=="on-device OCR" &&
+                        if(taskAutoImages && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                             (!preferTextObservation || ScreenImagePolicy.automaticNeeded(screen,needsVisualRecovery)) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val captured=executor.execute("get_screen",JSONObject())
@@ -137,13 +138,15 @@ object AgentController {
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
                         val localReward=localRewards.candidate(command,screen)
-                        val response = if(localReward!=null) {
-                            localRewards.markAttempt(screen)
-                            localReward.put("task_step","Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                        val dismissInterruption=interruptions.candidate(command,screen)
+                        val response = if(localReward!=null || dismissInterruption) {
+                            if(dismissInterruption) interruptions.markAttempt(screen) else localRewards.markAttempt(screen)
+                            val localArgs=if(dismissInterruption) JSONObject() else localReward!!
+                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
-                            AgentState.log("Güncel ödül düğmesi yerel yürütülüyor • Groq isteği: 0")
+                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
-                                .put("call_id","local_reward_$step").put("name","tap").put("arguments",localReward.toString())))
+                                .put("call_id","local_reward_$step").put("name",if(dismissInterruption) "press_back" else "tap").put("arguments",localArgs.toString())))
                         } else try {
                             grok.respond(input, enabledFunctions, AgentInstructions.DEFAULT, "required")
                         }
@@ -242,7 +245,6 @@ object AgentController {
                         val visualCoordinate=visualPoint!=null &&
                             screen.optString("observationMode")=="on-device OCR" && currentScreen.optString("observationMode")=="on-device OCR" &&
                             decisionFrame?.pkg==screen.optString("package") && decisionFrame.window==screen.optInt("windowId") &&
-                            !service.stopOverlayContains(visualPoint.first,visualPoint.second) &&
                             service.targetFrame?.let {decisionFrame.matchesTarget(it,visualPoint.first,visualPoint.second)}==true
                         val consistent=ScreenConsistency.canExecute(name,screen,currentScreen,args)
                         if(!consistent && visualCoordinate && observedTarget!=null) {
@@ -283,6 +285,7 @@ object AgentController {
                         repeats = if (fingerprint == previousAction || sameVisualContext) repeats+1 else 0; previousAction = fingerprint
                         previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
                         if((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState)) {
+                            needsVisualRecovery=true;executor.recoveryCellGuides=true
                             check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }
                             AgentState.log("Aynı ekranda aynı işlem tekrarlandı; yeniden dokunmadan alternatif plan isteniyor")
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -297,7 +300,8 @@ object AgentController {
                                 .put("output",JSONObject().put("ok",false).put("error",coverageIssue).toString()))
                             return@repeat
                         }
-                        if(name=="finish_task" && args.optBoolean("verified") && TaskMemory.requiresRewardReceipt(command) && !memory.hasRewardReceipt()) {
+                        if(name=="finish_task" && args.optBoolean("verified") && TaskMemory.requiresRewardReceipt(command) && !memory.hasRewardReceipt() &&
+                            !TaskMemory.requiresRewardCoverage(command)) {
                             if(unsupportedCompletions++>=2) {AgentState.log("Tamamlanamadı: Ödülün alındığını gösteren bir sonuç gözlenmedi; başarı bildirimi reddedildi.");return@withTimeout}
                             AgentState.log("Ödül alındı kanıtı yok; modelin erken başarı bildirimi reddedildi")
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -339,6 +343,7 @@ object AgentController {
                                         (point!=null && receiptFrame!=null && service.targetFrame?.let {receiptFrame.matchesTarget(it,point.first,point.second)}==true)
                                     if(point!=null && !service.stopOverlayContains(point.first,point.second) && pixelStable &&
                                         RewardReceiptDismissal.unchanged(after,fresh,dismissal)) {
+                                        memory.observe(fresh)
                                         val acknowledgement=executor.execute("tap",dismissal)
                                         result.put("localReceiptDismissal",JSONObject().put("action",dismissal)
                                             .put("ok",acknowledgement.optBoolean("ok")).put("cloudRequests",0))
@@ -360,6 +365,11 @@ object AgentController {
                             memory.recordChanges(step+1,name,previousState,stateAfter)
                             AgentState.debugTaskEvidence.value=memory.context().toString()
                             val changes=DeviceObservation.changes(observedState,stateAfter)
+                            if(changesScreen && (changes.length()>0 || !ScreenConsistency.sameProgressContext(name,args,screen,after))) {
+                                // Recovery is bounded per unchanged situation, not across an entire
+                                // twenty-minute task. Read-only calls/animation do not reset it.
+                                replans=0;unsupportedCompletions=0
+                            }
                             if(changes.length()>0) AgentState.log("Cihaz değişikliği: $changes")
                             result.put("nextPackage",after.optString("package"))
                                 .put("screenChanged",ScreenConsistency.actionSignature(name,args,screen) != ScreenConsistency.actionSignature(name,args,after))

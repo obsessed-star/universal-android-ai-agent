@@ -98,8 +98,11 @@ class TaskMemory {
             // Android ICU rejects Java's (?U) flag. Explicit Unicode letter boundaries work on both.
             val turkishClaim=Regex("(?<![\\p{L}\\p{N}_])(?:topla|toplayın|toplayınız|toplamanı|toplamanızı|toplanmasını|toplamak|al|alın|alınız|almanı|almanızı|alınmasını|almak|alabilir)(?![\\p{L}\\p{N}_])")
             val english=normalized.replace(Regex("\\b(?:do not|don't|never)\\s+(?:collect|claim)\\b"),"")
-            return (normalized.contains("ödül") && turkishClaim.containsMatchIn(normalized)) ||
-                (normalized.contains("reward") && Regex("\\b(?:collect|claim)(?:ing)?\\b").containsMatchIn(english))
+            // Players also say "günlük görevleri topla": collecting completed
+            // task rewards is distinct from playing/completing those tasks.
+            val collectionSubject=Regex("ödül|görev|etkinlik|reward|\\b(?:daily|quests?|missions?|tasks?|events?)\\b",RegexOption.IGNORE_CASE)
+            return (collectionSubject.containsMatchIn(normalized) && turkishClaim.containsMatchIn(normalized)) ||
+                (collectionSubject.containsMatchIn(english) && Regex("\\b(?:collect|claim)(?:ing)?\\b").containsMatchIn(english))
         }
     }
 }

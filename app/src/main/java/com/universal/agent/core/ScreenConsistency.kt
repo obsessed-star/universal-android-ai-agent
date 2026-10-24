@@ -3,9 +3,14 @@ package com.universal.agent.core
 import org.json.JSONObject
 
 object ScreenConsistency {
-    private fun performanceOverlay(node:JSONObject)=node.optString("source")=="ocr" &&
-        Regex("^(?:[\\p{L}\\p{So}]\\s*)?[0-9]{1,3}\\s*fps(?:\\s+new)?$",RegexOption.IGNORE_CASE)
-            .matches(node.optString("text").trim())
+    private fun performanceOverlay(node:JSONObject):Boolean {
+        if(node.optString("source")!="ocr") return false
+        val value=node.optString("text").trim()
+        return Regex("^(?:[\\p{L}\\p{So}]\\s*)?[0-9]{1,3}\\s*fps(?:\\s+new)?$",RegexOption.IGNORE_CASE).matches(value) ||
+            (value.length<=180 && Regex("[0-9]{1,3}\\s*fps",RegexOption.IGNORE_CASE).containsMatchIn(value) &&
+                Regex("[0-9.,]+\\s*[km]b/s",RegexOption.IGNORE_CASE).containsMatchIn(value) &&
+                Regex("[0-9]{1,3}\\s*%").containsMatchIn(value))
+    }
     /** OCR jitter must not make an unchanged menu look like progress after a tap. */
     fun sameProgressContext(name:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId",-1)!=after.optInt("windowId",-1)) return false
@@ -63,7 +68,7 @@ object ScreenConsistency {
         if(before.optString("package") != after.optString("package")) return false
         if(before.optInt("windowId",-1) != after.optInt("windowId",-1)) return false
         // Scrolling a still-visible list does not rely on old row IDs or labels.
-        if(name in setOf("swipe","finish_task","press_back","get_screen","inspect_target","get_ui_hierarchy","get_screen_text","find_element","get_device_info","list_installed_apps","list_files","wait")) return true
+        if(name in setOf("swipe","finish_task","press_back","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element","get_device_info","list_installed_apps","list_files","wait")) return true
         if(name in setOf("tap", "type_text") && args.optString("id").isNotBlank()) {
             fun target(screen: JSONObject): JSONObject? {
                 return com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.getString("id"))

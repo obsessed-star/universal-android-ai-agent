@@ -10,7 +10,25 @@ class RewardCoverage {
     private val observed=linkedMapOf<String,LinkedHashSet<String>>()
     private var catalogPackage=""
     private var overflow=false
+    private fun areaCaption(label:String):Boolean {
+        val value=caption(label)
+        if(value.matches(Regex("[0-9\\s.,/()%+?-]+"))) return false
+        if(value.matches(Regex("(?:hedef|gunluk|haftalik|progress|target)\\s*[?( ]*[0-9]+\\s*/\\s*[0-9]+[)? ]*"))) return false
+        return !(value.any(Char::isDigit) && Regex("(?:mac at|giris yap|play [0-9]+ matches?|log in)[.! ]*$").containsMatchIn(value))
+    }
     private fun key(pkg:String,label:String)=pkg+"/"+label.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
+    private fun caption(value:String)=java.text.Normalizer.normalize(value.trim().lowercase(Locale.ROOT),java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trimEnd(' ','?','!','.')
+    private fun observedLabel(pkg:String,value:String,screen:JSONObject):String {
+        if(observed[pkg]?.contains(value)==true) return value
+        val nodes=screen.getJSONArray("nodes")
+        val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+            .filterNot {it.optBoolean("password") || it.optBoolean("editable")}
+            .flatMap {listOf(it.optString("text"),it.optString("description"))}.map {it.trim()}
+            .filter {it.isNotBlank() && caption(it)==caption(value) && observed[pkg]?.contains(it)==true}.distinct()
+        require(matches.size==1) {"Area name was never observed uniquely in this app: $value"}
+        return matches.single()
+    }
     private fun add(pkg:String,label:String) {
         val id=key(pkg,label)
         if(id in areas) return
@@ -38,7 +56,8 @@ class RewardCoverage {
     }
     fun audit(args:JSONObject,screen:JSONObject):JSONObject {
         val pkg=screen.getString("package")
-        val area=args.getString("area").trim()
+        val area=observedLabel(pkg,args.getString("area").trim(),screen)
+        require(areaCaption(area)) {"Use a menu/event/tab caption as area; task counters and requirement sentences belong in evidence_ids, not discovered areas"}
         val status=args.getString("status")
         require(status in setOf("pending","exhausted","conditional","blocked","catalog")) {"Invalid coverage status"}
         val evidence=args.getJSONArray("evidence_ids")
@@ -53,13 +72,10 @@ class RewardCoverage {
             evidenceText.put(text.take(160))
         }
         require(evidenceText.length()>0) {"Coverage evidence missing"}
-        require(observed[pkg]?.contains(area)==true) {"Area name was never observed in this app"}
         val discovered=args.optJSONArray("discovered") ?: JSONArray()
-        for(i in 0 until discovered.length()) {
-            val label=discovered.getString(i).trim()
-            require(observed[pkg]?.contains(label)==true) {"Discovered area was never observed: $label"}
-        }
-        for(i in 0 until discovered.length()) add(pkg,discovered.getString(i).trim())
+        val discoveredLabels=(0 until discovered.length()).map {observedLabel(pkg,discovered.getString(it).trim(),screen)}
+        require(discoveredLabels.all {areaCaption(it)}) {"Discovered areas must be menu/event/tab captions; put task counters and conditions in evidence_ids"}
+        discoveredLabels.forEach {add(pkg,it)}
         if(status=="catalog") {
             require(areas.values.any {it.getString("package")==pkg}) {"Discover and audit reward areas before closing the catalog"}
             catalogPackage=pkg

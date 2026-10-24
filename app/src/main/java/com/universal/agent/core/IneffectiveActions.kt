@@ -26,6 +26,7 @@ class IneffectiveActions {
     }
 
     private fun point(name:String,args:JSONObject,screen:JSONObject):List<Int>? {
+        if(name=="press_back") return listOf(-1,-1)
         if(name=="swipe") return listOf("x","y","endX","endY").map {if(args.has(it)) args.getInt(it) else return null}
         if(name!="tap") return null
         if(args.optString("id").isNotBlank()) {
@@ -35,7 +36,8 @@ class IneffectiveActions {
         return if(args.has("x") && args.has("y")) listOf(args.getInt("x"),args.getInt("y")) else null
     }
 
-    private fun coordinateArgs(name:String,point:List<Int>)=JSONObject().put("x",point[0]).put("y",point[1]).also {
+    private fun coordinateArgs(name:String,point:List<Int>)=JSONObject().also {
+        if(name!="press_back") it.put("x",point[0]).put("y",point[1])
         if(name=="swipe") it.put("endX",point[2]).put("endY",point[3])
     }
 }

@@ -31,7 +31,7 @@ object FreeRewardGuard {
     private val outgoingMessage=Regex("\\b(?:gonder(?:in|iniz|mek)?|send|share|paylas(?:in|mak)?)\\b")
     private fun rewardScope(goal:String):Boolean {
         val normalized=canonical(goal)
-        return normalized.contains("odul") || normalized.contains("reward") ||
+        return TaskMemory.requiresRewardReceipt(goal) || normalized.contains("odul") || normalized.contains("reward") ||
             ((normalized.contains("hediye") || normalized.contains("gift")) && Regex("\\b(?:topla|al|collect|claim)\\b").containsMatchIn(normalized)) ||
             (normalized.contains("ucretsiz") && normalized.contains("sandik"))
     }
@@ -52,7 +52,7 @@ object FreeRewardGuard {
             return "Free reward task reached a recharge/payment page. No interaction authorized. Exit with press_back; recharge gifts require spending."
         return null
     }
-    private fun gameplay(label:String)=Regex("^\\s*(?:s[ıi]ral[ıi]|ranked|klasik|classic|oyna|play|başlat|start|maç bul|find match)\\b",RegexOption.IGNORE_CASE).containsMatchIn(label) &&
+    private fun gameplay(label:String)=Regex("^\\s*(?:s[ıi]ral[ıi]|ranked|klasik|classic|oyna|play|başlat|start|maç (?:bul|başlat)|find match)\\b",RegexOption.IGNORE_CASE).containsMatchIn(label) &&
         !Regex("ödül|reward|görev|task|kılavuz|guide",RegexOption.IGNORE_CASE).containsMatchIn(label)
     fun rejectionForLabel(goal:String,label:String):String? {
         val screen=JSONObject().put("nodes",org.json.JSONArray().put(JSONObject().put("id","target").put("text",label)))
@@ -81,7 +81,8 @@ object FreeRewardGuard {
         if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9]+(?:[.,][0-9]+)*"))})
             return "A bare OCR tier/day/count number does not identify the reward ICON. No tap executed. Use inspect_target with this actual observed number, then select the actual icon from focused visual targets; do not tap its threshold/preview label."
         return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->
-                spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
+                spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
+                    Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
                     (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)})
             }})

@@ -9,6 +9,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun unmetCountersAndMissionSentencesDoNotBecomeNewEventFrontiers() {
+        val ledger=RewardCoverage();val page=screen("Mücadele Görevleri","Hedef (13/14)","modunda 50 maç at.","22")
+        ledger.observe(page)
+        for(label in listOf("Hedef (13/14)","modunda 50 maç at.","22"))
+            assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Mücadele Görevleri","conditional",label),page)}
+        ledger.audit(audit("Mücadele Görevleri","conditional").put("evidence_ids",JSONArray().put("row1")),page)
+        assertEquals(1,ledger.context().getJSONArray("areas").length())
+        assertEquals("conditional",ledger.context().getJSONArray("areas").getJSONArray(0).getString(2))
+    }
+    @Test fun freshUniqueTitleAllowsAccentAndTrailingHelpGlyphWithoutInventingAnArea() {
+        val ledger=RewardCoverage();val page=screen("Yıldönümü Karnavalı ?")
+        ledger.observe(page)
+        val result=ledger.audit(audit("Yildonumu Karnavali","pending"),page)
+        assertEquals("Yıldönümü Karnavalı ?",result.getString("area"))
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Yildonumu Karnavali II","exhausted"),page)}
+    }
+    @Test fun normalizedTitleCollisionAndStaleEvidenceRemainRejected() {
+        val ledger=RewardCoverage();val page=screen("Çağrı","Cagri")
+        ledger.observe(page)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("cagrı","pending"),page)}
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Çağrı","exhausted").put("evidence_ids",JSONArray().put("stale")),page)}
+    }
     private fun screen(vararg labels:String)=JSONObject().put("package","game").put("nodes",JSONArray(labels.mapIndexed {i,s->
         JSONObject().put("id","row$i").put("text",s)
     }))

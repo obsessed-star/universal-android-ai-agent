@@ -45,7 +45,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         try {
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
-            if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","get_ui_hierarchy","get_screen_text","find_element")) {
+            if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element")) {
                 val current=service.snapshot()
                 com.universal.agent.security.CheckoutGuard.rejection(name,current)?.let {error(it)}
                 rewardGoal?.let {goal->com.universal.agent.core.FreeRewardGuard.rejection(goal,name,args,current)?.let {error(it)}}
@@ -83,7 +83,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     for (i in 0 until nodes.length()) { val n = nodes.getJSONObject(i); if ((n.optString("text") + n.optString("description")).contains(args.getString("text"), true)) matches.put(n) }
                     result.put("matches", matches)
                 }
-                "get_screen", "inspect_target" -> {
+                "get_screen", "inspect_target", "inspect_navigation" -> {
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
                     val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target"
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
@@ -101,7 +101,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val original = service.screenshot()
                     if(original.width!=screen.getInt("width") || original.height!=screen.getInt("height")) {original.recycle();error("Ekran yönü değişti; görüntü gönderilmedi")}
                     val bitmap = original.copy(Bitmap.Config.ARGB_8888, true); original.recycle()
-                    service.redactStopOverlay(bitmap)
                     val after=service.snapshot()
                     val afterNodes=after.getJSONArray("nodes")
                     val sensitiveLayout=(0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable")} ||
@@ -118,7 +117,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         if (node.optBoolean("editable")) { val b = node.getJSONArray("bounds"); canvas.drawRect(b.getInt(0).toFloat(), b.getInt(1).toFloat(), b.getInt(2).toFloat(), b.getInt(3).toFloat(), paint) }
                     }
                     var crop=bitmap
-                    if(requestedFocus.isNotBlank()) {
+                    val navigation=if(name=="inspect_navigation") com.universal.agent.control.NavigationCrop.bounds(args.getString("corner"),bitmap.width,bitmap.height) else null
+                    if(requestedFocus.isNotBlank() || navigation!=null) {
+                        val rectangle=if(navigation!=null) navigation else {
                         val anchor=com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
                         check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
                         val b=anchor.getJSONArray("bounds")
@@ -126,6 +127,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val x=(b.getInt(0)+b.getInt(2))/2;val y=(b.getInt(1)+b.getInt(3))/2
                         val left=(x-radius).coerceAtLeast(0);val top=(y-radius).coerceAtLeast(0)
                         val right=(x+radius).coerceAtMost(bitmap.width);val bottom=(y+radius).coerceAtMost(bitmap.height)
+                        listOf(left,top,right,bottom)
+                        }
+                        val (left,top,right,bottom)=rectangle
                         require(right>left && bottom>top)
                         crop=Bitmap.createBitmap(bitmap,left,top,right-left,bottom-top)
                         result.put("cropLeft",left).put("cropTop",top).put("cropWidth",right-left).put("cropHeight",bottom-top)

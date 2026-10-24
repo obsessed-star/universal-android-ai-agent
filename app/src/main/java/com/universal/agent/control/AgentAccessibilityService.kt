@@ -145,8 +145,7 @@ class AgentAccessibilityService : AccessibilityService() {
         // screenshot() already serializes captures and applies the platform interval.
         // A second 601ms OCR throttle needlessly delayed each fresh action check.
         val bitmap=screenshot()
-        // Do not recognize our own floating stop control as a button in the target app.
-        redactStopOverlay(bitmap)
+        // screenshot() excludes our floating control, preserving underlying app icons.
         val width=bitmap.width;val height=bitmap.height
         val frame=visualTargetFrame(bitmap,initial.getString("package"),initial.getInt("windowId"))
         val region=focusedTextRegion
@@ -171,12 +170,6 @@ class AgentAccessibilityService : AccessibilityService() {
         visualAt=android.os.SystemClock.elapsedRealtime()
         return snapshot().put("focusedTextStatus",focusStatus)
     }
-    fun redactStopOverlay(bitmap:android.graphics.Bitmap) {
-        stopView?.let { view ->
-            val point=IntArray(2);view.getLocationOnScreen(point)
-            android.graphics.Canvas(bitmap).drawRect(point[0].toFloat(),point[1].toFloat(),(point[0]+view.width).toFloat(),(point[1]+view.height).toFloat(),android.graphics.Paint().apply { color=android.graphics.Color.BLACK })
-        }
-    }
     fun resolve(id: String): AccessibilityNodeInfo {
         val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
             UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Öğe kimliği bulunamadı veya birden fazla öğeyle eşleşti; güncel satır id/actionId değerini kullanın")
@@ -199,17 +192,36 @@ class AgentAccessibilityService : AccessibilityService() {
         check(node.isEditable) { "Öğe metin alanı değil" }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
     }
-    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean = suspendCancellableCoroutine { cont ->
-        applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
-        val dm = resources.displayMetrics
-        require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
-        require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
-        val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
-        val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
-            override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
-        }, null)
-        if (!accepted && cont.isActive) cont.resume(false)
+    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean {
+        // A fresh app screenshot contains no agent control. Relocate our own window
+        // before dispatch rather than masking/forbidding the app control underneath.
+        stopView?.let {view->
+            val p=IntArray(2);view.getLocationOnScreen(p)
+            val overlap= maxOf(x,endX)>=p[0] && minOf(x,endX)<=p[0]+view.width &&
+                maxOf(y,endY)>=p[1] && minOf(y,endY)<=p[1]+view.height
+            if(overlap) {
+                val dm=resources.displayMetrics
+                val position=StopOverlayPlacement.away(dm.widthPixels,dm.heightPixels,view.width,view.height,x.toInt(),y.toInt(),endX.toInt(),endY.toInt())
+                    ?: error("Durdurma kontrolü için açık köşe yok; işlem uygulanmadı")
+                val params=view.layoutParams as android.view.WindowManager.LayoutParams
+                params.gravity=android.view.Gravity.TOP or android.view.Gravity.LEFT
+                params.x=position.first;params.y=position.second
+                getSystemService(android.view.WindowManager::class.java).updateViewLayout(view,params)
+                kotlinx.coroutines.delay(50)
+            }
+        }
+        return suspendCancellableCoroutine { cont ->
+            applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
+            val dm = resources.displayMetrics
+            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
+            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
+            val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
+            val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+                override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+            }, null)
+            if (!accepted && cont.isActive) cont.resume(false)
+        }
     }
     private val captureLock=kotlinx.coroutines.sync.Mutex()
     private var lastCaptureAttempt=0L
@@ -218,12 +230,19 @@ class AgentAccessibilityService : AccessibilityService() {
         val elapsed=android.os.SystemClock.elapsedRealtime()-lastCaptureAttempt
         if(elapsed<350) kotlinx.coroutines.delay(350-elapsed)
         lastCaptureAttempt=android.os.SystemClock.elapsedRealtime()
+        val overlay=stopView
+        overlay?.visibility=android.view.View.INVISIBLE
+        try {
+        if(overlay!=null) kotlinx.coroutines.delay(50)
         try {captureOnce()} catch(e:CaptureFailure) {
             if(e.code!=ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) throw e
             // Only the transient platform throttle can retry; protected screens never retry.
             kotlinx.coroutines.delay(600)
             lastCaptureAttempt=android.os.SystemClock.elapsedRealtime()
             captureOnce()
+        }
+        } finally {
+            if(stopView===overlay) overlay?.visibility=android.view.View.VISIBLE
         }
     }
     private suspend fun captureOnce(): Bitmap = suspendCancellableCoroutine { cont ->
