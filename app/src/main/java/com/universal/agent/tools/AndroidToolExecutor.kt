@@ -28,6 +28,7 @@ import java.security.MessageDigest
 class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
+    var recoveryCellGuides = false
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
         private set
     private val gated = setOf("type_text", "create_document", "save_file", "open_file", "rename_file")
@@ -84,7 +85,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "get_screen", "inspect_target" -> {
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
-                    val useGuides=visualCellGuides || name=="inspect_target"
+                    val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target"
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
                     var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
                     var nodes = screen.getJSONArray("nodes")
@@ -118,7 +119,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                     var crop=bitmap
                     if(requestedFocus.isNotBlank()) {
-                        val anchor=com.universal.agent.control.UiElements.find(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
+                        val anchor=com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
                         check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
                         val b=anchor.getJSONArray("bounds")
                         val radius=maxOf(256,(b.getInt(3)-b.getInt(1))*8).coerceAtMost(512)

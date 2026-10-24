@@ -4,6 +4,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object UiElements {
+    /** Read-only crop lookup. Action selectors keep the strict find() contract. */
+    fun focusAnchor(nodes:JSONArray,value:String):JSONObject? {
+        find(nodes,value)?.let {return it}
+        fun caption(text:String):String {
+            val folded=java.text.Normalizer.normalize(text.trim().lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"),"").replace('ı','i')
+            return when(folded) {"hepsini ai"->"hepsini al";"tumunu ai"->"tumunu al";else->folded}
+        }
+        val wanted=caption(value)
+        return (0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
+            it.optString("source")=="ocr" && !it.optBoolean("editable") && !it.optBoolean("password") &&
+                it.optString("text").isNotBlank() && caption(it.optString("text"))==wanted
+        }.singleOrNull()
+    }
     /** Bind a coordinate inside one observed OCR label to that label's fresh identity. */
     fun coordinateAnchor(nodes:JSONArray,x:Int,y:Int):JSONObject? {
         val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {node->

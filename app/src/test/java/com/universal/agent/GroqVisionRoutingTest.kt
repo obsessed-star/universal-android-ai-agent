@@ -11,6 +11,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun focusedInspectionUsesLowReasoningWithoutHiddenPlannerOrRetry()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",JSONObject().put("controls",JSONArray()).toString())))).toString()))
+        val input=image()
+        input.getJSONObject(1).getJSONObject("screenGeometry").put("cropLeft",100).put("cropTop",100).put("cropWidth",1000).put("cropHeight",500)
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            provider.inspectImage(input)
+            assertEquals(1,server.requestCount)
+            val body=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("low",body.getString("reasoning_effort"))
+            assertFalse(body.has("tools"))
+            assertFalse(body.toString().contains("TASK_TARGET_ONLY_FOR_PLANNER"))
+        } finally {server.shutdown()}
+    }
     @Test fun directVisionCanSelectFocusedLocalTextWithOneRequest()=runBlocking {
         val server=MockWebServer();server.start()
         val envelope=JSONObject().put("action",JSONObject().put("name","tap").put("arguments",JSONObject().put("id","focus.100.200.ocr.2.0")))

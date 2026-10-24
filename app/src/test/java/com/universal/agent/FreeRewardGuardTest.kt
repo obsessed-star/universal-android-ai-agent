@@ -7,6 +7,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun bareOcrTierNumbersCannotBypassFocusedRewardIconGrounding() {
+        val s=screen("22");s.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),s))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",200).put("y",250),s))
+        assertNull(FreeRewardGuard.rejection(goal,"inspect_target",JSONObject().put("id","target"),s))
+        assertNull(FreeRewardGuard.rejection("Hesap makinesinde 22 yaz","tap",JSONObject().put("id","target"),s))
+        s.getJSONArray("nodes").getJSONObject(0).put("source","native").put("clickable",true)
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),s))
+    }
+    @Test fun excludedControlsAreLabelledBeforeTheModelChoosesATarget() {
+        val s=screen("Hediye")
+        s.getJSONArray("nodes").put(JSONObject().put("id","claim").put("text","Hepsini Al").put("bounds",JSONArray(listOf(0,0,10,10))))
+        FreeRewardGuard.annotate(goal,s)
+        assertTrue(s.getJSONArray("nodes").getJSONObject(0).getBoolean("excludedFromRewardScope"))
+        assertFalse(s.getJSONArray("nodes").getJSONObject(1).optBoolean("excludedFromRewardScope"))
+        val other=screen("Gönder")
+        FreeRewardGuard.annotate("Medya sesini değiştir",other)
+        assertFalse(other.getJSONArray("nodes").getJSONObject(0).optBoolean("excludedFromRewardScope"))
+    }
     @Test fun collectingRewardsDoesNotAuthorizeMessagesIncludingCannedInvitationReplies() {
         for(label in listOf("Gönder","SEND","Paylaş","Send message")) {
             assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen(label)))

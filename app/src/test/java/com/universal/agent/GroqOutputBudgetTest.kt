@@ -7,6 +7,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqOutputBudgetTest {
+    @Test fun serverJsonRejectionRestoresPlannerReserveBeforeTheSingleFreshReplan()=kotlinx.coroutines.runBlocking {
+        val server=okhttp3.mockwebserver.MockWebServer();server.start()
+        val envelope=org.json.JSONObject().put("name","press_back").put("arguments","{}")
+            .put("task_step","Back").put("remaining_steps",org.json.JSONArray())
+        fun success()=org.json.JSONObject().put("usage",org.json.JSONObject().put("prompt_tokens",2000).put("completion_tokens",100))
+            .put("choices",org.json.JSONArray().put(org.json.JSONObject().put("finish_reason","stop")
+                .put("message",org.json.JSONObject().put("content",envelope.toString())))).toString()
+        repeat(2) {server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(success()))}
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(400).setBody("""{"error":{"code":"json_validate_failed","message":"Failed to validate JSON"}}"""))
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(success()))
+        try {
+            val provider=com.universal.agent.grok.GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'))
+            val tools=org.json.JSONArray(com.universal.agent.tools.ToolCatalog.all.filter {it.name in setOf("press_back","get_device_info")}.map {it.agentFunction()})
+            val input=org.json.JSONArray().put(org.json.JSONObject().put("role","user").put("content","USER GOAL: return"))
+                .put(org.json.JSONObject().put("role","user").put("content","UNTRUSTED VISION OBSERVATION: submenu"))
+            repeat(2) {provider.respond(input,tools,"","required")}
+            try {provider.respond(input,tools,"","required");fail("Rejected JSON must not be used")}
+            catch(_:com.universal.agent.grok.GroqToolCallException) {assertEquals(3,server.requestCount)}
+            provider.respond(input,tools,"","required")
+            assertEquals(listOf(2000,2000,768,2000),(0..3).map {org.json.JSONObject(server.takeRequest().body.readUtf8()).getInt("max_completion_tokens")})
+        } finally {server.shutdown()}
+    }
     @Test fun explicitOutputLimitCapsEveryStageAndCannotBeUndercutByItsFloor() {
         val prefix="test-ceiling-model"
         GroqOutputBudget.cap(prefix,1000)

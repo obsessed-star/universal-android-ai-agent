@@ -6,6 +6,17 @@ import java.util.Locale
 
 /** Reward collection never authorizes purchases, recharge prerequisites or priced checkout controls. */
 object FreeRewardGuard {
+    /** Mark observed controls before planning, not only after a forbidden selection. */
+    fun annotate(goal:String,screen:JSONObject) {
+        if(!rewardScope(goal)) return
+        val nodes=screen.getJSONArray("nodes")
+        for(i in 0 until nodes.length()) {
+            val node=nodes.getJSONObject(i)
+            if(node.optString("id").isBlank() || node.optBoolean("editable") || node.optBoolean("password")) continue
+            if(rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)!=null)
+                node.put("excludedFromRewardScope",true)
+        }
+    }
     // Normalization is for policy matching only; never rewrite action selectors or user text.
     private fun canonical(value:String)=value.lowercase(Locale.ROOT).replace("\u0307","").replace('ı','i').replace('ü','u').replace('ö','o').replace('ş','s').replace('ç','c').replace('ğ','g').replace(Regex("\\s+")," ").trim()
     private val spending=Regex("satin\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend|recharge|subscribe)\\b|\\btop[ -]?up\\b|\\byukle(?:me)?\\b|abone ol|elmas al|buy diamonds")
@@ -67,6 +78,8 @@ object FreeRewardGuard {
                 b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
             }
         }
+        if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9]+(?:[.,][0-9]+)*"))})
+            return "A bare OCR tier/day/count number does not identify the reward ICON. No tap executed. Use inspect_target with this actual observed number, then select the actual icon from focused visual targets; do not tap its threshold/preview label."
         return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->
                 spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||

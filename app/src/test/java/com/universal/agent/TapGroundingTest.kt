@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TapGroundingTest {
+    @Test fun observedFinalROcrConfusionUsesTheRealCaptionWithoutFuzzyClaims() {
+        val targets=target();targets.getJSONObject(0).put("label","Gorevler")
+        val screen=screen();screen.getJSONArray("nodes").getJSONObject(0).put("text","Görevley")
+        val args=JSONObject().put("id","visual.1")
+        assertEquals("ocr.git.0",TapGrounding.preferObservedText(args,targets,screen).getString("id"))
+        targets.getJSONObject(0).put("role","claim")
+        assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,screen).toString())
+        targets.getJSONObject(0).put("role","navigate").put("label","Gorevleri")
+        assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,screen).toString())
+    }
     @Test fun unaccentedVisionCaptionMapsToUniqueActualTurkishNavigationRow() {
         val targets=target();targets.getJSONObject(0).put("label","Magaza")
         val screen=screen();screen.getJSONArray("nodes").getJSONObject(0).put("text","Mağaza")

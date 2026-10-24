@@ -125,6 +125,7 @@ object AgentController {
                         val decisionFrame=if(com.universal.agent.grok.GroqImageBudget.pending(input)) pendingImageFrame else service.targetFrame
                         val decisionHasImage=com.universal.agent.grok.GroqImageBudget.pending(input)
                         val observedState=DeviceObservation.capture(service)
+                        FreeRewardGuard.annotate(command,screen)
                         memory.observe(screen)
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
@@ -251,6 +252,7 @@ object AgentController {
                         }
                         if((visualTarget!=null && !visualCoordinate) || (!consistent && !visualCoordinate)) {
                             needsVisualRecovery=true
+                            if(visualTarget!=null) executor.recoveryCellGuides=true
                             if(visualTarget!=null && visualPoint!=null) {
                                 val difference=service.targetFrame?.let {decisionFrame?.difference(it,visualPoint.first,visualPoint.second)}
                                 AgentState.log("Görsel hedef kontrolü • örnek=${difference?.samples ?: 0}, ortalama fark=${difference?.meanDelta ?: -1}, değişen oran=${difference?.changedFraction ?: -1}")
@@ -363,8 +365,9 @@ object AgentController {
                                 .put("screenChanged",ScreenConsistency.actionSignature(name,args,screen) != ScreenConsistency.actionSignature(name,args,after))
                                 .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
                             if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
+                            if(needsVisualRecovery && visualTarget!=null) executor.recoveryCellGuides=true
                             if(!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0)
-                                result.put("observation","No visible/state change observed. Do not repeat this target blindly. Check actual clickable actionId, related controls, or finish if the goal is already satisfied.")
+                                result.put("observation",if(name=="press_back") "Android Back had no visible effect. Do not repeat it. Inspect the current image for the actual on-screen parent/back arrow or close control; use its grounded target, not unrelated tabs." else "No visible/state change observed. Do not repeat this target blindly. Check actual clickable actionId, related controls, or finish if the goal is already satisfied.")
                             verifiedScreen=JSONObject(after.toString())
                             verifiedAt=android.os.SystemClock.elapsedRealtime()
                         }

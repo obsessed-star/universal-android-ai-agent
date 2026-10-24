@@ -8,6 +8,15 @@ object TapGrounding {
     // Comparison only: neither the observed selector nor user text is transliterated.
     private fun caption(value:String)=java.text.Normalizer.normalize(value.trim().lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i')
+    private fun sameCaption(observed:String,inferred:String):Boolean {
+        val a=caption(observed);val b=caption(inferred)
+        if(a==b) return true
+        // Bundled OCR on the physical device read "Görevley" for "Görevler".
+        // Accept only this final r/y confusion in a long otherwise identical caption,
+        // never arbitrary edit distance, substring matching, claim or purchase controls.
+        return a.length>=7 && a.length==b.length && a.dropLast(1)==b.dropLast(1) &&
+            a.last() in "ry" && b.last() in "ry"
+    }
     fun preferObservedText(args:JSONObject,targets:JSONArray?,screen:JSONObject):JSONObject {
         val copy=JSONObject(args.toString())
         if(targets==null) return copy
@@ -23,7 +32,7 @@ object TapGrounding {
         if(label.isBlank()) return copy
         val nodes=screen.optJSONArray("nodes") ?: return copy
         val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
-            it.optString("source")=="ocr" && caption(it.optString("text"))==caption(label) &&
+            it.optString("source")=="ocr" && sameCaption(it.optString("text"),label) &&
                 !it.optBoolean("password") && !it.optBoolean("editable") && it.optBoolean("enabled",true)
         }
         val actual=matches.singleOrNull() ?: return copy
