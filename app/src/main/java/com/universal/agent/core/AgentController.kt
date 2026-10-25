@@ -298,7 +298,9 @@ object AgentController {
                             check(replans++ < 2) { "Ücretsiz ödül görevinde satın alma/takas hedefi tekrarlandı; görev tamamlanmadı" }
                             AgentState.log("Ücretsiz ödül görevinde satın alma/takas hedefi uygulanmadı")
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
-                                .put("output",JSONObject().put("ok",false).put("error",forbiddenRewardAction).toString()))
+                                .put("output",JSONObject().put("ok",false).put("error",forbiddenRewardAction)
+                                    .put("actualFreeInspectionCandidates",FreeRewardGuard.inspectionCandidates(command,currentScreen))
+                                    .put("recovery","The rejected recharge/gift/invite target is not a route to free rewards. Do not select it again. If an actual free caption is listed, use inspect_target on its exact id to inspect the receiving control; otherwise leave this area and audit its condition. Candidates are observed labels, not proof of enabled/claimed state.").toString()))
                             return@repeat
                         }
                         if(!VisualObservation.allows(response.optJSONObject("visualConstraint"),name,args,screen)) {

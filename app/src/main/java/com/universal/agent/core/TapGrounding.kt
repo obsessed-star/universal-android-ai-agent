@@ -27,12 +27,14 @@ object TapGrounding {
                 it.optInt("x",-1)==args.optInt("x") && it.optInt("y",-1)==args.optInt("y")
         }
         val visual=candidates.singleOrNull() ?: return copy
-        if(visual.optString("role") !in setOf("navigate","close")) return copy
         val label=visual.optString("label").trim()
         if(label.isBlank()) return copy
+        val explicitClaim=visual.optString("role")=="claim" && visual.optBoolean("focused") && visual.optString("state")=="available" &&
+            caption(label) in setOf("ucretsiz","free","hepsini al","tumunu al","topla","collect","claim","claim all","collect all")
+        if(visual.optString("role") !in setOf("navigate","close") && !explicitClaim) return copy
         val nodes=screen.optJSONArray("nodes") ?: return copy
         val matches=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
-            it.optString("source")=="ocr" && sameCaption(it.optString("text"),label) &&
+            it.optString("source")=="ocr" && (if(explicitClaim) caption(it.optString("text"))==caption(label) else sameCaption(it.optString("text"),label)) &&
                 !it.optBoolean("password") && !it.optBoolean("editable") && it.optBoolean("enabled",true)
         }
         val actual=matches.singleOrNull() ?: return copy

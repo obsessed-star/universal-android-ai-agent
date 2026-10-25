@@ -1,3 +1,25 @@
+# 0.2.15-dev.4 — Ücretsiz hedeflerin yakın incelemesi (25 Ekim 2026)
+
+Kullanıcı davet penceresini kapatmamı istediğinde okunan gerçek ekran zaten lobiydi; açık bir davet yoktu. Bu nedenle bir daveti benim kapattığım iddia edilmez. Aynı kısa `Git MLBB'deki günlük görevleri topla` komutuyla genel ödül denemesi yeniden başlatıldı.
+
+## Canlı bulgular
+
+- Mağazada alınabilir görünümlü Günlük Kaynaklar / Ücretsiz kutusu ve ayrı İlk Yükleme Hediyesi / Git yolu vardı. Model ücretli ön koşula ait Git yolunu tekrar seçti; kapsam kontrolü bunu uygulamadı. Bu bir ödül alma başarısı değildir.
+- Engellenen hedef sonrası gerçek ücretsiz etiketler salt okunur inceleme adayları olarak geri bildirime eklendi. Modelden bağımsız otomatik toplama veya ücretli yol izni verilmedi.
+- Metin öncelikli geliştirici denemesinde aynı kısa komut kullanıldı. Ajan Ücretsiz etiketini yakından inceledi. Görsel model, etiketin altına taşan bir koordinat üretti; makbuz gözlenmedi. Model ayrıca Ücretsiz fiyat etiketini bölüm adı yapıp Günlük Limit 1/1 satırından exhausted sonucu çıkardı. Bu tüm ödüllerin alındığına kanıt değildir.
+- Son doğrulanmış deneme running=true idi. Daha sonra USB/ADB cihazı kayboldu; gönderilen STOP_TASK komutu `device not found` ile telefona ulaşmadı. Windows bağlı aygıt listesinde de telefonun ADB/MTP arayüzü bulunmadı. Denemenin sonradan durduğu veya ödül aldığı doğrulanamadı. Kullanıcıya telefondaki Durdur düğmesine basması bildirildi.
+
+## Bu APK'daki düzeltmeler
+
+- Kapsam reddi, güncel gerçek Ücretsiz/Free gibi etiketlerin kimliklerini yalnız inspect_target için önerir. Özel alanlar ve yasak hedefler bu listeye alınmaz; öneri tıklanabilirlik/uygunluk kanıtı sayılmaz.
+- Okunabilir karma mağaza ekranında açık bir Ücretsiz etiketi varsa, geliştiricinin metin öncelikli modu salt Satın Al yazıları nedeniyle her adımda görsel istemek zorunda kalmaz. Onay/izin pencereleri ve etkisiz eylem yine görüntü ister; ödeme ve harcama kontrolleri korunur. Bu mod normal kullanım için varsayılan yapılmadı; genel kabulü henüz geçmedi.
+- Yakın görüntüde available görülen açık alma etiketleri (Ücretsiz/Free, Hepsini Al/Claim All, Topla/Collect gibi) benzersiz güncel gerçek OCR etiketiyle eşleşiyorsa modelin kaymış noktası yerine gerçek metin satırı kullanılır. Görsel enabled/claimed değerlendirmesi yerel kanıt sayılmaz; sonuç makbuzu ayrıca aranır. Sayısal kademeler, bare Al/Buy/Git, belirsiz veya devre dışı hedefler bu istisnayı kullanamaz. Eylem kimliği ve kullanıcı metni değiştirilmez.
+- Tek başına Ücretsiz/Free fiyat etiketi ödül bölümü adı olarak exhausted denetlenemez. Gerçek menü/etkinlik başlığı ve kapsam denetimi gerekir.
+
+243/243 JVM testi, assembleDebug ve lintDebug geçti. 0.2.15-dev.4 (versionCode20) APK hazır, SHA-256: `bdc35170e0a719b263ea022f53d10c5b70f03ba0544a0910f99660e92acd2720`. Telefon bağlantısı yokken üretildiği için bu son yapı telefona kurulamadı ve canlı davranışı doğrulanmadı. Genel GitHub kaynakları güncellendi; yeni genel APK sürümü yayımlanmadı.
+
+Bütün MLBB günlük/etkinlik ödülleri ve başka oyunlardaki tek komut kabulü açık kalır. Bu denemede doğrulanmış yeni bir ödül makbuzu yoktur; bağlantı koptuktan sonraki telefon durumu bilinmiyor.
+
 # 0.2.15-dev.3 — 25 Ekim 2026 canlı denemesi
 
 Hedef değişmedi: tek `Git MLBB'deki günlük görevleri topla` komutuyla oyunu, bütün alınabilir ücretsiz görev/etkinlik bölümlerini ve sonuçlarını kendi keşfeden ajan. Kullanıcının menü tarifi vermesi beklenmez. Bütün oyunlarda başarı henüz kanıtlanmadı.

@@ -12,6 +12,7 @@ class RewardCoverage {
     private var overflow=false
     private fun areaCaption(label:String):Boolean {
         val value=caption(label)
+        if(value in setOf("ucretsiz","free")) return false
         if(value.matches(Regex("[0-9\\s.,/()%+?-]+"))) return false
         if(value.matches(Regex("(?:hedef|gunluk|haftalik|progress|target)\\s*[?( ]*[0-9]+\\s*/\\s*[0-9]+[)? ]*"))) return false
         return !(value.any(Char::isDigit) && Regex("(?:mac at|giris yap|play [0-9]+ matches?|log in)[.! ]*$").containsMatchIn(value))

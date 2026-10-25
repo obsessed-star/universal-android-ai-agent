@@ -7,6 +7,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TapGroundingTest {
+    @Test fun focusedAvailableFreeCaptionUsesActualTextCenterInsteadOfAnOffsetVisualPoint() {
+        val targets=target("claim");targets.getJSONObject(0).put("label","Ücretsiz").put("focused",true).put("state","available")
+        val page=screen();page.getJSONArray("nodes").getJSONObject(0).put("text","Ücretsiz")
+        val args=JSONObject().put("id","visual.1")
+        assertEquals("ocr.git.0",TapGrounding.preferObservedText(args,targets,page).getString("id"))
+        for(state in listOf("claimed","disabled","unknown")) {
+            targets.getJSONObject(0).put("state",state)
+            assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,page).toString())
+        }
+        targets.getJSONObject(0).put("state","available").put("focused",false)
+        assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,page).toString())
+    }
+    @Test fun numericTiersAmbiguousBuyCaptionsAndFuzzyClaimLabelsCannotUseCaptionRecovery() {
+        for(label in listOf("22","Al","Buy","Git")) {
+            val targets=target("claim");targets.getJSONObject(0).put("label",label).put("focused",true).put("state","available")
+            val page=screen();page.getJSONArray("nodes").getJSONObject(0).put("text",label)
+            val args=JSONObject().put("id","visual.1")
+            assertEquals(args.toString(),TapGrounding.preferObservedText(args,targets,page).toString())
+        }
+    }
     @Test fun observedFinalROcrConfusionUsesTheRealCaptionWithoutFuzzyClaims() {
         val targets=target();targets.getJSONObject(0).put("label","Gorevler")
         val screen=screen();screen.getJSONArray("nodes").getJSONObject(0).put("text","Görevley")

@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.4 — Gerçek ücretsiz etikete bağlanma (geliştirme)
+
+Ücretli yol engellendiğinde güncel ücretsiz etiketler salt okunur yakın inceleme adayı olarak gösterilir. Yakın görüntüde available bulunan açık alma etiketi benzersiz gerçek OCR satırıyla eşleşirse kaymış model noktası yerine bu satır kullanılır; sayısal kademe, Al/Buy/Git, belirsiz ve disabled/claimed hedefler korunur. Ücretsiz/Free fiyat etiketi artık başlı başına bir ödül bölümü gibi exhausted denetlenemez. Karma mağaza için metin öncelikli geliştirici yolu daraltıldı; varsayılan mod değiştirilmedi.
+
+243 JVM testi, derleme ve lint geçti. **Genel ödül kabul testi hâlâ geçmedi.** Son canlı denemede makbuz doğrulanmadı; USB bağlantısı kesildiği için durdurma komutu da telefona ulaşmadı. 0.2.15-dev.4 APK hazır fakat telefona kurulamadı. Son telefon durumu yeniden kontrol edilmeli; tüm ödüller veya başka oyunlar tamamlandı denmez. [Test ayrıntıları](TEST_RESULTS.md).
+
 ## 0.2.15-dev.3 — İptal ve kapatma hedeflerinin doğrulanması (25 Ekim 2026)
 
 Bu geliştirme sürümü fiziksel telefona kuruldu; kurulu APK ile yerel APK SHA-256 eşitliği doğrulandı. 238 JVM testi, derleme ve lint geçti. **Tek komutla bütün MLBB ödülleri ve diğer oyunlar hâlâ doğrulanmadı.**

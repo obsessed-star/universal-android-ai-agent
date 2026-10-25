@@ -6,6 +6,22 @@ import java.util.Locale
 
 /** Reward collection never authorizes purchases, recharge prerequisites or priced checkout controls. */
 object FreeRewardGuard {
+    /** Observed caption candidates for READ-ONLY recovery, never an automatic claim. */
+    fun inspectionCandidates(goal:String,screen:JSONObject):org.json.JSONArray {
+        val out=org.json.JSONArray()
+        if(!rewardScope(goal)) return out
+        val nodes=screen.optJSONArray("nodes") ?: return out
+        for(i in 0 until nodes.length()) {
+            val node=nodes.getJSONObject(i)
+            if(node.optBoolean("editable") || node.optBoolean("password") || node.optString("id").isBlank()) continue
+            val text=node.optString("text").ifBlank {node.optString("description")}
+            if(canonical(text) !in setOf("ucretsiz","free","ucretsiz al","claim free","collect free")) continue
+            if(rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)!=null) continue
+            out.put(JSONObject().put("id",node.getString("id")).put("label",text))
+            if(out.length()>=6) break
+        }
+        return out
+    }
     /** Mark observed controls before planning, not only after a forbidden selection. */
     fun annotate(goal:String,screen:JSONObject) {
         if(!rewardScope(goal)) return

@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenImagePolicyTest {
+    @Test fun mixedShopWithActualFreeCaptionCanBeReadAsTextButConfirmationAndNoEffectStillRequireVision() {
+        val page=screen("Mağaza")
+        for(text in listOf("İlk Yükleme Hediyesi","Git","Satın Al","Ücretsiz","Günlük Kaynaklar"))
+            page.getJSONArray("nodes").put(JSONObject().put("source","ocr").put("text",text))
+        assertFalse(ScreenImagePolicy.automaticNeeded(page,false))
+        assertTrue(ScreenImagePolicy.automaticNeeded(page,true))
+        page.getJSONArray("nodes").put(JSONObject().put("source","ocr").put("text","Are you sure?"))
+        assertTrue(ScreenImagePolicy.automaticNeeded(page,false))
+    }
     @Test fun focusedImageCannotAuthorizeAGuessedCoordinateOrBypassTheOfferedTargetCatalog() {
         val goal="MLBB günlük görevleri topla";val coords=JSONObject().put("x",2520).put("y",151);val game=screen("Tasks")
         assertTrue(ScreenImagePolicy.unidentifiedRewardCoordinate(goal,"tap",coords,game,false))

@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun rechargeRejectionOffersActualFreeCaptionForInspectionWithoutTappingIt() {
+        val page=screen("Git")
+        page.getJSONArray("nodes").put(JSONObject().put("id","title").put("text","İlk Yükleme Hediyesi"))
+            .put(JSONObject().put("id","free").put("text","Ücretsiz"))
+            .put(JSONObject().put("id","paid").put("text","Ücretsiz deneme için abone ol"))
+        val candidates=FreeRewardGuard.inspectionCandidates(goal,page)
+        assertEquals(1,candidates.length());assertEquals("free",candidates.getJSONObject(0).getString("id"))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),page))
+        page.getJSONArray("nodes").getJSONObject(2).put("password",true)
+        assertEquals(0,FreeRewardGuard.inspectionCandidates(goal,page).length())
+    }
     @Test fun incomingInvitationBlocksRepliesAndBackgroundTapsButKeepsBackAvailable() {
         val invite=screen("Reddet")
         invite.getJSONArray("nodes").put(JSONObject().put("id","accept").put("text","Kabul Et"))

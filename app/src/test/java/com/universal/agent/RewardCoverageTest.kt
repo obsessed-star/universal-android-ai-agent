@@ -9,6 +9,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun freePriceCaptionCannotStandInForAnAuditedRewardArea() {
+        val ledger=RewardCoverage();val page=screen("Mağaza","Ücretsiz","Günlük Limit: 1/1")
+        ledger.observe(page)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Ücretsiz","exhausted"),page)}
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Mağaza","pending","Ücretsiz"),page)}
+        assertNotNull(ledger.completionIssue())
+    }
     @Test fun unmetCountersAndMissionSentencesDoNotBecomeNewEventFrontiers() {
         val ledger=RewardCoverage();val page=screen("Mücadele Görevleri","Hedef (13/14)","modunda 50 maç at.","22")
         ledger.observe(page)

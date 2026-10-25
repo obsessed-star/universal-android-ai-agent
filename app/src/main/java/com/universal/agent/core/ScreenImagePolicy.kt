@@ -17,7 +17,11 @@ object ScreenImagePolicy {
         val labels=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
             it.optString("source")=="ocr"
         }.map {it.optString("text")}
-        if(labels.any {Regex("ret nedeni|yakındaki oyunculardan|arkadaştan|emin misiniz|are you sure|confirm purchase|satın al|purchase|izin ver|allow access",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
+        if(labels.any {Regex("ret nedeni|yakındaki oyunculardan|arkadaştan|emin misiniz|are you sure|confirm purchase|izin ver|allow access",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
+        // A readable mixed shop is not itself a checkout dialog. Text-first mode
+        // can inspect its explicit Free caption; local spending/checkout gates remain.
+        val mixedFreeShop=labels.size>=5 && labels.any {it.trim().lowercase(java.util.Locale.ROOT) in setOf("ücretsiz","free")}
+        if(!mixedFreeShop && labels.any {Regex("satın al|purchase",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
         return (0 until nodes.length()).none {
             val node=nodes.getJSONObject(it)
             node.optString("source")=="ocr" && !node.optBoolean("password") && !node.optBoolean("editable") &&
