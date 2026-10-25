@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqSchemaFailureTest {
+    @Test fun missingRequiredNativeFieldsReachRecoveryWithoutProviderValuesOrUnknownNames() {
+        val error=JSONObject().put("message","Tool call validation failed: missing properties: 'status', 'PRIVATE_SCREEN_VALUE', 'evidence_ids'] gsk_private")
+            .put("failed_generation","{\"area\":\"PRIVATE AREA\"}")
+        val detail=GroqSchemaFailure.describe(error,"android_action")
+        assertTrue(detail.contains("missing required fields=status,evidence_ids"))
+        assertFalse(detail.contains("PRIVATE"));assertFalse(detail.contains("gsk_"))
+        assertFalse(detail.contains("PRIVATE AREA"))
+    }
+
     @Test fun truncatedVisualDescriptionRequestsOneLargerBudgetWithoutReplayingItsText() {
         val detail=GroqSchemaFailure.describe(JSONObject().put("failed_generation","{\"description\":\"PRIVATE_TRUNCATED_TEXT"),"screen_observation")
         assertTrue(detail.contains("parse=unterminated_string"))

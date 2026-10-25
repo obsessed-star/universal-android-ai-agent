@@ -7,6 +7,14 @@ object GroqSchemaFailure {
     fun describe(error:JSONObject?,schema:String):String {
         val raw=error?.optString("failed_generation").orEmpty()
         val parts=mutableListOf("schema="+schema.takeIf {it.matches(Regex("[a-zA-Z0-9_]{1,60}"))}.orEmpty())
+        // Only known schema field names may cross back into the planner. Never
+        // replay failed_generation or arbitrary provider message/screen values.
+        val knownFields=com.universal.agent.tools.ToolCatalog.all.flatMap {it.fields.keys}.toSet()+setOf("task_step","remaining_steps","name","arguments","action")
+        val detail=error?.optString("message").orEmpty()
+        val missing=Regex("missing properties: ([^\\]\\n]+)").findAll(detail).flatMap {match->
+            Regex("'([A-Za-z_]+)'").findAll(match.groupValues[1]).map {it.groupValues[1]}
+        }.filter {it in knownFields}.distinct().take(8).toList()
+        if(missing.isNotEmpty()) parts.add("missing required fields="+missing.joinToString(","))
         if(raw.isBlank()) return parts.joinToString("; ")+"; rejected generation unavailable"
         parts.add("rejectedChars=${raw.length}")
         if(Regex("max[_ ]?(?:completion[_ ]?)?tokens|(?:token|completion).{0,40}(?:limit|reach)|maximum.{0,30}(?:token|output)",RegexOption.IGNORE_CASE).containsMatchIn(raw))
