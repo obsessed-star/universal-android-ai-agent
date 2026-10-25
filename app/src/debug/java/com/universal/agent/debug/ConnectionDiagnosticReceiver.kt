@@ -120,7 +120,9 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                         val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
                         val diagnosticScreen=if(intent.getBooleanExtra("cell_guides",false)) service.observe(true) else null
                         val executor=com.universal.agent.tools.AndroidToolExecutor(service,true,intent.getBooleanExtra("cell_guides",false),intent.getStringExtra("focus_text").orEmpty().take(100))
-                        val capture=executor.execute("get_screen",JSONObject())
+                        val corner=intent.getStringExtra("navigation_corner")
+                        val capture=if(corner==null) executor.execute("get_screen",JSONObject()) else
+                            executor.execute("inspect_navigation",JSONObject().put("corner",corner))
                         captured=capture
                         check(capture.optBoolean("ok")) {capture.optString("error")}
                         if(intent.getBooleanExtra("local_only",false)) {
@@ -138,6 +140,8 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                                 .put("content",JSONArray().put(JSONObject().put("type","input_image").put("image_url",capture.getString("image")))))
                         if(diagnosticScreen!=null) input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$diagnosticScreen"))
                         input.getJSONObject(1).getJSONObject("screenGeometry").put("imageWidth",capture.getInt("imageWidth")).put("imageHeight",capture.getInt("imageHeight"))
+                        input.getJSONObject(1).put("localCloseTargets",capture.optJSONArray("localCloseTargets"))
+                        if(capture.has("navigationCorner")) input.getJSONObject(1).getJSONObject("screenGeometry").put("navigationCorner",capture.getString("navigationCorner"))
                         if(capture.has("gridColumns")) input.getJSONObject(1).getJSONObject("screenGeometry")
                             .put("gridColumns",capture.getInt("gridColumns")).put("gridRows",capture.getInt("gridRows"))
                         if(capture.has("cropWidth")) listOf("cropLeft","cropTop","cropWidth","cropHeight").forEach {

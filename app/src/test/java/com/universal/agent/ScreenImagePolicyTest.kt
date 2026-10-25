@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenImagePolicyTest {
+    @Test fun focusedImageCannotAuthorizeAGuessedCoordinateOrBypassTheOfferedTargetCatalog() {
+        val goal="MLBB günlük görevleri topla";val coords=JSONObject().put("x",2520).put("y",151);val game=screen("Tasks")
+        assertTrue(ScreenImagePolicy.unidentifiedRewardCoordinate(goal,"tap",coords,game,false))
+        assertFalse(ScreenImagePolicy.unidentifiedRewardCoordinate(goal,"tap",coords,game,true))
+        assertFalse(ScreenImagePolicy.unidentifiedRewardCoordinate(goal,"tap",JSONObject().put("id","ocr.tasks"),game,false))
+        assertFalse(ScreenImagePolicy.unidentifiedRewardCoordinate("Ayarları aç","tap",coords,game,false))
+    }
     @Test fun unlabelledGameTapNeedsFocusedImageEvenWithAFullScreenVisionDecision() {
         val goal="Git MLBB günlük görevleri topla";val coords=JSONObject().put("x",2632).put("y",152)
         val game=screen("Etkinlikler")

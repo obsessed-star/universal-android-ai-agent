@@ -4,6 +4,9 @@ import org.json.JSONObject
 
 /** OCR can ground real captions; missing icons and ineffective actions still require vision. */
 object ScreenImagePolicy {
+    fun unidentifiedRewardCoordinate(goal:String,name:String,args:JSONObject,screen:JSONObject,identifiedVisualTarget:Boolean):Boolean =
+        TaskMemory.requiresRewardReceipt(goal) && name=="tap" && screen.optString("observationMode")=="on-device OCR" &&
+            args.optString("id").isBlank() && !identifiedVisualTarget
     fun focusedRewardTapRequired(goal:String,name:String,args:JSONObject,screen:JSONObject,focusedImage:Boolean):Boolean =
         TaskMemory.requiresRewardReceipt(goal) && name=="tap" && screen.optString("observationMode")=="on-device OCR" &&
             args.optString("id").isBlank() && !focusedImage

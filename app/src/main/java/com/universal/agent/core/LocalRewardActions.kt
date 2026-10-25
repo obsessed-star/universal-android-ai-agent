@@ -11,6 +11,7 @@ class LocalRewardActions {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
         if(identity(screen) in attempted || attempted.size>=48) return null
+        ExitConfirmationDismissal.candidate(screen)?.let {return it}
         RewardReceiptDismissal.candidate(screen)?.let {return it}
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null

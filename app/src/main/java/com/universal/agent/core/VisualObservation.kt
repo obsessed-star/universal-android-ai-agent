@@ -9,6 +9,26 @@ object VisualObservation {
     data class Observation(val text:String,val constraint:JSONObject?,val targets:JSONArray)
     private val roles=setOf("claim","preview","navigate","close","purchase","unknown")
     private val states=setOf("available","claimed","disabled","unknown")
+    fun localClose(observation:Observation,candidates:JSONArray?,geometry:JSONObject?):Observation {
+        if(geometry?.has("cropWidth")!=true || geometry.optString("navigationCorner")!="top_right") return observation
+        // This crop is requested for dismissal, never background friends/toolbars.
+        val targets=JSONArray()
+        if(candidates?.length()==1) {
+        val target=JSONObject(candidates.getJSONObject(0).toString())
+        val x=target.getInt("x");val y=target.getInt("y")
+        require(target.optString("source")=="local-shape" && target.optString("id").startsWith("visual.local-close.") &&
+            target.optString("role")=="close" && target.optBoolean("focused") && target.optDouble("shapeScore")>=0.82 &&
+            target.optInt("width")==geometry.optInt("width") && target.optInt("height")==geometry.optInt("height") &&
+            x in geometry.optInt("cropLeft") until geometry.optInt("cropLeft")+geometry.optInt("cropWidth") &&
+            y in geometry.optInt("cropTop") until geometry.optInt("cropTop")+geometry.optInt("cropHeight")) {"Invalid local X candidate geometry"}
+        targets.put(target)
+        }
+        val catalog=JSONArray((0 until targets.length()).map {targets.getJSONObject(it).let {t->JSONArray(listOf(t.getString("id"),t.getString("label"),t.getString("role"),t.getString("state")))}})
+        val text=observation.text.substringBefore("CURRENT INFERRED VISUAL TARGETS")+
+            "Only a unique device-local white diagonal-X shape can supply a close target in this navigation crop. Model-guessed close positions were removed. A shape candidate is not proven button semantics or outcome evidence.\n"+
+            "CURRENT INFERRED VISUAL TARGETS [id,label,role,state]: $catalog\nUse exact IDs; local-shape targets retain fresh pixel/window validation."
+        return Observation(text,observation.constraint,targets)
+    }
     fun parse(text:String,geometry:JSONObject?):Observation {
         val data=JSONObject(text)
         val focused=geometry?.has("cropWidth")==true

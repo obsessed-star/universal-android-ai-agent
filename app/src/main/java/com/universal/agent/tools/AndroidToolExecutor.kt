@@ -118,6 +118,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                     var crop=bitmap
                     val navigation=if(name=="inspect_navigation") com.universal.agent.control.NavigationCrop.bounds(args.getString("corner"),bitmap.width,bitmap.height) else null
+                    if(navigation!=null) result.put("navigationCorner",args.getString("corner"))
                     if(requestedFocus.isNotBlank() || navigation!=null) {
                         val rectangle=if(navigation!=null) navigation else {
                         val anchor=com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
@@ -143,6 +144,22 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val small=if(useGuides && !resized.isMutable) resized.copy(Bitmap.Config.ARGB_8888,true) else resized
                     if(small!==resized && resized!==crop) resized.recycle()
                     val imageWidth=small.width;val imageHeight=small.height
+                    if(name=="inspect_navigation" && args.optString("corner")=="top_right" &&
+                        !com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(screen) &&
+                        !com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(after)) {
+                        val pixels=IntArray(imageWidth*imageHeight)
+                        small.getPixels(pixels,0,imageWidth,0,0,imageWidth,imageHeight)
+                        val icons=com.universal.agent.control.CloseIconDetector.find(imageWidth,imageHeight,pixels)
+                        if(icons.size==1) {
+                            val icon=icons.single()
+                            val x=result.getInt("cropLeft")+icon.x*result.getInt("cropWidth")/imageWidth
+                            val y=result.getInt("cropTop")+icon.y*result.getInt("cropHeight")/imageHeight
+                            result.put("localCloseTargets",JSONArray().put(JSONObject().put("id","visual.local-close.$x.$y")
+                                .put("label","White diagonal X").put("role","close").put("state","unknown")
+                                .put("x",x).put("y",y).put("width",screen.getInt("width")).put("height",screen.getInt("height"))
+                                .put("focused",true).put("source","local-shape").put("shapeScore",icon.score)))
+                        }
+                    }
                     if(useGuides) {
                         val columns=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
                         val rows=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 12 else 24

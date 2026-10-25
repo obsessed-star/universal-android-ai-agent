@@ -11,6 +11,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun deviceLocalCloseShapeNeedsNoVisionRequestAndKeepsItsActualPixelPosition()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"{\"controls\":[]}"}}]}"""))
+        var requests=0
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",{requests++},baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            val input=image()
+            input.getJSONObject(1).getJSONObject("screenGeometry").put("cropLeft",1000).put("cropTop",0).put("cropWidth",1000).put("cropHeight",500).put("navigationCorner","top_right")
+            input.getJSONObject(1).put("localCloseTargets",JSONArray().put(JSONObject().put("id","visual.local-close.1600.100")
+                .put("source","local-shape").put("label","White diagonal X").put("role","close").put("state","unknown")
+                .put("x",1600).put("y",100).put("width",2000).put("height",1000).put("shapeScore",0.89).put("focused",true)))
+            val response=provider.inspectImage(input)
+            assertEquals(0,requests);assertEquals(0,server.requestCount)
+            assertEquals(1600,response.getJSONArray("visualTargets").getJSONObject(0).getInt("x"))
+        } finally {server.shutdown()}
+    }
     @Test fun focusedInspectionUsesLowReasoningWithoutHiddenPlannerOrRetry()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
@@ -239,7 +255,8 @@ class GroqVisionRoutingTest {
             assertFalse(visual.getJSONArray("messages").toString().contains("TASK_TARGET_ONLY_FOR_PLANNER"))
             assertFalse(visual.has("tools"))
             assertEquals("none",visual.getString("reasoning_effort"))
-            assertEquals("json_object",visual.getJSONObject("response_format").getString("type"))
+            assertEquals("json_schema",visual.getJSONObject("response_format").getString("type"))
+            assertTrue(visual.getJSONObject("response_format").getJSONObject("json_schema").getBoolean("strict"))
             val planner=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("openai/gpt-oss-120b",planner.getString("model"))
             assertEquals("medium",planner.getString("reasoning_effort"))

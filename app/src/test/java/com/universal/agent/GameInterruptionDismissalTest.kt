@@ -7,6 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameInterruptionDismissalTest {
+    @Test fun clubInvitationAndReplyComposerAreRecognizedWithoutAParticularPlayerOrGameTitle() {
+        assertTrue(GameInterruptionDismissal.foregroundInvitation(screen("Seni KULÜP oynamaya davet ediyor.","Reddet","Kabul Et")))
+        assertTrue(GameInterruptionDismissal.foregroundInvitation(screen("Invitation to play","Decline","Accept")))
+        assertTrue(GameInterruptionDismissal.foregroundInvitation(screen("Ret Nedeni","Gönder")))
+        assertFalse(GameInterruptionDismissal.foregroundInvitation(screen("Arkadaş davet ödülü","Hepsini Al")))
+    }
     private val goal="Git MLBB günlük görevleri topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","example.game").put("windowId",1)
         .put("observationMode","on-device OCR").put("nodes",JSONArray(labels.mapIndexed {i,label->

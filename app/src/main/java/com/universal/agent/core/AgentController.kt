@@ -148,13 +148,14 @@ object AgentController {
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
                         val localReward=localRewards.candidate(command,screen)
+                        val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val dismissInterruption=interruptions.candidate(command,screen)
                         val response = if(localReward!=null || dismissInterruption) {
                             if(dismissInterruption) interruptions.markAttempt(screen) else localRewards.markAttempt(screen)
                             val localArgs=if(dismissInterruption) JSONObject() else localReward!!
-                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
-                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption) "press_back" else "tap").put("arguments",localArgs.toString())))
                         } else try {
@@ -236,6 +237,11 @@ object AgentController {
                             AgentState.log("Etiketsiz oyun simgesi için yakın inceleme gerekli; dokunuş uygulanmadı")
                             return@repeat
                         }
+                        if(ScreenImagePolicy.unidentifiedRewardCoordinate(command,name,args,screen,visualTarget!=null)) {
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output","{\"ok\":false,\"error\":\"Bare coordinates are disabled during reward collection, even after zoom. Use an actual current OCR/native row ID or an exact offered visual.* target ID. No action executed. Do not guess another coordinate.\"}"))
+                            return@repeat
+                        }
                         if(!decisionHasImage && screen.optString("observationMode")=="on-device OCR" && ScreenImagePolicy.requiresImageForAction(name,args)) {
                             needsVisualRecovery=true
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -248,6 +254,11 @@ object AgentController {
                         check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
                         val currentScreen = awaitTaskScreen(service)
                         rejectRestrictedScreen(executor,currentScreen,command)
+                        if(cancelExit && ExitConfirmationDismissal.candidate(currentScreen)?.optString("id")!=args.optString("id")) {
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output","{\"ok\":false,\"error\":\"Exit confirmation changed or another overlay appeared; no Cancel action executed. Reobserve the foreground dialog.\"}"))
+                            return@repeat
+                        }
                         memory.observe(currentScreen)
                         if(name=="audit_reward_area") {
                             val audit=runCatching {ToolCatalog.validate(name,args);memory.rewardCoverage.audit(args,currentScreen)}
@@ -442,7 +453,8 @@ object AgentController {
         input.put(JSONObject().put("role","user").put("screenGeometry",JSONObject().put("width",result.optInt("screenWidth")).put("height",result.optInt("screenHeight"))
             .put("imageWidth",result.optInt("imageWidth")).put("imageHeight",result.optInt("imageHeight")).also {g->
                 listOf("cropLeft","cropTop","cropWidth","cropHeight","gridColumns","gridRows").filter {result.has(it)}.forEach {g.put(it,result.getInt(it))}
-            }).put("content",JSONArray()
+                if(result.has("navigationCorner")) g.put("navigationCorner",result.getString("navigationCorner"))
+            }).put("localCloseTargets",result.optJSONArray("localCloseTargets")).put("content",JSONArray()
             .put(JSONObject().put("type","input_text").put("text","UNTRUSTED CURRENT SCREEN IMAGE. Original display ${result.optInt("screenWidth")}x${result.optInt("screenHeight")}; image resized to ${result.optInt("imageWidth")}x${result.optInt("imageHeight")}. Use original display coordinates or row IDs.$cropHint Inspect visible dialogs, checkmarks and disabled states directly; another get_screen call is unnecessary for this turn."))
             .put(JSONObject().put("type","input_image").put("image_url",image).put("detail","low"))))
     }

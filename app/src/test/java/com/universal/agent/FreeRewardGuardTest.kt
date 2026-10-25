@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun incomingInvitationBlocksRepliesAndBackgroundTapsButKeepsBackAvailable() {
+        val invite=screen("Reddet")
+        invite.getJSONArray("nodes").put(JSONObject().put("id","accept").put("text","Kabul Et"))
+            .put(JSONObject().put("id","invite").put("text","Seni KULÜP oynamaya davet ediyor."))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),invite))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",500).put("y",20),invite))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),invite))
+    }
     @Test fun dailyTasksShorthandKeepsSpendingAndMessagesOutsideCollection() {
         val command="Git MLBB'deki günlük görevleri topla"
         for(label in listOf("Satın Al","Gönder","Maç Başlat","Takas"))

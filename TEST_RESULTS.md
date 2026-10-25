@@ -1,3 +1,26 @@
+# 0.2.15-dev.3 — 25 Ekim 2026 canlı denemesi
+
+Hedef değişmedi: tek `Git MLBB'deki günlük görevleri topla` komutuyla oyunu, bütün alınabilir ücretsiz görev/etkinlik bölümlerini ve sonuçlarını kendi keşfeden ajan. Kullanıcının menü tarifi vermesi beklenmez. Bütün oyunlarda başarı henüz kanıtlanmadı.
+
+## Yapılan değişiklikler
+
+- Gerçek çıkış onayı başlığı, çıkma sorusu ve benzersiz İptal/Cancel bir aradaysa iptal yerel olarak seçilir. Davet/ret nedeni/gönderim penceresi, özel alan, belirsiz veya devre dışı düğme varsa bu yol çalışmaz. Yeni pencere belirmişse eski İptal uygulanmaz.
+- Görsel gözlem, serbest JSON nesnesinden strict JSON şemasına taşındı: tam görüntüde açıklama/ön plan bilgisi/kontroller, yakın görüntüde yalnız kontroller. Rol ve durum enumları sınırlıdır. Sunucu reddi ve kesilmiş çıktı yürütülmez. Küçük doğrulanmış çıktı bütçesi düşük düşünme bütçesine yetmiyorsa yakın gözlem için reasoning none seçilir; sunucunun gerçek çıktı tavanı aşılmaz.
+- CloseIconDetector, yalnız istenmiş sağ üst kırpımındaki küçük, açık renkli, dört çapraz kolu olan X şekillerini arar. Yalnız bir aday varsa özgün ekran koordinatına cihazda çevrilir. Bu bir düğme anlamı veya kapanma kanıtı değildir. Artı/davet simgeleri, bloklar, alt metin satırları ve belirsiz çoklu adaylar için tek hedef üretilmez.
+- Bu gezinme kırpımında modelin tahmini kapat ve arka plan araç çubuğu hedefleri kaldırılır; yerel X dışında hedef sunulmaz. Yerel X varsa görsel model isteği atlanır; planlayıcı ve güncel piksel/pencere kontrolü devam eder. Taklit/veri hatasıyla kırpım dışına taşan koordinatlar reddedilir.
+- Ödül toplama sırasında doğrudan koordinat, görüntü yakınlaştırılmış olsa da izin kazanmaz. Gerçek güncel OCR/native satırı veya mevcut hedef kataloğundaki visual.* kimliği gerekir. Gelen oyun/kulüp daveti ve ret nedeni penceresindeki yanıtlar ile arka plan dokunuşları reddedilir; geri bir kez denenebilir, etkisizse eksik sonuç gerekir.
+
+## Canlı kanıt ve sınırlar
+
+- 0.2.15-dev.2 telefona kuruldu; Android ART üzerinde saf politika örnekleri on yasak etiketi, alıcı sahnesini ve tam ekran etiketsiz dokunuşu reddetti. Bu kontrol 0 dokunuş ve 0 çıkarım isteğidir, gerçek oyun başarısı değildir.
+- Kısa komutla MLBB kendi açıldı; Mağaza ve Etkinlikler girişleri gözlendi. Gerçek çıkış onayındaki İptal yerel yoldan kapandı. Bu adım ödül alma değildir.
+- Sonraki model yanıtları iki kez geçersiz JSON üretti; görev tamamlanmadan durdu. Strict şema ile salt okunur canlı API gözlemleri HTTP 200 döndü; ancak modelin Close dediği konum gerçek X'ten uzaktı. Bu konum geliştirici tarafından uygulanmadı; şekle bağlı kapatma yolu bu nedenle eklendi.
+- Gerçek görüntüde maç/kulüp daveti ön planda, tanıtım penceresinin X'i arka plandaydı. Soluk X için yerel aday oluşmadı. Arkadaki tanıtım başlığına ilişkin salt okunur kapsam kontrolü engellendi; 0 bulut çıkarımı ve 0 dokunuş yapıldı. Bu olumsuz durum kanıtıdır; son yerel X yolunun ön plandaki gerçek kapatma düğmesini başarıyla kapatması henüz canlı doğrulanmadı.
+- Güncel hesap modeli listesi okundu: 120B,20B ve qwen/qwen3.8-27b mevcut. Başka bir görsel sağlayıcı veya yeni API anahtarı eklenmedi; hesap anahtarları dışarı çıkarılmadı.
+- Son 0.2.15-dev.3 APK (versionCode19) telefona kuruldu. Kurulu base.apk SHA-256 ile teslim APK'sı aynı: `b6dbd0d5440b02207e6ad2c465a567c6cddc332457619cc0ea15622dce9413c8`. Ajan erişilebilirlik bağlantısı açık, görev `running=false`.
+- 238/238 JVM testi, assembleDebug ve lintDebug başarılı. Beyaz X/artı ayrımı, aday çokluğu, yanlış kırpım geometrisi, sıfır görsel istekli yerel hedef, çıplak koordinat reddi, Türkçe İptal ve davetin arkasındaki iptal senaryoları kapsanır. Kişisel telefonda bütün instrumentation paketi çalıştırılmadı.
+- Bugün hiçbir yeni ödül makbuzu doğrulanmadı. Bütün günlük/etkinlik ödülleri, başka oyunlarda aynı kısa komut ve alarm/ses gibi diğer görevler tamamlandı sayılmaz. Gelen davetleri yanıt göndermeden kapatmak için kullanıcıdan lobiye dönmesi istendi; cevap gelmeden bu pencereyi aşan otomatik oyun denemesi yapılmadı.
+
 # 0.2.15-dev — Tek komut ve oyunlar arası kabul durumu (24 Ekim 2026)
 
 - Hedef: kullanıcı yalnız `Git MLBB'deki günlük görevleri topla` der; ajan uygulamayı bulur, menü/etkinlik/posta ve alınabilir ücretsiz kademeleri keşfeder, toplar ve sonucu gözlemler. Kullanıcının bölüm konumlarını açıklaması gerekmez. Aynı motor başka oyun adlarıyla da çalışabilmelidir; bu, bütün oyunlar için doğrulanmış başarı değildir.

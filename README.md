@@ -1,5 +1,16 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.3 — İptal ve kapatma hedeflerinin doğrulanması (25 Ekim 2026)
+
+Bu geliştirme sürümü fiziksel telefona kuruldu; kurulu APK ile yerel APK SHA-256 eşitliği doğrulandı. 238 JVM testi, derleme ve lint geçti. **Tek komutla bütün MLBB ödülleri ve diğer oyunlar hâlâ doğrulanmadı.**
+
+- Gerçek çıkış onayındaki benzersiz İptal/Cancel düğmesi yerelde tanınır; davet veya ret nedeni penceresinin arkasındaki İptal seçilmez. Dokunuştan önce güncel pencere yeniden kontrol edilir.
+- Ekran gözlemi artık nesne alanları ve rol/durum enumları olan strict JSON şeması kullanır. Geçersiz veya yarım çıktı yine işlem üretmez. Canlı API'de geçerli gözlem alındı; bu, koordinatların doğru olduğunu kanıtlamaz.
+- Sağ üst gezinme yakınlaştırmasında beyaz çapraz X şekli cihazda aranır; artı işareti, dolu blok, alt metin satırları ve birden çok aday tek kapatma hedefi sayılmaz. Yalnız benzersiz yerel aday kapatma listesine girer; modelin başka konumdaki kapat/arkaplan araç çubuğu tahminleri bu kırpımda kaldırılır. Bulunan X'in anlamı ve pencerenin kapandığı ayrıca doğrulanmalıdır. Diğer temalar/simgeler için başarı garantisi yoktur.
+- Yerel X adayı varsa ikinci bir görsel model isteği yapılmaz; karar aşaması ve taze piksel/pencere denetimi korunur. Ödül görevlerinde çıplak koordinat dokunuşları yakın görüntüde de reddedilir; güncel satır veya sunulmuş visual.* kimliği gerekir. Davet/ret nedeni ön plandaysa arka plan kapatma adayı ve yanıt dokunuşları engellenir.
+
+Canlı denemede oyun açıldı ve çıkış penceresindeki İptal kapatıldı. Sonrasında gelen maç/kulüp davetleri ve görsel modelin geçersiz/yanlış konumlu yanıtları genel kabulü engelledi. Salt okunur son görüntüde başka bir davetin arkasındaki soluk X için yerel aday üretilmedi. Son ajan durumu `running=false`; kullanıcıdan davet penceresini kapatması istendi. Ödül toplama tamamlandı denmez. [Test ayrıntıları](TEST_RESULTS.md).
+
 ## 0.2.15-dev — Genel günlük görev toplama akışı (kabul testi tamamlanmadı)
 
 `Git MLBB'deki günlük görevleri topla` gibi komutlar artık ödül toplama kapsamını, bölüm keşfini ve erken başarı kontrolünü etkinleştirir. Aynı tanıma oyun adından bağımsızdır. Küçük geri/kapatma simgeleri için `inspect_navigation` köşe yakınlaştırması eklendi; bu bölgeler yalnız görüntü okumak içindir, varsayılan düğme veya dokunuş koordinatı değildir. Ajanın Durdur kontrolü görüntü yakalanırken gizlenir ve bir hareketi kapatıyorsa başka köşeye taşınır. OCR değişimleri ve etkisiz geri işlemleri daha tutarlı izlenir; ödül makbuzları kapatılmadan kaydedilir.
