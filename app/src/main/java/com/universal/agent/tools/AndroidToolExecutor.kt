@@ -254,7 +254,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
                     val query=args.optString("query").trim()
                     result.put("apps", JSONArray(list.distinctBy { it.activityInfo.packageName }.map { JSONObject().put("package", it.activityInfo.packageName).put("label", it.loadLabel(service.packageManager).toString()) }
-                        .filter { query.isBlank() || it.getString("package").contains(query,true) || it.getString("label").contains(query,true) }))
+                        .filter { AppNameMatcher.matches(query,it.getString("label"),it.getString("package")) }))
+                    if (result.getJSONArray("apps").length()==0 && query.isNotBlank())
+                        result.put("discoveryHint","No match for this query. Retry with a shorter name or an empty query before concluding the app is absent.")
                 }
                 "launch_app" -> {
                     val pkg = args.getString("package"); check(pkg != service.packageName) { "Ajan kendi izin/anahtar ekranını kontrol edemez" }
