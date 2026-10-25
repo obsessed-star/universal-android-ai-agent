@@ -115,7 +115,7 @@ object AgentController {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
                         if(taskAutoImages && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
-                            (!preferTextObservation || ScreenImagePolicy.automaticNeeded(screen,needsVisualRecovery)) &&
+                            ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val corner=navigationCorner
                             val captured=executor.execute(if(corner==null) "get_screen" else "inspect_navigation",
@@ -206,6 +206,13 @@ object AgentController {
                         val proposedArgs=JSONObject(action.getString("arguments"))
                         val args=if(name=="tap") TapGrounding.preferObservedText(proposedArgs,response.optJSONArray("visualTargets"),screen) else proposedArgs
                         action.put("arguments",args.toString())
+                        if(TaskMemory.requiresRewardReceipt(command) && localReward==null && localRewards.repeatedBulk(name,args,screen)) {
+                            AgentState.log("Aynı toplu alma düğmesi tekrar denenmedi; diğer sekme/etkinliğe geçiliyor")
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error","This task panel's collect-all was already attempted. Do not tap or inspect it again. Check the other task tab/list end, then leave for an unvisited event/menu. This is not proof of rewards received or of the whole area being exhausted.").toString()))
+                            return@repeat
+                        }
+                        if(TaskMemory.requiresRewardReceipt(command) && localRewards.isBulkTarget(name,args,screen)) localRewards.markAttempt(screen)
                         val visualTarget=if(name=="tap" && args.optString("id").startsWith("visual.")) try {
                             VisualObservation.target(response.optJSONArray("visualTargets"),args.getString("id"),screen).also {
                                 require(FreeRewardGuard.rejectionForLabel(command,it.getString("label")+" "+it.getString("role"))==null) {"Ücretsiz ödül görevinde görsel satın alma/takas hedefi uygulanmadı"}

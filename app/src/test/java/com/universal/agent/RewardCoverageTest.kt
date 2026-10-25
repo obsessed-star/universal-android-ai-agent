@@ -9,6 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun readOnlyAuditSurvivesOcrHashJitterOnlyForUniqueStillVisibleText() {
+        val ledger=RewardCoverage();val old=screen("Yıldönümü","Görevler");ledger.observe(old)
+        val fresh=screen("Yıldönümü","Görevler")
+        for(i in 0..1) fresh.getJSONArray("nodes").getJSONObject(i).put("id","new$i")
+        ledger.observe(fresh)
+        assertTrue(ledger.audit(audit("Yıldönümü","pending"),fresh).getBoolean("ok"))
+        val missing=screen("Başka Etkinlik");missing.getJSONArray("nodes").getJSONObject(0).put("id","new")
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Yıldönümü","exhausted"),missing)}
+        val ambiguous=screen("Yıldönümü","Yıldönümü")
+        for(i in 0..1) ambiguous.getJSONArray("nodes").getJSONObject(i).put("id","duplicate$i")
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Yıldönümü","exhausted"),ambiguous)}
+    }
+
     @Test fun freePriceCaptionCannotStandInForAnAuditedRewardArea() {
         val ledger=RewardCoverage();val page=screen("Mağaza","Ücretsiz","Günlük Limit: 1/1")
         ledger.observe(page)

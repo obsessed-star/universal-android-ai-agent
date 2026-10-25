@@ -4,6 +4,11 @@ import org.json.JSONObject
 
 /** OCR can ground real captions; missing icons and ineffective actions still require vision. */
 object ScreenImagePolicy {
+    // Reward navigation with readable captions uses one planner call. Unclear icons,
+    // blocking scenes and ineffective actions still request a fresh approved image.
+    fun captureAutomatically(goal:String,screen:JSONObject,ineffectiveAction:Boolean,preferText:Boolean=false):Boolean =
+        (!preferText && !TaskMemory.requiresRewardReceipt(goal)) || automaticNeeded(screen,ineffectiveAction)
+
     fun unidentifiedRewardCoordinate(goal:String,name:String,args:JSONObject,screen:JSONObject,identifiedVisualTarget:Boolean):Boolean =
         TaskMemory.requiresRewardReceipt(goal) && name=="tap" && screen.optString("observationMode")=="on-device OCR" &&
             args.optString("id").isBlank() && !identifiedVisualTarget

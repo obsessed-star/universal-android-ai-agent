@@ -60,7 +60,7 @@ object ToolCatalog {
         def.required.forEach { require(args.has(it) && !args.isNull(it)) { "Eksik parametre: $it" } }
         def.fields.forEach { (key, type) -> if (args.has(key)) {
             val value = args.get(key)
-            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; "array" -> value is JSONArray && value.length() in 1..8 && (0 until value.length()).all { value.get(it) is String && value.getString(it).length in 1..150 }; else -> value is String }) { "Geçersiz parametre türü: $key" }
+            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; "array" -> value is JSONArray && value.length() in 1..8 && (0 until value.length()).all { value.get(it) is String && value.getString(it).length in 1..150 }; else -> value is String }) { "Geçersiz parametre türü: $key; expected="+(if(type=="array") "JSON array of1..8 nonempty strings, each <=150 chars" else type)+"; actual="+(if(value is JSONArray) "array length=${value.length()}" else value.javaClass.simpleName) }
             if (value is String) require(value.length <= 16000) { "Parametre çok uzun" }
         } }
         if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Öğe kimliği veya x,y gerekli" }

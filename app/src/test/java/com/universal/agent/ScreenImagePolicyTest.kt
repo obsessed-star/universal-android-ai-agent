@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenImagePolicyTest {
+    @Test fun normalRewardFlowUsesReadableTextButStillImagesRecoveryAndDialogs() {
+        val goal="Git MLBB günlük görevleri topla"
+        assertFalse(ScreenImagePolicy.captureAutomatically(goal,screen("Etkinlikler"),false))
+        assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Etkinlikler"),true))
+        assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Are you sure?"),false))
+        assertTrue(ScreenImagePolicy.captureAutomatically("Ekranı incele",screen("Etkinlikler"),false))
+    }
+
     @Test fun mixedShopWithActualFreeCaptionCanBeReadAsTextButConfirmationAndNoEffectStillRequireVision() {
         val page=screen("Mağaza")
         for(text in listOf("İlk Yükleme Hediyesi","Git","Satın Al","Ücretsiz","Günlük Kaynaklar"))
