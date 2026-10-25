@@ -11,6 +11,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun rejectedFocusedJsonUsesOneExplicitFreshRetryWithoutReasoningOrHiddenRequests()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setResponseCode(400).setBody(JSONObject().put("error",JSONObject()
+            .put("code","json_validate_failed").put("message","Failed to generate JSON")
+            .put("failed_generation","{\"controls\":[{\"label\":\"unfinished")).toString()))
+        server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"{\"controls\":[]}"}}]}"""))
+        val input=image();input.getJSONObject(1).getJSONObject("screenGeometry")
+            .put("cropLeft",100).put("cropTop",100).put("cropWidth",1000).put("cropHeight",500)
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            var hint=""
+            try {provider.inspectImage(input);fail("Partial JSON must not succeed")}
+            catch(e:GroqToolCallException) {hint=e.recoveryHint;assertTrue(hint.contains("possible_output_limit"))}
+            assertEquals(1,server.requestCount)
+            input.put(JSONObject().put("role","user").put("content","PROTOCOL FEEDBACK: $hint. PRIVATE_PLANNER_DIRECTIVE return one function"))
+            assertEquals(0,provider.inspectImage(input).getJSONArray("visualTargets").length())
+            assertEquals(2,server.requestCount)
+            val first=JSONObject(server.takeRequest().body.readUtf8());val second=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("low",first.getString("reasoning_effort"));assertEquals("none",second.getString("reasoning_effort"))
+            assertEquals(1600,second.getInt("max_completion_tokens"))
+            val controls=second.getJSONObject("response_format").getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("controls")
+            assertEquals(1,controls.getInt("maxItems"))
+            assertFalse(second.getJSONArray("messages").toString().contains("PRIVATE_PLANNER_DIRECTIVE"))
+            assertEquals(80,controls.getJSONObject("items").getJSONObject("properties").getJSONObject("label").getInt("maxLength"))
+        } finally {server.shutdown()}
+    }
     @Test fun deviceLocalCloseShapeNeedsNoVisionRequestAndKeepsItsActualPixelPosition()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"{\"controls\":[]}"}}]}"""))
@@ -215,7 +241,7 @@ class GroqVisionRoutingTest {
             val retryBody=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals(1600,retryBody.getInt("max_completion_tokens"))
             val retried=retryBody.getJSONArray("messages").toString()
-            assertTrue(retried.contains("PROTOCOL FEEDBACK:"));assertTrue(retried.contains("possible_output_limit"))
+            assertFalse(retried.contains("PROTOCOL FEEDBACK:"));assertTrue(retried.contains("previous screenshot observation was rejected"))
             assertFalse(retried.contains("TASK_TARGET_ONLY_FOR_PLANNER"));assertFalse(retried.contains("PRIVATE_REJECTED_TEXT"))
             assertEquals(3,server.requestCount)
             server.takeRequest()
