@@ -278,7 +278,10 @@ object AgentController {
                         }
                         memory.observe(currentScreen)
                         if(name=="audit_reward_area") {
-                            val audit=runCatching {ToolCatalog.validate(name,args);memory.rewardCoverage.audit(args,currentScreen)}
+                            // This records what the model actually saw; it never acts on the device.
+                            // A rotating banner must not replace the decision's evidence rows.
+                            val audit=runCatching {ToolCatalog.validate(name,args);memory.rewardCoverage.audit(args,screen)
+                                .put("observationSource","decision snapshot; read-only model assessment")}
                                 .getOrElse {JSONObject().put("ok",false).put("error",it.message ?: "Invalid coverage evidence")}
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id")).put("output",audit.toString()))
                             AgentState.log("Ödül kapsam kaydı • ${if(audit.optBoolean("ok")) args.optString("area")+": "+args.optString("status") else audit.optString("error")}")

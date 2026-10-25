@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun readOnlyAssessmentCanRetainTheActualDecisionSnapshotAfterAnimatedTextDisappears() {
+        val ledger=RewardCoverage();val decision=screen("Mağaza","Sınırlı etkinlik başlığı")
+        ledger.observe(decision)
+        val now=screen("Mağaza","Başka reklam")
+        for(i in 0..1) now.getJSONArray("nodes").getJSONObject(i).put("id","new$i")
+        ledger.observe(now)
+        val assessment=audit("Mağaza","pending").put("evidence_ids",JSONArray().put("row1"))
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(assessment,now)}
+        val result=ledger.audit(assessment,decision)
+        assertTrue(result.getBoolean("ok"));assertNotNull(ledger.completionIssue())
+    }
+
     @Test fun readOnlyAuditSurvivesOcrHashJitterOnlyForUniqueStillVisibleText() {
         val ledger=RewardCoverage();val old=screen("Yıldönümü","Görevler");ledger.observe(old)
         val fresh=screen("Yıldönümü","Görevler")
