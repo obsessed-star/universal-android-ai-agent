@@ -25,16 +25,27 @@ class LocalRewardActions {
             val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
             current!=null && total!=null && total>0 && current==total
         }}) return null
-        // OCR supplies no enabled/claimed state; a completed fraction can already have
-        // a checkmark. Leave visual Claim All controls to the image-grounded planner.
-        val button=nodes.singleOrNull {label(it) in bulk && it.optString("source")!="ocr" &&
-            it.optBoolean("clickable") && it.optBoolean("enabled",true)} ?: return null
+        // An explicit collect-all caption in a task panel authorizes ONE attempt,
+        // not an enabled/claimed inference. The stable panel key prevents OCR jitter
+        // from re-arming a disabled button; receipts/progress must still be observed.
+        val button=nodes.singleOrNull {label(it) in bulk &&
+            (it.optString("source")=="ocr" || it.optBoolean("clickable")) &&
+            it.optBoolean("enabled",true) && !it.optBoolean("checked")} ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
         // Stable task wording/counters, not changing currency/FPS/animation or OCR hashes.
         return JSONObject().put("id",button.getString("id"))
     }
+    fun isBulkTarget(name:String,args:JSONObject,screen:JSONObject):Boolean {
+        if(name!="tap") return false
+        val nodes=screen.optJSONArray("nodes") ?: return false
+        return (0 until nodes.length()).map {nodes.getJSONObject(it)}.any {
+            it.optString("id")==args.optString("id") && label(it) in bulk
+        }
+    }
+    fun repeatedBulk(name:String,args:JSONObject,screen:JSONObject)=
+        identity(screen) in attempted && isBulkTarget(name,args,screen)
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
     private fun identity(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: JSONArray()

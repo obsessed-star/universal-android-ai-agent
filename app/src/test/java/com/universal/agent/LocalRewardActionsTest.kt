@@ -7,10 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
-    @Test fun ocrFractionCannotProveAGameClaimButtonIsEnabled() {
+    @Test fun explicitOcrBulkCaptionPermitsOneAttemptButNeverClaimsEnabledOrSuccessfulState() {
+        val actions=LocalRewardActions()
         val s=screen("Düzenli Görevler","Günlük 1/1","Hepsini Al")
-        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").remove("enabled")
-        assertNull(LocalRewardActions().candidate(goal,s))
+        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("clickable",false).remove("enabled")
+        val candidate=actions.candidate(goal,s)!!
+        assertEquals("row2",candidate.getString("id"))
+        assertFalse(candidate.has("verified"));assertFalse(candidate.has("enabled"))
+        actions.markAttempt(s)
+        s.getJSONArray("nodes").getJSONObject(2).put("id","changed.ocr.hash")
+        assertNull(actions.candidate(goal,s))
     }
     @Test fun animatedArtAndOcrNoiseCannotRearmAnAlreadyAttemptedBulkClaim() {
         val actions=LocalRewardActions()
@@ -23,6 +29,14 @@ class LocalRewardActionsTest {
             val next=screen("Düzenli Görevler","Günlük 1/1","Hepsini Al",noise,"26g 14sa","560")
             assertNull(actions.candidate(goal,next))
         }
+    }
+    @Test fun plannerCannotRearmAnAttemptedBulkButtonButCanSelectOtherTabs() {
+        val actions=LocalRewardActions();val s=screen("Düzenli Görevler","1/1","Hepsini Al","Mücadele Görevleri")
+        assertFalse(actions.repeatedBulk("tap",JSONObject().put("id","row2"),s))
+        actions.markAttempt(s)
+        assertTrue(actions.repeatedBulk("tap",JSONObject().put("id","row2"),s))
+        assertFalse(actions.repeatedBulk("tap",JSONObject().put("id","row3"),s))
+        assertFalse(actions.repeatedBulk("inspect_target",JSONObject().put("id","row2"),s))
     }
     private val goal="Mobile Legends günlük ödüllerini topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","game").put("windowId",7)
