@@ -101,7 +101,7 @@ class GroqProvider(
             val visualMetrics=com.universal.agent.core.AgentState.debugProviderMetrics.value
             val textInput=JSONArray(input.toString())
             ResponsesHistory.dropSentImages(textInput)
-            textInput.put(JSONObject().put("role","user").put("content","UNTRUSTED VISION OBSERVATION (model inference, not independent success proof):\n"+observation))
+            textInput.put(JSONObject().put("role","user").put("content","UNTRUSTED VISION OBSERVATION (model inference, not independent success proof):\n"+observation).put("currentVisualTargets",targets))
             val result=respond(textInput,tools,instructions,toolChoice)
             if(constraint!=null) result.put("visualConstraint",constraint)
             result.put("visualTargets",targets)
@@ -110,33 +110,43 @@ class GroqProvider(
             com.universal.agent.core.AgentState.debugProviderMetrics.value=metrics.toString()
             return result
         }
-        val visualPlanning=(0 until input.length()).any {input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED VISION OBSERVATION")==true}
-        val deeperPlan=visualPlanning && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b")
-        val compactActions=toolChoice=="required" && tools.length()>1 && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
-        val typedArguments=compactActions && requestModel=="qwen/qwen3.8-27b"
+        val decisionTools=RewardDecisionTools.prepare(tools,input)
+        val lastCall=(input.length()-1 downTo 0).firstOrNull {input.getJSONObject(it).optString("type")=="function_call"} ?: -1
+        val lastScreen=(input.length()-1 downTo 0).firstOrNull {input.getJSONObject(it).optString("content").startsWith("UNTRUSTED SCREEN DATA:")} ?: -1
+        val visualPlanning=(maxOf(lastCall,lastScreen)+1 until input.length()).any {input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED VISION OBSERVATION")==true}
+        val rewardDecision=RewardDecisionTools.active(decisionTools)
+        // Historical vision is not a current reasoning requirement. Reward proposals
+        // select from fresh IDs; medium reasoning consumed the entire action reserve.
+        val deeperPlan=visualPlanning && !rewardDecision && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b")
+        val compactActions=!rewardDecision && toolChoice=="required" && decisionTools.length()>1 && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
+        val typedArguments=compactActions && (requestModel=="qwen/qwen3.8-27b" || rewardDecision)
+        val recoveringAction=typedArguments && (lastCall+1 until input.length()).any {
+            val item=input.getJSONObject(it)
+            item.optString("role")=="user" && item.optString("content").startsWith("PROTOCOL FEEDBACK:") && item.optString("content").contains("schema=android_action")
+        }
         val choice = if(toolChoice is JSONObject) JSONObject().put("type", "function").put("function", JSONObject().put("name", toolChoice.getString("name"))) else toolChoice
         var messages = GroqProtocol.messages(input, instructions,compactActions)
         if(compactActions) {
             messages=GroqActionCodec.jsonMessages(messages,typedArguments)
-            val catalog=GroqActionCodec.tools(tools).getJSONObject(0).getJSONObject("function")
+            val catalog=GroqActionCodec.tools(decisionTools).getJSONObject(0).getJSONObject("function")
             val fields=catalog.getJSONObject("parameters").getJSONObject("properties").getJSONObject("arguments").getJSONObject("properties")
             val types=fields.keys().asSequence().joinToString {it+":"+fields.getJSONObject(it).getString("type")}
             messages.getJSONObject(0).put("content",messages.getJSONObject(0).getString("content")+
                 "\nReturn ONE JSON action object matching the response schema, NOT a function/tool call. "+
-                (if(typedArguments) "action contains name and its typed arguments object. Choose the matching action schema; set unused optional fields to null. task_step and remaining_steps are outside action. " else "arguments is a JSON object encoded as a string; task_step and remaining_steps are outside it. ")+
+                (if(typedArguments) "Return {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. action contains name and its typed arguments object. Choose the matching action schema; set unused optional fields to null. task_step and remaining_steps are outside action. " else "arguments is a JSON object encoded as a string; task_step and remaining_steps are outside it. ")+
                 "Argument types: $types.\n"+catalog.getString("description"))
         }
         com.universal.agent.core.AgentState.debugLedger.value = messages.optJSONObject(1)?.optString("content")?.substringAfter("UNTRUSTED EXECUTED RECEIPTS", "")?.takeLast(1600).orEmpty()
-        val body = JSONObject().put("model", requestModel).put("messages", messages).put("tools",GroqProtocol.tools(tools))
-            .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", if(deeperPlan) 2000 else 1000).put("temperature", 0)
+        val body = JSONObject().put("model", requestModel).put("messages", messages).put("tools",GroqProtocol.tools(decisionTools))
+            .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", if(rewardDecision) 1500 else if(deeperPlan) 2000 else 1000).put("temperature", 0)
         if(compactActions) {
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
-            body.put("response_format",GroqActionCodec.responseFormat(tools,typedArguments))
+            body.put("response_format",if(recoveringAction) JSONObject().put("type","json_object") else GroqActionCodec.responseFormat(decisionTools,typedArguments))
         }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
-        val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${tools.length()}"
+        val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${decisionTools.length()}"
         val baseline=body.getLong("max_completion_tokens")
-        val outputFloor=if(deeperPlan) 768L else 512L
+        val outputFloor=if(rewardDecision) 1024L else if(deeperPlan) 768L else 512L
         body.put("max_completion_tokens",GroqOutputBudget.limit(outputKey,baseline,outputFloor))
         val response=try {sendWithBudget(body)} catch(e:GroqToolCallException) {
             // Server-side JSON rejection happens before local normalization. A learned
@@ -145,10 +155,27 @@ class GroqProvider(
         }
         rejectTruncated(response,outputKey)
         val normalized=if(compactActions) {
-            try {GroqActionCodec.normalizeJson(response,tools,typedArguments)}
+            try {GroqActionCodec.normalizeJson(response,decisionTools,typedArguments)}
             catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
             catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
-        } else GroqProtocol.normalize(response)
+        } else try {
+            GroqProtocol.normalize(response).also {normalized->
+                if(rewardDecision) {
+                val output=normalized.getJSONArray("output")
+                require((0 until output.length()).count {output.getJSONObject(it).optString("type")=="function_call"}<=1) {"Only one offered action is allowed"}
+                for(i in 0 until output.length()) {
+                    val call=output.getJSONObject(i)
+                    if(call.optString("type")!="function_call") continue
+                    val name=call.getString("name");val args=JSONObject(call.getString("arguments"))
+                    require((0 until decisionTools.length()).any {decisionTools.getJSONObject(it).getString("name")==name}) {"Model requested an unoffered action"}
+                    val localArgs=JSONObject(args.toString());localArgs.remove("task_step");localArgs.remove("remaining_steps")
+                    com.universal.agent.tools.ToolCatalog.validate(name,localArgs)
+                    RewardDecisionTools.validateSelection(decisionTools,name,args)
+                }
+                }
+            }
+        } catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
+          catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
         learnValidatedOutput(body,response,outputKey,baseline,outputFloor)
         return normalized
     }
@@ -216,7 +243,7 @@ class GroqProvider(
         val completionLimit=GroqOutputBudget.limit(outputKey,baseline,outputFloor)
         val body=JSONObject().put("model",visualModel).put("messages",messages).put("temperature",0)
             .put("reasoning_effort",observationReasoning).put("max_completion_tokens",completionLimit)
-            .put("response_format",ScreenObservationSchema.format(focused,guided,recovering))
+            .put("response_format",if(recovering) JSONObject().put("type","json_object") else ScreenObservationSchema.format(focused,guided))
         val response=try {sendWithBudget(body,"screen_observation")} catch(e:GroqToolCallException) {
             GroqOutputBudget.invalidate(outputKey);throw e
         }
@@ -229,7 +256,7 @@ class GroqProvider(
         return try {com.universal.agent.core.VisualObservation.localClose(com.universal.agent.core.VisualObservation.parse(text,geometry),localCloseTargets,geometry).also {
             if(!recovering) learnValidatedOutput(body,response,outputKey,baseline,outputFloor)
         }}
-        catch(e:Exception) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
+        catch(e:Exception) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=screen_observation; "+invalidAction(e).recoveryHint)}
     }
     private fun rejectTruncated(response:JSONObject,key:String,hint:String="") {
         if(response.getJSONArray("choices").getJSONObject(0).optString("finish_reason")=="length") {

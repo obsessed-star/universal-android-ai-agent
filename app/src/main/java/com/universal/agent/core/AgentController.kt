@@ -83,6 +83,7 @@ object AgentController {
                     var previousSelection="";var previousScreen:JSONObject?=null;var previousStateSignature=""
                     var rateLimitRecoveries=0
                     var protocolRecoveries=0
+                    var visionDegraded=false
                     var unsupportedCompletions=0
                     var verifiedScreen:JSONObject?=null
                     var verifiedAt=0L
@@ -93,7 +94,7 @@ object AgentController {
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
-                        val taskAutoImages=settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
+                        val taskAutoImages=!visionDegraded && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
                         val recent=verifiedScreen
                         var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
@@ -140,10 +141,10 @@ object AgentController {
                         memory.observe(screen)
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
-                            .put("taskMemory",memory.modelContext(screen.getString("package")))
+                            .put("taskMemory",memory.modelContext(screen.getString("package")).also {if(visionDegraded) it.put("visualObservationUnavailable",true)})
                         input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n$screen"))
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
-                        val imagesEnabled=settings.imageConsent && ProviderFactory.visionSupported(settings)
+                        val imagesEnabled=!visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
                         val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
@@ -181,6 +182,15 @@ object AgentController {
                             return@repeat
                         }
                         catch(e:com.universal.agent.grok.GroqToolCallException) {
+                            if(protocolRecoveries>=1 && e.recoveryHint.contains("schema=screen_observation") &&
+                                TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
+                                visionDegraded=true;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
+                                com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
+                                AgentState.log("Görsel gözlem iki kez başarısız; belirsiz hedefler bırakılıp okunabilir diğer bölümlere geçiliyor")
+                                input.put(JSONObject().put("role","user").put("content",
+                                    "PROTOCOL FEEDBACK: Screenshot perception failed twice. No rejected image observation or coordinates may be used. Image tools are unavailable for the rest of this run. Use only fresh observed OCR/native IDs for clear navigation, or press_back once to leave this area. Record uncertain areas blocked and visit other pending menus. Never infer a reward or mark the entire task verified; finish incomplete with missing visual checks."))
+                                return@repeat
+                            }
                             check(protocolRecoveries++<1) { "Model iki kez geçersiz araç çağrısı üretti; görev tamamlanmadı" }
                             AgentState.log("Geçersiz model çağrısı uygulanmadı; taze ekranla bir kez yeniden planlanıyor")
                             input.put(JSONObject().put("role","user").put("content",
@@ -332,7 +342,7 @@ object AgentController {
                                 .put("output","{\"ok\":false,\"error\":\"This same action on this same screen already had no effect. Do not repeat it. Use another actual clickable control or navigation. Check read-only state and completed receipts; if the goal was already applied, go to its result screen and finish.\"}"))
                             return@repeat
                         }
-                        val coverageIssue=if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue() else null
+                        val coverageIssue=if(visionDegraded) "Screenshot perception failed; unresolved visual checks remain. Report verified=false and missing areas." else if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue() else null
                         if(name=="finish_task" && args.optBoolean("verified") && coverageIssue!=null) {
                             if(unsupportedCompletions++>=2) {AgentState.log("Tamamlanamadı: Ödül bölümlerinin tamamı doğrulanmadı.");return@withTimeout}
                             AgentState.log("Eksik ödül kapsamı; erken başarı bildirimi reddedildi")

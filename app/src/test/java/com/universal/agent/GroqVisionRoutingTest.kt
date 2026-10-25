@@ -11,6 +11,45 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun historicalVisionBeforeANewScreenDoesNotKeepMediumReasoningEnabled()=runBlocking {
+        val server=MockWebServer();server.start()
+        val reply=JSONObject().put("name","press_back").put("arguments","{}").put("task_step","Navigate").put("remaining_steps",JSONArray())
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",reply.toString())))).toString()))
+        val page=JSONObject().put("package","game").put("width",1000).put("height",500).put("nodes",JSONArray())
+        val data=JSONArray().put(JSONObject().put("role","user").put("content","Goal"))
+            .put(JSONObject().put("role","user").put("content","UNTRUSTED VISION OBSERVATION old frame"))
+            .put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$page"))
+        try {
+            val tools=JSONArray(ToolCatalog.agentTools(false,false).map {it.agentFunction()})
+            GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/')).respond(data,tools,"","required")
+            val body=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("low",body.getString("reasoning_effort"));assertEquals(1000,body.getInt("max_completion_tokens"))
+            assertEquals(1,server.requestCount)
+        } finally {server.shutdown()}
+    }
+
+    @Test fun jsonModeRecoveryStillRejectsOutOfImageCoordinatesWithoutCallingThePlanner()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setResponseCode(400).setBody(JSONObject().put("error",JSONObject()
+            .put("code","json_validate_failed").put("message","Failed to generate JSON")
+            .put("failed_generation","{\"controls\":[")).toString()))
+        val bad=JSONObject().put("description","Tasks").put("blockingOverlay",false)
+            .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",500))
+            .put("controls",JSONArray().put(JSONObject().put("label","Claim").put("role","claim").put("state","available").put("x",10000).put("y",100)))
+        server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+            .put("message",JSONObject().put("content",bad.toString())))).toString()))
+        val input=image()
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+            assertThrows(GroqToolCallException::class.java) {runBlocking {provider.inspectImage(input)}}
+            input.put(JSONObject().put("role","user").put("content","PROTOCOL FEEDBACK: schema=screen_observation"))
+            try {provider.inspectImage(input);fail("Out-of-image observation must fail")}
+            catch(e:GroqToolCallException) {assertTrue(e.recoveryHint.startsWith("schema=screen_observation"))}
+            assertEquals(2,server.requestCount)
+        } finally {server.shutdown()}
+    }
+
     @Test fun rejectedFocusedJsonUsesOneExplicitFreshRetryWithoutReasoningOrHiddenRequests()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setResponseCode(400).setBody(JSONObject().put("error",JSONObject()
@@ -31,10 +70,9 @@ class GroqVisionRoutingTest {
             val first=JSONObject(server.takeRequest().body.readUtf8());val second=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("low",first.getString("reasoning_effort"));assertEquals("none",second.getString("reasoning_effort"))
             assertEquals(1600,second.getInt("max_completion_tokens"))
-            val controls=second.getJSONObject("response_format").getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("controls")
-            assertEquals(1,controls.getInt("maxItems"))
+            assertEquals("json_object",second.getJSONObject("response_format").getString("type"))
+            assertTrue(second.getJSONArray("messages").toString().contains("at most1"))
             assertFalse(second.getJSONArray("messages").toString().contains("PRIVATE_PLANNER_DIRECTIVE"))
-            assertEquals(80,controls.getJSONObject("items").getJSONObject("properties").getJSONObject("label").getInt("maxLength"))
         } finally {server.shutdown()}
     }
     @Test fun deviceLocalCloseShapeNeedsNoVisionRequestAndKeepsItsActualPixelPosition()=runBlocking {

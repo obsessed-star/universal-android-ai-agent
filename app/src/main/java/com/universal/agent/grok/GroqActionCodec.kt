@@ -26,7 +26,9 @@ object GroqActionCodec {
                     if(key !in needed) field.put("type",JSONArray(listOf(field.getString("type"),"null")))
                     fields.put(key,field);allRequired.put(key)
                 }
-                val args=JSONObject().put("type","object").put("properties",fields).put("required",allRequired).put("additionalProperties",false)
+                // Groq rejects a strict empty properties object for parameterless actions.
+                val args=if(fields.length()==0) JSONObject().put("type","null") else
+                    JSONObject().put("type","object").put("properties",fields).put("required",allRequired).put("additionalProperties",false)
                 val actionFields=JSONObject().put("name",JSONObject().put("type","string").put("enum",JSONArray().put(definition.getString("name"))))
                     .put("arguments",args)
                 variants.put(JSONObject().put("type","object").put("properties",actionFields)
@@ -47,8 +49,9 @@ object GroqActionCodec {
                     val call=item.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
                     val envelope=JSONObject(call.getString("arguments"))
                     if(typedArguments) {
-                        val action=JSONObject().put("name",envelope.remove("name")).put("arguments",envelope.remove("arguments"))
-                        envelope.put("action",action)
+                        val arguments=envelope.getJSONObject("arguments")
+                        val action=JSONObject().put("name",envelope.remove("name")).put("arguments",if(arguments.length()==0) JSONObject.NULL else arguments)
+                        envelope.remove("arguments");envelope.put("action",action)
                     } else envelope.put("arguments",envelope.getJSONObject("arguments").toString())
                     out.put(JSONObject().put("role","assistant").put("content",envelope.toString()))
                 } else out.put(item)
@@ -66,7 +69,8 @@ object GroqActionCodec {
             require(envelope.keys().asSequence().all {it in setOf("action","task_step","remaining_steps")}) {"Unknown visual action envelope field"}
             require(action.keys().asSequence().all {it in setOf("name","arguments")}) {"Unknown visual action field"}
             envelope.remove("action")
-            envelope.put("name",action.getString("name")).put("arguments",action.getJSONObject("arguments"))
+            val arguments=if(action.has("arguments") && action.isNull("arguments")) JSONObject() else action.getJSONObject("arguments")
+            envelope.put("name",action.getString("name")).put("arguments",arguments)
             val args=envelope.getJSONObject("arguments")
             args.keys().asSequence().toList().filter {args.isNull(it)}.forEach {args.remove(it)}
         } else envelope.put("arguments",JSONObject(envelope.getString("arguments")))
@@ -74,6 +78,7 @@ object GroqActionCodec {
         require((0 until definitions.length()).any {definitions.getJSONObject(it).getString("name")==name}) {"Model sunulmayan eylem istedi"}
         val localArgs=JSONObject(args.toString());localArgs.remove("task_step");localArgs.remove("remaining_steps")
         com.universal.agent.tools.ToolCatalog.validate(name,localArgs)
+        RewardDecisionTools.validateSelection(definitions,name,args)
         return JSONObject().put("status","completed").put("finish_reason",choice.optString("finish_reason"))
             .put("output",JSONArray().put(JSONObject().put("type","function_call").put("call_id","action_"+java.util.UUID.randomUUID())
                 .put("name",name).put("arguments",args.toString())))
