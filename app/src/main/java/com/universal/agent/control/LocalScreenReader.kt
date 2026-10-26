@@ -17,18 +17,9 @@ class LocalScreenReader {
     suspend fun read(bitmap:Bitmap):JSONArray=suspendCancellableCoroutine { continuation ->
         val task=recognizer.process(InputImage.fromBitmap(bitmap,0))
         task.addOnSuccessListener { result ->
-            val rows=JSONArray();val occurrences=mutableMapOf<String,Int>()
-            result.textBlocks.flatMap { it.lines }.sortedWith(compareBy({it.boundingBox?.top ?: 0},{it.boundingBox?.left ?: 0})).take(80).forEach { line ->
-                val bounds=line.boundingBox ?: return@forEach
-                val text=line.text.trim().take(160)
-                if(text.isBlank() || bounds.isEmpty) return@forEach
-                val hash=Integer.toUnsignedString(text.hashCode(),16)
-                val occurrence=occurrences.getOrDefault(hash,0);occurrences[hash]=occurrence+1
-                val id="ocr.$hash.$occurrence"
-                rows.put(JSONObject().put("id",id).put("actionId",id).put("text",text).put("description","")
-                    .put("source","ocr").put("viewId","").put("clickable",false).put("editable",false).put("password",false)
-                    .put("bounds",JSONArray(listOf(bounds.left,bounds.top,bounds.right,bounds.bottom))))
-            }
+            val rows=OcrTextBlocks.rows(result.textBlocks.map { block -> block.lines.mapNotNull {line ->
+                line.boundingBox?.let {b->OcrTextBlocks.Line(line.text,b.left,b.top,b.right,b.bottom)}
+            }})
             if(continuation.isActive) continuation.resume(rows)
         }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }
             .addOnCompleteListener { bitmap.recycle() }

@@ -143,18 +143,34 @@ class GroqProvider(
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
             body.put("response_format",if(recoveringAction) JSONObject().put("type","json_object") else GroqActionCodec.responseFormat(decisionTools,typedArguments))
         }
+        if(rewardDecision) {
+            body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
+            body.put("messages",RewardChoiceProtocol.messages(messages,decisionTools)).put("response_format",RewardChoiceProtocol.format(decisionTools))
+            val recovery=(lastCall+1 until input.length()).any {i->input.getJSONObject(i).optString("content").let {
+                it.startsWith("PROTOCOL FEEDBACK:") && it.contains("schema=reward_choice")
+            }}
+            if(recovery) {
+                body.put("response_format",JSONObject().put("type","json_object"))
+                val system=body.getJSONArray("messages").getJSONObject(0)
+                system.put("content",system.getString("content")+"\nBOUNDED RECOVERY: Return valid JSON with decision, task_step, remaining_steps and only the selected action's required/used fields. Unused null fields may be omitted. Decision MUST equal one of these fresh offered choices: "+JSONArray(RewardChoiceProtocol.choices(decisionTools).map {it.code})+". No device action was executed from the rejected output. Local action/target validation remains mandatory.")
+            }
+        }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
         val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${decisionTools.length()}"
         val baseline=body.getLong("max_completion_tokens")
         val outputFloor=if(rewardDecision) 1024L else if(deeperPlan) 768L else 512L
         body.put("max_completion_tokens",GroqOutputBudget.limit(outputKey,baseline,outputFloor))
-        val response=try {sendWithBudget(body)} catch(e:GroqToolCallException) {
+        val response=try {sendWithBudget(body,if(rewardDecision) "reward_choice" else "")} catch(e:GroqToolCallException) {
             // Server-side JSON rejection happens before local normalization. A learned
             // small reserve must not survive it and make the bounded replan fail again.
             GroqOutputBudget.invalidate(outputKey);throw e
         }
         rejectTruncated(response,outputKey)
-        val normalized=if(compactActions) {
+        val normalized=if(rewardDecision) {
+            try {RewardChoiceProtocol.normalize(response,decisionTools)}
+            catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
+            catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
+        } else if(compactActions) {
             try {GroqActionCodec.normalizeJson(response,decisionTools,typedArguments)}
             catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
             catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
@@ -344,7 +360,7 @@ class GroqProvider(
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
                                 val detail=error?.optString("message").orEmpty()
                                 com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
-                                if(error?.optString("code") in setOf("tool_use_failed","json_validate_failed")) {
+                                if(error?.optString("code") in setOf("tool_use_failed","json_validate_failed","output_parse_failed")) {
                                     val schema=schemaHint.ifBlank {payload?.optJSONObject("response_format")?.optJSONObject("json_schema")?.optString("name").orEmpty()}
                                     val hint=GroqSchemaFailure.describe(error,schema)
                                     com.universal.agent.core.AgentState.debugSchemaFailure.value=JSONObject().put("model",payload?.optString("model").orEmpty())

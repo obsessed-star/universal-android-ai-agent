@@ -20,33 +20,62 @@ object RewardDecisionTools {
         val blockedIds=(0 until blocked.length()).map {blocked.getString(it)}.toSet()
         val blockedLabels=linkedSetOf<String>()
         val nodes=screen?.optJSONArray("nodes") ?: JSONArray()
+        val panel=screen?.let {com.universal.agent.core.RewardPanelLayout.bounds(it)}
+        val menus=screen?.optJSONArray("rewardMenuEntries") ?: JSONArray()
+        val menuIds=(0 until menus.length()).map {menus.getJSONArray(it).getString(0)}.toSet()
+        val selectedMenuIds=(0 until menus.length()).map {menus.getJSONArray(it)}.filter {it.optBoolean(3)}.map {it.getString(0)}.toMutableSet()
+        val menuVisualIds=mutableSetOf<String>()
         for(i in 0 until minOf(nodes.length(),50)) {
             val n=nodes.getJSONObject(i);val id=n.optString("id")
             if(id.isBlank() || n.optBoolean("password") || n.optBoolean("editable")) continue
             if(id in blockedIds) n.optString("text").trim().takeIf {it.isNotBlank()}?.let {blockedLabels.add(it.lowercase(java.util.Locale.ROOT))}
             if((n.optString("text")+n.optString("description")).isNotBlank()) evidence.add(id)
-            if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope")) ids.add(id)
+            val b=n.optJSONArray("bounds")
+            if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope") &&
+                (panel==null || (b!=null && com.universal.agent.core.RewardPanelLayout.inside(panel,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)))) ids.add(id)
         }
         // Only perception appended AFTER the latest screen can contribute current visual IDs.
         if(screenIndex!=null) for(i in screenIndex+1 until input.length()) {
             val targets=input.getJSONObject(i).optJSONArray("currentVisualTargets") ?: continue
             for(j in 0 until targets.length()) {
                 val target=targets.getJSONObject(j)
-                if(target.optString("state") !in setOf("disabled","claimed") && target.optString("label").trim().lowercase(java.util.Locale.ROOT) !in blockedLabels)
+                val menuNode=(0 until nodes.length()).map {nodes.getJSONObject(it)}.firstOrNull {n->
+                    val b=n.optJSONArray("bounds")
+                    n.optString("id") in menuIds && b!=null && target.has("x") && target.has("y") &&
+                        target.getInt("x") in b.getInt(0)..b.getInt(2) && target.getInt("y") in b.getInt(1)..b.getInt(3)
+                }
+                if(menuNode!=null) {
+                    menuVisualIds.add(target.optString("id"))
+                    if(menuNode.optString("id") in selectedMenuIds) selectedMenuIds.add(target.optString("id"))
+                }
+                if(target.optString("state") !in setOf("disabled","claimed") && target.optString("label").trim().lowercase(java.util.Locale.ROOT) !in blockedLabels &&
+                    com.universal.agent.core.RewardPanelLayout.inside(panel,target.optInt("x",-1),target.optInt("y",-1)))
                     target.optString("id").takeIf {it.startsWith("visual.") }?.let {ids.add(it)}
             }
         }
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
-            val selectable=if(name=="tap") ids.filter {it !in blockedIds} else ids.toList()
+            val selectable=when(name) {
+                "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds}
+                "inspect_target" -> ids.filter {it !in menuIds && it !in menuVisualIds}
+                else -> ids.toList()
+            }
             if(name !in allowed || (name in setOf("tap","inspect_target") && selectable.isEmpty())) continue
             val tool=JSONObject(original.toString());val params=tool.getJSONObject("parameters");val fields=params.getJSONObject("properties")
+            if(name=="tap") tool.put("description","Tap ONE exact opaque id from this tool's enum. Copy the current row/visual id verbatim; NEVER put a caption, label, text or historical id in id. Sidebar titles navigate; they are not receiving buttons. Eligibility and result need separate observation.")
+            if(name=="inspect_target") tool.put("description","Read-only zoom around ONE exact opaque row id from this tool's enum, copied verbatim. NEVER put the item/threshold text itself in id. Choose the row containing that text. Menu titles are unavailable; inspect inner content or the actual reward icon neighborhood.")
             if(name=="tap") {
                 fields.remove("x");fields.remove("y")
                 params.put("required",JSONArray(listOf("id","task_step","remaining_steps")))
             }
             if(name in setOf("tap","inspect_target")) fields.getJSONObject("id").put("enum",JSONArray(selectable))
             if(name=="audit_reward_area" && evidence.isNotEmpty()) fields.getJSONObject("evidence_ids").getJSONObject("items").put("enum",JSONArray(evidence.toList()))
+            if(name=="audit_reward_area") {
+                tool.put("description","Audit an explored area without touching the phone. Automatically registered areas are already pending: do not spend a turn registering them again. Use an offered full area title and status. exhausted requires checking all subtabs/list ends and free claims; conditional requires observed unmet requirements; blocked means unresolved; catalog means root discovery checked. Cite current inner content rows, never just a sidebar title. Assessments are not receipts.")
+                val areas=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")?.optJSONArray("areas") ?: JSONArray()
+                if(areas.length()>0) fields.getJSONObject("area").put("enum",JSONArray((0 until areas.length()).map {areas.getJSONArray(it).getString(1)}.distinct()))
+                fields.getJSONObject("status").put("enum",JSONArray(if(areas.length()>0) listOf("exhausted","conditional","blocked","catalog") else listOf("pending","exhausted","conditional","blocked","catalog")))
+            }
             out.put(tool)
         }}
     }

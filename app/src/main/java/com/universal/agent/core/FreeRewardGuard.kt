@@ -100,7 +100,8 @@ object FreeRewardGuard {
                 spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
                     Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
-                    (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)})
+                    (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)}) ||
+                    canonical(label).trim().matches(Regex("(?:(?:o?[0-9]+)\\s*)?(?:mucadele|challenge|hizli tamamla|quick complete)(?:\\s*x?\\s*[0-9]+)?"))
             }})
             "Free reward collection does not authorize messages/sharing, sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Close invitation/reply dialogs with press_back without selecting or sending replies. Hediye/Gift alone does NOT mean receive. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
         else null

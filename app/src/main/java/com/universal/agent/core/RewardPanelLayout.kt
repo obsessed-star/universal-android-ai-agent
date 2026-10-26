@@ -1,0 +1,23 @@
+package com.universal.agent.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Text-derived exclusion boundary for a task drawer; never a tap coordinate or success proof. */
+object RewardPanelLayout {
+    fun bounds(screen:JSONObject):JSONArray? {
+        val array=screen.optJSONArray("nodes") ?: return null
+        val nodes=(0 until array.length()).map {array.getJSONObject(it)}.filterNot {it.optBoolean("focusedLocalText") || it.optBoolean("password") || it.optBoolean("editable")}
+        fun text(n:JSONObject)=java.text.Normalizer.normalize(n.optString("text").lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
+        if(nodes.none {text(it) in setOf("hepsini al","hepsini ai","tumunu al","claim all","collect all")}) return null
+        val headers=nodes.filter {text(it) in setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","regular tasks","challenge tasks","daily tasks","weekly tasks") && it.optJSONArray("bounds")!=null}
+        if(headers.isEmpty()) return null
+        val width=screen.optInt("width");val height=screen.optInt("height")
+        if(width<=0 || height<=0) return null
+        val first=headers.minOf {it.getJSONArray("bounds").getInt(0)}
+        if(first<width*.45) return null // No reliable side-drawer boundary.
+        return JSONArray(listOf((first-width*.12).toInt().coerceAtLeast(0),0,width,height))
+    }
+    fun inside(bounds:JSONArray?,x:Int,y:Int)=bounds==null || (x in bounds.getInt(0)..bounds.getInt(2) && y in bounds.getInt(1)..bounds.getInt(3))
+}

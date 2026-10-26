@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqSchemaFailureTest {
+    @Test fun currentTargetEnumFeedbackDoesNotReplayScreenOrRejectedId() {
+        val error=JSONObject().put("message","parameters for tool tap did not match schema: [`/id`: value must be one of 'PRIVATE_TARGET']")
+            .put("failed_generation","{\"id\":\"PRIVATE_REJECTED\"}")
+        val hint=GroqSchemaFailure.describe(error,"")
+        assertTrue(hint.contains("id is not an offered current target"))
+        assertFalse(hint.contains("PRIVATE_TARGET"));assertFalse(hint.contains("PRIVATE_REJECTED"))
+    }
     @Test fun missingRequiredNativeFieldsReachRecoveryWithoutProviderValuesOrUnknownNames() {
         val error=JSONObject().put("message","Tool call validation failed: missing properties: 'status', 'PRIVATE_SCREEN_VALUE', 'evidence_ids'] gsk_private")
             .put("failed_generation","{\"area\":\"PRIVATE AREA\"}")

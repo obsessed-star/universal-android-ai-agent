@@ -76,6 +76,7 @@ object AgentController {
                     val initialState=DeviceObservation.capture(service)
                     val memory=TaskMemory()
                     val localRewards=LocalRewardActions()
+                    val localNavigation=LocalRewardNavigation()
                     val interruptions=GameInterruptionDismissal()
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
@@ -101,7 +102,7 @@ object AgentController {
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
                         rejectRestrictedScreen(executor,screen,command)
-                        if(localRewards.candidate(command,screen)==null && !interruptions.candidate(command,screen)) {
+                        if(localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
@@ -115,7 +116,7 @@ object AgentController {
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
-                        if(taskAutoImages && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
+                        if(taskAutoImages && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                             ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val corner=navigationCorner
@@ -150,14 +151,15 @@ object AgentController {
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
                         val localReward=localRewards.candidate(command,screen)
+                        val localRoute=if(localReward==null) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val dismissInterruption=interruptions.candidate(command,screen)
-                        val response = if(localReward!=null || dismissInterruption) {
-                            if(dismissInterruption) interruptions.markAttempt(screen) else localRewards.markAttempt(screen)
-                            val localArgs=if(dismissInterruption) JSONObject() else localReward!!
-                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                        val response = if(localReward!=null || localRoute!=null || dismissInterruption) {
+                            if(dismissInterruption) interruptions.markAttempt(screen) else if(localReward!=null) localRewards.markAttempt(screen)
+                            val localArgs=if(dismissInterruption) JSONObject() else localReward ?: localRoute!!
+                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
-                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption) "press_back" else "tap").put("arguments",localArgs.toString())))
                         } else try {
@@ -380,6 +382,8 @@ object AgentController {
                             return@withTimeout
                         }
                         if(result.optBoolean("ok")) {
+                            localNavigation.record(name,args,screen,memory.rewardCoverage.context())
+                            memory.rewardCoverage.recordNavigation(name,args,screen)
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
                             var stateAfter=DeviceObservation.capture(service)

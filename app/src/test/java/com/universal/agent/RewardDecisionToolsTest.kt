@@ -20,6 +20,17 @@ class RewardDecisionToolsTest {
     private fun input(s:JSONObject=screen())=JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s"))
     private fun definition(ts:JSONArray,name:String)=(0 until ts.length()).map {ts.getJSONObject(it)}.single {it.getString("name")==name}
     private fun progress()=JSONObject().put("task_step","Open tasks").put("remaining_steps",JSONArray().put("Other events"))
+    @Test fun selectedMenuAndItsVisualClaimGuessCannotMasqueradeAsRewardIcons() {
+        val s=screen().put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
+        val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
+            .put(JSONObject().put("id","visual.menu").put("label","Claim").put("role","claim").put("state","available").put("x",10).put("y",10))
+            .put(JSONObject().put("id","visual.body").put("label","Go").put("state","available").put("x",95).put("y",190))))
+        val prepared=RewardDecisionTools.prepare(tools(),data)
+        for(name in listOf("tap","inspect_target")) {
+            val ids=definition(prepared,name).getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
+            assertEquals("[\"visual.body\"]",ids.toString())
+        }
+    }
     @Test fun ineffectiveTapIsRemovedButReadOnlyInspectionAndOtherNavigationRemain() {
         val s=screen().put("ineffectiveTapIds",JSONArray().put("fresh"))
         val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
@@ -41,6 +52,8 @@ class RewardDecisionToolsTest {
         assertFalse(tap.getJSONObject("properties").has("x"));assertFalse(tap.getJSONObject("properties").has("y"))
         assertEquals("[\"fresh\"]",tap.getJSONObject("properties").getJSONObject("id").getJSONArray("enum").toString())
         assertTrue(definition(source,"tap").getJSONObject("parameters").getJSONObject("properties").has("x"))
+        assertTrue(definition(prepared,"tap").getString("description").contains("NEVER put a caption"))
+        assertTrue(definition(prepared,"inspect_target").getString("description").contains("NEVER put the item/threshold text"))
     }
     @Test fun staleVisionCannotReenterTheNewScreenCatalog() {
         val old=JSONObject().put("currentVisualTargets",JSONArray().put(JSONObject().put("id","visual.old").put("state","available")))
@@ -73,14 +86,18 @@ class RewardDecisionToolsTest {
         val original=tools(false)
         assertSame(original,RewardDecisionTools.prepare(original,input()))
     }
-    private fun nativeReply(name:String,args:JSONObject)=JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","tool_calls")
-        .put("message",JSONObject().put("tool_calls",JSONArray().put(JSONObject().put("id","c1").put("type","function")
-            .put("function",JSONObject().put("name",name).put("arguments",args.toString())))))))
-    @Test fun nativeAuditCanOmitUnusedOptionalFieldButRetainsFreshEvidenceValidation()=runBlocking {
+    private fun choiceReply(name:String,args:JSONObject):JSONObject {
+        val fields=RewardChoiceProtocol.format(RewardDecisionTools.prepare(tools(),input())).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties")
+        val body=JSONObject();fields.keys().forEach {body.put(it,JSONObject.NULL)}
+        body.put("decision",if(name in setOf("tap","inspect_target")) name+"|"+args.getString("id") else name)
+        args.keys().forEach {if(it!="id") body.put(it,args.get(it))}
+        return JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",body.toString()))))
+    }
+    @Test fun flatAuditAllowsNullOptionalFieldButRetainsFreshEvidenceValidation()=runBlocking {
         val server=MockWebServer();server.start()
         val args=progress().put("area","Görevler").put("status","pending").put("evidence_ids",JSONArray().put("fresh"))
-        server.enqueue(MockResponse().setBody(nativeReply("audit_reward_area",args).toString()))
-        server.enqueue(MockResponse().setBody(nativeReply("audit_reward_area",JSONObject(args.toString()).put("evidence_ids",JSONArray().put("stale"))).toString()))
+        server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",args).toString()))
+        server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",JSONObject(args.toString()).put("evidence_ids",JSONArray().put("stale"))).toString()))
         try {
             val provider=GroqProvider("test","openai/gpt-oss-20b",baseUrl=server.url("/v1").toString().trimEnd('/'))
             val result=provider.respond(input(),tools(),"","required")
@@ -89,22 +106,63 @@ class RewardDecisionToolsTest {
             assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }
-    @Test fun plannerWireUsesNativeTypedToolsAndFreshEnumsWithoutCustomActionEnvelope()=runBlocking {
+    @Test fun plannerWireUsesFlatStrictChoicesWithEngineBoundFreshTargets()=runBlocking {
         val server=MockWebServer();server.start()
-        server.enqueue(MockResponse().setBody(nativeReply("tap",progress().put("id","fresh")).toString()))
+        server.enqueue(MockResponse().setBody(choiceReply("tap",progress().put("id","fresh")).toString()))
         try {
             val result=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/')).respond(input(),tools(),"","required")
             assertEquals("fresh",JSONObject(result.getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
             val request=JSONObject(server.takeRequest().body.readUtf8())
-            assertFalse(request.has("response_format"));assertTrue(request.has("tools"))
-            assertEquals("required",request.getString("tool_choice"));assertFalse(request.getBoolean("parallel_tool_calls"))
-            val functions=request.getJSONArray("tools")
-            val tap=(0 until functions.length()).map {functions.getJSONObject(it).getJSONObject("function")}.single {it.getString("name")=="tap"}
-            val fields=tap.getJSONObject("parameters").getJSONObject("properties")
-            assertEquals("[\"fresh\"]",fields.getJSONObject("id").getJSONArray("enum").toString())
-            assertFalse(fields.has("x"));assertFalse(fields.has("y"))
+            assertFalse(request.has("tools"));assertFalse(request.has("tool_choice"))
+            val format=request.getJSONObject("response_format").getJSONObject("json_schema")
+            assertTrue(format.getBoolean("strict"))
+            val schema=format.getJSONObject("schema");val fields=schema.getJSONObject("properties")
+            val choices=fields.getJSONObject("decision").getJSONArray("enum").toString()
+            assertTrue(choices.contains("tap|fresh"));assertFalse(choices.contains("tap|disabled"))
+            assertFalse(fields.has("id"));assertFalse(fields.has("action"));assertFalse(fields.has("arguments"))
+            assertEquals(fields.length(),schema.getJSONArray("required").length())
             assertEquals("low",request.getString("reasoning_effort"));assertEquals(1500,request.getInt("max_completion_tokens"))
             assertFalse(request.toString().contains("JSON object encoded as a string"));assertEquals(1,server.requestCount)
+        } finally {server.shutdown()}
+    }
+    @Test fun selectedTargetCannotBeGeneratedOrReplacedInFlatChoiceArguments() {
+        val prepared=RewardDecisionTools.prepare(tools(),input())
+        val response=choiceReply("tap",progress().put("id","fresh"))
+        val body=JSONObject(response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content"))
+        body.put("id","stale")
+        response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",body.toString())
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response,prepared)}
+        body.put("id","fresh").put("name","tap").put("arguments",JSONObject().put("id","fresh"))
+        response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",body.toString())
+        assertEquals("fresh",JSONObject(RewardChoiceProtocol.normalize(response,prepared).getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
+        body.getJSONObject("arguments").put("id","different")
+        response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",body.toString())
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response,prepared)}
+    }
+    @Test fun boundedJsonRecoveryCanOmitUnusedNullsButNeverRequiredActionArguments() {
+        val prepared=RewardDecisionTools.prepare(tools(),input())
+        val body=progress().put("decision","tap|fresh")
+        fun response()=JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",body.toString()))))
+        assertEquals("tap",RewardChoiceProtocol.normalize(response(),prepared).getJSONArray("output").getJSONObject(0).getString("name"))
+        body.put("decision","audit_reward_area")
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),prepared)}
+        body.put("decision","tap|stale")
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),prepared)}
+    }
+    @Test fun providerParseFailureRequiresExplicitFreshReplanBeforeJsonRecovery()=runBlocking {
+        val server=MockWebServer();server.start()
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":"output_parse_failed","message":"Parsing failed","failed_generation":"{}"}}"""))
+        server.enqueue(MockResponse().setBody(choiceReply("tap",progress().put("id","fresh")).toString()))
+        try {
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'))
+            val failure=assertThrows(GroqToolCallException::class.java) {runBlocking {provider.respond(input(),tools(),"","required")}}
+            assertTrue(failure.recoveryHint.contains("schema=reward_choice"));assertEquals(1,server.requestCount)
+            val next=input().put(JSONObject().put("role","user").put("content","PROTOCOL FEEDBACK: "+failure.recoveryHint))
+            val result=provider.respond(next,tools(),"","required")
+            assertEquals("fresh",JSONObject(result.getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
+            server.takeRequest();val recovery=JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals("json_object",recovery.getJSONObject("response_format").getString("type"))
+            assertFalse(recovery.has("tools"));assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }
 }

@@ -1,0 +1,69 @@
+package com.universal.agent
+
+import com.universal.agent.core.LocalRewardNavigation
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class LocalRewardNavigationTest {
+    private val goal="Oyundaki günlük ödülleri topla"
+    private fun screen(vararg labels:String)=JSONObject().put("package","example.game").put("windowId",3)
+        .put("width",1800).put("height",1000).put("observationMode","on-device OCR")
+        .put("nodes",JSONArray(labels.mapIndexed {i,s->JSONObject().put("id","ocr.$i").put("source","ocr").put("text",s)
+            .put("bounds",JSONArray(listOf(1000,100+i*80,1200,140+i*80)))}))
+    @Test fun uniqueTaskRouteIsLocalOncePerObservedEventAndNeverAClaim() {
+        val router=LocalRewardNavigation();val s=screen("Tasks");val c=JSONObject().put("lastSelectedArea","Free event A")
+        val action=router.candidate(goal,s,c)!!;assertEquals("ocr.0",action.getString("id"))
+        router.record("tap",action,s,c)
+        assertNull(router.candidate(goal,s,c))
+        assertNotNull(router.candidate(goal,s,JSONObject().put("lastSelectedArea","Free event B")))
+        assertNull(router.candidate(goal,screen("Claim"),c))
+    }
+    @Test fun ambiguousOrPaidOrInvitationRoutesAreNotAutomatic() {
+        val c=JSONObject().put("lastSelectedArea","Free event")
+        assertNull(LocalRewardNavigation().candidate(goal,screen("Tasks","Go"),c))
+        assertNull(LocalRewardNavigation().candidate(goal,screen("Yükleme Yap","Git"),c))
+        assertNull(LocalRewardNavigation().candidate(goal,screen("Davet edildin","Kabul Et","Reddet","Görevler"),c))
+        assertNull(LocalRewardNavigation().candidate(goal,screen("Go"),JSONObject().put("lastSelectedArea","Recharge event")))
+        assertNull(LocalRewardNavigation().candidate(goal,screen("Mücadele"),c))
+        for(label in listOf("Mücadele","1 Mücadele","O1 Mücadele","Challenge","Hızlı Tamamla"))
+            assertNotNull(com.universal.agent.core.FreeRewardGuard.rejectionForLabel(goal,label))
+        assertNull(com.universal.agent.core.FreeRewardGuard.rejectionForLabel(goal,"Mücadele Görevleri"))
+    }
+    @Test fun privateDisabledSelectedAndNonRewardTasksRemainUntouched() {
+        val router=LocalRewardNavigation();val s=screen("Görevler");val c=JSONObject()
+        assertNull(router.candidate("Sesi aç",s,c))
+        for(field in listOf("password","editable","selected","checked","excludedFromRewardScope")) {
+            val value=JSONObject(s.toString());value.getJSONArray("nodes").getJSONObject(0).put(field,true)
+            assertNull(router.candidate(goal,value,c))
+        }
+        s.getJSONArray("nodes").getJSONObject(0).put("enabled",false)
+        assertNull(router.candidate(goal,s,c))
+    }
+    @Test fun singleOcrErrorIsNavigationOnlyAndRequiresAnObservedEventCatalog() {
+        val s=screen("Görevley")
+        assertNull(LocalRewardNavigation().candidate(goal,s,JSONObject()))
+        val nodes=s.getJSONArray("nodes")
+        repeat(3) {i->nodes.put(JSONObject().put("id","menu.$i").put("source","ocr").put("ocrLineCount",2)
+            .put("text","Event $i rewards").put("bounds",JSONArray(listOf(100,150+i*240,300,210+i*240))))}
+        val router=LocalRewardNavigation()
+        val coverage=JSONObject().put("lastSelectedArea","Event 0 rewards")
+        val action=router.candidate(goal,s,coverage)!!
+        assertEquals("ocr.0",action.getString("id"))
+        router.record("tap",action,s,coverage)
+        nodes.getJSONObject(0).put("text","Görevler")
+        assertNull(router.candidate(goal,s,coverage))
+        nodes.getJSONObject(0).put("text","Gönder")
+        assertNull(LocalRewardNavigation().candidate(goal,s,coverage))
+    }
+    @Test fun rootMenusUseObservedCaptionsOnceAndNeverClaimOrGuessCoordinates() {
+        val s=screen("Events","Shop");val router=LocalRewardNavigation();val c=JSONObject()
+        val events=router.candidate(goal,s,c)!!;assertEquals("ocr.0",events.getString("id"));assertFalse(events.has("x"))
+        router.record("tap",events,s,c)
+        val shop=router.candidate(goal,s,JSONObject().put("lastSelectedArea","Some event"))!!
+        assertEquals("ocr.1",shop.getString("id"))
+        router.record("tap",shop,s,c)
+        assertNull(router.candidate(goal,s,c))
+    }
+}

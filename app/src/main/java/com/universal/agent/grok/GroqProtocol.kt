@@ -110,6 +110,8 @@ object GroqProtocol {
             .put("taskMemory",screen.optJSONObject("taskMemory") ?: JSONObject())
             .put("observationMode",screen.optString("observationMode","accessibility"))
             .put("ineffectiveTapIds",screen.optJSONArray("ineffectiveTapIds") ?: JSONArray())
+            .put("rewardMenuEntries",screen.optJSONArray("rewardMenuEntries") ?: JSONArray())
+            .put("rewardPanelBounds",screen.optJSONArray("rewardPanelBounds") ?: JSONObject.NULL)
     }
     fun tools(definitions: JSONArray): JSONArray = JSONArray().also { tools ->
         for(i in 0 until definitions.length()) {

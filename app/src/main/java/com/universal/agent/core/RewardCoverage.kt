@@ -11,14 +11,20 @@ class RewardCoverage {
     private val observedRows=linkedMapOf<String,String>()
     private var catalogPackage=""
     private var overflow=false
+    private var lastSelectedArea=""
+    private val aliases=linkedMapOf<String,String>()
+    private var previousMenu=emptyList<Pair<String,Int>>()
+    private var previousMenuPackage=""
     private fun areaCaption(label:String):Boolean {
         val value=caption(label)
         if(value in setOf("ucretsiz","free","hepsini al","hepsini ai","tumunu al","collect all","claim all","topla","collect","claim")) return false
         if(value.matches(Regex("[0-9\\s.,/()%+?-]+"))) return false
+        if(value.matches(Regex("(?:o?\\s*[0-9]+\\s*)(?:mucadele|challenge|draw|cekilis)"))) return false
         if(value.matches(Regex("(?:hedef|gunluk|haftalik|progress|target)\\s*[?( ]*[0-9]+\\s*/\\s*[0-9]+[)? ]*"))) return false
         return !(value.any(Char::isDigit) && Regex("(?:mac at|giris yap|play [0-9]+ matches?|log in)[.! ]*$").containsMatchIn(value))
     }
-    private fun key(pkg:String,label:String)=pkg+"/"+label.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
+    private fun rawKey(pkg:String,label:String)=pkg+"/"+caption(label)
+    private fun key(pkg:String,label:String)=aliases[rawKey(pkg,label)] ?: rawKey(pkg,label)
     private fun caption(value:String)=java.text.Normalizer.normalize(value.trim().lowercase(Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trimEnd(' ','?','!','.')
     private fun observedLabel(pkg:String,value:String,screen:JSONObject):String {
@@ -40,6 +46,7 @@ class RewardCoverage {
         catalogPackage=""
     }
     fun observe(screen:JSONObject) {
+        RewardPanelLayout.bounds(screen)?.let {screen.put("rewardPanelBounds",it)}
         val pkg=screen.getString("package")
         val labels=observed.getOrPut(pkg) {linkedSetOf()}
         val nodes=screen.getJSONArray("nodes")
@@ -57,6 +64,35 @@ class RewardCoverage {
             }
         }
         while(labels.size>600) labels.remove(labels.first())
+        val entries=RewardMenuCatalog.entries(screen)
+        val height=screen.optInt("height")
+        val sameLayout=previousMenuPackage==pkg && entries.count {n-> previousMenu.any {(known,y)->
+            key(pkg,known)==key(pkg,n.getString("text")) && kotlin.math.abs(y-n.getJSONArray("bounds").getInt(1))<height*.025
+        }}>=2
+        if(sameLayout) for(n in entries) {
+            val label=n.getString("text");val y=n.getJSONArray("bounds").getInt(1)
+            if(key(pkg,label) in areas) continue
+            val candidates=previousMenu.filter {(known,oldY)-> kotlin.math.abs(y-oldY)<height*.025 && OcrCaptionIdentity.similar(known,label)}
+            if(candidates.size==1 && entries.none {it!==n && key(pkg,it.getString("text"))==key(pkg,candidates.single().first)})
+                aliases[rawKey(pkg,label)]=key(pkg,candidates.single().first)
+        }
+        entries.forEach {n-> val label=n.getString("text");labels.add(label);add(pkg,label)}
+        screen.put("rewardMenuEntries",JSONArray(entries.map {n->
+            val label=n.getString("text")
+            JSONArray().put(n.getString("id")).put(label).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
+                .put(lastSelectedArea.isNotBlank() && key(pkg,label)==key(pkg,lastSelectedArea))
+        }))
+        if(entries.isNotEmpty()) {
+            previousMenu=entries.map {Pair(it.getString("text"),it.getJSONArray("bounds").getInt(1))};previousMenuPackage=pkg
+        }
+    }
+    fun recordNavigation(name:String,args:JSONObject,before:JSONObject) {
+        if(name!="tap") return
+        val entries=before.optJSONArray("rewardMenuEntries") ?: return
+        for(i in 0 until entries.length()) {
+            val row=entries.getJSONArray(i)
+            if(row.getString(0)==args.optString("id")) lastSelectedArea=areas[key(before.getString("package"),row.getString(1))]?.optString("area") ?: row.getString(1)
+        }
     }
     fun audit(args:JSONObject,screen:JSONObject):JSONObject {
         val pkg=screen.getString("package")
@@ -67,6 +103,9 @@ class RewardCoverage {
         val evidence=args.getJSONArray("evidence_ids")
         val nodes=screen.getJSONArray("nodes")
         val evidenceText=JSONArray()
+        val sidebar=RewardMenuCatalog.entries(screen)
+        val sidebarRight=sidebar.maxOfOrNull {it.getJSONArray("bounds").getInt(2)}
+        var bodyEvidence=false
         for(i in 0 until evidence.length()) {
             val id=evidence.getString(i)
             val fresh=(0 until nodes.length()).map {nodes.getJSONObject(it)}
@@ -81,8 +120,16 @@ class RewardCoverage {
             val text=(node!!.optString("text")+" "+node.optString("description")).trim()
             require(text.isNotBlank() && text!="[gizli alan]") {"Coverage needs observed labels"}
             evidenceText.put(text.take(160))
+            val bounds=node.optJSONArray("bounds")
+            val panel=RewardPanelLayout.bounds(screen)
+            val navigationOnly=areas.containsKey(key(pkg,node.optString("text"))) || category.matches(node.optString("text"))
+            if(!navigationOnly && ((panel==null && sidebarRight==null) || (bounds!=null &&
+                (if(panel!=null) bounds.getInt(0)>=panel.getInt(0) else bounds.getInt(0)>sidebarRight!!+screen.optInt("width")*.02)))) bodyEvidence=true
         }
         require(evidenceText.length()>0) {"Coverage evidence missing"}
+        require(status !in setOf("exhausted","conditional") || bodyEvidence) {
+            "A sidebar title or promotional badge cannot establish completion/eligibility. Inspect the inner task/content area and cite its fresh rows; otherwise keep this named event pending or blocked."
+        }
         val discovered=args.optJSONArray("discovered") ?: JSONArray()
         val discoveredLabels=(0 until discovered.length()).map {observedLabel(pkg,discovered.getString(it).trim(),screen)}
         require(discoveredLabels.all {areaCaption(it)}) {"Discovered areas must be menu/event/tab captions; put task counters and conditions in evidence_ids"}
@@ -111,6 +158,7 @@ class RewardCoverage {
                 .put(JSONArray((0 until minOf(evidence.length(),2)).map {evidence.getString(it).take(80)}))
         })).put("catalogAudited",catalogPackage.isNotBlank())
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
+        .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
     companion object {
         private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|üyelik|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
     }
