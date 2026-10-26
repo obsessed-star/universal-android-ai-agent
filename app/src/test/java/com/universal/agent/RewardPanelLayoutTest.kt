@@ -32,4 +32,14 @@ class RewardPanelLayoutTest {
         val status=RewardChoiceProtocol.format(prepared).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString()
         assertFalse(status.contains("pending"));assertTrue(status.contains("conditional"))
     }
+    @Test fun unknownCatalogReturnsFromTaskDrawerOnlyOnceAndNeverFromOrdinaryPages() {
+        val n=LocalRewardNavigation();val s=screen();val goal="Oyundaki bütün günlük ödülleri topla"
+        assertTrue(n.needsCatalogReturn(goal,s,JSONObject().put("areas",JSONArray())))
+        n.markCatalogReturned(s)
+        assertFalse(n.needsCatalogReturn(goal,s,JSONObject()))
+        val known=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+        assertFalse(LocalRewardNavigation().needsCatalogReturn(goal,s,known))
+        s.getJSONArray("nodes").getJSONObject(1).put("text","Lobby")
+        assertFalse(LocalRewardNavigation().needsCatalogReturn(goal,s,JSONObject()))
+    }
 }

@@ -102,7 +102,7 @@ object AgentController {
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
                         rejectRestrictedScreen(executor,screen,command)
-                        if(localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
+                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
@@ -116,7 +116,7 @@ object AgentController {
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
-                        if(taskAutoImages && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
+                        if(taskAutoImages && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                             ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val corner=navigationCorner
@@ -150,18 +150,19 @@ object AgentController {
                         val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
-                        val localReward=localRewards.candidate(command,screen)
-                        val localRoute=if(localReward==null) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
+                        val catalogReturn=localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())
+                        val localReward=if(catalogReturn) null else localRewards.candidate(command,screen)
+                        val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val dismissInterruption=interruptions.candidate(command,screen)
-                        val response = if(localReward!=null || localRoute!=null || dismissInterruption) {
-                            if(dismissInterruption) interruptions.markAttempt(screen) else if(localReward!=null) localRewards.markAttempt(screen)
-                            val localArgs=if(dismissInterruption) JSONObject() else localReward ?: localRoute!!
-                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                        val response = if(localReward!=null || localRoute!=null || catalogReturn || dismissInterruption) {
+                            if(dismissInterruption) interruptions.markAttempt(screen) else if(catalogReturn) localNavigation.markCatalogReturned(screen) else if(localReward!=null) localRewards.markAttempt(screen)
+                            val localArgs=if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute!!
+                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
-                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
-                                .put("call_id","local_reward_$step").put("name",if(dismissInterruption) "press_back" else "tap").put("arguments",localArgs.toString())))
+                                .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn) "press_back" else "tap").put("arguments",localArgs.toString())))
                         } else try {
                             grok.respond(input, enabledFunctions, AgentInstructions.DEFAULT, "required")
                         }

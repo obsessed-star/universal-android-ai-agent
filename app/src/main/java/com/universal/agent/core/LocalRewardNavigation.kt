@@ -6,6 +6,13 @@ import org.json.JSONObject
 /** One-shot visible task navigation, never a claim, combat action, coordinate or recorded route. */
 class LocalRewardNavigation {
     private val attempted=linkedSetOf<String>()
+    private val catalogReturns=linkedSetOf<String>()
+    private fun window(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
+    fun needsCatalogReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean =
+        TaskMemory.requiresRewardCoverage(goal) && (coverage.optJSONArray("areas")?.length() ?: 0)==0 &&
+            window(screen) !in catalogReturns && RewardPanelLayout.bounds(screen)!=null &&
+            !GameInterruptionDismissal.foregroundInvitation(screen) && FreeRewardGuard.restrictedScene(goal,screen)==null
+    fun markCatalogReturned(screen:JSONObject) {catalogReturns.add(window(screen))}
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {

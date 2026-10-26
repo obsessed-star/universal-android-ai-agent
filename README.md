@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.38 — OCR blokları ve gözlenen ödül kataloğu (26 Ekim 2026)
+
+Çok satırlı tanıtım metinlerinin tek başına `Kazan!` düğmesi gibi sunulması azaltıldı; gözlenen etkinlik başlıkları cihazdaki keşif listesine kaydediliyor. Görev panelinin arkasındaki hedefler seçilmez, panel durumları görselle kontrol edilir ve açık görev girişleri için oyun adına/sabit koordinata bağlı olmayan yerel gezinme kullanılır. Groq çıktıları yürütmeden önce taze hedef ve eylem şemasıyla doğrulanır.
+
+**285 JVM testi, debug derlemesi ve lint geçti; APK telefona kuruldu. Bütün ödülleri toplama kabul testi hâlâ geçmedi.** Canlı denemede Kayan Yıldız Mücadele Bileti ×3 makbuzu gözlendi; aynı pencerenin OCR kopyaları ayrı ödül sayılmaz. 120B günlük kotası, diğer modellerde çıktı hataları ve dev.37'de HTTP 503 görüldü. Son dev.38 denemesi kilitli telefonda ilk adımda durdu; yeni ödül alınmadı. Diğer oyunlar doğrulanmadı. [Araştırma, gerçek kanıt ve sınırlar](REWARD_EXPLORATION_DEV38.md).
+
 ## 0.2.15-dev.4 — Gerçek ücretsiz etikete bağlanma (geliştirme)
 
 Ücretli yol engellendiğinde güncel ücretsiz etiketler salt okunur yakın inceleme adayı olarak gösterilir. Yakın görüntüde available bulunan açık alma etiketi benzersiz gerçek OCR satırıyla eşleşirse kaymış model noktası yerine bu satır kullanılır; sayısal kademe, Al/Buy/Git, belirsiz ve disabled/claimed hedefler korunur. Ücretsiz/Free fiyat etiketi artık başlı başına bir ödül bölümü gibi exhausted denetlenemez. Karma mağaza için metin öncelikli geliştirici yolu daraltıldı; varsayılan mod değiştirilmedi.
