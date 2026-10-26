@@ -16,10 +16,14 @@ object RewardDecisionTools {
         }
         val screen=screenIndex?.let {runCatching {JSONObject(input.getJSONObject(it).getString("content").substringAfter('\n'))}.getOrNull()}
         val ids=linkedSetOf<String>();val evidence=linkedSetOf<String>()
+        val blocked=screen?.optJSONArray("ineffectiveTapIds") ?: JSONArray()
+        val blockedIds=(0 until blocked.length()).map {blocked.getString(it)}.toSet()
+        val blockedLabels=linkedSetOf<String>()
         val nodes=screen?.optJSONArray("nodes") ?: JSONArray()
         for(i in 0 until minOf(nodes.length(),50)) {
             val n=nodes.getJSONObject(i);val id=n.optString("id")
             if(id.isBlank() || n.optBoolean("password") || n.optBoolean("editable")) continue
+            if(id in blockedIds) n.optString("text").trim().takeIf {it.isNotBlank()}?.let {blockedLabels.add(it.lowercase(java.util.Locale.ROOT))}
             if((n.optString("text")+n.optString("description")).isNotBlank()) evidence.add(id)
             if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope")) ids.add(id)
         }
@@ -28,19 +32,20 @@ object RewardDecisionTools {
             val targets=input.getJSONObject(i).optJSONArray("currentVisualTargets") ?: continue
             for(j in 0 until targets.length()) {
                 val target=targets.getJSONObject(j)
-                if(target.optString("state") !in setOf("disabled","claimed"))
+                if(target.optString("state") !in setOf("disabled","claimed") && target.optString("label").trim().lowercase(java.util.Locale.ROOT) !in blockedLabels)
                     target.optString("id").takeIf {it.startsWith("visual.") }?.let {ids.add(it)}
             }
         }
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
-            if(name !in allowed || (name in setOf("tap","inspect_target") && ids.isEmpty())) continue
+            val selectable=if(name=="tap") ids.filter {it !in blockedIds} else ids.toList()
+            if(name !in allowed || (name in setOf("tap","inspect_target") && selectable.isEmpty())) continue
             val tool=JSONObject(original.toString());val params=tool.getJSONObject("parameters");val fields=params.getJSONObject("properties")
             if(name=="tap") {
                 fields.remove("x");fields.remove("y")
                 params.put("required",JSONArray(listOf("id","task_step","remaining_steps")))
             }
-            if(name in setOf("tap","inspect_target")) fields.getJSONObject("id").put("enum",JSONArray(ids.toList()))
+            if(name in setOf("tap","inspect_target")) fields.getJSONObject("id").put("enum",JSONArray(selectable))
             if(name=="audit_reward_area" && evidence.isNotEmpty()) fields.getJSONObject("evidence_ids").getJSONObject("items").put("enum",JSONArray(evidence.toList()))
             out.put(tool)
         }}

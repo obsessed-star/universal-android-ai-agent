@@ -20,6 +20,19 @@ class RewardDecisionToolsTest {
     private fun input(s:JSONObject=screen())=JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s"))
     private fun definition(ts:JSONArray,name:String)=(0 until ts.length()).map {ts.getJSONObject(it)}.single {it.getString("name")==name}
     private fun progress()=JSONObject().put("task_step","Open tasks").put("remaining_steps",JSONArray().put("Other events"))
+    @Test fun ineffectiveTapIsRemovedButReadOnlyInspectionAndOtherNavigationRemain() {
+        val s=screen().put("ineffectiveTapIds",JSONArray().put("fresh"))
+        val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
+            .put(JSONObject().put("id","visual.same").put("label","Görevler").put("state","available"))
+            .put(JSONObject().put("id","visual.other").put("label","Back").put("state","available"))))
+        val prepared=RewardDecisionTools.prepare(tools(),data)
+        val taps=definition(prepared,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
+        assertEquals("[\"visual.other\"]",taps.toString())
+        val inspection=definition(prepared,"inspect_target").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
+        assertTrue(inspection.toString().contains("fresh"))
+        val changed=RewardDecisionTools.prepare(tools(),input())
+        assertTrue(definition(changed,"tap").toString().contains("fresh"))
+    }
     @Test fun rewardCatalogRemovesUnrelatedToolsCoordinatesAndUnavailableTargets() {
         val source=tools();val prepared=RewardDecisionTools.prepare(source,input())
         assertTrue(prepared.length()<source.length())

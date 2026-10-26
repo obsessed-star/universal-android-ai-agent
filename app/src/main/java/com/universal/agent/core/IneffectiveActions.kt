@@ -2,12 +2,21 @@ package com.universal.agent.core
 
 import com.universal.agent.control.UiElements
 import org.json.JSONObject
+import org.json.JSONArray
 import kotlin.math.abs
 
 /** Bounded task-local failures. OCR row hashes and intervening reads are not progress. */
 class IneffectiveActions {
     private data class Attempt(val name:String,val point:List<Int>,val screen:JSONObject,val state:String)
     private val attempts=ArrayDeque<Attempt>()
+
+    fun blockedTapIds(screen:JSONObject,state:JSONObject):JSONArray = JSONArray().also { ids ->
+        val nodes=screen.getJSONArray("nodes")
+        for(i in 0 until nodes.length()) {
+            val id=nodes.getJSONObject(i).optString("id")
+            if(id.isNotBlank() && repeated("tap",JSONObject().put("id",id),screen,state)) ids.put(id)
+        }
+    }
 
     fun repeated(name:String,args:JSONObject,screen:JSONObject,state:JSONObject):Boolean {
         val point=point(name,args,screen) ?: return false

@@ -137,6 +137,7 @@ object AgentController {
                                 (0 until parts.length()).any {parts.getJSONObject(it).optString("type")=="input_image"}
                         }
                         val observedState=DeviceObservation.capture(service)
+                        screen.put("ineffectiveTapIds",ineffective.blockedTapIds(screen,observedState))
                         FreeRewardGuard.annotate(command,screen)
                         memory.observe(screen)
                         AgentState.debugTaskEvidence.value=memory.context().toString()

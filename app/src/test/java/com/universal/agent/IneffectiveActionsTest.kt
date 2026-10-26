@@ -45,6 +45,8 @@ class IneffectiveActionsTest {
         val guard=IneffectiveActions();val before=screen();val after=screen("ocr-new")
         guard.record("tap",tap("ocr-old"),before,after,state,state)
         assertTrue(guard.repeated("tap",tap("ocr-new"),after,state))
+        assertEquals("[\"ocr-new\"]",guard.blockedTapIds(after,state).toString())
+        assertEquals(0,guard.blockedTapIds(screen(counter="30"),state).length())
         assertTrue(guard.repeated("tap",JSONObject().put("x",440).put("y",125),after,state))
         assertFalse(guard.repeated("tap",JSONObject().put("x",140).put("y",125),after,state))
     }

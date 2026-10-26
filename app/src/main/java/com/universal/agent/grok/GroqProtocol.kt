@@ -48,12 +48,17 @@ object GroqProtocol {
                 "function_call_output" -> {
                     var content = item.getString("output")
                     val data = runCatching { JSONObject(content) }.getOrNull()
-                    if(compactActions && data?.has("readOnlyState")==true && latestScreen!=null) {
-                        // Latest observation + TaskMemory transitions retain these values;
-                        // do not retransmit the complete device state in every old action receipt.
-                        val compact=JSONObject(content);compact.remove("readOnlyState");content=compact.toString()
-                    }
-                    if(data?.optJSONObject("screen") != null) content = JSONObject(data.toString()).put("screen", compactScreen(data.getJSONObject("screen"))).toString()
+                    if(data!=null && latestScreen!=null && i<latestScreen) {
+                        // A newer complete observation supersedes historical snapshots in
+                        // both native-tool and JSON modes. Keep outcomes/errors/deltas and
+                        // focus geometry; stale screen rows must not be offered as current.
+                        data.remove("readOnlyState")
+                        data.remove("screen")
+                        data.remove("taskMemory")
+                        data.put("snapshotSuperseded",true)
+                    } else if(data?.optJSONObject("screen") != null)
+                        data.put("screen",compactScreen(data.getJSONObject("screen")))
+                    if(data!=null) content=data.toString()
                     if(data?.optJSONArray("actions")!=null) {
                         val compact=JSONObject(content)
                         val actions=data.getJSONArray("actions")
@@ -104,6 +109,7 @@ object GroqProtocol {
             .put("readOnlyState",screen.optJSONObject("readOnlyState") ?: JSONObject()).put("changedSinceStart",screen.optJSONObject("changedSinceStart") ?: JSONObject())
             .put("taskMemory",screen.optJSONObject("taskMemory") ?: JSONObject())
             .put("observationMode",screen.optString("observationMode","accessibility"))
+            .put("ineffectiveTapIds",screen.optJSONArray("ineffectiveTapIds") ?: JSONArray())
     }
     fun tools(definitions: JSONArray): JSONArray = JSONArray().also { tools ->
         for(i in 0 until definitions.length()) {
