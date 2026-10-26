@@ -59,6 +59,34 @@ object RewardChoiceProtocol {
         val choice=response.getJSONArray("choices").getJSONObject(0)
         require(choice.getString("finish_reason")=="stop") {"Reward choice response is incomplete"}
         val body=JSONObject(choice.getJSONObject("message").getString("content"))
+        if(!body.has("decision")) {
+            // JSON recovery may return the complete canonical action envelope used
+            // by other Groq paths. Decode it only through the existing full local
+            // schema + current-choice validation, never infer missing arguments.
+            if(body.opt("action") is JSONObject) return GroqActionCodec.normalizeJson(response,tools,true)
+            val key=if(body.has("name")) "name" else "action"
+            if(!body.has("arguments")) {
+                require(body.has(key) && body.has("task_step") && body.has("remaining_steps")) {"Incomplete explicit reward action"}
+                val name=body.getString(key)
+                val offered=requireNotNull((0 until tools.length()).map {tools.getJSONObject(it)}.singleOrNull {it.getString("name")==name}) {"Reward action not offered"}
+                val fields=offered.getJSONObject("parameters").getJSONObject("properties")
+                require(body.keys().asSequence().all {it==key || fields.has(it)}) {"Unknown explicit reward action field"}
+                val args=JSONObject(body.toString());args.remove(key);args.remove("task_step");args.remove("remaining_steps")
+                val typed=JSONObject().put("action",JSONObject().put("name",name).put("arguments",if(args.length()==0) JSONObject.NULL else args))
+                    .put("task_step",body.get("task_step")).put("remaining_steps",body.get("remaining_steps"))
+                val mapped=JSONObject(response.toString())
+                mapped.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",typed.toString())
+                return GroqActionCodec.normalizeJson(mapped,tools,true)
+            }
+            require(body.keys().asSequence().all {it in setOf(key,"arguments","task_step","remaining_steps")}) {"Unknown canonical reward envelope field"}
+            require(body.has(key) && body.has("arguments") && body.has("task_step") && body.has("remaining_steps")) {"Incomplete canonical reward action"}
+            if(body.opt("arguments") is String && key=="name") return GroqActionCodec.normalizeJson(response,tools,false)
+            val typed=JSONObject().put("action",JSONObject().put("name",body.getString(key)).put("arguments",body.get("arguments")))
+                .put("task_step",body.get("task_step")).put("remaining_steps",body.get("remaining_steps"))
+            val mapped=JSONObject(response.toString())
+            mapped.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",typed.toString())
+            return GroqActionCodec.normalizeJson(mapped,tools,true)
+        }
         val schema=format(tools).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties")
         require(listOf("decision","task_step","remaining_steps").all {body.has(it) && !body.isNull(it)}) {"Required reward choice progress missing"}
         val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered"}
@@ -89,8 +117,10 @@ object RewardChoiceProtocol {
         val args=JSONObject()
         body.keys().forEach {key->
             if(key!="decision" && !body.isNull(key)) {
-                require(fields.has(key)) {"Unused reward choice fields must be null: $key"}
-                args.put(key,body.get(key))
+                // The flat union may carry other known contextual fields. Only
+                // the explicitly chosen action's fields can reach its executor.
+                // Required chosen fields and fresh selectors are checked below.
+                if(fields.has(key)) args.put(key,body.get(key))
             }
         }
         selected.id?.let {args.put("id",it)}

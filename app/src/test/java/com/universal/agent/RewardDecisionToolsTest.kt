@@ -149,6 +149,17 @@ class RewardDecisionToolsTest {
         body.put("decision","tap|stale")
         assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),prepared)}
     }
+    @Test fun flatContextNeverExecutesAnotherActionOrReplacesItsTarget() {
+        val prepared=RewardDecisionTools.prepare(tools(),input())
+        val body=progress().put("decision","tap|fresh").put("area","Context only").put("status","blocked").put("verified",true)
+        fun response()=JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",body.toString()))))
+        val result=RewardChoiceProtocol.normalize(response(),prepared).getJSONArray("output")
+        assertEquals(1,result.length());assertEquals("tap",result.getJSONObject(0).getString("name"))
+        val args=JSONObject(result.getJSONObject(0).getString("arguments"))
+        assertEquals("fresh",args.getString("id"));assertFalse(args.has("verified"));assertFalse(args.has("area"))
+        body.put("second_action",JSONObject().put("name","finish_task"))
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),prepared)}
+    }
     @Test fun providerParseFailureRequiresExplicitFreshReplanBeforeJsonRecovery()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"code":"output_parse_failed","message":"Parsing failed","failed_generation":"{}"}}"""))
@@ -164,5 +175,19 @@ class RewardDecisionToolsTest {
             assertEquals("json_object",recovery.getJSONObject("response_format").getString("type"))
             assertFalse(recovery.has("tools"));assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
+    }
+    @Test fun completeCanonicalRecoveryStillRequiresFreshSelectorsAndExplicitProgress() {
+        val tools=RewardDecisionTools.prepare(tools(),input())
+        val body=progress().put("name","tap").put("arguments",JSONObject().put("id","fresh"))
+        fun response()=JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop").put("message",JSONObject().put("content",body.toString()))))
+        assertEquals("tap",RewardChoiceProtocol.normalize(response(),tools).getJSONArray("output").getJSONObject(0).getString("name"))
+        body.getJSONObject("arguments").put("id","stale")
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),tools)}
+        body.getJSONObject("arguments").put("id","fresh");body.remove("remaining_steps")
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(response(),tools)}
+        body.remove("arguments");body.put("remaining_steps",JSONArray()).put("id","fresh")
+        assertEquals("tap",RewardChoiceProtocol.normalize(response(),tools).getJSONArray("output").getJSONObject(0).getString("name"))
+        body.remove("id");body.put("name","press_back")
+        assertEquals("press_back",RewardChoiceProtocol.normalize(response(),tools).getJSONArray("output").getJSONObject(0).getString("name"))
     }
 }

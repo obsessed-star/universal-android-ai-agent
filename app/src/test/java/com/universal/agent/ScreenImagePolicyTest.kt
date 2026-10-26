@@ -13,6 +13,8 @@ class ScreenImagePolicyTest {
         assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Etkinlikler"),true))
         assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Are you sure?"),false))
         assertTrue(ScreenImagePolicy.captureAutomatically("Ekranı incele",screen("Etkinlikler"),false))
+        assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Günlük Görevler","Hepsini Al","1/1"),false))
+        assertTrue(ScreenImagePolicy.captureAutomatically(goal,screen("Daily Tasks","Claim All","1/1"),false))
     }
 
     @Test fun mixedShopWithActualFreeCaptionCanBeReadAsTextButConfirmationAndNoEffectStillRequireVision() {
@@ -41,8 +43,8 @@ class ScreenImagePolicyTest {
         assertFalse(ScreenImagePolicy.focusedRewardTapRequired("Ayarları aç","tap",coords,game,false))
         assertFalse(ScreenImagePolicy.focusedRewardTapRequired(goal,"tap",coords,game.put("observationMode","accessibility"),false))
     }
-    private fun screen(text:String)=JSONObject().put("observationMode","on-device OCR").put("nodes",JSONArray().put(
-        JSONObject().put("source","ocr").put("text",text)))
+    private fun screen(vararg text:String)=JSONObject().put("observationMode","on-device OCR").put("nodes",JSONArray(text.map {
+        JSONObject().put("source","ocr").put("text",it)}))
     @Test fun readableCaptionsDoNotAutomaticallySpendAnotherVisionRequest() {
         assertFalse(ScreenImagePolicy.automaticNeeded(screen("Hepsini Al"),false))
         assertFalse(ScreenImagePolicy.automaticNeeded(screen("Git"),false))
