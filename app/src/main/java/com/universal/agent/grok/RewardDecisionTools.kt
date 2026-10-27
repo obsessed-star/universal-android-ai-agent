@@ -36,6 +36,15 @@ object RewardDecisionTools {
             if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope") &&
                 (panel==null || (b!=null && com.universal.agent.core.RewardPanelLayout.inside(panel,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)))) ids.add(id)
         }
+        // When a task drawer is open, sidebar captions cannot substantiate its claims.
+        // Keep the planner's evidence catalog aligned with the coverage validator.
+        if(panel!=null) {
+            val inner=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {n->
+                val b=n.optJSONArray("bounds")
+                n.optString("id") in evidence && n.optString("id") !in menuIds && b!=null && b.getInt(0)>=panel.getInt(0)
+            }.map {it.getString("id")}
+            if(inner.isNotEmpty()) {evidence.clear();evidence.addAll(inner)}
+        }
         // Only perception appended AFTER the latest screen can contribute current visual IDs.
         if(screenIndex!=null) for(i in screenIndex+1 until input.length()) {
             val targets=input.getJSONObject(i).optJSONArray("currentVisualTargets") ?: continue

@@ -159,7 +159,7 @@ object AgentController {
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val dismissInterruption=interruptions.candidate(command,screen)
                         val response = if(localReward!=null || localRoute!=null || localScroll!=null || catalogReturn || dismissInterruption) {
-                            if(dismissInterruption) interruptions.markAttempt(screen) else if(catalogReturn) localNavigation.markCatalogReturned(screen)
+                            if(dismissInterruption) interruptions.markAttempt(screen) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
                             val localArgs=if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localScroll!!
                             localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))

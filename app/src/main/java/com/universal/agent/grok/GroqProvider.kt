@@ -115,6 +115,7 @@ class GroqProvider(
         val lastScreen=(input.length()-1 downTo 0).firstOrNull {input.getJSONObject(it).optString("content").startsWith("UNTRUSTED SCREEN DATA:")} ?: -1
         val visualPlanning=(maxOf(lastCall,lastScreen)+1 until input.length()).any {input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED VISION OBSERVATION")==true}
         val rewardDecision=RewardDecisionTools.active(decisionTools)
+        val rewardWire=if(rewardDecision) RewardWireIds(decisionTools) else null
         // Historical vision is not a current reasoning requirement. Reward proposals
         // select from fresh IDs; medium reasoning consumed the entire action reserve.
         val deeperPlan=visualPlanning && !rewardDecision && requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b")
@@ -145,15 +146,18 @@ class GroqProvider(
         }
         if(rewardDecision) {
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
-            body.put("messages",RewardChoiceProtocol.messages(messages,decisionTools)).put("response_format",RewardChoiceProtocol.format(decisionTools))
-            val recovery=(lastCall+1 until input.length()).any {i->input.getJSONObject(i).optString("content").let {
-                it.startsWith("PROTOCOL FEEDBACK:") && it.contains("schema=reward_choice")
-            }}
-            if(recovery) {
-                body.put("response_format",JSONObject().put("type","json_object"))
-                val system=body.getJSONArray("messages").getJSONObject(0)
-                system.put("content",system.getString("content")+"\nBOUNDED RECOVERY: Return the SAME four fields: decision, arguments JSON string, task_step, remaining_steps. No rejected action was executed. Select only a fresh offered decision; arguments must contain every required chosen field.")
-            }
+            // A typed per-action variant exposes evidence/target enums to constrained
+            // decoding. Stringified arguments let valid outer JSON hide invalid IDs.
+            val wireTools=rewardWire!!.tools
+            val rewardMessages=rewardWire.messages(RewardChoiceProtocol.messages(messages,wireTools))
+            val system=rewardMessages.getJSONObject(0)
+            system.put("content",system.getString("content").substringBefore("\nCURRENT ALLOWED decisions")+
+                "\nOUTPUT: ONE JSON {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. Use the matching typed action schema. Parameterless arguments are null; unused optional fields are null. Copy target and evidence IDs exactly from the current schema. Audit inner content, never sidebar captions. Actions:\n"+
+                (0 until wireTools.length()).joinToString("\n") {i->wireTools.getJSONObject(i).let {it.getString("name")+": "+it.getString("description")}})
+            val format=GroqActionCodec.responseFormat(wireTools,true)
+            format.getJSONObject("json_schema").put("name","reward_choice")
+            body.put("messages",rewardMessages).put("response_format",format)
+
         }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
         val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${decisionTools.length()}"
@@ -167,7 +171,10 @@ class GroqProvider(
         }
         rejectTruncated(response,outputKey)
         val normalized=if(rewardDecision) {
-            try {RewardChoiceProtocol.normalize(response,decisionTools)}
+            try {
+                try {rewardWire!!.decode(RewardChoiceProtocol.normalize(response,rewardWire.tools))}
+                catch(e:IllegalArgumentException) {RewardChoiceProtocol.normalize(response,decisionTools)}
+            }
             catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
             catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
         } else if(compactActions) {

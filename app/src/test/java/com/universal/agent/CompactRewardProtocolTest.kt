@@ -35,6 +35,17 @@ class CompactRewardProtocolTest {
             reply("tap|fresh","{\"action\":\"press_home\"}"),reply("tap|fresh","{\"task_step\":\"override\"}")))
             assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(r,tools())}
     }
+    @Test fun plannerSeesExactDecisionCodesEvenWithoutServerSchema() {
+        val messages=RewardChoiceProtocol.messages(JSONArray().put(JSONObject().put("role","system").put("content","Rewards")),tools())
+        val prompt=messages.getJSONObject(0).getString("content")
+        assertTrue(prompt.contains("CURRENT ALLOWED decisions"));assertTrue(prompt.contains("tap|fresh"))
+    }
+    @Test fun discoveryCanBeEmptyButRequiredEvidenceCannot() {
+        ToolCatalog.validate("audit_reward_area",JSONObject().put("area","Event").put("status","blocked")
+            .put("evidence_ids",JSONArray().put("fresh")).put("discovered",JSONArray()))
+        assertThrows(IllegalArgumentException::class.java) {ToolCatalog.validate("audit_reward_area",JSONObject().put("area","Event")
+            .put("status","blocked").put("evidence_ids",JSONArray()).put("discovered",JSONArray()))}
+    }
     @Test fun compactAuditKeepsFreshEvidenceValidation() {
         val args="{\"area\":\"Claim All\",\"status\":\"blocked\",\"evidence_ids\":[\"stale\"]}"
         assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(reply("audit_reward_area",args),tools())}

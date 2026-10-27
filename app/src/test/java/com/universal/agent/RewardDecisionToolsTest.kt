@@ -20,6 +20,19 @@ class RewardDecisionToolsTest {
     private fun input(s:JSONObject=screen())=JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s"))
     private fun definition(ts:JSONArray,name:String)=(0 until ts.length()).map {ts.getJSONObject(it)}.single {it.getString("name")==name}
     private fun progress()=JSONObject().put("task_step","Open tasks").put("remaining_steps",JSONArray().put("Other events"))
+    @Test fun drawerAuditCatalogExcludesDimmedSidebarEvidence() {
+        fun row(id:String,text:String,left:Int,top:Int)=JSONObject().put("id",id).put("text",text)
+            .put("bounds",JSONArray(listOf(left,top,left+180,top+35)))
+        val s=JSONObject().put("package","game").put("width",1000).put("height",600)
+            .put("nodes",JSONArray().put(row("sidebar","Event title",20,100))
+                .put(row("header","Düzenli Görevler",620,30)).put(row("task","Oyuna giriş yap. 1/1",620,150))
+                .put(row("bulk","Hepsini Al",750,540)))
+            .put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("sidebar","Event title","pending",true))))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val evidence=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum").toString()
+        assertFalse(evidence.contains("sidebar"));assertTrue(evidence.contains("task"))
+    }
     @Test fun selectedMenuAndItsVisualClaimGuessCannotMasqueradeAsRewardIcons() {
         val s=screen().put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
         val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
@@ -106,7 +119,7 @@ class RewardDecisionToolsTest {
             assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }
-    @Test fun plannerWireUsesFlatStrictChoicesWithEngineBoundFreshTargets()=runBlocking {
+    @Test fun plannerWireUsesTypedActionWithFreshTargetAndEvidenceEnums()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setBody(choiceReply("tap",progress().put("id","fresh")).toString()))
         try {
@@ -117,12 +130,17 @@ class RewardDecisionToolsTest {
             val format=request.getJSONObject("response_format").getJSONObject("json_schema")
             assertTrue(format.getBoolean("strict"))
             val schema=format.getJSONObject("schema");val fields=schema.getJSONObject("properties")
-            val choices=fields.getJSONObject("decision").getJSONArray("enum").toString()
-            assertTrue(choices.contains("tap|fresh"));assertFalse(choices.contains("tap|disabled"))
-            assertFalse(fields.has("id"));assertFalse(fields.has("action"));assertEquals("string",fields.getJSONObject("arguments").getString("type"))
+            val variants=fields.getJSONObject("action").getJSONArray("anyOf")
+            fun variant(name:String)=(0 until variants.length()).map {variants.getJSONObject(it).getJSONObject("properties")}
+                .single {it.getJSONObject("name").getJSONArray("enum").getString(0)==name}
+            val tap=variant("tap").getJSONObject("arguments").getJSONObject("properties")
+            assertTrue(tap.getJSONObject("id").getJSONArray("enum").getString(0).matches(Regex("r[0-9]+")))
+            assertFalse(tap.has("x"));assertFalse(tap.has("status"))
+            val audit=variant("audit_reward_area").getJSONObject("arguments").getJSONObject("properties")
+            assertTrue(audit.getJSONObject("evidence_ids").getJSONObject("items").has("enum"))
             assertEquals(fields.length(),schema.getJSONArray("required").length())
             assertEquals("low",request.getString("reasoning_effort"));assertEquals(1500,request.getInt("max_completion_tokens"))
-            assertEquals(4,fields.length());assertFalse(fields.has("x"));assertFalse(fields.has("status"));assertEquals(1,server.requestCount)
+            assertEquals(3,fields.length());assertEquals(1,server.requestCount)
         } finally {server.shutdown()}
     }
     @Test fun selectedTargetCannotBeGeneratedOrReplacedInFlatChoiceArguments() {
@@ -172,7 +190,7 @@ class RewardDecisionToolsTest {
             val result=provider.respond(next,tools(),"","required")
             assertEquals("fresh",JSONObject(result.getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
             server.takeRequest();val recovery=JSONObject(server.takeRequest().body.readUtf8())
-            assertEquals("json_object",recovery.getJSONObject("response_format").getString("type"))
+            assertEquals("json_schema",recovery.getJSONObject("response_format").getString("type"))
             assertFalse(recovery.has("tools"));assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }

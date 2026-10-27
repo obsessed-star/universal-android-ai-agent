@@ -28,6 +28,11 @@ class GameInterruptionDismissalTest {
         assertTrue(recovery.candidate(goal,screen("Ret Nedeni","Bekle, ben davet edeyim.")))
         assertFalse(recovery.candidate("Davetleri yalnız oku",invite))
     }
+    @Test fun rankedInviteWordingUsesOneAttemptAndNeverAReply() {
+        val recovery=GameInterruptionDismissal();val invite=screen("Seni SIRALI oynamaya davet ediyor.","Reddet","Kabul Et")
+        assertTrue(recovery.candidate(goal,invite));recovery.markAttempt(invite)
+        assertFalse(recovery.candidate(goal,invite))
+    }
     @Test fun unrelatedDialogAndIncompleteInvitationLabelsCannotTriggerBack() {
         val recovery=GameInterruptionDismissal()
         assertFalse(recovery.candidate(goal,screen("Ödülü kabul et","Kabul Et","Reddet")))

@@ -1,10 +1,16 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.41 — Canlı testte bulunan ödül döngüsü hataları (27 Ekim 2026)
+
+Model için hedef ve kanıt satırları isteğe özel kısa kodlarla sunulur; yürütmeden önce gerçek güncel kimliklere çevrilip tekrar doğrulanır. Eyleme özel tipli şema, boş keşif listesi desteği, panel içi kanıt seçimi ve görev sekmelerinden ana etkinliğe tek seferlik dönüş eklendi.
+
+**310 JVM testi, debug derlemesi ve lint geçti. APK telefona kuruldu. Tam otomatik tüm-ödüller kabul testi geçmedi.** Canlı denemeler model/kanıt şeması hataları, kapsam kayıtları ve Android Geri ile kapanmayan davet penceresinde takıldı. Net token veya hız kazancı ölçülmedi. Son iki gerçek alım geliştiricinin doğrudan cihaz kontrolüyle yapıldı: 3 Kayan Yıldız Mücadele Bileti ve 800 puanlık ücretsiz emoji (+30 koleksiyon puanı). [Canlı sonuçlar ve sınırlar](REWARD_LIVE_DEV41.md).
+
 ## 0.2.15-dev.40 — Daha az token, yerel ödül taraması (27 Ekim 2026)
 
 Ödül kararları daha kısa talimatlar ve dört alanlı şemayla istenir. Gri/altın toplu alma düğmeleri ve kırmızı menü işaretleri cihazdaki güncel piksellerden okunur; uygun sekme geçişleri ve menü kaydırmaları model çağrısı olmadan yapılır. Etkinlik/sekme kimliği korunur, başarısız öneri alınmış işlem sayılmaz ve menü sonları görülmeden katalog kapatılamaz. Kırmızı nokta ödül uygunluğu değildir; harcama ve gönderim sınırları sürer.
 
-**302 JVM testi, debug derlemesi ve lint geçti. Telefon çıkarıldığı için dev.40 henüz cihaza kurulmadı ve canlı kabul testi yapılmadı.** Talimat metni %54,5 küçüldü; bu canlı token veya hız ölçümü değildir. [Değişiklikler, gerçek alımlar ve sınırlar](REWARD_SPEED_DEV40.md).
+**302 JVM testi, debug derlemesi ve lint geçti. dev.40 daha sonra telefona kuruldu; canlı tarama geçersiz model komutlarında durdu. Güncel sonuçlar dev.41 raporundadır.** Talimat metni %54,5 küçüldü; bu canlı token veya hız ölçümü değildir. [Değişiklikler, gerçek alımlar ve sınırlar](REWARD_SPEED_DEV40.md).
 
 ## 0.2.15-dev.38 — OCR blokları ve gözlenen ödül kataloğu (26 Ekim 2026)
 

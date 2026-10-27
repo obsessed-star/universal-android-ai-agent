@@ -64,12 +64,13 @@ object RewardChoiceProtocol {
             val args=fields.keys().asSequence().filter {it !in setOf("id","task_step","remaining_steps")}.joinToString {key->
                 val field=fields.getJSONObject(key)
                 key+":"+field.getString("type")+(if(key in needed) "!" else "?")+
-                    (field.optJSONArray("enum")?.toString() ?: "")
+                    (field.optJSONArray("enum")?.toString() ?: "")+
+                    (field.optJSONObject("items")?.optJSONArray("enum")?.let {" items="+it.toString()} ?: "")
             }
             t.getString("name")+"("+args+")"
         }
         val system=out.getJSONObject(0)
-        system.put("content",system.getString("content")+"\nOUTPUT: ONE reward_choice JSON with decision, arguments (JSON object encoded as a string), task_step, remaining_steps. Example press_back: {\"decision\":\"press_back\",\"arguments\":\"{}\",\"task_step\":\"Geri\",\"remaining_steps\":[]}. tap|ID/inspect_target|ID bind the fresh target; arguments is {}. Other actions require their own fields below (! required). No unrelated null fields. Never spend resources or select disabled/claimed targets. Audit evidence uses fresh row IDs; catalog only after every area and list/tab end is checked. Actions:\n"+descriptions)
+        system.put("content",system.getString("content")+"\nCURRENT ALLOWED decisions (copy exactly): "+JSONArray(choices(tools).map {it.code}).toString()+"\nOUTPUT: ONE reward_choice JSON with decision, arguments (JSON object encoded as a string), task_step, remaining_steps. Example press_back: {\"decision\":\"press_back\",\"arguments\":\"{}\",\"task_step\":\"Geri\",\"remaining_steps\":[]}. tap|ID/inspect_target|ID bind the fresh target; arguments is {}. Other actions require their own fields below (! required). No unrelated null fields. Never spend resources or select disabled/claimed targets. Audit evidence_ids must contain offered inner-content row IDs, never captions or sidebar IDs. area is an offered full title, status conditional requires observed unmet tasks. Automatically registered pending areas need no repeated audit. Audit evidence uses fresh row IDs; catalog only after every area and list/tab end is checked. Actions:\n"+descriptions)
     }
     fun normalize(response:JSONObject,tools:JSONArray):JSONObject {
         val choice=response.getJSONArray("choices").getJSONObject(0)
@@ -105,7 +106,7 @@ object RewardChoiceProtocol {
         }
         if(body.opt("arguments") is String) {
             require(body.keys().asSequence().all {it in setOf("decision","arguments","task_step","remaining_steps")}) {"Unknown compact reward envelope field"}
-            val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered"}
+            val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered: "+body.getString("decision").takeIf {it.matches(Regex("[a-zA-Z0-9_.|:-]{1,100}"))}.orEmpty()}
             val args=JSONObject(body.getString("arguments"))
             require(!args.has("task_step") && !args.has("remaining_steps")) {"Progress must remain outside action arguments"}
             selected.id?.let {id->require(!args.has("id") || args.getString("id")==id) {"Conflicting bound target"};args.put("id",id)}
@@ -121,7 +122,7 @@ object RewardChoiceProtocol {
         }
         val schema=argumentFields(tools)
         require(listOf("decision","task_step","remaining_steps").all {body.has(it) && !body.isNull(it)}) {"Required reward choice progress missing"}
-        val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered"}
+        val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered: "+body.getString("decision").takeIf {it.matches(Regex("[a-zA-Z0-9_.|:-]{1,100}"))}.orEmpty()}
         // Complete JSON-mode responses sometimes repeat the already bound selector.
         // Accept only consistent redundant assertions, never substitute a target.
         for(key in listOf("name","action","id")) if(body.has(key)) {

@@ -17,6 +17,22 @@ class RewardTraversalTest {
         val areas=ledger.context().getJSONArray("areas")
         for(i in 0 until areas.length()) ledger.audit(audit(areas.getJSONArray(i).getString(1),"conditional"),s)
     }
+    @Test fun grayDrawerReturnsOnceAfterObservedTabsWithoutAuditingCompletion() {
+        fun row(id:String,text:String,left:Int,top:Int)=JSONObject().put("id",id).put("text",text)
+            .put("bounds",JSONArray(listOf(left,top,left+180,top+30)))
+        val selected=row("regular","Düzenli Görevler",600,20).put("rewardTabState","selected")
+        val other=row("challenge","Mücadele Görevleri",800,20).put("rewardTabState","other")
+        val bulk=row("bulk","Hepsini Al",750,520).put("rewardButtonTone","gray")
+        val screen=JSONObject().put("package","game").put("width",1000).put("height",600).put("nodes",JSONArray().put(selected).put(other).put(bulk))
+        val coverage=JSONObject().put("lastSelectedArea","Event").put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+        val router=LocalRewardNavigation()
+        assertFalse(router.needsCatalogReturn(goal,screen,coverage))
+        router.record("tap",JSONObject().put("id","challenge"),screen,coverage)
+        assertTrue(router.needsCatalogReturn(goal,screen,coverage))
+        router.markCatalogReturned(screen,coverage)
+        assertFalse(router.needsCatalogReturn(goal,screen,coverage))
+        assertEquals("pending",coverage.getJSONArray("areas").getJSONArray(0).getString(2))
+    }
     @Test fun menuEndMustBeObservedByScrollingItsOwnPaneBeforeCatalogCloses() {
         val s=page();val ledger=RewardCoverage();ledger.observe(s);resolve(ledger,s)
         val area=ledger.context().getJSONArray("areas").getJSONArray(0).getString(1)

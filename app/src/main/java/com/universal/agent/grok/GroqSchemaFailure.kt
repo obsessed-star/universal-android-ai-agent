@@ -50,6 +50,16 @@ object GroqSchemaFailure {
                 val value=bounds?.opt(key)
                 key+":"+if(value is Number) value.toString().take(16) else "missing/wrong type"
             })
+        } else if(schema=="reward_choice") {
+            fun kind(value:Any?)=when(value) {is String->"string";is JSONObject->"object";is org.json.JSONArray->"array";is Boolean->"boolean";null,JSONObject.NULL->"missing/null";else->"other"}
+            val action=data.optJSONObject("action")
+            if(action!=null) {
+                parts.add("action.name="+kind(action.opt("name")));parts.add("action.arguments="+kind(action.opt("arguments")))
+                parts.add("copy target/evidence IDs exactly from the current offered enums; action not executed")
+            } else {
+                for(key in listOf("decision","arguments","task_step","remaining_steps")) parts.add(key+"="+kind(data.opt(key)))
+                parts.add("arguments must be a JSON object encoded as a string; decision must exactly match an offered code; action not executed")
+            }
         } else parts.add("rejected JSON object present; action not executed")
         return parts.joinToString("; ").take(500)
     }

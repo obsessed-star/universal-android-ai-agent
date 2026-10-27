@@ -6,6 +6,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqSchemaFailureTest {
+    @Test fun rewardFailureReportsStructureWithoutReplayingAction() {
+        val raw=JSONObject().put("decision","PRIVATE_TARGET").put("arguments",JSONObject().put("area","PRIVATE_SCREEN"))
+            .put("task_step","PRIVATE_PLAN").put("remaining_steps",org.json.JSONArray())
+        val hint=GroqSchemaFailure.describe(JSONObject().put("failed_generation",raw.toString()),"reward_choice")
+        assertTrue(hint.contains("arguments=object"));assertTrue(hint.contains("decision=string"))
+        assertFalse(hint.contains("PRIVATE"));assertTrue(hint.contains("encoded as a string"))
+    }
+
     @Test fun currentTargetEnumFeedbackDoesNotReplayScreenOrRejectedId() {
         val error=JSONObject().put("message","parameters for tool tap did not match schema: [`/id`: value must be one of 'PRIVATE_TARGET']")
             .put("failed_generation","{\"id\":\"PRIVATE_REJECTED\"}")

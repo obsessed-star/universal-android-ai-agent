@@ -30,11 +30,22 @@ class LocalRewardNavigation {
         return JSONObject().put("x",(left+right)/2).put("endX",(left+right)/2).put("y",start).put("endY",end).put("milliseconds",350)
     }
     private fun window(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
-    fun needsCatalogReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean =
-        TaskMemory.requiresRewardCoverage(goal) && (coverage.optJSONArray("areas")?.length() ?: 0)==0 &&
-            window(screen) !in catalogReturns && RewardPanelLayout.bounds(screen)!=null &&
-            !GameInterruptionDismissal.foregroundInvitation(screen) && FreeRewardGuard.restrictedScene(goal,screen)==null
-    fun markCatalogReturned(screen:JSONObject) {catalogReturns.add(window(screen))}
+    private fun returnKey(screen:JSONObject,coverage:JSONObject)=window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))
+    fun needsCatalogReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
+        if(!TaskMemory.requiresRewardCoverage(goal) || returnKey(screen,coverage) in catalogReturns ||
+            RewardPanelLayout.bounds(screen)==null || GameInterruptionDismissal.foregroundInvitation(screen) ||
+            FreeRewardGuard.restrictedScene(goal,screen)!=null) return false
+        if((coverage.optJSONArray("areas")?.length() ?: 0)==0) return true
+        val array=screen.optJSONArray("nodes") ?: return false
+        val nodes=(0 until array.length()).map {array.getJSONObject(it)}
+        val gray=nodes.any {it.optString("rewardButtonTone")=="gray"}
+        val tabs=nodes.filter {fold(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}
+        // Return once after visiting observed task tabs. This is navigation only:
+        // unseen rows and milestones remain pending, never auto-audited as complete.
+        return gray && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
+            it.optBoolean("selected") || identity(it,screen,coverage) in attempted}
+    }
+    fun markCatalogReturned(screen:JSONObject,coverage:JSONObject=JSONObject()) {catalogReturns.add(returnKey(screen,coverage))}
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
