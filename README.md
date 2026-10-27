@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.40 — Daha az token, yerel ödül taraması (27 Ekim 2026)
+
+Ödül kararları daha kısa talimatlar ve dört alanlı şemayla istenir. Gri/altın toplu alma düğmeleri ve kırmızı menü işaretleri cihazdaki güncel piksellerden okunur; uygun sekme geçişleri ve menü kaydırmaları model çağrısı olmadan yapılır. Etkinlik/sekme kimliği korunur, başarısız öneri alınmış işlem sayılmaz ve menü sonları görülmeden katalog kapatılamaz. Kırmızı nokta ödül uygunluğu değildir; harcama ve gönderim sınırları sürer.
+
+**302 JVM testi, debug derlemesi ve lint geçti. Telefon çıkarıldığı için dev.40 henüz cihaza kurulmadı ve canlı kabul testi yapılmadı.** Talimat metni %54,5 küçüldü; bu canlı token veya hız ölçümü değildir. [Değişiklikler, gerçek alımlar ve sınırlar](REWARD_SPEED_DEV40.md).
+
 ## 0.2.15-dev.38 — OCR blokları ve gözlenen ödül kataloğu (26 Ekim 2026)
 
 Çok satırlı tanıtım metinlerinin tek başına `Kazan!` düğmesi gibi sunulması azaltıldı; gözlenen etkinlik başlıkları cihazdaki keşif listesine kaydediliyor. Görev panelinin arkasındaki hedefler seçilmez, panel durumları görselle kontrol edilir ve açık görev girişleri için oyun adına/sabit koordinata bağlı olmayan yerel gezinme kullanılır. Groq çıktıları yürütmeden önce taze hedef ve eylem şemasıyla doğrulanır.

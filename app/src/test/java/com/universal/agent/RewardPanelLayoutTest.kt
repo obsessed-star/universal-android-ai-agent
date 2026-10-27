@@ -26,10 +26,10 @@ class RewardPanelLayoutTest {
         val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Observed full event title","pending"))))))
         val tools=JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()})
         val prepared=RewardDecisionTools.prepare(tools,JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
-        val area=RewardChoiceProtocol.format(prepared).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("area")
+        val area=RewardChoiceProtocol.argumentFields(prepared).getJSONObject("area")
         assertEquals("[\"Observed full event title\",null]",area.getJSONArray("enum").toString())
         assertTrue(area.getJSONArray("type").toString().contains("null"))
-        val status=RewardChoiceProtocol.format(prepared).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString()
+        val status=RewardChoiceProtocol.argumentFields(prepared).getJSONObject("status").getJSONArray("enum").toString()
         assertFalse(status.contains("pending"));assertTrue(status.contains("conditional"))
     }
     @Test fun unknownCatalogReturnsFromTaskDrawerOnlyOnceAndNeverFromOrdinaryPages() {

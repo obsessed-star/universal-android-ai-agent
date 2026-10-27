@@ -25,12 +25,14 @@ object RewardDecisionTools {
         val menuIds=(0 until menus.length()).map {menus.getJSONArray(it).getString(0)}.toSet()
         val selectedMenuIds=(0 until menus.length()).map {menus.getJSONArray(it)}.filter {it.optBoolean(3)}.map {it.getString(0)}.toMutableSet()
         val menuVisualIds=mutableSetOf<String>()
+        val requirementIds=mutableSetOf<String>()
         for(i in 0 until minOf(nodes.length(),50)) {
             val n=nodes.getJSONObject(i);val id=n.optString("id")
             if(id.isBlank() || n.optBoolean("password") || n.optBoolean("editable")) continue
             if(id in blockedIds) n.optString("text").trim().takeIf {it.isNotBlank()}?.let {blockedLabels.add(it.lowercase(java.util.Locale.ROOT))}
             if((n.optString("text")+n.optString("description")).isNotBlank()) evidence.add(id)
             val b=n.optJSONArray("bounds")
+            if(panel!=null && n.optString("source")=="ocr" && Regex("giriş yap|maç (?:at|kazan)|puana ulaş|log in|play.{0,30}match|reach.{0,30}point",RegexOption.IGNORE_CASE).containsMatchIn(n.optString("text"))) requirementIds.add(id)
             if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope") &&
                 (panel==null || (b!=null && com.universal.agent.core.RewardPanelLayout.inside(panel,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)))) ids.add(id)
         }
@@ -56,7 +58,7 @@ object RewardDecisionTools {
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
             val selectable=when(name) {
-                "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds}
+                "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds && it !in requirementIds}
                 "inspect_target" -> ids.filter {it !in menuIds && it !in menuVisualIds}
                 else -> ids.toList()
             }

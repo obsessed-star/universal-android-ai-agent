@@ -94,6 +94,8 @@ object FreeRewardGuard {
                 b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
             }
         }
+        if(targets.any {it.optString("rewardButtonTone")=="gray"})
+            return "Current local pixels show a gray bulk-claim button. No tap executed; inspect other tabs/menus instead."
         if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9]+(?:[.,][0-9]+)*"))})
             return "A bare OCR tier/day/count number does not identify the reward ICON. No tap executed. Use inspect_target with this actual observed number, then select the actual icon from focused visual targets; do not tap its threshold/preview label."
         return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->

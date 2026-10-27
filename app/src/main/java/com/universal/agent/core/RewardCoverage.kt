@@ -15,6 +15,29 @@ class RewardCoverage {
     private val aliases=linkedMapOf<String,String>()
     private var previousMenu=emptyList<Pair<String,Int>>()
     private var previousMenuPackage=""
+    private val attention=linkedMapOf<String,Boolean>()
+    private val menuLists=linkedMapOf<String,Boolean>()
+    private var currentMenuGroup=""
+    fun observedReceipt(pkg:String) {
+        catalogPackage=""
+        val id=key(pkg,lastSelectedArea)
+        if(areas[id]?.optString("status") in setOf("exhausted","conditional")) areas[id]?.put("status","pending")
+    }
+    private fun group(screen:JSONObject):String? {
+        val raw=RewardMenuCatalog.groupKey(screen) ?: return null
+        if(raw in menuLists) return raw
+        val prefix=screen.optString("package")+"/"+screen.optInt("windowId")+"/"
+        val similar=menuLists.keys.filter {it.startsWith(prefix) && OcrCaptionIdentity.similar(it.removePrefix(prefix),raw.removePrefix(prefix))}
+        return similar.singleOrNull() ?: raw
+    }
+    fun recordMenuScroll(args:JSONObject,before:JSONObject,after:JSONObject) {
+        val id=group(before) ?: return
+        val entries=RewardMenuCatalog.entries(before)
+        val left=entries.minOf {it.getJSONArray("bounds").getInt(0)};val right=entries.maxOf {it.getJSONArray("bounds").getInt(2)}
+        if(args.optInt("x",-1) !in left..right || args.optInt("endX",-1) !in left..right ||
+            args.optInt("y")-args.optInt("endY")<before.optInt("height")*.2) return
+        if(RewardMenuCatalog.sameViewport(before,after) && group(after)==id) menuLists[id]=true
+    }
     private fun areaCaption(label:String):Boolean {
         val value=caption(label)
         if(value in setOf("ucretsiz","free","hepsini al","hepsini ai","tumunu al","collect all","claim all","topla","collect","claim")) return false
@@ -65,6 +88,10 @@ class RewardCoverage {
         }
         while(labels.size>600) labels.remove(labels.first())
         val entries=RewardMenuCatalog.entries(screen)
+        currentMenuGroup=group(screen).orEmpty()
+        if(currentMenuGroup.isNotBlank()) {
+            if(currentMenuGroup !in menuLists && menuLists.size>=24) overflow=true else menuLists.putIfAbsent(currentMenuGroup,false)
+        }
         val height=screen.optInt("height")
         val sameLayout=previousMenuPackage==pkg && entries.count {n-> previousMenu.any {(known,y)->
             key(pkg,known)==key(pkg,n.getString("text")) && kotlin.math.abs(y-n.getJSONArray("bounds").getInt(1))<height*.025
@@ -76,7 +103,17 @@ class RewardCoverage {
             if(candidates.size==1 && entries.none {it!==n && key(pkg,it.getString("text"))==key(pkg,candidates.single().first)})
                 aliases[rawKey(pkg,label)]=key(pkg,candidates.single().first)
         }
-        entries.forEach {n-> val label=n.getString("text");labels.add(label);add(pkg,label)}
+        entries.forEach {n-> val label=n.getString("text");labels.add(label)
+            if(key(pkg,label) !in areas && currentMenuGroup.isNotBlank()) menuLists[currentMenuGroup]=false
+            add(pkg,label)
+            if(n.has("attentionBadge")) {
+                val id=key(pkg,label);val badge=n.getBoolean("attentionBadge")
+                if(badge && attention[id]==false && areas[id]?.optString("status") in setOf("exhausted","conditional")) {
+                    areas[id]?.put("status","pending");catalogPackage=""
+                }
+                attention[id]=badge
+            }
+        }
         screen.put("rewardMenuEntries",JSONArray(entries.map {n->
             val label=n.getString("text")
             JSONArray().put(n.getString("id")).put(label).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
@@ -130,22 +167,32 @@ class RewardCoverage {
         require(status !in setOf("exhausted","conditional") || bodyEvidence) {
             "A sidebar title or promotional badge cannot establish completion/eligibility. Inspect the inner task/content area and cite its fresh rows; otherwise keep this named event pending or blocked."
         }
+        require(status!="exhausted" || attention[key(pkg,area)]!=true) {
+            "A red attention badge still needs inspection. Claim remaining free rewards or record the observed unmet/paid/social requirement as conditional; never hide an unexplained badge with exhausted."
+        }
         val discovered=args.optJSONArray("discovered") ?: JSONArray()
         val discoveredLabels=(0 until discovered.length()).map {observedLabel(pkg,discovered.getString(it).trim(),screen)}
         require(discoveredLabels.all {areaCaption(it)}) {"Discovered areas must be menu/event/tab captions; put task counters and conditions in evidence_ids"}
         discoveredLabels.forEach {add(pkg,it)}
         if(status=="catalog") {
             require(areas.values.any {it.getString("package")==pkg}) {"Discover and audit reward areas before closing the catalog"}
+            require(areas.values.none {it.getString("package")==pkg && it.getString("status") in setOf("pending","blocked")}) {
+                "Reward catalog still has pending or blocked areas. Inspect their inner content before closing discovery."
+            }
+            require(bodyEvidence) {"A menu title alone cannot close reward discovery; cite fresh inner content evidence."}
+            require(menuLists.values.all {it}) {"Scroll every observed menu list to its end before closing discovery."}
             catalogPackage=pkg
         } else {
             add(pkg,area)
             areas[key(pkg,area)]?.put("status",status)?.put("observedEvidence",evidenceText)
+            if(status in setOf("pending","blocked")) catalogPackage=""
         }
         return JSONObject().put("ok",true).put("assessmentSource","model; evidence rows validated locally")
             .put("area",area).put("status",status).put("discoveredCount",discovered.length())
     }
     fun completionIssue():String? {
         if(overflow) return "Discovery exceeded the coverage ledger capacity; report incomplete."
+        if(menuLists.values.any {!it}) return "Observed event menu lists still have unverified ends; scroll the menu pane, not its task body."
         if(areas.isEmpty() || catalogPackage.isBlank()) return "Reward catalog discovery is not audited. Explore actual menu entries, event names, tabs, scrollable lists and follow-up rewards, then record the catalog audit."
         val unresolved=areas.values.filter {it.getString("status") in setOf("pending","blocked")}
         if(unresolved.isNotEmpty()) return "Unaudited or blocked reward areas: "+unresolved.joinToString {it.getString("area")}
@@ -159,6 +206,8 @@ class RewardCoverage {
         })).put("catalogAudited",catalogPackage.isNotBlank())
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
         .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
+        .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
+        .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
         private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|üyelik|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
     }

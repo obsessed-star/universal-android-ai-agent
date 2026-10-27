@@ -38,6 +38,7 @@ class TaskMemory {
         // Retain bounded observed item labels/counts with it, never a model summary.
         val receiptHeading=texts.indexOfFirst { text->Regex("alınan ödül|tebrikler|congratulations|rewards? (claimed|received|obtained)",RegexOption.IGNORE_CASE).containsMatchIn(text) }
         if(receiptHeading>=0) {
+            rewardCoverage.observedReceipt(pkg)
             val receiptTexts=JSONArray();var receiptSize=0
             for(text in texts.drop(receiptHeading)) {
                 val value=text.take(120)

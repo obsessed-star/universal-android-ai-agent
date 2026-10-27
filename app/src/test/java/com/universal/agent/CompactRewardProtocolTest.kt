@@ -1,0 +1,42 @@
+package com.universal.agent
+
+import com.universal.agent.grok.*
+import com.universal.agent.core.AgentInstructions
+import com.universal.agent.tools.ToolCatalog
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class CompactRewardProtocolTest {
+    private fun tools():JSONArray {
+        val s=JSONObject().put("package","game").put("width",1000).put("height",500).put("nodes",JSONArray()
+            .put(JSONObject().put("id","fresh").put("text","Claim All").put("enabled",true)))
+        return RewardDecisionTools.prepare(JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()}),
+            JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
+    }
+    private fun reply(decision:String,args:String)=JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+        .put("message",JSONObject().put("content",JSONObject().put("decision",decision).put("arguments",args)
+            .put("task_step","Kontrol").put("remaining_steps",JSONArray()).toString()))))
+    @Test fun fourFieldEnvelopeDoesNotRequireUnrelatedNullFields() {
+        val fields=RewardChoiceProtocol.format(tools()).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties")
+        assertEquals(setOf("decision","arguments","task_step","remaining_steps"),fields.keys().asSequence().toSet())
+        val out=RewardChoiceProtocol.normalize(reply("tap|fresh","{}"),tools()).getJSONArray("output").getJSONObject(0)
+        assertEquals("fresh",JSONObject(out.getString("arguments")).getString("id"))
+        assertTrue(AgentInstructions.REWARDS.length<AgentInstructions.DEFAULT.length*.6)
+        val before=RewardChoiceProtocol.argumentFields(tools()).toString().length
+        val after=fields.toString().length
+        assertTrue(after<before)
+        println("reward_budget instruction_chars_before=${AgentInstructions.DEFAULT.length} after=${AgentInstructions.REWARDS.length}; schema_properties_before=$before after=$after")
+    }
+    @Test fun compactArgumentsStillRejectStaleTargetsCoordinatesMissingFieldsAndSecondActions() {
+        for(r in listOf(reply("tap|stale","{}"),reply("tap|fresh","{\"id\":\"stale\"}"),
+            reply("tap|fresh","{\"x\":1,\"y\":2}"),reply("inspect_navigation","{}"),
+            reply("tap|fresh","{\"action\":\"press_home\"}"),reply("tap|fresh","{\"task_step\":\"override\"}")))
+            assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(r,tools())}
+    }
+    @Test fun compactAuditKeepsFreshEvidenceValidation() {
+        val args="{\"area\":\"Claim All\",\"status\":\"blocked\",\"evidence_ids\":[\"stale\"]}"
+        assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(reply("audit_reward_area",args),tools())}
+    }
+}

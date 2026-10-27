@@ -152,7 +152,7 @@ class GroqProvider(
             if(recovery) {
                 body.put("response_format",JSONObject().put("type","json_object"))
                 val system=body.getJSONArray("messages").getJSONObject(0)
-                system.put("content",system.getString("content")+"\nBOUNDED RECOVERY: Return valid JSON with decision, task_step, remaining_steps and only the selected action's required/used fields. Unused null fields may be omitted. Decision MUST equal one of these fresh offered choices: "+JSONArray(RewardChoiceProtocol.choices(decisionTools).map {it.code})+". No device action was executed from the rejected output. Local action/target validation remains mandatory.")
+                system.put("content",system.getString("content")+"\nBOUNDED RECOVERY: Return the SAME four fields: decision, arguments JSON string, task_step, remaining_steps. No rejected action was executed. Select only a fresh offered decision; arguments must contain every required chosen field.")
             }
         }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")

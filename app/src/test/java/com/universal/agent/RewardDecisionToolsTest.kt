@@ -119,10 +119,10 @@ class RewardDecisionToolsTest {
             val schema=format.getJSONObject("schema");val fields=schema.getJSONObject("properties")
             val choices=fields.getJSONObject("decision").getJSONArray("enum").toString()
             assertTrue(choices.contains("tap|fresh"));assertFalse(choices.contains("tap|disabled"))
-            assertFalse(fields.has("id"));assertFalse(fields.has("action"));assertFalse(fields.has("arguments"))
+            assertFalse(fields.has("id"));assertFalse(fields.has("action"));assertEquals("string",fields.getJSONObject("arguments").getString("type"))
             assertEquals(fields.length(),schema.getJSONArray("required").length())
             assertEquals("low",request.getString("reasoning_effort"));assertEquals(1500,request.getInt("max_completion_tokens"))
-            assertFalse(request.toString().contains("JSON object encoded as a string"));assertEquals(1,server.requestCount)
+            assertEquals(4,fields.length());assertFalse(fields.has("x"));assertFalse(fields.has("status"));assertEquals(1,server.requestCount)
         } finally {server.shutdown()}
     }
     @Test fun selectedTargetCannotBeGeneratedOrReplacedInFlatChoiceArguments() {

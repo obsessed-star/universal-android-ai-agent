@@ -7,6 +7,28 @@ import org.json.JSONObject
 class LocalRewardNavigation {
     private val attempted=linkedSetOf<String>()
     private val catalogReturns=linkedSetOf<String>()
+    private var scrollAttempts=0
+    fun scrollCandidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
+        if(!TaskMemory.requiresRewardCoverage(goal) || scrollAttempts>=24 || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
+            GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null) return null
+        val nodes=screen.optJSONArray("nodes") ?: return null
+        if((0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("password") || nodes.getJSONObject(it).optBoolean("editable")}) return null
+        val menu=RewardMenuCatalog.entries(screen)
+        if(menu.size<3 || candidate(goal,screen,coverage)!=null) return null
+        val group=coverage.optString("currentMenuGroup")
+        if(group.isBlank()) return null
+        val lists=coverage.optJSONArray("menuLists") ?: return null
+        if((0 until lists.length()).any {lists.getJSONObject(it).optString("id")==group && lists.getJSONObject(it).optBoolean("endObserved")}) return null
+        val areas=coverage.optJSONArray("areas") ?: return null
+        if(menu.any {n->(0 until areas.length()).map {areas.getJSONArray(it)}.singleOrNull {
+            fold(it.getString(1))==fold(n.getString("text"))}?.optString(2).let {it==null || it=="pending"}}) return null
+        val left=menu.minOf {it.getJSONArray("bounds").getInt(0)};val right=menu.maxOf {it.getJSONArray("bounds").getInt(2)}
+        val h=screen.optInt("height");val top=menu.minOf {it.getJSONArray("bounds").getInt(1)}
+        val bottom=menu.maxOf {it.getJSONArray("bounds").getInt(3)}
+        val start=minOf(bottom+(h*.02).toInt(),(h*.92).toInt());val end=maxOf(top,(h*.13).toInt())
+        if(start-end<h*.2) return null
+        return JSONObject().put("x",(left+right)/2).put("endX",(left+right)/2).put("y",start).put("endY",end).put("milliseconds",350)
+    }
     private fun window(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
     fun needsCatalogReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean =
         TaskMemory.requiresRewardCoverage(goal) && (coverage.optJSONArray("areas")?.length() ?: 0)==0 &&
@@ -41,12 +63,12 @@ class LocalRewardNavigation {
         val selected=coverage.optString("lastSelectedArea")
         val routes=nodes.filter {n->
             val text=fold(n.optString("text"));val b=n.optJSONArray("bounds")
-            val tasks=text in setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks") ||
+            val tasks=text in setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks") || text in com.universal.agent.control.RewardPixels.taskTabs ||
                 (menu.size>=3 && text.length>=5 && listOf("gorevler","tasks","quests","missions").any {oneOcrError(text,it)})
             val enter=text in setOf("git","go","enter") && selected.isNotBlank() &&
                 (fold(selected).contains("ucretsiz") || fold(selected).contains("free"))
             (tasks || enter) && b!=null && (edge==null || b.getInt(0)>edge+screen.optInt("width")*.02) &&
-                n.optBoolean("enabled",true) && !n.optBoolean("selected") && !n.optBoolean("checked") &&
+                n.optBoolean("enabled",true) && !n.optBoolean("selected") && !n.optBoolean("checked") && n.optString("rewardTabState")!="selected" &&
                 !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optString("id").isNotBlank() && identity(n,screen,coverage) !in attempted &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null
@@ -61,7 +83,7 @@ class LocalRewardNavigation {
         val current=menu.firstOrNull {fold(it.optString("text"))==fold(selected)}
         if(menu.isNotEmpty()) {
             if(current!=null && status(selected)=="pending") return null
-            val next=menu.firstOrNull {n->status(n.getString("text"))=="pending" && identity(n,screen,coverage) !in attempted &&
+            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(n.getString("text"))=="pending" && identity(n,screen,coverage) !in attempted &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
@@ -75,6 +97,7 @@ class LocalRewardNavigation {
         return null
     }
     fun record(name:String,args:JSONObject,screen:JSONObject,coverage:JSONObject) {
+        if(name=="swipe") {scrollAttempts++;return}
         if(name!="tap") return
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return

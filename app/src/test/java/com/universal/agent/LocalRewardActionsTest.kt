@@ -7,10 +7,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun staleRejectedProposalDoesNotConsumeTheOnlyLocalClaimAttempt() {
+        val s=screen("Düzenli Görevler","1/1","Hepsini Al");val a=LocalRewardActions()
+        val args=a.candidate(goal,s)!!
+        a.recordResult("tap",args,s,JSONObject().put("ok",false).put("accepted",false))
+        assertNotNull(a.candidate(goal,s))
+        a.recordResult("tap",args,s,JSONObject().put("ok",true).put("accepted",true))
+        assertNull(a.candidate(goal,s))
+    }
+    @Test fun identicalPanelCaptionsInDifferentEventsAndTabsDoNotHideEarnedClaims() {
+        val actions=LocalRewardActions()
+        val first=screen("Giriş Görevleri","Maç Görevleri","1/1","Hepsini Al").put("rewardAreaIdentity","Event A")
+        first.getJSONArray("nodes").getJSONObject(0).put("rewardTabState","selected")
+        first.getJSONArray("nodes").getJSONObject(1).put("rewardTabState","other")
+        assertNotNull(actions.candidate(goal,first));actions.markAttempt(first)
+        assertNull(actions.candidate(goal,first))
+        val otherEvent=JSONObject(first.toString()).put("rewardAreaIdentity","Event B")
+        assertNotNull(actions.candidate(goal,otherEvent))
+        val otherTab=JSONObject(first.toString())
+        otherTab.getJSONArray("nodes").getJSONObject(0).put("rewardTabState","other")
+        otherTab.getJSONArray("nodes").getJSONObject(1).put("rewardTabState","selected")
+        assertNotNull(actions.candidate(goal,otherTab))
+    }
+    @Test fun grayOrUnknownOcrBulkControlsAreNeverTriedJustBecauseTheCounterIsComplete() {
+        for(tone in listOf("gray","unknown","")) {
+            val s=screen("Giriş Görevleri","1/1","Hepsini Al")
+            s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("rewardButtonTone",tone)
+            assertNull(LocalRewardActions().candidate(goal,s))
+        }
+    }
     @Test fun explicitOcrBulkCaptionPermitsOneAttemptButNeverClaimsEnabledOrSuccessfulState() {
         val actions=LocalRewardActions()
         val s=screen("Düzenli Görevler","Günlük 1/1","Hepsini Al")
-        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("clickable",false).remove("enabled")
+        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("clickable",false).put("rewardButtonTone","gold").remove("enabled")
         val candidate=actions.candidate(goal,s)!!
         assertEquals("row2",candidate.getString("id"))
         assertFalse(candidate.has("verified"));assertFalse(candidate.has("enabled"))

@@ -1,0 +1,71 @@
+package com.universal.agent.control
+
+import com.universal.agent.core.RewardMenuCatalog
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Current local pixels only. Attention/colour hints never assert native enabled state or a receipt. */
+object RewardPixels {
+    private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
+    private val bulk=setOf("hepsini al","hepsini ai","tumunu al","claim all","collect all")
+    val taskTabs=setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","giris gorevleri","mac gorevleri",
+        "regular tasks","challenge tasks","daily tasks","weekly tasks","login tasks","match tasks")
+    fun annotate(width:Int,height:Int,pixels:IntArray,nodes:JSONArray) {
+        require(width>0 && height>0 && pixels.size==width*height)
+        for(i in 0 until nodes.length()) {
+            val n=nodes.getJSONObject(i);val b=n.optJSONArray("bounds") ?: continue
+            if(n.optString("source")!="ocr" || n.optBoolean("focusedLocalText")) continue
+            val label=fold(n.optString("text"))
+            if(label !in bulk && label !in taskTabs) continue
+            val tone=tone(width,height,pixels,b)
+            if(label in bulk) n.put("rewardButtonTone",tone)
+            if(label in taskTabs && tone in setOf("gold","purple")) n.put("rewardTabState",if(tone=="gold") "selected" else "other")
+        }
+        val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
+        for(n in RewardMenuCatalog.entries(screen)) {
+            val b=n.getJSONArray("bounds")
+            n.put("attentionBadge",redBadge(width,height,pixels,b))
+        }
+    }
+    fun tone(w:Int,h:Int,pixels:IntArray,b:JSONArray):String {
+        val left=(b.getInt(0)-w*.025).toInt().coerceIn(0,w-1);val right=(b.getInt(2)+w*.025).toInt().coerceIn(left+1,w)
+        val top=(b.getInt(1)-h*.018).toInt().coerceIn(0,h-1);val bottom=(b.getInt(3)+h*.018).toInt().coerceIn(top+1,h)
+        var count=0;var gold=0;var gray=0;var purple=0
+        for(y in top until bottom step 2) for(x in left until right step 2) {
+            val p=pixels[y*w+x];val r=(p ushr 16) and 255;val g=(p ushr 8) and 255;val blue=p and 255;count++
+            if(r>=180 && g>=145 && blue<170 && r>blue*1.2 && g>blue*1.1) gold++
+            if(minOf(r,g,blue)>=140 && maxOf(r,g,blue)-minOf(r,g,blue)<30) gray++
+            if(blue>140 && blue>r*1.2 && blue>g*1.2) purple++
+        }
+        return when {gold>count*.25->"gold";gray>count*.35->"gray";purple>count*.25->"purple";else->"unknown"}
+    }
+    private fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray):Boolean {
+        val left=b.getInt(0).coerceIn(0,w-1);val right=minOf((w*.32).toInt(),b.getInt(2)+(w*.08).toInt()).coerceIn(left+1,w)
+        val top=(b.getInt(1)-h*.04).toInt().coerceIn(0,h-1);val bottom=(b.getInt(1)+h*.018).toInt().coerceIn(top+1,h)
+        val rw=right-left;val rh=bottom-top;val mask=BooleanArray(rw*rh)
+        for(y in 0 until rh) for(x in 0 until rw) {
+            val p=pixels[(y+top)*w+x+left];val r=(p ushr 16) and 255;val g=(p ushr 8) and 255;val blue=p and 255
+            mask[y*rw+x]=r>=180 && r>g*1.5 && r>blue*1.25 && g<150
+        }
+        val queue=IntArray(mask.size)
+        for(start in mask.indices) {
+            if(!mask[start]) continue
+            var head=0;var tail=1;queue[0]=start;mask[start]=false
+            var l=rw;var t=rh;var r=0;var d=0
+            while(head<tail) {
+                val i=queue[head++];val x=i%rw;val y=i/rw
+                l=minOf(l,x);r=maxOf(r,x);t=minOf(t,y);d=maxOf(d,y)
+                for(k in 0..3) {
+                    val dx=if(k==0) -1 else if(k==1) 1 else 0
+                    val dy=if(k==2) -1 else if(k==3) 1 else 0
+                    val nx=x+dx;val ny=y+dy
+                    if(nx in 0 until rw && ny in 0 until rh && mask[ny*rw+nx]) {mask[ny*rw+nx]=false;queue[tail++]=ny*rw+nx}
+                }
+            }
+            val bw=r-l+1;val bh=d-t+1
+            if(minOf(bw,bh)>=w*.0025 && maxOf(bw,bh)<=w*.016 && bw.toDouble()/bh in .65..1.5 && tail.toDouble()/(bw*bh)>=.45) return true
+        }
+        return false
+    }
+}

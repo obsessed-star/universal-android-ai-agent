@@ -1,0 +1,57 @@
+package com.universal.agent
+
+import com.universal.agent.core.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class RewardTraversalTest {
+    private val goal="Bütün günlük ödülleri topla"
+    private fun page():JSONObject=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText().removePrefix("\uFEFF")).also {
+        it.getJSONArray("nodes").put(JSONObject().put("id","body").put("text","Bugün yeni ücretsiz ödül yok; koşullar tamamlanmadı")
+            .put("bounds",JSONArray(listOf(1500,400,2400,450))))
+    }
+    private fun audit(area:String,status:String)=JSONObject().put("area",area).put("status",status).put("evidence_ids",JSONArray().put("body"))
+    private fun resolve(ledger:RewardCoverage,s:JSONObject) {
+        val areas=ledger.context().getJSONArray("areas")
+        for(i in 0 until areas.length()) ledger.audit(audit(areas.getJSONArray(i).getString(1),"conditional"),s)
+    }
+    @Test fun menuEndMustBeObservedByScrollingItsOwnPaneBeforeCatalogCloses() {
+        val s=page();val ledger=RewardCoverage();ledger.observe(s);resolve(ledger,s)
+        val area=ledger.context().getJSONArray("areas").getJSONArray(0).getString(1)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit(area,"catalog"),s)}
+        val router=LocalRewardNavigation();val swipe=router.scrollCandidate(goal,s,ledger.context())!!
+        assertTrue(swipe.getInt("x")<s.getInt("width")*.32)
+        val wrong=JSONObject(swipe.toString()).put("x",2200).put("endX",2200)
+        ledger.recordMenuScroll(wrong,s,s)
+        assertFalse(ledger.context().getJSONArray("menuLists").getJSONObject(0).getBoolean("endObserved"))
+        ledger.recordMenuScroll(swipe,s,s)
+        assertNull(router.scrollCandidate(goal,s,ledger.context()))
+        ledger.audit(audit(area,"catalog"),s);assertNull(ledger.completionIssue())
+    }
+    @Test fun unexplainedRedBadgeCannotBeAuditedExhaustedOrUsedAsClaimAuthorization() {
+        val s=page();val row=RewardMenuCatalog.entries(s).first();row.put("attentionBadge",true)
+        val ledger=RewardCoverage();ledger.observe(s)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit(row.getString("text"),"exhausted"),s)}
+        ledger.audit(audit(row.getString("text"),"conditional"),s)
+        assertTrue(ledger.context().getJSONArray("attentionAreas").toString().contains(row.getString("text")))
+        assertNotNull(ledger.completionIssue())
+    }
+    @Test fun aNewRedBadgeReopensAnAlreadyAuditedArea() {
+        val s=page();val row=RewardMenuCatalog.entries(s).first();row.put("attentionBadge",false)
+        val ledger=RewardCoverage();ledger.observe(s)
+        ledger.audit(audit(row.getString("text"),"exhausted"),s)
+        row.put("attentionBadge",true);ledger.observe(s)
+        val areas=ledger.context().getJSONArray("areas")
+        val area=(0 until areas.length()).map {areas.getJSONArray(it)}.single {it.getString(1)==row.getString("text")}
+        assertEquals("pending",area.getString(2))
+    }
+    @Test fun noLocalMenuScrollWhileAnyVisibleAreaIsStillPendingOrAFieldIsPrivate() {
+        val s=page();val ledger=RewardCoverage();ledger.observe(s)
+        assertNull(LocalRewardNavigation().scrollCandidate(goal,s,ledger.context()))
+        resolve(ledger,s)
+        s.getJSONArray("nodes").put(JSONObject().put("password",true))
+        assertNull(LocalRewardNavigation().scrollCandidate(goal,s,ledger.context()))
+    }
+}

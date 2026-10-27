@@ -3,7 +3,7 @@ package com.universal.agent.grok
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Flat strict output: bound touch targets are selected, never generated as arguments. */
+/** Small strict envelope; only the selected action's arguments cross local validation. */
 object RewardChoiceProtocol {
     data class Choice(val code:String,val name:String,val id:String?=null)
     fun choices(tools:JSONArray):List<Choice> = buildList {
@@ -16,6 +16,16 @@ object RewardChoiceProtocol {
         }
     }
     fun format(tools:JSONArray):JSONObject {
+        val properties=JSONObject().put("decision",JSONObject().put("type","string").put("enum",JSONArray(choices(tools).map {it.code})))
+            .put("arguments",JSONObject().put("type","string").put("description","JSON object string with only the chosen action's arguments; {} when none. Bound target IDs need no argument."))
+            .put("task_step",JSONObject().put("type","string"))
+            .put("remaining_steps",JSONObject().put("type","array").put("items",JSONObject().put("type","string")).put("maxItems",12))
+        val schema=JSONObject().put("type","object").put("properties",properties).put("required",JSONArray(properties.keys().asSequence().toList())).put("additionalProperties",false)
+        return JSONObject().put("type","json_schema").put("json_schema",JSONObject().put("name","reward_choice").put("strict",true).put("schema",schema))
+    }
+    // Legacy JSON recovery remains supported, but this wide union is no longer
+    // sent to Groq or required in every response as dozens of unrelated nulls.
+    fun argumentFields(tools:JSONArray):JSONObject {
         val properties=JSONObject().put("decision",JSONObject().put("type","string").put("enum",JSONArray(choices(tools).map {it.code})))
         for(i in 0 until tools.length()) {
             val fields=tools.getJSONObject(i).getJSONObject("parameters").getJSONObject("properties")
@@ -32,8 +42,7 @@ object RewardChoiceProtocol {
         }
         properties.put("task_step",JSONObject().put("type","string"))
             .put("remaining_steps",JSONObject().put("type","array").put("items",JSONObject().put("type","string")).put("maxItems",12))
-        val schema=JSONObject().put("type","object").put("properties",properties).put("required",JSONArray(properties.keys().asSequence().toList())).put("additionalProperties",false)
-        return JSONObject().put("type","json_schema").put("json_schema",JSONObject().put("name","reward_choice").put("strict",true).put("schema",schema))
+        return properties
     }
     fun messages(source:JSONArray,tools:JSONArray):JSONArray = JSONArray().also {out ->
         for(i in 0 until source.length()) {
@@ -49,11 +58,18 @@ object RewardChoiceProtocol {
             }
         }
         val descriptions=(0 until tools.length()).joinToString("\n") {i->
-            val t=tools.getJSONObject(i);val required=t.getJSONObject("parameters").getJSONArray("required")
-            t.getString("name")+" required="+required+": "+t.optString("description")
+            val t=tools.getJSONObject(i);val parameters=t.getJSONObject("parameters");val fields=parameters.getJSONObject("properties")
+            val required=parameters.getJSONArray("required")
+            val needed=(0 until required.length()).map {required.getString(it)}.toSet()
+            val args=fields.keys().asSequence().filter {it !in setOf("id","task_step","remaining_steps")}.joinToString {key->
+                val field=fields.getJSONObject(key)
+                key+":"+field.getString("type")+(if(key in needed) "!" else "?")+
+                    (field.optJSONArray("enum")?.toString() ?: "")
+            }
+            t.getString("name")+"("+args+")"
         }
         val system=out.getJSONObject(0)
-        system.put("content",system.getString("content")+"\nOUTPUT PROTOCOL OVERRIDE: Return ONE flat JSON object matching reward_choice, NOT a tool/function call. decision selects an offered action; tap|ID and inspect_target|ID already bind the fresh target. Never add id/name/action/arguments fields. All other fields must be null unless used by the chosen action. task_step and remaining_steps are always populated. Never choose a selected/blocked sidebar control or spend resources. Action catalog:\n"+descriptions)
+        system.put("content",system.getString("content")+"\nOUTPUT: ONE reward_choice JSON with decision, arguments (JSON object encoded as a string), task_step, remaining_steps. Example press_back: {\"decision\":\"press_back\",\"arguments\":\"{}\",\"task_step\":\"Geri\",\"remaining_steps\":[]}. tap|ID/inspect_target|ID bind the fresh target; arguments is {}. Other actions require their own fields below (! required). No unrelated null fields. Never spend resources or select disabled/claimed targets. Audit evidence uses fresh row IDs; catalog only after every area and list/tab end is checked. Actions:\n"+descriptions)
     }
     fun normalize(response:JSONObject,tools:JSONArray):JSONObject {
         val choice=response.getJSONArray("choices").getJSONObject(0)
@@ -87,7 +103,23 @@ object RewardChoiceProtocol {
             mapped.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",typed.toString())
             return GroqActionCodec.normalizeJson(mapped,tools,true)
         }
-        val schema=format(tools).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties")
+        if(body.opt("arguments") is String) {
+            require(body.keys().asSequence().all {it in setOf("decision","arguments","task_step","remaining_steps")}) {"Unknown compact reward envelope field"}
+            val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered"}
+            val args=JSONObject(body.getString("arguments"))
+            require(!args.has("task_step") && !args.has("remaining_steps")) {"Progress must remain outside action arguments"}
+            selected.id?.let {id->require(!args.has("id") || args.getString("id")==id) {"Conflicting bound target"};args.put("id",id)}
+            com.universal.agent.tools.ToolCatalog.validate(selected.name,args)
+            RewardDecisionTools.validateSelection(tools,selected.name,JSONObject(args.toString())
+                .put("task_step",body.get("task_step")).put("remaining_steps",body.get("remaining_steps")))
+            val flat=JSONObject().put("decision",body.getString("decision"))
+                .put("task_step",body.get("task_step")).put("remaining_steps",body.get("remaining_steps"))
+            args.keys().forEach {if(it!="id") flat.put(it,args.get(it))}
+            val mapped=JSONObject(response.toString())
+            mapped.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",flat.toString())
+            return normalize(mapped,tools)
+        }
+        val schema=argumentFields(tools)
         require(listOf("decision","task_step","remaining_steps").all {body.has(it) && !body.isNull(it)}) {"Required reward choice progress missing"}
         val selected=requireNotNull(choices(tools).singleOrNull {it.code==body.getString("decision")}) {"Reward choice not currently offered"}
         // Complete JSON-mode responses sometimes repeat the already bound selector.
