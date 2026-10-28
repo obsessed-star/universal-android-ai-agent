@@ -3,9 +3,23 @@ package com.universal.agent.core
 import org.json.JSONObject
 import java.util.Locale
 
-/** Try Android Back once on recognized invitations; execution alone does not prove dismissal. Never select a reply/recipient. */
+/** Decline recognized match invitations; leave optional reply forms without sending text. */
 class GameInterruptionDismissal {
     companion object {
+        private fun fold(text:String)=text.trim().lowercase(Locale.ROOT).replace("\u0307","")
+        fun declineTarget(screen:JSONObject):JSONObject? {
+            val nodes=screen.optJSONArray("nodes") ?: return null
+            val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+            if(rows.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+            val labels=rows.flatMap {listOf(fold(it.optString("text")),fold(it.optString("description")))}
+            if(labels.any {it in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")} ||
+                !foregroundInvitation(screen)) return null
+            return rows.singleOrNull {n->
+                listOf(fold(n.optString("text")),fold(n.optString("description"))).any {it in setOf("reddet","decline")} &&
+                    n.optBoolean("enabled",true) && !n.optBoolean("editable") && !n.optBoolean("password") &&
+                    n.optString("id").isNotBlank() && n.optJSONArray("bounds")?.let {it.length()==4 && it.getInt(2)>it.getInt(0) && it.getInt(3)>it.getInt(1)}==true
+            }
+        }
         fun foregroundInvitation(screen:JSONObject):Boolean {
             val nodes=screen.optJSONArray("nodes") ?: return false
             val labels=(0 until nodes.length()).flatMap {i->nodes.getJSONObject(i).let {listOf(it.optString("text"),it.optString("description"))}}
@@ -16,11 +30,17 @@ class GameInterruptionDismissal {
         }
     }
     private val attempted=linkedSetOf<String>()
+    private var attemptCount=0
     fun candidate(goal:String,screen:JSONObject):Boolean {
-        if(!TaskMemory.requiresRewardReceipt(goal) || attempted.size>=8) return false
-        val identity=identity(screen) ?: return false
+        if(!TaskMemory.requiresRewardReceipt(goal) || attemptCount>=8) return false
+        val identity=identity(screen) ?: run {
+            if(!foregroundInvitation(screen)) attempted.clear()
+            return false
+        }
         return identity !in attempted
     }
+    fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =
+        if(candidate(goal,screen)) declineTarget(screen)?.let {JSONObject().put("id",it.getString("id"))} else null
     private fun identity(screen:JSONObject):String? {
         val nodes=screen.optJSONArray("nodes") ?: return null
         if((0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable") || nodes.getJSONObject(it).optBoolean("password")}) return null
@@ -31,5 +51,5 @@ class GameInterruptionDismissal {
         // OCR artwork/background animation must never re-arm an ineffective Back.
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+kind
     }
-    fun markAttempt(screen:JSONObject) {identity(screen)?.let {attempted.add(it)}}
+    fun markAttempt(screen:JSONObject) {identity(screen)?.let {if(attempted.add(it)) attemptCount++}}
 }

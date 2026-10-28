@@ -1,6 +1,7 @@
 package com.universal.agent
 
 import com.universal.agent.core.GameInterruptionDismissal
+import com.universal.agent.core.FreeRewardGuard
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -16,7 +17,7 @@ class GameInterruptionDismissalTest {
     private val goal="Git MLBB günlük görevleri topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","example.game").put("windowId",1)
         .put("observationMode","on-device OCR").put("nodes",JSONArray(labels.mapIndexed {i,label->
-            JSONObject().put("id","row$i").put("text",label).put("source","ocr")
+            JSONObject().put("id","row$i").put("text",label).put("source","ocr").put("bounds",JSONArray(listOf(500,i*80,750,i*80+50)))
         }))
     @Test fun actualInvitationAndReplyComposerUseOneBackAttemptPerScene() {
         val recovery=GameInterruptionDismissal()
@@ -32,6 +33,34 @@ class GameInterruptionDismissalTest {
         val recovery=GameInterruptionDismissal();val invite=screen("Seni SIRALI oynamaya davet ediyor.","Reddet","Kabul Et")
         assertTrue(recovery.candidate(goal,invite));recovery.markAttempt(invite)
         assertFalse(recovery.candidate(goal,invite))
+    }
+    @Test fun onlyExactFreshDeclineIsAllowedAndNoOtherInvitationActionIsAuthorized() {
+        val invite=screen("Seni SIRALI oynamaya davet ediyor.","Reddet","Kabul Et","Beni Bekle","Gönder")
+        val candidate=GameInterruptionDismissal().declineCandidate(goal,invite)!!
+        assertEquals("row1",candidate.getString("id"))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",candidate,invite))
+        for(id in listOf("row0","row2","row3","row4","stale"))
+            assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),invite))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",600).put("y",100),invite))
+        val changed=screen("Seni SIRALI oynamaya davet ediyor.","Kabul Et","Reddet")
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",candidate,changed))
+    }
+    @Test fun disabledAmbiguousDeclineOrOptionalReasonFormCannotBecomeDeclineTarget() {
+        val disabled=screen("Invitation to play","Decline","Accept")
+        disabled.getJSONArray("nodes").getJSONObject(1).put("enabled",false)
+        assertNull(GameInterruptionDismissal.declineTarget(disabled))
+        assertNull(GameInterruptionDismissal.declineTarget(screen("Invitation to play","Decline","Accept","Decline")))
+        val reason=screen("Ret Nedeni","Reddet","Kabul Et","Gönder")
+        assertNull(GameInterruptionDismissal.declineTarget(reason))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","row3"),reason))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),reason))
+    }
+    @Test fun laterInvitationRearmsOnlyAfterObservedAbsenceNotArtworkChanges() {
+        val recovery=GameInterruptionDismissal();val invite=screen("Seni SIRALI oynamaya davet ediyor.","Reddet","Kabul Et")
+        assertNotNull(recovery.declineCandidate(goal,invite));recovery.markAttempt(invite)
+        assertNull(recovery.declineCandidate(goal,invite))
+        assertFalse(recovery.candidate(goal,screen("Etkinlikler","Görevler")))
+        assertNotNull(recovery.declineCandidate(goal,invite))
     }
     @Test fun unrelatedDialogAndIncompleteInvitationLabelsCannotTriggerBack() {
         val recovery=GameInterruptionDismissal()

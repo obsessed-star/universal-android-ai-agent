@@ -81,8 +81,12 @@ object FreeRewardGuard {
         if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
         val nodes=screen.getJSONArray("nodes")
         val labels=labels(screen)
-        if(GameInterruptionDismissal.foregroundInvitation(screen))
-            return "An invitation/reply dialog is in front. Reward collection does not authorize accepting, declining with a reply, sending, or touching background controls. Use press_back once; if it cannot dismiss the dialog, report blocked without responding."
+        if(GameInterruptionDismissal.foregroundInvitation(screen)) {
+            val decline=GameInterruptionDismissal.declineTarget(screen)
+            if(name=="tap" && args.optString("id").isNotBlank() && args.optString("id")==decline?.optString("id") &&
+                !args.has("x") && !args.has("y")) return null
+            return "An invitation/reply dialog is in front. Only the exact fresh Decline/Reddet target may be tapped. Never accept, send a reply or touch background controls. Leave optional decline-reason forms with press_back."
+        }
         val targets=if(name=="tap_sequence") {
             val ids=args.optJSONArray("ids") ?: return null
             (0 until ids.length()).mapNotNull {UiElements.find(nodes,ids.optString(it))}

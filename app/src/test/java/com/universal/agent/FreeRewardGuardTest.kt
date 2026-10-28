@@ -18,11 +18,12 @@ class FreeRewardGuardTest {
         page.getJSONArray("nodes").getJSONObject(2).put("password",true)
         assertEquals(0,FreeRewardGuard.inspectionCandidates(goal,page).length())
     }
-    @Test fun incomingInvitationBlocksRepliesAndBackgroundTapsButKeepsBackAvailable() {
+    @Test fun incomingInvitationAllowsOnlyExplicitDeclineAndBack() {
         val invite=screen("Reddet")
         invite.getJSONArray("nodes").put(JSONObject().put("id","accept").put("text","Kabul Et"))
             .put(JSONObject().put("id","invite").put("text","Seni KULÜP oynamaya davet ediyor."))
-        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),invite))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),invite))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","accept"),invite))
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",500).put("y",20),invite))
         assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),invite))
     }

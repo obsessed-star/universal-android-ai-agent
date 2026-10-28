@@ -1,5 +1,9 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.43 — Maç davetinde Reddet (28 Ekim 2026)
+
+Tanınan maç davetlerini güncel Reddet/Decline düğmesiyle yerel reddeder; isteğe bağlı ret nedeni formundan mesaj göndermeden çıkar. Diğer davet kontrolleri ve arka plan dokunuşları engelli kalır. **318 test, derleme ve lint geçti. APK hazır; USB/ADB bağlantısı kesildiği için kurulum ve gerçek davetle canlı doğrulama bekliyor.** [Ayrıntılar](MATCH_INVITE_DEV43.md).
+
 ## 0.2.15-dev.42 — Yerel görev paneli kapatma (28 Ekim 2026)
 
 Görev çekmecesini Android Geri yerine, güncel geometri ve piksellerle doğrulanan boş dış alandan kapatır. Kapandığını ayrı gözlemle kontrol eder; bu adım model isteği kullanmaz. Kök menü başlıkları ödül kanıtı olarak sunulmaz. **315 test, derleme ve lint geçti; cihazda bir otomatik panel kapanışı doğrulandı. Bütün ödülleri toplama kabul testi hâlâ geçmedi.** [Canlı kanıt ve sınırlar](REWARD_PANEL_DEV42.md).

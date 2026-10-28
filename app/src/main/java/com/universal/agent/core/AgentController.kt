@@ -197,13 +197,14 @@ object AgentController {
                         val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val localScroll=if(localReward==null && localRoute==null && !catalogReturn) localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
-                        val dismissInterruption=interruptions.candidate(command,screen)
-                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || catalogReturn || dismissInterruption) {
+                        val declineInterruption=interruptions.declineCandidate(command,screen)
+                        val dismissInterruption=declineInterruption==null && interruptions.candidate(command,screen)
+                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || catalogReturn || dismissInterruption || declineInterruption!=null) {
                             if(dismissInterruption) interruptions.markAttempt(screen) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
-                            val localArgs=if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localScroll!!
-                            localArgs.put("task_step",if(dismissInterruption) "Davet penceresinden yanıt göndermeden geri çık" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                            val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localScroll!!
+                            localArgs.put("task_step",if(declineInterruption!=null) "Güncel maç davetini Reddet ile geri çevir" else if(dismissInterruption) "Ret nedeni ekranından mesaj göndermeden geri çık" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
-                            AgentState.log((if(dismissInterruption) "Davet penceresi geri ile kapatılıyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                            AgentState.log((if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
                         } else try {
@@ -323,6 +324,11 @@ object AgentController {
                                 .put("output","{\"ok\":false,\"error\":\"Exit confirmation changed or another overlay appeared; no Cancel action executed. Reobserve the foreground dialog.\"}"))
                             return@repeat
                         }
+                        if(declineInterruption!=null && GameInterruptionDismissal.declineTarget(currentScreen)?.optString("id")!=args.optString("id")) {
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output","{\"ok\":false,\"error\":\"Invitation or Decline target changed; no action executed.\"}"))
+                            return@repeat
+                        }
                         memory.observe(currentScreen)
                         if(name=="audit_reward_area") {
                             // This records what the model actually saw; it never acts on the device.
@@ -426,11 +432,17 @@ object AgentController {
                             return@withTimeout
                         }
                         if(result.optBoolean("ok")) {
+                            if(declineInterruption!=null && result.optBoolean("accepted")) interruptions.markAttempt(screen)
                             if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,args,screen,result)
                             localNavigation.record(name,args,screen,memory.rewardCoverage.context())
                             memory.rewardCoverage.recordNavigation(name,args,screen)
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
+                            if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
+                                "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")
+                            if(declineInterruption!=null && !GameInterruptionDismissal.foregroundInvitation(after)) {
+                                repeats=0;previousAction="";previousSelection="";previousScreen=null;previousStateSignature=""
+                            }
                             if(name=="swipe") memory.rewardCoverage.recordMenuScroll(args,screen,after)
                             var stateAfter=DeviceObservation.capture(service)
                             ineffective.record(name,args,screen,after,observedState,stateAfter)
