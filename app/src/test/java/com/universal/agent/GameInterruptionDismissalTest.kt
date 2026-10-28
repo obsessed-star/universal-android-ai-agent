@@ -72,6 +72,14 @@ class GameInterruptionDismissalTest {
         form.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(1898,800,1931,845)))
         assertNull(GameInterruptionDismissal.replyCloseTarget(form))
     }
+    @Test fun authorizedLeavingReasonIsSelectedOnceAndDoesNotAuthorizeSend() {
+        val form=screen("Ret Nedeni","Üzgünüm, çıkmak üzereyim.","Gönder")
+        val recovery=GameInterruptionDismissal();val choice=recovery.declineCandidate(goal,form)!!
+        assertEquals("row1",choice.getString("id"));assertNull(FreeRewardGuard.rejection(goal,"tap",choice,form))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","row2"),form))
+        recovery.markAttempt(form,choice);assertNull(recovery.declineCandidate(goal,form))
+        assertNull(GameInterruptionDismissal.leavingReasonTarget(screen("Ret Nedeni","1 dakikaya geliyorum.","Gönder")))
+    }
     @Test fun unrelatedDialogAndIncompleteInvitationLabelsCannotTriggerBack() {
         val recovery=GameInterruptionDismissal()
         assertFalse(recovery.candidate(goal,screen("Ödülü kabul et","Kabul Et","Reddet")))

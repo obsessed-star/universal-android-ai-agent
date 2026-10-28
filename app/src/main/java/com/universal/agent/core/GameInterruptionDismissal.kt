@@ -7,6 +7,16 @@ import java.util.Locale
 class GameInterruptionDismissal {
     companion object {
         private fun fold(text:String)=text.trim().lowercase(Locale.ROOT).replace("\u0307","")
+        fun leavingReasonTarget(screen:JSONObject):JSONObject? {
+            val rows=screen.optJSONArray("nodes")?.let {a->(0 until a.length()).map {a.getJSONObject(it)}} ?: return null
+            if(rows.none {fold(it.optString("text")) in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")}) return null
+            return rows.singleOrNull {n->
+                val caption=java.text.Normalizer.normalize(fold(n.optString("text")),java.text.Normalizer.Form.NFD)
+                    .replace(Regex("\\p{M}+"),"").replace('ı','i')
+                caption.trimEnd('.','!')=="uzgunum, cikmak uzereyim" && n.optString("id").isNotBlank() &&
+                    n.optBoolean("enabled",true) && !n.optBoolean("password") && !n.optBoolean("editable") && n.optJSONArray("bounds")!=null
+            }
+        }
         fun replyCloseTarget(screen:JSONObject):JSONObject? {
             val nodes=screen.optJSONArray("nodes") ?: return null
             val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
@@ -48,6 +58,8 @@ class GameInterruptionDismissal {
     }
     private val attempted=linkedSetOf<String>()
     private var attemptCount=0
+    private val chosenReasons=linkedSetOf<String>()
+    private fun reasonKey(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
     fun candidate(goal:String,screen:JSONObject):Boolean {
         if(!TaskMemory.requiresRewardReceipt(goal) || attemptCount>=8) return false
         val identity=identity(screen) ?: run {
@@ -57,7 +69,7 @@ class GameInterruptionDismissal {
         return identity !in attempted
     }
     fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =
-        if(candidate(goal,screen)) (declineTarget(screen) ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
+        if(candidate(goal,screen)) (declineTarget(screen) ?: leavingReasonTarget(screen)?.takeIf {reasonKey(screen) !in chosenReasons} ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
     private fun identity(screen:JSONObject):String? {
         val nodes=screen.optJSONArray("nodes") ?: return null
         if((0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable") || nodes.getJSONObject(it).optBoolean("password")}) return null
@@ -68,5 +80,8 @@ class GameInterruptionDismissal {
         // OCR artwork/background animation must never re-arm an ineffective Back.
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+kind
     }
-    fun markAttempt(screen:JSONObject) {identity(screen)?.let {if(attempted.add(it)) attemptCount++}}
+    fun markAttempt(screen:JSONObject,args:JSONObject?=null) {
+        if(args!=null && leavingReasonTarget(screen)?.optString("id")==args.optString("id")) {chosenReasons.add(reasonKey(screen));return}
+        identity(screen)?.let {if(attempted.add(it)) attemptCount++}
+    }
 }
