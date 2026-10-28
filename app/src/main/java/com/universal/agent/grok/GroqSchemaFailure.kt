@@ -56,7 +56,8 @@ object GroqSchemaFailure {
             fun kind(value:Any?)=when(value) {is String->"string";is JSONObject->"object";is org.json.JSONArray->"array";is Boolean->"boolean";null,JSONObject.NULL->"missing/null";else->"other"}
             val action=data.optJSONObject("action")
             if(action!=null) {
-                parts.add("action.name="+kind(action.opt("name")));parts.add("action.arguments="+kind(action.opt("arguments")))
+                parts.add("action.name="+(action.optString("name").takeIf {name->com.universal.agent.tools.ToolCatalog.all.any {it.name==name}} ?: kind(action.opt("name"))))
+                parts.add("action.arguments="+kind(action.opt("arguments")))
                 parts.add("copy target/evidence IDs exactly from the current offered enums; action not executed")
             } else {
                 for(key in listOf("decision","arguments","task_step","remaining_steps")) parts.add(key+"="+kind(data.opt(key)))

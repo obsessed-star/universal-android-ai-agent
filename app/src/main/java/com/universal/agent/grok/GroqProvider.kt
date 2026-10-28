@@ -159,6 +159,16 @@ class GroqProvider(
             val format=GroqActionCodec.responseFormat(wireTools,true)
             format.getJSONObject("json_schema").put("name","reward_choice")
             body.put("messages",rewardMessages).put("response_format",format)
+            val recovery=(lastCall+1 until input.length()).any {i->input.getJSONObject(i).optString("content").let {
+                it.startsWith("PROTOCOL FEEDBACK:") && it.contains("schema=reward_choice")}}
+            if(recovery) {
+                // JSON mode is a single fresh replan, not a replay of rejected output.
+                // Keep the same typed envelope and explicit current field/ID catalog;
+                // all actions still pass the full local schema and freshness checks.
+                body.put("response_format",JSONObject().put("type","json_object"))
+                system.put("content",system.getString("content")+"\nFRESH RECOVERY: Use the SAME typed action envelope above. No rejected action ran. Current action schemas:\n"+wireTools.toString())
+            }
+
 
         }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")

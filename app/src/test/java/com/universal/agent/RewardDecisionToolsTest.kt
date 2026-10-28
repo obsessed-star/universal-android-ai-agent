@@ -202,7 +202,8 @@ class RewardDecisionToolsTest {
             val result=provider.respond(next,tools(),"","required")
             assertEquals("fresh",JSONObject(result.getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
             server.takeRequest();val recovery=JSONObject(server.takeRequest().body.readUtf8())
-            assertEquals("json_schema",recovery.getJSONObject("response_format").getString("type"))
+            assertEquals("json_object",recovery.getJSONObject("response_format").getString("type"))
+            assertTrue(recovery.getJSONArray("messages").getJSONObject(0).getString("content").contains("Current action schemas"))
             assertFalse(recovery.has("tools"));assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }
