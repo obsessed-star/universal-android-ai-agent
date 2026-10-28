@@ -70,6 +70,7 @@ object RewardDecisionTools {
         }
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
+            if(name=="audit_reward_area" && screen!=null && com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(screen)) continue
             val selectable=when(name) {
                 "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds && it !in requirementIds}
                 "inspect_target" -> ids.filter {it !in menuIds && it !in menuVisualIds}

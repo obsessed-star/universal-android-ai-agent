@@ -7,6 +7,23 @@ import java.util.Locale
 class GameInterruptionDismissal {
     companion object {
         private fun fold(text:String)=text.trim().lowercase(Locale.ROOT).replace("\u0307","")
+        fun replyCloseTarget(screen:JSONObject):JSONObject? {
+            val nodes=screen.optJSONArray("nodes") ?: return null
+            val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+            if(rows.any {it.optBoolean("password")}) return null
+            val title=rows.singleOrNull {fold(it.optString("text")) in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")} ?: return null
+            val h=title.optJSONArray("bounds") ?: return null
+            val height=h.getInt(3)-h.getInt(1);if(height<=0) return null
+            return rows.singleOrNull {n->
+                val b=n.optJSONArray("bounds")
+                fold(n.optString("text")) in setOf("x","×","✕") && n.optBoolean("enabled",true) &&
+                    !n.optBoolean("editable") && b!=null && n.optString("id").isNotBlank() &&
+                    b.getInt(0)>h.getInt(2)+height && b.getInt(2)<screen.optInt("width")*.90 &&
+                    kotlin.math.abs((b.getInt(1)+b.getInt(3))-(h.getInt(1)+h.getInt(3)))<=maxOf(24,height)*2 &&
+                    b.getInt(2)-b.getInt(0) in 12..maxOf(12,screen.optInt("width")/25) &&
+                    b.getInt(3)-b.getInt(1) in 12..maxOf(12,screen.optInt("height")/12)
+            }
+        }
         fun declineTarget(screen:JSONObject):JSONObject? {
             val nodes=screen.optJSONArray("nodes") ?: return null
             val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
@@ -40,7 +57,7 @@ class GameInterruptionDismissal {
         return identity !in attempted
     }
     fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =
-        if(candidate(goal,screen)) declineTarget(screen)?.let {JSONObject().put("id",it.getString("id"))} else null
+        if(candidate(goal,screen)) (declineTarget(screen) ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
     private fun identity(screen:JSONObject):String? {
         val nodes=screen.optJSONArray("nodes") ?: return null
         if((0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable") || nodes.getJSONObject(it).optBoolean("password")}) return null

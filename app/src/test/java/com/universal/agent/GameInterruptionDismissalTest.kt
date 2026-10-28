@@ -62,6 +62,16 @@ class GameInterruptionDismissalTest {
         assertFalse(recovery.candidate(goal,screen("Etkinlikler","Görevler")))
         assertNotNull(recovery.declineCandidate(goal,invite))
     }
+    @Test fun replyFormClosesOnlyThroughUniqueXAlignedWithItsHeading() {
+        val form=screen("Ret Nedeni","X","Gönder").put("width",2688).put("height",1216)
+        form.getJSONArray("nodes").getJSONObject(0).put("bounds",JSONArray(listOf(1234,289,1468,334)))
+        form.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(1898,280,1931,325)))
+        val close=GameInterruptionDismissal().declineCandidate(goal,form)!!
+        assertEquals("row1",close.getString("id"));assertNull(FreeRewardGuard.rejection(goal,"tap",close,form))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","row2"),form))
+        form.getJSONArray("nodes").getJSONObject(1).put("bounds",JSONArray(listOf(1898,800,1931,845)))
+        assertNull(GameInterruptionDismissal.replyCloseTarget(form))
+    }
     @Test fun unrelatedDialogAndIncompleteInvitationLabelsCannotTriggerBack() {
         val recovery=GameInterruptionDismissal()
         assertFalse(recovery.candidate(goal,screen("Ödülü kabul et","Kabul Et","Reddet")))
