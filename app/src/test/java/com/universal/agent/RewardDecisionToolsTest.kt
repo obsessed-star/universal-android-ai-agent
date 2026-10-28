@@ -33,6 +33,18 @@ class RewardDecisionToolsTest {
             .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum").toString()
         assertFalse(evidence.contains("sidebar"));assertTrue(evidence.contains("task"))
     }
+    @Test fun rootSidebarCannotBeEvidenceAndNoBodyDoesNotExposeAnUnrestrictedAudit() {
+        val s=screen().put("width",1000).put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
+        val nodes=s.getJSONArray("nodes");nodes.put(JSONObject().put("id","body").put("text","Next reward requires 1250 points")
+            .put("bounds",JSONArray(listOf(600,150,950,190))))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val ids=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum")
+        assertEquals("[\"body\"]",ids.toString())
+        nodes.remove(nodes.length()-1)
+        val noBody=RewardDecisionTools.prepare(tools(),input(s))
+        assertFalse((0 until noBody.length()).any {noBody.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
     @Test fun selectedMenuAndItsVisualClaimGuessCannotMasqueradeAsRewardIcons() {
         val s=screen().put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
         val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()

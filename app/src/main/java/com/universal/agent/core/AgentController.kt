@@ -92,6 +92,7 @@ object AgentController {
 
                     var needsVisualRecovery=false
                     var navigationCorner:String?=null
+                    val panelStabilityWaits=mutableMapOf<String,Int>()
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         val taskAutoImages=!visionDegraded && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
@@ -103,6 +104,45 @@ object AgentController {
                         memory.observe(screen)
                         screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
                         rejectRestrictedScreen(executor,screen,command)
+                        if(localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
+                            val options=RewardPanelDismissal.candidates(command,screen)
+                            if(options.isNotEmpty()) {
+                                val beforeFrame=service.targetFrame
+                                val fresh=awaitTaskScreen(service)
+                                rejectRestrictedScreen(executor,fresh,command)
+                                val point=options.firstOrNull {p->RewardPanelDismissal.sameCandidate(command,screen,fresh,p) && beforeFrame!=null &&
+                                    service.targetFrame?.let {beforeFrame.matchesTarget(it,p.x,p.y)}==true}
+                                if(point!=null) {
+                                    // A dedicated local navigation gesture, not a model coordinate
+                                    // proposal and not an inferred claim/receipt. No UI state is invented.
+                                    ensureActive();check(service.unlocked()) {"Telefon kilitli"}
+                                    localNavigation.markCatalogReturned(fresh,memory.rewardCoverage.context())
+                                    AgentState.log("Görev paneli dışındaki gözlenen boş alanla kapatılıyor • Groq isteği: 0")
+                                    val accepted=service.gesture(point.x.toFloat(),point.y.toFloat())
+                                    kotlinx.coroutines.delay(300)
+                                    val after=awaitTaskScreen(service)
+                                    val closed=accepted && RewardPanelDismissal.verifiedClosed(fresh,after)
+                                    memory.observe(after)
+                                    AgentState.debugTaskEvidence.value=memory.context().toString()
+                                    input.put(JSONObject().put("role","user").put("content",
+                                        "LOCAL NAVIGATION RESULT (not reward receipt): task drawer backdrop gesture accepted=$accepted; independently observed drawer closed=$closed. Coverage remains unaudited until inner rows/list ends/tiers are checked."))
+                                    AgentState.log(if(closed) "Görev panelinin kapandığı ve etkinlik menüsünün geri geldiği doğrulandı" else "Panel kapanışı doğrulanmadı; aynı yerel dokunuş tekrarlanmayacak")
+                                    verifiedScreen=after;verifiedAt=android.os.SystemClock.elapsedRealtime()
+                                    return@repeat
+                                }
+                                val panelKey=screen.optString("package")+"/"+screen.optInt("windowId")+"/"+memory.rewardCoverage.context().optString("lastSelectedArea")
+                                val checks=(panelStabilityWaits[panelKey] ?: 0)+1
+                                panelStabilityWaits[panelKey]=checks
+                                if(checks<3) {
+                                    AgentState.log("Panel dışı alan hareketli; dokunmadan yerel yeniden kontrol $checks/3 • Groq isteği: 0")
+                                } else {
+                                    localNavigation.markCatalogReturned(fresh,memory.rewardCoverage.context())
+                                    needsVisualRecovery=true
+                                    AgentState.log("Kararlı panel kapatma alanı bulunamadı; dokunulmadı, görsel inceleme gerekli")
+                                }
+                                return@repeat
+                            }
+                        }
                         if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
                             check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)

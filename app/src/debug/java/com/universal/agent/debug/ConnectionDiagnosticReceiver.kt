@@ -30,6 +30,32 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData("enabled=$enabled; connected=${com.universal.agent.control.AgentAccessibilityService.instance!=null}; running=${AgentState.running.value}")
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_REWARD_PANEL_DISMISSAL") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val goal="Bütün ücretsiz günlük ödülleri topla"
+                    val before=service.observe(true);val frame=service.targetFrame
+                    val point=com.universal.agent.core.RewardPanelDismissal.candidate(goal,before)
+                    val after=service.observe(true)
+                    val difference=point?.let {p->service.targetFrame?.let {frame?.difference(it,p.x,p.y)}}
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0)
+                        .put("panel",com.universal.agent.core.RewardPanelLayout.bounds(before))
+                        .put("candidate",point?.let {JSONObject().put("x",it.x).put("y",it.y)})
+                        .put("sameCandidate",point?.let {com.universal.agent.core.RewardPanelDismissal.sameCandidate(goal,before,after,it)})
+                        .put("pixelMeanDelta",difference?.meanDelta).put("pixelChangedFraction",difference?.changedFraction)
+                        .put("pixelSamples",difference?.samples)
+                        .put("stableCandidates",com.universal.agent.core.RewardPanelDismissal.candidates(goal,before).count {p->
+                            com.universal.agent.core.RewardPanelDismissal.sameCandidate(goal,before,after,p) &&
+                                service.targetFrame?.let {frame?.matchesTarget(it,p.x,p.y)}==true}).toString())
+                } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only panel diagnostic unavailable")}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.CHECK_FREE_REWARD_GUARD") {
             if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
             val pending=goAsync()
@@ -192,7 +218,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 SecureSettings(context).model=testModel
             }
             com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false),
-                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,com.universal.agent.core.AgentLimits.MAX_STEPS*2),
+                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(0,com.universal.agent.core.AgentLimits.MAX_STEPS*2),
                 timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,com.universal.agent.core.AgentLimits.TIMEOUT_MS),
                 preferTextObservation=intent.getBooleanExtra("prefer_text_observation",false))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)

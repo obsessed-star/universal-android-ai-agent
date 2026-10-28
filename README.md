@@ -1,5 +1,9 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.42 — Yerel görev paneli kapatma (28 Ekim 2026)
+
+Görev çekmecesini Android Geri yerine, güncel geometri ve piksellerle doğrulanan boş dış alandan kapatır. Kapandığını ayrı gözlemle kontrol eder; bu adım model isteği kullanmaz. Kök menü başlıkları ödül kanıtı olarak sunulmaz. **315 test, derleme ve lint geçti; cihazda bir otomatik panel kapanışı doğrulandı. Bütün ödülleri toplama kabul testi hâlâ geçmedi.** [Canlı kanıt ve sınırlar](REWARD_PANEL_DEV42.md).
+
 ## 0.2.15-dev.41 — Canlı testte bulunan ödül döngüsü hataları (27 Ekim 2026)
 
 Model için hedef ve kanıt satırları isteğe özel kısa kodlarla sunulur; yürütmeden önce gerçek güncel kimliklere çevrilip tekrar doğrulanır. Eyleme özel tipli şema, boş keşif listesi desteği, panel içi kanıt seçimi ve görev sekmelerinden ana etkinliğe tek seferlik dönüş eklendi.

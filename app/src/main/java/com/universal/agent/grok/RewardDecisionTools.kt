@@ -36,14 +36,18 @@ object RewardDecisionTools {
             if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope") &&
                 (panel==null || (b!=null && com.universal.agent.core.RewardPanelLayout.inside(panel,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)))) ids.add(id)
         }
-        // When a task drawer is open, sidebar captions cannot substantiate its claims.
-        // Keep the planner's evidence catalog aligned with the coverage validator.
-        if(panel!=null) {
+        // Root selectors and dimmed sidebar captions are navigation, never claim
+        // evidence. Match the coverage validator before spending a model call.
+        val sidebarRight=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+            .filter {it.optString("id") in menuIds && it.optJSONArray("bounds")!=null}
+            .maxOfOrNull {it.getJSONArray("bounds").getInt(2)}
+        val contentLeft=panel?.getInt(0) ?: sidebarRight?.let {it+(screen?.optInt("width") ?: 0)*.02}
+        if(contentLeft!=null) {
             val inner=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {n->
                 val b=n.optJSONArray("bounds")
-                n.optString("id") in evidence && n.optString("id") !in menuIds && b!=null && b.getInt(0)>=panel.getInt(0)
+                n.optString("id") in evidence && n.optString("id") !in menuIds && b!=null && b.getInt(0)>=contentLeft.toDouble()
             }.map {it.getString("id")}
-            if(inner.isNotEmpty()) {evidence.clear();evidence.addAll(inner)}
+            evidence.clear();evidence.addAll(inner)
         }
         // Only perception appended AFTER the latest screen can contribute current visual IDs.
         if(screenIndex!=null) for(i in screenIndex+1 until input.length()) {
@@ -71,7 +75,8 @@ object RewardDecisionTools {
                 "inspect_target" -> ids.filter {it !in menuIds && it !in menuVisualIds}
                 else -> ids.toList()
             }
-            if(name !in allowed || (name in setOf("tap","inspect_target") && selectable.isEmpty())) continue
+            if(name !in allowed || (name in setOf("tap","inspect_target") && selectable.isEmpty()) ||
+                (name=="audit_reward_area" && evidence.isEmpty())) continue
             val tool=JSONObject(original.toString());val params=tool.getJSONObject("parameters");val fields=params.getJSONObject("properties")
             if(name=="tap") tool.put("description","Tap ONE exact opaque id from this tool's enum. Copy the current row/visual id verbatim; NEVER put a caption, label, text or historical id in id. Sidebar titles navigate; they are not receiving buttons. Eligibility and result need separate observation.")
             if(name=="inspect_target") tool.put("description","Read-only zoom around ONE exact opaque row id from this tool's enum, copied verbatim. NEVER put the item/threshold text itself in id. Choose the row containing that text. Menu titles are unavailable; inspect inner content or the actual reward icon neighborhood.")
