@@ -56,6 +56,26 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             }
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_INVITATION_TARGETS") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val screen=service.observe(true)
+                    val helper=com.universal.agent.core.GameInterruptionDismissal
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0)
+                        .put("foregroundInvitation",helper.foregroundInvitation(screen))
+                        .put("declineId",helper.declineTarget(screen)?.optString("id"))
+                        .put("closeId",helper.replyCloseTarget(screen)?.optString("id"))
+                        .put("reasonId",helper.leavingReasonTarget(screen)?.optString("id"))
+                        .put("width",screen.optInt("width")).put("height",screen.optInt("height")).toString())
+                } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only invitation check unavailable")}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.CHECK_FREE_REWARD_GUARD") {
             if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
             val pending=goAsync()
