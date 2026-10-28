@@ -31,6 +31,8 @@ class GroqProvider(
     private val nextOutputEstimates=mutableMapOf<String,Long>()
     private val charsPerToken=mutableMapOf<String,Double>()
     private var alternateUsed=false
+    private val rejectedCredentials=mutableSetOf<String>()
+    private class AuthenticationRejected:IOException("Groq kayıtlı anahtarı reddetti (401)")
     private val credentials=(listOf(key,fallbackKey)+fallbackKeys).filter {it.isNotBlank()}.distinct()
     private var lastQuotaModel=model
     internal fun quotaBucket(requestModel:String,credential:String=key):String {
@@ -42,7 +44,7 @@ class GroqProvider(
         if(credentials.size<2) return false
         val now=System.currentTimeMillis()
         val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
-        val otherKey=credentials.filter {it!=key}.minByOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: return false
+        val otherKey=credentials.filter {it!=key && it !in rejectedCredentials}.minByOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: return false
         val other=GroqRateBudget.waitMillis(quotaBucket(requestModel,otherKey),estimated,now,output)
         if(alternateUsed && current==0L) return false
         // Milliseconds between equal cooldown records are not a useful reason to rotate again.
@@ -68,7 +70,7 @@ class GroqProvider(
         fun wait(requestModel:String,estimated:Long,output:Long):Long {
             val now=System.currentTimeMillis()
             val current=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,now,output)
-            val other=credentials.minOfOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: current
+            val other=credentials.filter {it !in rejectedCredentials}.minOfOrNull {GroqRateBudget.waitMillis(quotaBucket(requestModel,it),estimated,now,output)} ?: current
             val duration=if(current>=10_000) minOf(current,other) else current
             return duration
         }
@@ -328,7 +330,24 @@ class GroqProvider(
         com.universal.agent.core.AgentState.debugProviderError.value=safe
         return GroqToolCallException(safe)
     }
-    private suspend fun request(path: String, payload: JSONObject?,schemaHint:String=""): JSONObject = suspendCancellableCoroutine { cont ->
+    private suspend fun request(path:String,payload:JSONObject?,schemaHint:String=""):JSONObject {
+        while(true) {
+            try {return requestOnce(path,payload,schemaHint)}
+            catch(e:AuthenticationRejected) {
+                rejectedCredentials.add(key)
+                val next=credentials.firstOrNull {it !in rejectedCredentials} ?: throw e
+                // Only a definite HTTP 401 permits trying another stored credential.
+                // No rejected generation/device action is replayed or interpreted.
+                onQuotaKeyChanged(next);key=next
+                if(payload!=null) {
+                    val requestModel=payload.optString("model",model)
+                    awaitQuota(requestModel,nextEstimates[requestModel] ?: 4000L,payload.optLong("max_completion_tokens",1000))
+                    beforeRequest()
+                }
+            }
+        }
+    }
+    private suspend fun requestOnce(path: String, payload: JSONObject?,schemaHint:String=""): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
         if(payload != null) builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
         val call = client.newCall(builder.build()); active = call; cont.invokeOnCancellation { call.cancel() }
@@ -362,6 +381,7 @@ class GroqProvider(
                                 .put("remainingTokens",response.header("x-ratelimit-remaining-tokens")?.toLongOrNull() ?: -1)
                                 .put("tokenReset",response.header("x-ratelimit-reset-tokens").orEmpty()).toString()
                         }
+                        if(response.code==401) throw AuthenticationRejected()
                         if(!response.isSuccessful) {
                             if(response.code==400 || response.code==413 || response.code==429) {
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
