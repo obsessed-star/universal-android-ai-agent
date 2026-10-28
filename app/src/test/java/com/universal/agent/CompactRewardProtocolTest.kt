@@ -46,6 +46,17 @@ class CompactRewardProtocolTest {
         assertThrows(IllegalArgumentException::class.java) {ToolCatalog.validate("audit_reward_area",JSONObject().put("area","Event")
             .put("status","blocked").put("evidence_ids",JSONArray()).put("discovered",JSONArray()))}
     }
+    @Test fun historicalAuditCannotLeakStaleEvidenceIntoTheNextDecision() {
+        val args=JSONObject().put("area","Observed event").put("status","conditional")
+            .put("id","old-target").put("evidence_ids",JSONArray().put("old-evidence"))
+        val source=JSONArray().put(JSONObject().put("role","system").put("content","Rewards"))
+            .put(JSONObject().put("role","assistant").put("tool_calls",JSONArray().put(JSONObject()
+                .put("function",JSONObject().put("name","audit_reward_area").put("arguments",args.toString())))))
+        val history=RewardChoiceProtocol.messages(source,tools()).getJSONObject(1).getString("content")
+        assertFalse(history.contains("old-target"));assertFalse(history.contains("old-evidence"))
+        assertTrue(history.contains("Observed event"));assertTrue(history.contains("conditional"))
+        assertTrue(source.toString().contains("old-evidence"))
+    }
     @Test fun compactAuditKeepsFreshEvidenceValidation() {
         val args="{\"area\":\"Claim All\",\"status\":\"blocked\",\"evidence_ids\":[\"stale\"]}"
         assertThrows(IllegalArgumentException::class.java) {RewardChoiceProtocol.normalize(reply("audit_reward_area",args),tools())}

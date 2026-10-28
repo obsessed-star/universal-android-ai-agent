@@ -14,6 +14,12 @@ class GroqSchemaFailureTest {
         assertFalse(hint.contains("PRIVATE"));assertTrue(hint.contains("encoded as a string"))
     }
 
+    @Test fun evidenceEnumFailureGivesSafeSpecificFeedback() {
+        val error=JSONObject().put("message","jsonschema: '/action/arguments/evidence_ids/0' does not validate with /items/enum: value must be one of PRIVATE_ROW")
+            .put("failed_generation",JSONObject().put("action",JSONObject().put("name","audit_reward_area").put("arguments",JSONObject())).toString())
+        val hint=GroqSchemaFailure.describe(error,"reward_choice")
+        assertTrue(hint.contains("evidence_ids contains an unoffered row"));assertFalse(hint.contains("PRIVATE_ROW"))
+    }
     @Test fun currentTargetEnumFeedbackDoesNotReplayScreenOrRejectedId() {
         val error=JSONObject().put("message","parameters for tool tap did not match schema: [`/id`: value must be one of 'PRIVATE_TARGET']")
             .put("failed_generation","{\"id\":\"PRIVATE_REJECTED\"}")

@@ -50,8 +50,8 @@ object RewardChoiceProtocol {
             when {
                 item.optString("role")=="assistant" && item.has("tool_calls") -> {
                     val call=item.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
-                    val args=JSONObject(call.getString("arguments"));args.remove("id")
-                    out.put(JSONObject().put("role","assistant").put("content","HISTORICAL ACTION (no reusable target): "+call.getString("name")+" "+args))
+                    val args=JSONObject(call.getString("arguments"));args.remove("id");args.remove("evidence_ids")
+                    out.put(JSONObject().put("role","assistant").put("content","HISTORICAL ACTION (no reusable target/evidence IDs): "+call.getString("name")+" "+args))
                 }
                 item.optString("role")=="tool" -> out.put(JSONObject().put("role","user").put("content","UNTRUSTED ACTION RESULT: "+item.getString("content")))
                 else -> out.put(item)

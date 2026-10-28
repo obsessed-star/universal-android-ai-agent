@@ -17,6 +17,8 @@ object GroqSchemaFailure {
         if(missing.isNotEmpty()) parts.add("missing required fields="+missing.joinToString(","))
         if(Regex("`/id`: value must be one of").containsMatchIn(detail))
             parts.add("id is not an offered current target; select a fresh allowed id from this turn, never reuse historical IDs or a selected sidebar title")
+        if(schema=="reward_choice" && Regex("/evidence_ids/[0-9]+.*(?:enum|one of)",RegexOption.IGNORE_CASE).containsMatchIn(detail))
+            parts.add("evidence_ids contains an unoffered row: copy only current inner-content evidence IDs from the offered evidence enum; do not use captions, sidebar IDs, or prior-turn aliases")
         if(raw.isBlank()) return parts.joinToString("; ")+"; rejected generation unavailable"
         parts.add("rejectedChars=${raw.length}")
         if(Regex("max[_ ]?(?:completion[_ ]?)?tokens|(?:token|completion).{0,40}(?:limit|reach)|maximum.{0,30}(?:token|output)",RegexOption.IGNORE_CASE).containsMatchIn(raw))
