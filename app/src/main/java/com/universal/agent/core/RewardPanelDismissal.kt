@@ -41,8 +41,31 @@ object RewardPanelDismissal {
             before.optInt("width")!=after.optInt("width") || before.optInt("height")!=after.optInt("height")) return false
         return candidates(goal,after).any {current->abs(current.x-point.x)<=8 && abs(current.y-point.y)<=8}
     }
-    fun verifiedClosed(before:JSONObject,after:JSONObject):Boolean =
-        before.optString("package")==after.optString("package") && before.optInt("windowId",-1)==after.optInt("windowId",-1) &&
-            after.optString("observationMode")=="on-device OCR" && RewardPanelLayout.bounds(before)!=null &&
-            RewardPanelLayout.bounds(after)==null && RewardMenuCatalog.entries(after).size>=3
+    fun verifiedClosed(before:JSONObject,after:JSONObject):Boolean {
+        if(before.optString("package")!=after.optString("package") || before.optInt("windowId",-1)!=after.optInt("windowId",-1) ||
+            after.optString("observationMode")!="on-device OCR" || RewardPanelLayout.bounds(before)==null ||
+            RewardPanelLayout.bounds(after)!=null || GameInterruptionDismissal.foregroundInvitation(after)) return false
+        val fresh=after.optJSONArray("nodes")?.let {a->(0 until a.length()).map {a.getJSONObject(it)}} ?: return false
+        if(fresh.any {it.optBoolean("password") || it.optBoolean("editable") ||
+            Regex("emin misiniz|onayla|confirm|çıkış|exit",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return false
+        if(RewardMenuCatalog.entries(after).size>=3) return true
+        // Some event overviews have no sidebar. Require their lower-right task
+        // entry to return AND two unchanged background anchors beside the drawer.
+        val w=after.optInt("width");val h=after.optInt("height");val panel=RewardPanelLayout.bounds(before)!!
+        fun caption(n:JSONObject)=java.text.Normalizer.normalize(n.optString("text").lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
+        val tasks=fresh.filter {n->val b=n.optJSONArray("bounds")
+            caption(n) in setOf("gorevler","gorevley","tasks","quests","missions") && b!=null &&
+                b.getInt(0)>panel.getInt(0) && b.getInt(1)>h*.6 && b.getInt(2)-b.getInt(0)<w*.2}
+        if(tasks.size!=1) return false
+        val old=before.getJSONArray("nodes")
+        return (0 until old.length()).map {old.getJSONObject(it)}.filter {n->val b=n.optJSONArray("bounds")
+            n.optString("source")=="ocr" && n.optString("text").length>=6 && n.optString("text").any(Char::isLetter) &&
+                b!=null && b.getInt(2)<panel.getInt(0)}.distinctBy {caption(it)}.count {a->
+            fresh.any {b->val x=a.getJSONArray("bounds");val y=b.optJSONArray("bounds")
+                y!=null && OcrCaptionIdentity.similar(a.optString("text"),b.optString("text")) &&
+                    abs((x.getInt(0)+x.getInt(2))-(y.getInt(0)+y.getInt(2)))<w*.03 &&
+                    abs((x.getInt(1)+x.getInt(3))-(y.getInt(1)+y.getInt(3)))<h*.05}
+        }>=2
+    }
 }

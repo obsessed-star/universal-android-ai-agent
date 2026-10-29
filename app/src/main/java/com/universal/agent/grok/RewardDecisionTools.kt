@@ -5,6 +5,8 @@ import org.json.JSONObject
 
 /** Narrow only reward decisions. Screen-derived enums restrict proposals, never prove eligibility. */
 object RewardDecisionTools {
+    private fun plain(text:String)=java.text.Normalizer.normalize(text.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
     private val allowed=setOf("audit_reward_area","get_screen","inspect_navigation","inspect_target","tap","swipe",
         "press_back","press_home","list_installed_apps","launch_app","wait","stop_task","finish_task")
     fun active(tools:JSONArray)=(0 until tools.length()).any {tools.getJSONObject(it).let {tool->tool.optString("name")=="audit_reward_area" || tool.optBoolean("rewardScope")}}
@@ -20,7 +22,10 @@ object RewardDecisionTools {
         val blockedIds=(0 until blocked.length()).map {blocked.getString(it)}.toSet()
         val blockedLabels=linkedSetOf<String>()
         val nodes=screen?.optJSONArray("nodes") ?: JSONArray()
+        val actualNodeIds=(0 until nodes.length()).map {nodes.getJSONObject(it).optString("id")}.toSet()
         val panel=screen?.let {com.universal.agent.core.RewardPanelLayout.bounds(it)}
+        val grayTaskPanel=panel!=null && screen?.optString("package")=="com.mobile.legends" &&
+            (0 until nodes.length()).any {nodes.getJSONObject(it).optString("rewardButtonTone")=="gray"}
         val menus=screen?.optJSONArray("rewardMenuEntries") ?: JSONArray()
         val menuIds=(0 until menus.length()).map {menus.getJSONArray(it).getString(0)}.toSet()
         val selectedMenuIds=(0 until menus.length()).map {menus.getJSONArray(it)}.filter {it.optBoolean(3)}.map {it.getString(0)}.toMutableSet()
@@ -32,8 +37,16 @@ object RewardDecisionTools {
             if(id in blockedIds) n.optString("text").trim().takeIf {it.isNotBlank()}?.let {blockedLabels.add(it.lowercase(java.util.Locale.ROOT))}
             if((n.optString("text")+n.optString("description")).isNotBlank()) evidence.add(id)
             val b=n.optJSONArray("bounds")
-            if(panel!=null && n.optString("source")=="ocr" && Regex("giriş yap|maç (?:at|kazan)|puana ulaş|log in|play.{0,30}match|reach.{0,30}point",RegexOption.IGNORE_CASE).containsMatchIn(n.optString("text"))) requirementIds.add(id)
+            if(panel!=null && n.optString("source")=="ocr") {
+                val text=n.optString("text")
+                val counter=plain(text)
+                if(Regex("giriş yap|maç (?:at|kazan)|puana ulaş|log in|play.{0,30}match|reach.{0,30}point",RegexOption.IGNORE_CASE).containsMatchIn(text) ||
+                    counter.matches(Regex("(?:(?:gunluk|haftalik|daily|weekly|hedef|target)\\s*[^0-9]*)?\\(?\\s*[0-9]+\\s*/\\s*[0-9]+[)? ]*")) ||
+                    counter.matches(Regex("[0-9]+"))) requirementIds.add(id)
+            }
             if(n.optBoolean("enabled",true) && !n.optBoolean("excludedFromRewardScope") &&
+                (!grayTaskPanel || plain(n.optString("text")) in
+                    com.universal.agent.control.RewardPixels.taskTabs+setOf("x","×","✕")) &&
                 (panel==null || (b!=null && com.universal.agent.core.RewardPanelLayout.inside(panel,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)))) ids.add(id)
         }
         // Root selectors and dimmed sidebar captions are navigation, never claim
@@ -63,17 +76,18 @@ object RewardDecisionTools {
                     menuVisualIds.add(target.optString("id"))
                     if(menuNode.optString("id") in selectedMenuIds) selectedMenuIds.add(target.optString("id"))
                 }
-                if(target.optString("state") !in setOf("disabled","claimed") && target.optString("label").trim().lowercase(java.util.Locale.ROOT) !in blockedLabels &&
+                if(!grayTaskPanel && target.optString("state") !in setOf("disabled","claimed") && target.optString("label").trim().lowercase(java.util.Locale.ROOT) !in blockedLabels &&
                     com.universal.agent.core.RewardPanelLayout.inside(panel,target.optInt("x",-1),target.optInt("y",-1)))
                     target.optString("id").takeIf {it.startsWith("visual.") }?.let {ids.add(it)}
             }
         }
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
+            if(grayTaskPanel && name=="inspect_target") continue
             if(name=="audit_reward_area" && screen!=null && com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(screen)) continue
             val selectable=when(name) {
                 "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds && it !in requirementIds}
-                "inspect_target" -> ids.filter {it !in menuIds && it !in menuVisualIds}
+                "inspect_target" -> ids.filter {it in actualNodeIds && it !in menuIds && it !in menuVisualIds}
                 else -> ids.toList()
             }
             if(name !in allowed || (name in setOf("tap","inspect_target") && selectable.isEmpty()) ||
@@ -84,6 +98,11 @@ object RewardDecisionTools {
             if(name=="tap") {
                 fields.remove("x");fields.remove("y")
                 params.put("required",JSONArray(listOf("id","task_step","remaining_steps")))
+            }
+            if(name=="swipe" && panel!=null && screen!=null) {
+                val pad=maxOf(16,screen.optInt("width")/100)
+                for(key in listOf("x","endX")) fields.getJSONObject(key).put("minimum",panel.getInt(0)+pad).put("maximum",panel.getInt(2)-pad)
+                for(key in listOf("y","endY")) fields.getJSONObject(key).put("minimum",(screen.optInt("height")*.18).toInt()).put("maximum",(screen.optInt("height")*.8).toInt())
             }
             if(name in setOf("tap","inspect_target")) fields.getJSONObject("id").put("enum",JSONArray(selectable))
             if(name=="audit_reward_area" && evidence.isNotEmpty()) fields.getJSONObject("evidence_ids").getJSONObject("items").put("enum",JSONArray(evidence.toList()))
@@ -118,6 +137,10 @@ object RewardDecisionTools {
         fun permitted(value:String,values:JSONArray)= (0 until values.length()).any {values.getString(it)==value}
         args.keys().forEach {key->
             val spec=fields.getJSONObject(key);val value=args.get(key)
+            if(value is Number) {
+                require(!spec.has("minimum") || value.toDouble()>=spec.getDouble("minimum")) {"Value is outside the fresh offered pane: $key"}
+                require(!spec.has("maximum") || value.toDouble()<=spec.getDouble("maximum")) {"Value is outside the fresh offered pane: $key"}
+            }
             spec.optJSONArray("enum")?.let {require(value is String && permitted(value,it)) {"Target is not in the fresh offered catalog: $key"}}
             spec.optJSONObject("items")?.optJSONArray("enum")?.let {values->
                 require(value is JSONArray && (0 until value.length()).all {value.get(it) is String && permitted(value.getString(it),values)}) {"Evidence is not in the fresh offered catalog: $key"}

@@ -51,4 +51,19 @@ class RewardPanelDismissalTest {
         assertTrue(RewardPanelDismissal.verifiedClosed(before,root))
         assertFalse(RewardPanelDismissal.verifiedClosed(before,JSONObject(root.toString()).put("package","other")))
     }
+    @Test fun fullPageEventNeedsItsTaskEntryAndTwoRetainedAnchorsToProveClosure() {
+        val before=drawer();val nodes=before.getJSONArray("nodes")
+        nodes.put(node("title","Anniversary Carnival Battle Pass",250,30,1000,80))
+        nodes.put(node("tier","Açılma Koşulu: Sv.33",130,270,650,310))
+        val after=JSONObject(before.toString()).put("nodes",JSONArray()
+            .put(JSONObject(nodes.getJSONObject(4).toString())).put(JSONObject(nodes.getJSONObject(5).toString()))
+            .put(node("tasks","Görevler",2400,1000,2580,1040)))
+        assertTrue(RewardPanelDismissal.verifiedClosed(before,after))
+        val missing=JSONObject(after.toString());missing.getJSONArray("nodes").remove(0)
+        assertFalse(RewardPanelDismissal.verifiedClosed(before,missing))
+        val header=JSONObject(after.toString());header.getJSONArray("nodes").getJSONObject(2).put("bounds",JSONArray(listOf(2400,100,2580,140)))
+        assertFalse(RewardPanelDismissal.verifiedClosed(before,header))
+        after.getJSONArray("nodes").put(node("exit","Çıkış",1200,700,1400,740))
+        assertFalse(RewardPanelDismissal.verifiedClosed(before,after))
+    }
 }

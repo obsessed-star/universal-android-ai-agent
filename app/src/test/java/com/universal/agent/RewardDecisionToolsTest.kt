@@ -33,6 +33,25 @@ class RewardDecisionToolsTest {
             .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum").toString()
         assertFalse(evidence.contains("sidebar"));assertTrue(evidence.contains("task"))
     }
+    @Test fun taskCountersCannotBeTappedAndSwipesMustStayInsideTheObservedDrawer() {
+        fun row(id:String,text:String,top:Int)=JSONObject().put("id",id).put("source","ocr").put("text",text)
+            .put("bounds",JSONArray(listOf(650,top,850,top+30)))
+        val s=JSONObject().put("package","game").put("width",1000).put("height",600).put("nodes",JSONArray()
+            .put(row("header","Düzenli Görevler",30)).put(row("other","Mücadele Görevleri",70))
+            .put(row("progress","Günlük e (1/1)",150)).put(row("weekly","Haftalık (3/3)",200))
+            .put(row("count","80",250)).put(row("bulk","Hepsini Al",540)))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val ids=definition(prepared,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum").toString()
+        assertFalse(ids.contains("progress"));assertFalse(ids.contains("weekly"));assertFalse(ids.contains("count"));assertTrue(ids.contains("bulk"))
+        val args=progress().put("x",800).put("endX",800).put("y",450).put("endY",180).put("milliseconds",300)
+        RewardDecisionTools.validateSelection(prepared,"swipe",args)
+        args.put("x",500);assertThrows(IllegalArgumentException::class.java) {RewardDecisionTools.validateSelection(prepared,"swipe",args)}
+        s.put("package","com.mobile.legends");s.getJSONArray("nodes").getJSONObject(5).put("rewardButtonTone","gray")
+        val gray=RewardDecisionTools.prepare(tools(),input(s))
+        assertFalse((0 until gray.length()).any {gray.getJSONObject(it).getString("name")=="inspect_target"})
+        val grayIds=definition(gray,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum").toString()
+        assertFalse(grayIds.contains("bulk"));assertFalse(grayIds.contains("progress"));assertTrue(grayIds.contains("other"))
+    }
     @Test fun rootSidebarCannotBeEvidenceAndNoBodyDoesNotExposeAnUnrestrictedAudit() {
         val s=screen().put("width",1000).put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
         val nodes=s.getJSONArray("nodes");nodes.put(JSONObject().put("id","body").put("text","Next reward requires 1250 points")
@@ -76,10 +95,9 @@ class RewardDecisionToolsTest {
             .put(JSONObject().put("id","visual.menu").put("label","Claim").put("role","claim").put("state","available").put("x",10).put("y",10))
             .put(JSONObject().put("id","visual.body").put("label","Go").put("state","available").put("x",95).put("y",190))))
         val prepared=RewardDecisionTools.prepare(tools(),data)
-        for(name in listOf("tap","inspect_target")) {
-            val ids=definition(prepared,name).getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
-            assertEquals("[\"visual.body\"]",ids.toString())
-        }
+        val ids=definition(prepared,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
+        assertEquals("[\"visual.body\"]",ids.toString())
+        assertFalse((0 until prepared.length()).any {prepared.getJSONObject(it).getString("name")=="inspect_target"})
     }
     @Test fun ineffectiveTapIsRemovedButReadOnlyInspectionAndOtherNavigationRemain() {
         val s=screen().put("ineffectiveTapIds",JSONArray().put("fresh"))
