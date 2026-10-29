@@ -59,6 +59,15 @@ object GroqSchemaFailure {
                 parts.add("action.name="+(action.optString("name").takeIf {name->com.universal.agent.tools.ToolCatalog.all.any {it.name==name}} ?: kind(action.opt("name"))))
                 parts.add("action.arguments="+kind(action.opt("arguments")))
                 val args=action.optJSONObject("arguments")
+                if(args?.has("id")==true) {
+                    val id=args.optString("id")
+                    parts.add("id="+when {
+                        id.matches(Regex("r[0-9]{1,3}"))->id
+                        id.startsWith("ocr.")->"original-row"
+                        id.startsWith("visual.")->"original-visual"
+                        else->"other"
+                    })
+                }
                 args?.optJSONArray("evidence_ids")?.let {ids->
                     fun selector(value:String)=when {
                         value in setOf("current_content","current-content","currentContent","content")->value

@@ -7,10 +7,11 @@ import org.junit.Test
 
 class GroqSchemaFailureTest {
     @Test fun evidenceDiagnosticKeepsOnlyKnownProtocolAliasesAndNeverScreenText() {
-        val args=JSONObject().put("evidence_ids",org.json.JSONArray(listOf("current_content","r3","ocr.private","PRIVATE_SCREEN","gsk_private")))
+        val args=JSONObject().put("id","r7").put("evidence_ids",org.json.JSONArray(listOf("current_content","r3","ocr.private","PRIVATE_SCREEN","gsk_private")))
         val raw=JSONObject().put("action",JSONObject().put("name","audit_reward_area").put("arguments",args))
         val hint=GroqSchemaFailure.describe(JSONObject().put("failed_generation",raw.toString()),"reward_choice")
         assertTrue(hint.contains("evidence=current_content,r3,original-row,other,other"))
+        assertTrue(hint.contains("id=r7"))
         assertFalse(hint.contains("PRIVATE"));assertFalse(hint.contains("gsk_"));assertFalse(hint.contains("ocr.private"))
     }
     @Test fun rewardFailureReportsStructureWithoutReplayingAction() {
