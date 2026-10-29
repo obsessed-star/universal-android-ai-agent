@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun rejectedLocalRouteIsDeferredWithoutTreatingItsTaskTabAsVisited() {
+        val router=LocalRewardNavigation();val page=screen("Tasks");val coverage=JSONObject().put("lastSelectedArea","Free event")
+        val action=router.candidate(goal,page,coverage)!!
+        router.defer(action,page,coverage)
+        assertNull(router.candidate(goal,page,coverage))
+        assertNotNull(router.candidate(goal,page,JSONObject().put("lastSelectedArea","Another free event")))
+        val drawer=screen("Düzenli Görevler","Mücadele Görevleri","Hepsini Al")
+        drawer.getJSONArray("nodes").getJSONObject(0).put("rewardTabState","selected")
+        drawer.getJSONArray("nodes").getJSONObject(2).put("rewardButtonTone","gray")
+        val known=JSONObject().put("lastSelectedArea","Free event")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Free event","pending"))))
+        router.defer(JSONObject().put("id","ocr.1"),drawer,known)
+        assertFalse(router.needsCatalogReturn(goal,drawer,known))
+    }
     @Test fun auditedFullPageReturnsToItsKnownSidebarOnceWithoutAnotherCloudDecision() {
         val router=LocalRewardNavigation();val page=screen("Kayan Yıldız Tırmanışı","En Yüksek Puan")
         val coverage=JSONObject().put("lastSelectedArea","Kayan Yıldız Tırmanışı")

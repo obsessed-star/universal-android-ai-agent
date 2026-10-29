@@ -379,6 +379,7 @@ object AgentController {
                             action.put("arguments",args.toString())
                         }
                         if((visualTarget!=null && !visualCoordinate) || (!consistent && !visualCoordinate)) {
+                            if(localRoute!=null) localNavigation.defer(localRoute,screen,memory.rewardCoverage.context())
                             needsVisualRecovery=true
                             if(visualTarget!=null) executor.recoveryCellGuides=true
                             if(visualTarget!=null && visualPoint!=null) {

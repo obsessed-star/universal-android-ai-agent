@@ -7,6 +7,12 @@ import org.json.JSONObject
 class LocalRewardNavigation {
     private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {node.optString("text")}
     private val attempted=linkedSetOf<String>()
+    private val deferred=linkedSetOf<String>()
+    fun defer(args:JSONObject,screen:JSONObject,coverage:JSONObject) {
+        val nodes=screen.optJSONArray("nodes") ?: return
+        val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
+        deferred.add(identity(node,screen,coverage))
+    }
     private val catalogReturns=linkedSetOf<String>()
     private val resolvedReturns=linkedSetOf<String>()
     fun needsResolvedAreaReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
@@ -109,7 +115,7 @@ class LocalRewardNavigation {
             (tasks || enter) && b!=null && (edge==null || b.getInt(0)>edge+screen.optInt("width")*.02) &&
                 n.optBoolean("enabled",true) && !n.optBoolean("selected") && !n.optBoolean("checked") && n.optString("rewardTabState")!="selected" &&
                 !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
-                n.optString("id").isNotBlank() && identity(n,screen,coverage) !in attempted &&
+                n.optString("id").isNotBlank() && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null
         }
         // Multiple inner tabs/routes need a planner, never choose one arbitrarily.
@@ -122,7 +128,7 @@ class LocalRewardNavigation {
         val current=menu.firstOrNull {fold(catalogCaption(it))==fold(selected)}
         if(menu.isNotEmpty()) {
             if(current!=null && status(selected)=="pending") return null
-            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted &&
+            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
@@ -130,7 +136,7 @@ class LocalRewardNavigation {
             val candidates=nodes.filter {n->fold(n.optString("text"))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(n.getString("text"))=="pending" &&
-                identity(n,screen,coverage) !in attempted && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
+                identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             if(candidates.size==1) return JSONObject().put("id",candidates.single().getString("id"))
         }
         return null
