@@ -23,7 +23,8 @@ class RewardPanelLayoutTest {
         assertTrue(choices.contains("tap|bulk"));assertTrue(choices.contains("press_back"))
     }
     @Test fun catalogAreaEnumsStayNullableInFlatStrictSchema() {
-        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Observed full event title","pending"))))))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",JSONObject().put("lastSelectedArea","Observed full event title")
+            .put("areas",JSONArray().put(JSONArray(listOf("game","Observed full event title","pending"))))))
         val tools=JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()})
         val prepared=RewardDecisionTools.prepare(tools,JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
         val area=RewardChoiceProtocol.argumentFields(prepared).getJSONObject("area")

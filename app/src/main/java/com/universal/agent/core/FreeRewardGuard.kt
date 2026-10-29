@@ -85,6 +85,8 @@ object FreeRewardGuard {
         if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null
         restrictedScene(goal,screen)?.let {return it}
         if(name=="swipe") {
+            if(PromotionDismissal.announcement(screen.getJSONArray("nodes"),screen.optInt("width"),screen.optInt("height")))
+                return "Dismiss the foreground announcement before swiping background menus."
             for((x,y) in listOf("x" to "y","endX" to "endY"))
                 rejection(goal,"tap",JSONObject().put("x",args.optInt(x,-1)).put("y",args.optInt(y,-1)),screen)?.let {return it}
             return null
@@ -98,6 +100,15 @@ object FreeRewardGuard {
             if(name=="tap" && args.optString("id").isNotBlank() && args.optString("id") in allowedIds &&
                 !args.has("x") && !args.has("y")) return null
             return "An invitation/reply dialog is in front. Use only offered fresh decline/reason/close controls. Send requires explicit goal authorization for the selected leaving-soon canned reason; never accept, send other replies or touch background controls."
+        }
+        if(PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height"))) {
+            val close=PromotionDismissal.candidate(screen)?.optString("id")
+            val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==close}
+            val b=target?.optJSONArray("bounds")
+            if(name=="tap" && close!=null && (args.optString("id")==close ||
+                (args.optString("id").isBlank() && b!=null && args.optInt("x",-1) in b.getInt(0)..b.getInt(2) &&
+                    args.optInt("y",-1) in b.getInt(1)..b.getInt(3)))) return null
+            return "A foreground announcement covers the menus. Only its current local X or Back may dismiss it; Go and background entries are unavailable."
         }
         val targets=if(name=="tap_sequence") {
             val ids=args.optJSONArray("ids") ?: return null

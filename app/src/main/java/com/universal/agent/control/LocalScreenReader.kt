@@ -25,6 +25,7 @@ class LocalScreenReader {
             RewardPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             ReplyClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             ReplyReasonPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if(continuation.isActive) continuation.resume(rows)
         }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }
             .addOnCompleteListener { bitmap.recycle() }

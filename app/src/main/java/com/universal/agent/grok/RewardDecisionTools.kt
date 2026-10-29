@@ -24,6 +24,8 @@ object RewardDecisionTools {
         val blockedIds=(0 until blocked.length()).map {blocked.getString(it)}.toSet()
         val blockedLabels=linkedSetOf<String>()
         val nodes=screen?.optJSONArray("nodes") ?: JSONArray()
+        val promotion=screen!=null && screen.optString("package")=="com.mobile.legends" &&
+            com.universal.agent.core.PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height"))
         val actualNodeIds=(0 until nodes.length()).map {nodes.getJSONObject(it).optString("id")}.toSet()
         val panel=screen?.let {com.universal.agent.core.RewardPanelLayout.bounds(it)}
         val grayTaskPanel=panel!=null && screen?.optString("package")=="com.mobile.legends" &&
@@ -88,6 +90,7 @@ object RewardDecisionTools {
             if(name=="finish_task" && pendingAreas) continue
             if(grayTaskPanel && name=="inspect_target") continue
             if(name=="audit_reward_area" && screen!=null && com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(screen)) continue
+            if(name=="audit_reward_area" && promotion) continue
             val selectable=when(name) {
                 "tap" -> ids.filter {it !in blockedIds && it !in selectedMenuIds && it !in requirementIds}
                 "inspect_target" -> ids.filter {it in actualNodeIds && it !in menuIds && it !in menuVisualIds}
@@ -122,8 +125,10 @@ object RewardDecisionTools {
                     (0 until areas.length()).all {areas.getJSONArray(it).optString(2) in setOf("exhausted","conditional")} &&
                     (0 until lists.length()).all {lists.getJSONObject(it).optBoolean("endObserved")}
                 val alreadyAudited=coverage?.optBoolean("currentAreaAlreadyAudited")==true
+                val rootClosureOnly=areas.length()>0 && selected.isBlank()
+                if(rootClosureOnly && (!canClose || coverage?.optBoolean("catalogAudited")==true)) continue
                 if(alreadyAudited && (!canClose || coverage?.optBoolean("catalogAudited")==true)) continue
-                val statuses=if(alreadyAudited) mutableListOf() else mutableListOf("exhausted","conditional","blocked")
+                val statuses=if(alreadyAudited || rootClosureOnly) mutableListOf() else mutableListOf("exhausted","conditional","blocked")
                 if(areas.length()==0) statuses.add(0,"pending")
                 if(canClose) statuses.add("catalog")
                 fields.getJSONObject("status").put("enum",JSONArray(statuses))

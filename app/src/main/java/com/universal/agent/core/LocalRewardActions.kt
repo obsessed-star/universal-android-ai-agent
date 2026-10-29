@@ -12,6 +12,7 @@ class LocalRewardActions {
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
         RewardReceiptDismissal.candidate(screen)?.let {return it}
         if(identity(screen) in attempted || attempted.size>=48) return null
+        PromotionDismissal.candidate(screen)?.let {return it}
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
@@ -49,11 +50,14 @@ class LocalRewardActions {
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
     fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject) {
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&
-            (isBulkTarget(name,args,screen) || ExitConfirmationDismissal.candidate(screen)?.optString("id")==args.optString("id"))) markAttempt(screen)
+            (isBulkTarget(name,args,screen) || PromotionDismissal.candidate(screen)?.optString("id")==args.optString("id") ||
+                ExitConfirmationDismissal.candidate(screen)?.optString("id")==args.optString("id"))) markAttempt(screen)
     }
     private fun identity(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: JSONArray()
         val labels=(0 until nodes.length()).map {label(nodes.getJSONObject(it))}
+        if((0 until nodes.length()).any {nodes.getJSONObject(it).optString("id")=="shape.promotion-close"})
+            return screen.optString("package")+"/"+screen.optInt("windowId")+"/promotion"
         // OCR jitter in artwork, timers and task descriptions must not re-arm a bulk tap.
         // One shortcut per app/window/panel caption is deliberately conservative: another
         // event with the same caption goes back to the planner with its current image.

@@ -11,6 +11,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardDecisionToolsTest {
+    @Test fun rootCategoriesCannotBeAuditedBeforeTheyAreActuallyVisited() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Shop","pending"))))
+        val page=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        val pending=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until pending.length()).any {pending.getJSONObject(it).getString("name")=="audit_reward_area"})
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"conditional")
+        val closed=definition(RewardDecisionTools.prepare(tools(),input(page)),"audit_reward_area")
+        assertEquals("[\"catalog\"]",closed.getJSONObject("parameters").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString())
+    }
     @Test fun completedFrontierOffersOnlyCatalogClosureAndNeverRepeatsAnAreaAudit() {
         val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","conditional"))))
             .put("lastSelectedArea","Event").put("currentAreaAlreadyAudited",true)
@@ -95,6 +104,7 @@ class RewardDecisionToolsTest {
     }
     @Test fun catalogClosureIsNotOfferedUntilKnownAreasAndMenuEndsAreResolved() {
         val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+            .put("lastSelectedArea","Event")
             .put("menuLists",JSONArray().put(JSONObject().put("endObserved",false)))
         val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
         fun statuses()=definition(RewardDecisionTools.prepare(tools(),input(s)),"audit_reward_area")

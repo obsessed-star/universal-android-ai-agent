@@ -92,6 +92,7 @@ class LocalRewardNavigation {
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
+        if(PromotionDismissal.announcement(array,screen.optInt("width"),screen.optInt("height"))) return null
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         if(nodes.any {Regex("emin misiniz|onayla|confirm|satın al|purchase|tebrikler",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val menu=RewardMenuCatalog.entries(screen)
