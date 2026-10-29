@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.45 — İzinli davet yanıtı ve denetim döngüsü düzeltmesi (29 Ekim 2026)
+
+Gelen daveti reddetme, izin verilen “Üzgünüm, çıkmak üzereyim.” kutusunu seçme ve Gönder ile kapatma zinciri telefonda **0 bulut isteğiyle doğrulandı**. Gönder yalnızca görevde bu hazır yanıta açık izin varsa ve kutu güncel görüntüde seçiliyse kullanılabilir.
+
+Etkinlik adı görev çekmecesinde korunur; gri toplu alma panelinde gereksiz ödül simgesi incelemeleri sınırlandırılır. Güncel araçlarda sunulmayan kimlikler model girdisinden çıkarılır. Denetlenmiş alanın aynı ekranda tekrar denetlenmesi ve boş oyun yüzeyinin kanıt sayılması engellenir. **353 JVM testi, derleme ve lint geçti. Tüm ödülleri tek komutla toplama henüz doğrulanmadı; diğer oyun testleri başlamadı.** [Canlı sonuçlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
 ## 0.2.15-dev.44 — Gözlenen ret kutusu ve daha dar ödül denetimleri (29 Ekim 2026)
 
 Kullanıcının izin verdiği “Üzgünüm, çıkmak üzereyim.” seçeneğinde metne değil, güncel görüntüde bulunan kutuya dokunur; yanan işareti tekrar kapatmaz. **Telefonda 0 bulut isteğiyle kutunun seçildiği doğrulandı.** Sonraki deneysel derlemede, kullanıcı açıkça izin verirse yalnızca bu hazır yanıtın Gönder adımı da desteklenir; 29 Ekim 11:54 canlı testinde tüm ret zinciri 0 bulut isteğiyle tamamlandı. Bu ekleme aşağıdaki ilk dev.44 APK dosyasında bulunmaz.

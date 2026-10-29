@@ -9,8 +9,8 @@ android {
         applicationId = "com.universal.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 60
-        versionName = "0.2.15-dev.44"
+        versionCode = 61
+        versionName = "0.2.15-dev.45"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
