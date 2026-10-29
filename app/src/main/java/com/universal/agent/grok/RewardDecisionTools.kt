@@ -37,7 +37,7 @@ object RewardDecisionTools {
             val n=nodes.getJSONObject(i);val id=n.optString("id")
             if(id.isBlank() || n.optBoolean("password") || n.optBoolean("editable")) continue
             if(id in blockedIds) n.optString("text").trim().takeIf {it.isNotBlank()}?.let {blockedLabels.add(it.lowercase(java.util.Locale.ROOT))}
-            if((n.optString("text")+n.optString("description")).isNotBlank()) evidence.add(id)
+            if(com.universal.agent.core.RewardCoverage.contentEvidence(n)) evidence.add(id)
             val b=n.optJSONArray("bounds")
             if(panel!=null && n.optString("source")=="ocr") {
                 val text=n.optString("text")
@@ -121,8 +121,9 @@ object RewardDecisionTools {
                 val canClose=areas.length()>0 && coverage?.optBoolean("overflow")!=true &&
                     (0 until areas.length()).all {areas.getJSONArray(it).optString(2) in setOf("exhausted","conditional")} &&
                     (0 until lists.length()).all {lists.getJSONObject(it).optBoolean("endObserved")}
-                if(coverage?.optBoolean("currentAreaAlreadyAudited")==true && !canClose) continue
-                val statuses=mutableListOf("exhausted","conditional","blocked")
+                val alreadyAudited=coverage?.optBoolean("currentAreaAlreadyAudited")==true
+                if(alreadyAudited && (!canClose || coverage?.optBoolean("catalogAudited")==true)) continue
+                val statuses=if(alreadyAudited) mutableListOf() else mutableListOf("exhausted","conditional","blocked")
                 if(areas.length()==0) statuses.add(0,"pending")
                 if(canClose) statuses.add("catalog")
                 fields.getJSONObject("status").put("enum",JSONArray(statuses))

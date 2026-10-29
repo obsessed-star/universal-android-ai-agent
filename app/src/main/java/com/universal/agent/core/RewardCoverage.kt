@@ -170,7 +170,7 @@ class RewardCoverage {
                 .singleOrNull {it.optString("text").trim()==known || it.optString("description").trim()==known}}
             require(node!=null && !node.optBoolean("password") && !node.optBoolean("editable")) {"Coverage evidence must identify a fresh visible row"}
             val text=(node!!.optString("text")+" "+node.optString("description")).trim()
-            require(text.isNotBlank() && text!="[gizli alan]") {"Coverage needs observed labels"}
+            require(contentEvidence(node)) {"Coverage needs actual content; a game surface or punctuation is not evidence"}
             evidenceText.put(text.take(160))
             val bounds=node.optJSONArray("bounds")
             val panel=RewardPanelLayout.bounds(screen)
@@ -233,6 +233,12 @@ class RewardCoverage {
         .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
+        fun contentEvidence(node:JSONObject):Boolean {
+            val text=node.optString("text").ifBlank {node.optString("description")}.trim()
+            return !node.optBoolean("password") && !node.optBoolean("editable") &&
+                text!="[gizli alan]" && text.count {it.isLetterOrDigit()}>=2 &&
+                text.lowercase(Locale.ROOT) !in setOf("game view","gameview","surfaceview","unitysurfaceview")
+        }
         private val taskCategory=Regex("(?:görevler|quests?|missions?|tasks)",RegexOption.IGNORE_CASE)
         private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|üyelik|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
     }

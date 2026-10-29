@@ -9,6 +9,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun gameSurfaceAndPunctuationCannotProveEligibilityOrCompletion() {
+        val ledger=RewardCoverage();val page=screen("Görevler","Game view",")")
+        ledger.observe(page)
+        for(id in listOf("row1","row2")) assertThrows(IllegalArgumentException::class.java) {
+            ledger.audit(audit("Görevler","conditional").put("evidence_ids",JSONArray().put(id)),page)
+        }
+        assertEquals("pending",ledger.context().getJSONArray("areas").getJSONArray(0).getString(2))
+    }
     @Test fun taskDrawerAssessmentCannotResolveItsParentMilestoneTrack() {
         val ledger=RewardCoverage();val root=screen("Etkinlikler","Named Event")
         ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Named Event"),root)

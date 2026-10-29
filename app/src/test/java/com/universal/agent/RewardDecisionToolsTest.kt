@@ -11,6 +11,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardDecisionToolsTest {
+    @Test fun completedFrontierOffersOnlyCatalogClosureAndNeverRepeatsAnAreaAudit() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","conditional"))))
+            .put("lastSelectedArea","Event").put("currentAreaAlreadyAudited",true)
+        val page=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        val prepared=RewardDecisionTools.prepare(tools(),input(page))
+        val statuses=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("status").getJSONArray("enum")
+        assertEquals("[\"catalog\"]",statuses.toString())
+        assertThrows(IllegalArgumentException::class.java) {RewardDecisionTools.validateSelection(prepared,"audit_reward_area",
+            progress().put("area","Event").put("status","conditional").put("evidence_ids",JSONArray().put("fresh")))}
+        coverage.put("catalogAudited",true)
+        val next=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until next.length()).any {next.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
+    @Test fun emptyGameSurfaceAndPunctuationCannotOfferCoverageAudit() {
+        val page=JSONObject().put("package","game").put("nodes",JSONArray()
+            .put(JSONObject().put("id","surface").put("description","Game view"))
+            .put(JSONObject().put("id","noise").put("text",")")))
+        val prepared=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until prepared.length()).any {prepared.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
     @Test fun incompleteFinishCannotAbandonOtherKnownPendingAreas() {
         val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
         val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
