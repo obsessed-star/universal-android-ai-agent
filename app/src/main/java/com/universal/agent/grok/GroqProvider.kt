@@ -24,6 +24,8 @@ class GroqProvider(
     private val visionModel:String?=null,
     fallbackKeys:List<String> = emptyList()
 ) : AiProvider {
+    private var quotaWaitObserver:suspend ()->Boolean = {false}
+    override fun setQuotaWaitObserver(observer:suspend ()->Boolean) {quotaWaitObserver=observer}
     internal var perceptionReasoning="none"
         set(value) {require(value in setOf("none","low"));field=value}
     @Volatile private var active: Call? = null
@@ -56,7 +58,8 @@ class GroqProvider(
         lastQuotaModel=requestModel
         val wait=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
         if(wait>=10_000) switchToBetterKey(requestModel,estimated,output)
-        GroqRateBudget.awaitTurn(quotaBucket(requestModel),estimated,onWait,output)
+        val duration=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
+        if(duration>0) {onWait((duration+999)/1000);QuotaWait.await(duration,quotaWaitObserver)}
     }
     override suspend fun tryAlternateQuotaKey():Boolean {
         return switchToBetterKey(lastQuotaModel,nextEstimates[lastQuotaModel] ?: 4000L,nextOutputEstimates[lastQuotaModel] ?: 1000L)
@@ -79,7 +82,7 @@ class GroqProvider(
     }
     override suspend fun awaitReady(visual:Boolean) {
         val duration=readyWaitMillis(visual)
-        if(duration>0) {onWait((duration+999)/1000);delay(duration)}
+        if(duration>0) {onWait((duration+999)/1000);QuotaWait.await(duration,quotaWaitObserver)}
     }
     override fun cancel() { active?.cancel() }
     internal suspend fun inspectImage(input:JSONArray):JSONObject {

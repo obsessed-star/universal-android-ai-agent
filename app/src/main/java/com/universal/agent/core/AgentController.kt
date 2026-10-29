@@ -78,6 +78,11 @@ object AgentController {
                     val localRewards=LocalRewardActions()
                     val localNavigation=LocalRewardNavigation()
                     val interruptions=GameInterruptionDismissal()
+                    val quotaObserver:suspend ()->Boolean = {
+                        val fresh=awaitTaskScreen(service)
+                        interruptions.candidate(command,fresh)
+                    }
+                    grok.setQuotaWaitObserver(quotaObserver)
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -149,7 +154,11 @@ object AgentController {
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
                             check(quotaWait<remainingTime) {"Groq kota beklemesi ${(quotaWait+999)/1000} saniye; bu görevde kalan süreden uzun. Görev tamamlanmadı; sonuçlar korunuyor."}
-                            grok.awaitReady(pendingVisual)
+                            try {grok.awaitReady(pendingVisual)}
+                            catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
+                                AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                                return@repeat
+                            }
                             if(quotaWait>0) screen=awaitTaskScreen(service)
                         }
                         rejectRestrictedScreen(executor,screen,command)
@@ -215,6 +224,10 @@ object AgentController {
                             check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                             grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
                         }
+                        catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
+                            AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                            return@repeat
+                        }
                         catch(e:com.universal.agent.grok.GroqRateLimitException) {
                             val quotaLabel=if(e.quotaKind=="TPD") "Groq günlük token kotası (TPD)" else if(e.quotaKind=="RPD") "Groq günlük istek kotası (RPD)" else "Groq hız/kota sınırı"
                             if(grok.tryAlternateQuotaKey()) {
@@ -230,7 +243,10 @@ object AgentController {
                             }
                             check(rateLimitRecoveries++ < 2) { "Groq hız sınırı iki beklemeye rağmen sürüyor; görev tamamlanmadı" }
                             AgentState.log("$quotaLabel • İlerleme korunuyor; ${(e.retryAfterMillis+999)/1000} saniye bekleniyor (${rateLimitRecoveries}/2). Durdur ile iptal edebilirsin.")
-                            delay(e.retryAfterMillis)
+                            try {com.universal.agent.grok.QuotaWait.await(e.retryAfterMillis,quotaObserver)}
+                            catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
+                                AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                            }
                             // No tool call was returned or executed. Re-observe before the next decision.
                             return@repeat
                         }
