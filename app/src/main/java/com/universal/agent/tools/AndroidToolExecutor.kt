@@ -28,6 +28,8 @@ import java.security.MessageDigest
 class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
+    private var inspectionAnchor:com.universal.agent.control.InspectionAnchor?=null
+    fun bindInspection(screen:JSONObject,id:String) {inspectionAnchor=com.universal.agent.control.InspectionAnchor.bind(screen,id)}
     var recoveryCellGuides = false
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
         private set
@@ -42,6 +44,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     }
     private fun launch(intent: Intent) { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        val inspection=if(name=="inspect_target") inspectionAnchor.also {inspectionAnchor=null} else null
         try {
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
@@ -121,7 +124,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     if(navigation!=null) result.put("navigationCorner",args.getString("corner"))
                     if(requestedFocus.isNotBlank() || navigation!=null) {
                         val rectangle=if(navigation!=null) navigation else {
-                        val anchor=com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
+                        val anchor=(if(inspection!=null) inspection.resolve(screen) else com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus))
+                            ?: error("Yakın inceleme için benzersiz güncel etiket ve konum gerekli")
                         check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
                         val b=anchor.getJSONArray("bounds")
                         val radius=maxOf(256,(b.getInt(3)-b.getInt(1))*8).coerceAtMost(512)

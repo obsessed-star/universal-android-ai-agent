@@ -438,6 +438,7 @@ object AgentController {
                             return@repeat
                         }
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
+                        if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
                         val result = executor.execute(name, args)
                         if(visualTarget!=null) result.put("visualTarget",visualTarget).put("targetLabel","[inferred visual] "+visualTarget.getString("label").take(100))
                         result.put("sourcePackage", screen.getString("package"))
