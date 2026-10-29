@@ -52,8 +52,9 @@ class LocalRewardNavigation {
     fun markCatalogReturned(screen:JSONObject,coverage:JSONObject=JSONObject()) {catalogReturns.add(returnKey(screen,coverage))}
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
+    private fun taskCaption(s:String)=fold(s).replace(Regex("^[a-z0-9]\\s+(?=(?:gorevler|tasks|quests|missions)$)"),"")
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
-        val caption=fold(catalogCaption(node))
+        val caption=taskCaption(catalogCaption(node))
         val route=if(listOf("gorevler","tasks","quests","missions").any {oneOcrError(caption,it)}) "@tasks" else caption
         val area=if(caption in rootMenus) "@root" else fold(coverage.optString("lastSelectedArea"))
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+area+"/"+route
@@ -72,16 +73,18 @@ class LocalRewardNavigation {
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
-        if(nodes.any {Regex("emin misiniz|onayla|confirm|satın al|purchase|ödül ön.?izle|reward preview|tebrikler",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
+        if(nodes.any {Regex("emin misiniz|onayla|confirm|satın al|purchase|tebrikler",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val menu=RewardMenuCatalog.entries(screen)
+        if(menu.size<3 && nodes.any {Regex("ödül ön.?izle|reward preview",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val edge=menu.maxOfOrNull {it.getJSONArray("bounds").getInt(2)}
         val selected=coverage.optString("lastSelectedArea")
         val routes=nodes.filter {n->
-            val text=fold(n.optString("text"));val b=n.optJSONArray("bounds")
+            val text=taskCaption(n.optString("text"));val b=n.optJSONArray("bounds")
             val tasks=text in setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks") || text in com.universal.agent.control.RewardPixels.taskTabs ||
                 (menu.size>=3 && text.length>=5 && listOf("gorevler","tasks","quests","missions").any {oneOcrError(text,it)})
             val enter=text in setOf("git","go","enter") && selected.isNotBlank() &&
-                (fold(selected).contains("ucretsiz") || fold(selected).contains("free"))
+                (fold(selected).contains("ucretsiz") || fold(selected).contains("free") ||
+                    (pkg=="com.mobile.legends" && menu.size>=3 && OcrCaptionIdentity.similar(selected,"Kayan Yıldız Tırmanışı")))
             (tasks || enter) && b!=null && (edge==null || b.getInt(0)>edge+screen.optInt("width")*.02) &&
                 n.optBoolean("enabled",true) && !n.optBoolean("selected") && !n.optBoolean("checked") && n.optString("rewardTabState")!="selected" &&
                 !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&

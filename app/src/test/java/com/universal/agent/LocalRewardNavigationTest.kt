@@ -20,6 +20,23 @@ class LocalRewardNavigationTest {
         assertNotNull(router.candidate(goal,s,JSONObject().put("lastSelectedArea","Free event B")))
         assertNull(router.candidate(goal,screen("Claim"),c))
     }
+    @Test fun iconGlyphJoinedToTasksCaptionDoesNotCreateAnotherRoute() {
+        val router=LocalRewardNavigation();val s=screen("F Görevler");val coverage=JSONObject().put("lastSelectedArea","Event")
+        val action=router.candidate(goal,s,coverage)!!;router.record("tap",action,s,coverage)
+        s.getJSONArray("nodes").getJSONObject(0).put("text","Görevler")
+        assertNull(router.candidate(goal,s,coverage))
+    }
+    @Test fun observedMlbbEventCatalogPreviewCanEnterItsKnownNonSpendingOverview() {
+        val s=screen("Git","Ödül Ön İzlemesi")
+        repeat(3) {i->s.getJSONArray("nodes").put(JSONObject().put("id","menu.$i").put("source","ocr").put("ocrLineCount",2)
+            .put("text","Event $i rewards").put("bounds",JSONArray(listOf(100,150+i*240,300,210+i*240))))}
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yildız Tırmanışı")
+        assertNotEquals("ocr.0",LocalRewardNavigation().candidate(goal,s,coverage)?.optString("id"))
+        s.put("package","com.mobile.legends")
+        assertEquals("ocr.0",LocalRewardNavigation().candidate(goal,s,coverage)!!.getString("id"))
+        s.getJSONArray("nodes").put(JSONObject().put("id","paid").put("text","Yükleme Yap"))
+        assertNull(LocalRewardNavigation().candidate(goal,s,coverage))
+    }
     @Test fun ambiguousOrPaidOrInvitationRoutesAreNotAutomatic() {
         val c=JSONObject().put("lastSelectedArea","Free event")
         assertNull(LocalRewardNavigation().candidate(goal,screen("Tasks","Go"),c))

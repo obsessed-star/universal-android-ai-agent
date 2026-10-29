@@ -7,6 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardPanelDismissalTest {
+    @Test fun actualNanaDrawerAndReturnedOverviewMeetTheClosureContract() {
+        fun fixture(name:String)=JSONObject(javaClass.getResource("/reward-panel/$name.json")!!.readText().removePrefix("\uFEFF"))
+        val before=fixture("nana-drawer-before");val after=fixture("nana-overview-after")
+        assertFalse(RewardPanelDismissal.verifiedClosed(before,before))
+        assertTrue(RewardPanelDismissal.verifiedClosed(before,after))
+    }
     private val goal="Bütün ücretsiz günlük ödülleri topla"
     private fun node(id:String,text:String,l:Int,t:Int,r:Int,b:Int)=JSONObject().put("id",id).put("text",text)
         .put("source","ocr").put("bounds",JSONArray(listOf(l,t,r,b)))

@@ -55,7 +55,7 @@ object RewardPanelDismissal {
         fun caption(n:JSONObject)=java.text.Normalizer.normalize(n.optString("text").lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
         val tasks=fresh.filter {n->val b=n.optJSONArray("bounds")
-            caption(n) in setOf("gorevler","gorevley","tasks","quests","missions") && b!=null &&
+            caption(n).matches(Regex("(?:[a-z0-9]\\s+)?(?:gorevler|gorevley|tasks|quests|missions)")) && b!=null &&
                 b.getInt(0)>panel.getInt(0) && b.getInt(1)>h*.6 && b.getInt(2)-b.getInt(0)<w*.2}
         if(tasks.size!=1) return false
         val old=before.getJSONArray("nodes")
