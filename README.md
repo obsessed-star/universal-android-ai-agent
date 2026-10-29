@@ -2,7 +2,7 @@
 
 ## 0.2.15-dev.44 — Gözlenen ret kutusu ve daha dar ödül denetimleri (29 Ekim 2026)
 
-Kullanıcının izin verdiği “Üzgünüm, çıkmak üzereyim.” seçeneğinde metne değil, güncel görüntüde bulunan kutuya dokunur; yanan işareti tekrar kapatmaz. **Telefonda 0 bulut isteğiyle kutunun seçildiği doğrulandı.** Gönder işlemi izin kapsamına eklenmedi; kapanmayan ret formu tam taramayı engelleyebiliyor.
+Kullanıcının izin verdiği “Üzgünüm, çıkmak üzereyim.” seçeneğinde metne değil, güncel görüntüde bulunan kutuya dokunur; yanan işareti tekrar kapatmaz. **Telefonda 0 bulut isteğiyle kutunun seçildiği doğrulandı.** Sonraki deneysel derlemede, kullanıcı açıkça izin verirse yalnızca bu hazır yanıtın Gönder adımı da desteklenir; 29 Ekim 11:54 canlı testinde tüm ret zinciri 0 bulut isteğiyle tamamlandı. Bu ekleme aşağıdaki ilk dev.44 APK dosyasında bulunmaz.
 
 Güncel alan/kanıt bağlama, OCR kimliği değişen dokunuşların gezinme hafızası ve aynı alanda tekrarlanan salt okunur denetimleri sınırlama eklendi. 333 JVM testi, derleme ve lint geçti. Bir otomatik çalışmada 3 Kayan Yıldız Mücadele Bileti alındı. **Bütün ödülleri tek komutla toplama kabul testi tamamlanmadı; diğer oyunlara henüz geçilmedi.** [Canlı sonuçlar ve sınırlar](REWARD_COVERAGE_LIVE_OCT29.md).
 
@@ -278,3 +278,4 @@ Bu APK debug imzalıdır. Üretim için Android Studio **Generate Signed Bundle 
 - [Görüntü girdisi](https://docs.x.ai/developers/model-capabilities/images/understanding)
 - [Android AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
 - Kabul testlerinin gerçek sonuçları: [TEST_RESULTS.md](TEST_RESULTS.md).
+

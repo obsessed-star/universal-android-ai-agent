@@ -22,6 +22,31 @@ Early runs stopped after two invalid audit responses. The bound-evidence run pas
 
 ## Invitation scope
 
-The user authorized declining match invitations and selecting the exact canned reason “Üzgünüm, çıkmak üzereyim.” Sending the reply is not part of this implementation. Live investigation established that caption taps did not select the checkbox, whereas the box itself did. The local detector now checks the aligned checkbox column against four observed standard reason captions; it records visual tone without inventing native enabled/checked state.
+The user authorized declining match invitations and selecting the exact canned reason “Üzgünüm, çıkmak üzereyim.” Sending the reply was initially excluded and later explicitly authorized for this exact canned reason. Live investigation established that caption taps did not select the checkbox, whereas the box itself did. The local detector now checks the aligned checkbox column against four observed standard reason captions; it records visual tone without inventing native enabled/checked state.
 
-At 04:32, an autonomous zero-request debug run tapped the observed checkbox. A fresh read-only check returned `reasonCheckboxTone=selected`, and the screenshot independently showed the illuminated check. The cumulative cloud counter remained **1676 → 1676**. The test stopped at the intentional zero-request boundary after one ineffective Back; this verifies checkbox selection, not dismissal or whole-game collection. Sending the canned reason requires the pending explicit user authorization. No canned reply was sent.
+At 04:32, an autonomous zero-request debug run tapped the observed checkbox. A fresh read-only check returned `reasonCheckboxTone=selected`, and the screenshot independently showed the illuminated check. The cumulative cloud counter remained **1676 → 1676**. The test stopped at the intentional zero-request boundary after one ineffective Back; this verifies checkbox selection, not dismissal or whole-game collection.
+
+The user subsequently explicitly authorized sending this canned reason. The branch now offers its fresh Gönder target only in MLBB, after the local checkbox detector observes the selected leaving-soon reason and the trusted task goal explicitly authorizes that exact canned reply. Other apps, unchecked/ambiguous/disabled controls, editable forms, and other replies remain blocked. At 11:54, a live zero-request run declined a new invitation, selected this reason, tapped Gönder, and verified the invitation had closed. The cumulative cloud counter remained 1778 → 1778. The run then stopped at its intentional zero-request boundary; this verifies the invitation chain, not full reward coverage.
+
+## Further traversal repairs after dev.44 packaging
+
+The current branch and installed experimental APK include changes after the originally distributed dev.44 APK:
+
+- Join overlapping OCR paragraph boxes and detached first-line fragments before catalog discovery. In a fresh 16-frame device sample, the Nana event title remained one complete paragraph in every frame; transition-frame catalog stability is still an open issue.
+- Preserve the named parent event when its inner Görevler route opens. Use the catalog's canonical caption in local routing, and remember navigation after recording its destination.
+- Require task-pane swipes to stay inside the observed drawer. Do not offer bare task counters as receiving controls.
+- In an observed MLBB gray collect-all task pane, offer tab/close navigation instead of inferred receiving icons and repeated reward-icon inspection.
+- Offer inspect_target only for actual current OCR/native rows, never a model-only visual target ID. An older test incorrectly expected model-only IDs to be offered despite the executor being unable to focus them; that regression now tests the real contract.
+- Recognize return to a full-page event through a reappearing lower-right Tasks entry plus two unchanged background captions, without requiring a sidebar that the page does not have.
+
+343 JVM tests, assembleDebug and lintDebug passed for this experimental build. Prior live runs still ended incomplete on schema failures, gray-panel inspection loops and failed focused perception. No new full-coverage or overall speed claim follows from these checks.
+
+## Explicitly authorized Nana redemption
+
+The user separately approved spending exactly 600 anniversary coins for Nana Düşler Ressamı. A price tap opened the quantity-one confirmation; a later fresh store observation showed the skin marked Alındı and balance 20 (previously 620). The final confirmation action was not captured in this continuation, so attribution is unresolved. This is an observed owned-item result with user-approved expenditure, not evidence of autonomous free-reward collection. A guarded repeat attempt aborted because the 620/600 prerequisites no longer existed. No second redemption was attempted.
+
+
+## Repeated audits on a resolved frontier
+
+A subsequent live run repeatedly submitted conditional assessments while the only known area was already conditional. The planner restriction had allowed repeated area assessments whenever catalog closure was possible. The branch now offers only catalog in that state, then removes the audit tool after closure until navigation changes the assessment context. Both offered enums and local argument validation enforce this. Bare Game view/surface descriptions and punctuation are excluded from offered and executor-validated evidence. 353 JVM tests, assembleDebug and lintDebug passed; the verified experimental APK was installed and a new run started from the game home screen. This is not a full-coverage result.
+
