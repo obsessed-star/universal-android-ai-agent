@@ -107,6 +107,7 @@ object AgentController {
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
                         memory.observe(screen)
+                        if(navigationCorner=="left_edge" && RewardMenuCatalog.entries(screen).size<3) navigationCorner=null
                         if(memory.rewardCoverage.needsOuterCatalog() && RewardMenuCatalog.entries(screen).size>=3) {
                             navigationCorner="left_edge";needsVisualRecovery=true
                         }

@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun bareOcrProgressFractionsCannotBeClaimButtonsButNamedTabsRemainAvailable() {
+        for(label in listOf("0/25","O/25","1 / 1","18")) {
+            val s=screen(label);s.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
+            assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),s))
+            assertNull(FreeRewardGuard.rejection(goal,"inspect_target",JSONObject().put("id","target"),s))
+        }
+        val tab=screen("Hepsi (0/20)");tab.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),tab))
+    }
     @Test fun realMlbbChallengeButtonIsBlockedOutsideItsOcrGlyphBoxEvenWhenInferredAsBack() {
         val page=JSONObject(javaClass.getResource("/reward-policy/mlbb-star-challenge-overview.json")!!.readText())
         val nodes=page.getJSONArray("nodes")

@@ -134,7 +134,7 @@ object FreeRewardGuard {
         }
         if(targets.any {it.optString("rewardButtonTone")=="gray"})
             return "Current local pixels show a gray bulk-claim button. No tap executed; inspect other tabs/menus instead."
-        if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9]+(?:[.,][0-9]+)*"))})
+        if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))})
             return "A bare OCR tier/day/count number does not identify the reward ICON. No tap executed. Use inspect_target with this actual observed number, then select the actual icon from focused visual targets; do not tap its threshold/preview label."
         return if(targets.any {(it.optString("text")+" "+it.optString("description")).let {label->
                 spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
