@@ -32,6 +32,33 @@ class OcrTextBlocksTest {
         assertEquals("Anniversary free costume Win!",rows.getJSONObject(0).getString("text"))
         assertEquals("Claim",rows.getJSONObject(2).getString("text"))
     }
+    @Test fun liveSidebarFragmentsWithOverlappingOcrBoundsJoinBeforeCatalogDiscovery() {
+        val rows=OcrTextBlocks.rows(listOf(
+            listOf(OcrTextBlocks.Line("Nananin 10, Yl",268,549,428,584)),
+            listOf(OcrTextBlocks.Line("Dönümü Epik",275,577,450,600),OcrTextBlocks.Line("Kostümünü Ücretsiz",275,604,474,624)),
+            listOf(OcrTextBlocks.Line("Kazan!",270,631,338,646))))
+        assertEquals(1,rows.length())
+        assertEquals("Nananin 10, Yl Dönümü Epik Kostümünü Ücretsiz Kazan!",rows.getJSONObject(0).getString("text"))
+        assertEquals(4,rows.getJSONObject(0).getInt("ocrLineCount"))
+        assertEquals("[268,549,474,646]",rows.getJSONObject(0).getJSONArray("bounds").toString())
+    }
+    @Test fun overlappingDuplicateBoxesDoNotBecomeARepeatedTitle() {
+        val rows=OcrTextBlocks.rows(listOf(listOf(line("Same title",200)),listOf(line("Same title",201))))
+        assertEquals(2,rows.length())
+        assertTrue((0 until rows.length()).all {rows.getJSONObject(it).getInt("ocrLineCount")==1})
+    }
+    @Test fun detachedYearOnTheFirstLineStaysInTheObservedEventTitle() {
+        val rows=OcrTextBlocks.rows(listOf(
+            listOf(OcrTextBlocks.Line("10. Yl",366,552,427,578)),
+            listOf(OcrTextBlocks.Line("Nana'nin",269,555,360,578),OcrTextBlocks.Line("Dönümü Epik",269,580,450,602),
+                OcrTextBlocks.Line("Kostümünü Ucretsiz",269,604,474,625),OcrTextBlocks.Line("Kazan!",269,630,338,647)),
+            listOf(OcrTextBlocks.Line("Claim",500,552,560,578))))
+        assertEquals(2,rows.length())
+        val title=(0 until rows.length()).map {rows.getJSONObject(it)}.single {it.optInt("ocrLineCount")==4}
+        assertEquals("Nana'nin 10. Yl Dönümü Epik Kostümünü Ucretsiz Kazan!",title.getString("text"))
+        assertEquals("[269,552,474,647]",title.getJSONArray("bounds").toString())
+        assertTrue((0 until rows.length()).any {rows.getJSONObject(it).getString("text")=="Claim"})
+    }
     private fun screen():JSONObject {
         val blocks=(0..3).map {i->listOf(line("Event $i special",150+i*180),line("free rewards",175+i*180))}
         val nodes=OcrTextBlocks.rows(blocks+listOf(listOf(line("Claim All",900,800))))
