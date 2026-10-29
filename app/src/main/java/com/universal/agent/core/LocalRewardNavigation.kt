@@ -57,11 +57,14 @@ class LocalRewardNavigation {
         return JSONObject().put("x",(left+right)/2).put("endX",(left+right)/2).put("y",start).put("endY",end).put("milliseconds",350)
     }
     private fun window(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
-    private fun returnKey(screen:JSONObject,coverage:JSONObject)=window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))
+    private fun returnKey(screen:JSONObject,coverage:JSONObject)=window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))+
+        (RewardMemoryCard.identity(screen)?.let {"/memory:$it"} ?: "")
     fun needsCatalogReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
         if(!TaskMemory.requiresRewardCoverage(goal) || returnKey(screen,coverage) in catalogReturns ||
-            RewardPanelLayout.bounds(screen)==null || GameInterruptionDismissal.foregroundInvitation(screen) ||
+            GameInterruptionDismissal.foregroundInvitation(screen) ||
             FreeRewardGuard.restrictedScene(goal,screen)!=null) return false
+        if(RewardMemoryCard.foreground(screen)) return true
+        if(RewardPanelLayout.bounds(screen)==null) return false
         // Go/Enter can open the task drawer directly. Seeing that drawer already
         // counts as visiting its Tasks route; do not reopen it from the overview.
         attempted.add(window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))+"/@tasks")
@@ -92,7 +95,7 @@ class LocalRewardNavigation {
         return longer.indices.any {longer.removeRange(it,it+1)==shorter}
     }
     fun candidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
-        if(!TaskMemory.requiresRewardReceipt(goal) || attempted.size>=64 || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
+        if(!TaskMemory.requiresRewardReceipt(goal) || attempted.size>=64 || RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
             GameInterruptionDismissal.foregroundInvitation(screen)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null

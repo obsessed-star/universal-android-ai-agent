@@ -31,7 +31,7 @@ object RewardMenuCatalog {
     }
     fun entries(screen:JSONObject):List<JSONObject> {
         if(screen.optString("observationMode")!="on-device OCR") return emptyList()
-        if(RewardPanelLayout.bounds(screen)!=null) return emptyList()
+        if(RewardPanelLayout.bounds(screen)!=null || RewardMemoryCard.foreground(screen)) return emptyList()
         val w=screen.optInt("width");val h=screen.optInt("height")
         if(w<=0 || h<=0) return emptyList()
         val nodes=screen.getJSONArray("nodes")

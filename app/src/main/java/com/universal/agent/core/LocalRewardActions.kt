@@ -9,7 +9,7 @@ class LocalRewardActions {
     private val attempted=linkedSetOf<String>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
-        if(FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
+        if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen)) return null
         RewardReceiptDismissal.candidate(screen)?.let {return it}
         if(identity(screen) in attempted || attempted.size>=48) return null
         PromotionDismissal.candidate(screen)?.let {return it}
@@ -21,7 +21,7 @@ class LocalRewardActions {
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val labels=nodes.map {label(it)}
         if(labels.any {blocking.containsMatchIn(it)}) return null
-        if(labels.none {taskPanel.matches(it)}) return null
+        if(labels.none {taskPanel.matches(it)} && RewardPanelLayout.bounds(screen)==null) return null
         if(labels.none {value->fraction.findAll(value).any {m->
             val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
             current!=null && total!=null && total>0 && current==total
@@ -65,6 +65,7 @@ class LocalRewardActions {
             it.optBoolean("selected") || it.optString("rewardTabState")=="selected"
         }.map {label(it)}.filter {taskPanel.matches(it)}
         val panel=(selected.ifEmpty {labels.filter {taskPanel.matches(it)}}).sorted().joinToString("|")
+            .ifBlank {if(RewardPanelLayout.bounds(screen)!=null) "@headerless-tasks" else ""}
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+screen.optString("rewardAreaIdentity")+"/"+
             if(panel.isNotBlank()) "bulk/$panel" else "receipt"
     }

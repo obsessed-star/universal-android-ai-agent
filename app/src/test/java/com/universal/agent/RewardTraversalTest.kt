@@ -7,6 +7,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardTraversalTest {
+    @Test fun oneEventListCannotCloseTheUnseenOuterCategoryCatalog() {
+        val before=page().put("package","com.mobile.legends");val ledger=RewardCoverage();ledger.observe(before)
+        assertTrue(ledger.needsOuterCatalog());assertTrue(ledger.completionIssue()!!.contains("Outer"))
+        val w=before.getInt("width");val h=before.getInt("height")
+        val targets=JSONArray((1..3).map {i->JSONObject().put("navigationCorner","left_edge").put("role","navigate")
+            .put("label","Category $i").put("x",w/20).put("y",h*i/5)})
+        ledger.recordOuterCatalog(before,targets)
+        assertFalse(ledger.needsOuterCatalog())
+        assertTrue(ledger.completionIssue()!!.contains("unvisited"))
+        ledger.recordOuterNavigation(before,before,w/20,h/5)
+        assertFalse(ledger.context().getJSONArray("outerCategories").getJSONObject(0).getBoolean("visited"))
+        val after=JSONObject(before.toString())
+        RewardMenuCatalog.entries(after).forEachIndexed {i,row->row.put("text","Another actual event $i")}
+        ledger.recordOuterNavigation(before,after,w/20,h/5)
+        val tabs=ledger.context().getJSONArray("outerCategories")
+        assertTrue(tabs.getJSONObject(0).getBoolean("visited"));assertFalse(tabs.getJSONObject(1).getBoolean("visited"))
+    }
     @Test fun outerCategoriesWithTheSameHeadingKeepSeparateMenuEndEvidence() {
         val before=page();val after=page();val ledger=RewardCoverage();ledger.observe(before)
         ledger.recordOuterNavigation(before,before,40,200);ledger.observe(before)

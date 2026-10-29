@@ -107,9 +107,12 @@ object AgentController {
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         verifiedScreen=null
                         memory.observe(screen)
+                        if(memory.rewardCoverage.needsOuterCatalog() && RewardMenuCatalog.entries(screen).size>=3) {
+                            navigationCorner="left_edge";needsVisualRecovery=true
+                        }
                         screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
                         rejectRestrictedScreen(executor,screen,command)
-                        if(localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
+                        if(localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
                             val options=RewardPanelDismissal.candidates(command,screen)
                             if(options.isNotEmpty()) {
                                 val beforeFrame=service.targetFrame
@@ -202,7 +205,7 @@ object AgentController {
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
                         val resolvedReturn=localRewards.candidate(command,screen)==null && localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context())
-                        val catalogReturn=resolvedReturn || localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())
+                        val catalogReturn=resolvedReturn || (localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()))
                         val localReward=if(catalogReturn) null else localRewards.candidate(command,screen)
                         val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val localScroll=if(localReward==null && localRoute==null && !catalogReturn) localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
@@ -272,6 +275,7 @@ object AgentController {
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         check(response.optString("status", "completed") == "completed") { "Model yanıtı tamamlanmadı; görev durdu" }
                         if(response.has("visualTargets") && !decisionFocusedImage) memory.rewardCoverage.recordOverview(screen)
+                        response.optJSONArray("visualTargets")?.let {memory.rewardCoverage.recordOuterCatalog(screen,it)}
                         protocolRecoveries=0;rateLimitRecoveries=0
                         val output = response.optJSONArray("output") ?: error("Model araç yanıtı vermedi")
                         var call: JSONObject? = null

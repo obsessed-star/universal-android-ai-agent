@@ -7,6 +7,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun actualHeaderlessTaskDrawerAllowsOneGoldBulkAttemptAndRequiresAnEarnedCounter() {
+        val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())
+            .put("rewardAreaIdentity","Efsanelerle Dolu On Yil")
+        val rows=s.getJSONArray("nodes")
+        val bulk=(0 until rows.length()).map {rows.getJSONObject(it)}.single {it.getString("text")=="Hepsini AI"}
+        bulk.put("rewardButtonTone","gold")
+        val actions=LocalRewardActions()
+        assertEquals(bulk.getString("id"),actions.candidate(goal,s)!!.getString("id"))
+        actions.markAttempt(s);bulk.put("id","new-ocr-id")
+        assertNull(actions.candidate(goal,s))
+        bulk.put("rewardButtonTone","gray");assertNull(LocalRewardActions().candidate(goal,s))
+        bulk.put("rewardButtonTone","gold")
+        for(i in 0 until rows.length()) {
+            val row=rows.getJSONObject(i);row.put("text",row.getString("text").replace("1/1","0/1"))
+        }
+        assertNull(LocalRewardActions().candidate(goal,s))
+    }
     @Test fun staleRejectedProposalDoesNotConsumeTheOnlyLocalClaimAttempt() {
         val s=screen("Düzenli Görevler","1/1","Hepsini Al");val a=LocalRewardActions()
         val args=a.candidate(goal,s)!!

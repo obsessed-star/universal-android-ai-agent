@@ -92,6 +92,7 @@ object FreeRewardGuard {
             return null
         }
         if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
+        if(RewardMemoryCard.foreground(screen)) return "A memory detail covers the event. Leave it with press_back before touching background menus, reactions or sharing. This detail is not a reward receipt."
         val nodes=screen.getJSONArray("nodes")
         val labels=labels(screen)
         if(GameInterruptionDismissal.foregroundInvitation(screen)) {

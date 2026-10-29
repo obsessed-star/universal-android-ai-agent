@@ -122,7 +122,10 @@ object RewardDecisionTools {
                 if(selected.isNotBlank() && (0 until areas.length()).any {areas.getJSONArray(it).getString(1)==selected})
                     fields.getJSONObject("area").put("enum",JSONArray().put(selected))
                 val lists=coverage?.optJSONArray("menuLists") ?: JSONArray()
-                val canClose=areas.length()>0 && coverage?.optBoolean("overflow")!=true &&
+                val outer=coverage?.optJSONArray("outerCategories") ?: JSONArray()
+                val outerReady=coverage?.optBoolean("outerCategoryCatalogRequired")!=true ||
+                    (coverage.optBoolean("outerCategoryCatalogObserved") && outer.length()>0 && (0 until outer.length()).all {outer.getJSONObject(it).optBoolean("visited")})
+                val canClose=outerReady && areas.length()>0 && coverage?.optBoolean("overflow")!=true &&
                     (0 until areas.length()).all {areas.getJSONArray(it).optString(2) in setOf("exhausted","conditional")} &&
                     (0 until lists.length()).all {lists.getJSONObject(it).optBoolean("endObserved")}
                 val alreadyAudited=coverage?.optBoolean("currentAreaAlreadyAudited")==true
