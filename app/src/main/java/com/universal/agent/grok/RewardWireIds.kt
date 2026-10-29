@@ -7,11 +7,15 @@ import org.json.JSONObject
 class RewardWireIds(private val original:JSONArray) {
     private val forward=linkedMapOf<String,String>()
     private val areas=linkedMapOf<String,String>()
+    private val bodyEvidence=linkedSetOf<String>()
     init {
         for(i in 0 until original.length()) {
             val fields=original.getJSONObject(i).getJSONObject("parameters").getJSONObject("properties")
             fields.optJSONObject("area")?.optJSONArray("enum")?.let {values->
                 for(j in 0 until values.length()) areas.getOrPut(values.getString(j)) {"a"+areas.size}
+            }
+            fields.optJSONObject("evidence_ids")?.optJSONObject("items")?.optJSONArray("enum")?.let {values->
+                for(j in 0 until minOf(values.length(),8)) bodyEvidence.add(values.getString(j))
             }
             for(key in listOf("id","evidence_ids")) {
                 val spec=fields.optJSONObject(key) ?: continue
@@ -32,6 +36,11 @@ class RewardWireIds(private val original:JSONArray) {
             for(key in listOf("id","evidence_ids")) {
                 val spec=fields.optJSONObject(key) ?: continue
                 val values=if(key=="id") spec.optJSONArray("enum") else spec.optJSONObject("items")?.optJSONArray("enum")
+                if(key=="evidence_ids" && bodyEvidence.isNotEmpty()) {
+                    spec.getJSONObject("items").put("enum",JSONArray().put("current_content"))
+                    spec.put("minItems",1).put("maxItems",1)
+                    continue
+                }
                 if(values!=null) for(j in 0 until values.length()) values.put(j,forward.getValue(values.getString(j)))
             }
         }
@@ -57,8 +66,12 @@ class RewardWireIds(private val original:JSONArray) {
             val args=JSONObject(call.getString("arguments"))
             if(args.has("area") && areas.isNotEmpty()) args.put("area",requireNotNull(areas.entries.singleOrNull {it.value==args.getString("area")}?.key) {"Unknown request-local area"})
             if(args.has("id")) args.put("id",requireNotNull(inverse[args.getString("id")]) {"Unknown request-local target"})
-            args.optJSONArray("evidence_ids")?.let {ids->for(j in 0 until ids.length())
-                ids.put(j,requireNotNull(inverse[ids.getString(j)]) {"Unknown request-local evidence"})}
+            args.optJSONArray("evidence_ids")?.let {ids->
+                if(bodyEvidence.isNotEmpty()) {
+                    require(ids.length()==1 && ids.getString(0)=="current_content") {"Unknown request-local content evidence"}
+                    args.put("evidence_ids",JSONArray(bodyEvidence.toList()))
+                } else for(j in 0 until ids.length()) ids.put(j,requireNotNull(inverse[ids.getString(j)]) {"Unknown request-local evidence"})
+            }
             RewardDecisionTools.validateSelection(original,call.getString("name"),args)
             call.put("arguments",args.toString())
         }

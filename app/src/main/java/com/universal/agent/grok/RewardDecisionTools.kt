@@ -7,7 +7,7 @@ import org.json.JSONObject
 object RewardDecisionTools {
     private val allowed=setOf("audit_reward_area","get_screen","inspect_navigation","inspect_target","tap","swipe",
         "press_back","press_home","list_installed_apps","launch_app","wait","stop_task","finish_task")
-    fun active(tools:JSONArray)=(0 until tools.length()).any {tools.getJSONObject(it).optString("name")=="audit_reward_area"}
+    fun active(tools:JSONArray)=(0 until tools.length()).any {tools.getJSONObject(it).let {tool->tool.optString("name")=="audit_reward_area" || tool.optBoolean("rewardScope")}}
     fun prepare(tools:JSONArray,input:JSONArray):JSONArray {
         if(!active(tools)) return tools
         val screenIndex=(input.length()-1 downTo 0).firstOrNull {
@@ -92,16 +92,20 @@ object RewardDecisionTools {
                 val areas=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")?.optJSONArray("areas") ?: JSONArray()
                 if(areas.length()>0) fields.getJSONObject("area").put("enum",JSONArray((0 until areas.length()).map {areas.getJSONArray(it).getString(1)}.distinct()))
                 val coverage=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")
+                val selected=coverage?.optString("lastSelectedArea").orEmpty()
+                if(selected.isNotBlank() && (0 until areas.length()).any {areas.getJSONArray(it).getString(1)==selected})
+                    fields.getJSONObject("area").put("enum",JSONArray().put(selected))
                 val lists=coverage?.optJSONArray("menuLists") ?: JSONArray()
                 val canClose=areas.length()>0 && coverage?.optBoolean("overflow")!=true &&
                     (0 until areas.length()).all {areas.getJSONArray(it).optString(2) in setOf("exhausted","conditional")} &&
                     (0 until lists.length()).all {lists.getJSONObject(it).optBoolean("endObserved")}
+                if(coverage?.optBoolean("currentAreaAlreadyAudited")==true && !canClose) continue
                 val statuses=mutableListOf("exhausted","conditional","blocked")
                 if(areas.length()==0) statuses.add(0,"pending")
                 if(canClose) statuses.add("catalog")
                 fields.getJSONObject("status").put("enum",JSONArray(statuses))
             }
-            out.put(tool)
+            out.put(tool.put("rewardScope",true))
         }}
     }
     fun validateSelection(tools:JSONArray,name:String,args:JSONObject) {

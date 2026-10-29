@@ -36,12 +36,15 @@ class RewardWireIdsTest {
         audit.getJSONObject("parameters").getJSONObject("properties").getJSONObject("area").put("enum",JSONArray().put("Kayan Yıldız Tırmanışı"))
         val wire=RewardWireIds(original)
         assertEquals("Kayan Yıldız Tırmanışı",JSONObject(wire.areaCatalog).getString("a0"))
-        val args=JSONObject().put("area","a0").put("status","conditional").put("evidence_ids",JSONArray().put("r0"))
+        val args=JSONObject().put("area","a0").put("status","conditional").put("evidence_ids",JSONArray().put("current_content"))
             .put("task_step","İncele").put("remaining_steps",JSONArray())
         fun action()=JSONObject().put("output",JSONArray().put(JSONObject().put("type","function_call")
             .put("name","audit_reward_area").put("arguments",args.toString())))
         val decoded=JSONObject(wire.decode(action()).getJSONArray("output").getJSONObject(0).getString("arguments"))
         assertEquals("Kayan Yıldız Tırmanışı",decoded.getString("area"))
+        assertEquals("ocr.abcdef.0",decoded.getJSONArray("evidence_ids").getString(0))
+        args.put("evidence_ids",JSONArray().put("r0"));assertThrows(IllegalArgumentException::class.java) {wire.decode(action())}
+        args.put("evidence_ids",JSONArray().put("current_content"))
         args.put("area","a99");assertThrows(IllegalArgumentException::class.java) {wire.decode(action())}
         val text=wire.messages(JSONArray().put(JSONObject().put("content",JSONObject().put("text","Kayan Yıldız Tırmanışı").toString())))
         assertEquals("Kayan Yıldız Tırmanışı",JSONObject(text.getJSONObject(0).getString("content")).getString("text"))

@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun observedRootCategoryTapSetsTheCurrentAreaWithoutInventingAnAudit() {
+        val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler");ledger.observe(root)
+        ledger.recordNavigation("tap",JSONObject().put("id","row0"),root)
+        assertEquals("Mağaza",ledger.context().getString("lastSelectedArea"))
+        assertEquals("pending",ledger.context().getJSONArray("areas").getJSONArray(0).getString(2))
+        ledger.audit(audit("Mağaza","blocked").put("evidence_ids",JSONArray().put("row1")),root)
+        assertTrue(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+        ledger.recordNavigation("wait",JSONObject(),root)
+        assertTrue(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+        ledger.recordNavigation("press_back",JSONObject(),root)
+        assertFalse(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+    }
     @Test fun readOnlyAssessmentCanRetainTheActualDecisionSnapshotAfterAnimatedTextDisappears() {
         val ledger=RewardCoverage();val decision=screen("Mağaza","Sınırlı etkinlik başlığı")
         ledger.observe(decision)

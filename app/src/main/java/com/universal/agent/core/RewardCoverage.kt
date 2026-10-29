@@ -18,6 +18,9 @@ class RewardCoverage {
     private val attention=linkedMapOf<String,Boolean>()
     private val menuLists=linkedMapOf<String,Boolean>()
     private var currentMenuGroup=""
+    private var navigationVersion=0
+    private var lastAssessmentNavigation=-1
+    private var lastAssessmentArea=""
     fun observedReceipt(pkg:String) {
         catalogPackage=""
         val id=key(pkg,lastSelectedArea)
@@ -124,7 +127,12 @@ class RewardCoverage {
         }
     }
     fun recordNavigation(name:String,args:JSONObject,before:JSONObject) {
+        if(name in setOf("tap","swipe","long_press","press_back","press_home","launch_app")) navigationVersion++
         if(name!="tap") return
+        val nodes=before.optJSONArray("nodes") ?: JSONArray()
+        val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
+        target?.optString("text")?.takeIf {category.matches(it) && areas.containsKey(key(before.getString("package"),it))}
+            ?.let {lastSelectedArea=areas.getValue(key(before.getString("package"),it)).getString("area")}
         val entries=before.optJSONArray("rewardMenuEntries") ?: return
         for(i in 0 until entries.length()) {
             val row=entries.getJSONArray(i)
@@ -185,6 +193,7 @@ class RewardCoverage {
         } else {
             add(pkg,area)
             areas[key(pkg,area)]?.put("status",status)?.put("observedEvidence",evidenceText)
+            lastAssessmentArea=area;lastAssessmentNavigation=navigationVersion
             if(status in setOf("pending","blocked")) catalogPackage=""
         }
         return JSONObject().put("ok",true).put("assessmentSource","model; evidence rows validated locally")
@@ -206,6 +215,7 @@ class RewardCoverage {
         })).put("catalogAudited",catalogPackage.isNotBlank())
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
         .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
+        .put("currentAreaAlreadyAudited",lastSelectedArea.isNotBlank() && lastAssessmentArea==lastSelectedArea && lastAssessmentNavigation==navigationVersion)
         .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
