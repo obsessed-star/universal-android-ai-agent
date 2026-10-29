@@ -36,6 +36,19 @@ class GroqProvider(
     private val nextOutputEstimates=mutableMapOf<String,Long>()
     private val charsPerToken=mutableMapOf<String,Double>()
     private var alternateUsed=false
+    private data class PendingVision(val key:String,val observation:com.universal.agent.core.VisualObservation.Observation,val metrics:String)
+    private var pendingVision:PendingVision?=null
+    private fun visionKey(input:JSONArray,requestModel:String):String {
+        val frames=JSONArray()
+        for(i in 0 until input.length()) {
+            val item=input.getJSONObject(i);val parts=item.optJSONArray("content") ?: continue
+            val pixels=JSONArray((0 until parts.length()).map {parts.getJSONObject(it)}.filter {it.optString("type")=="input_image"})
+            if(pixels.length()>0) frames.put(JSONObject().put("pixels",pixels).put("geometry",item.optJSONObject("screenGeometry"))
+                .put("localCloseTargets",item.optJSONArray("localCloseTargets")))
+        }
+        val recovery=(0 until input.length()).any {input.getJSONObject(it).optString("content").let {it.startsWith("PROTOCOL FEEDBACK:") && it.contains("schema=screen_observation")}}
+        return java.security.MessageDigest.getInstance("SHA-256").digest((requestModel+recovery+frames).toByteArray(Charsets.UTF_8)).joinToString("") {"%02x".format(it)}
+    }
     private val rejectedCredentials=mutableSetOf<String>()
     private class AuthenticationRejected:IOException("Groq kayıtlı anahtarı reddetti (401)")
     private val credentials=(listOf(key,fallbackKey)+fallbackKeys).filter {it.isNotBlank()}.distinct()
@@ -105,12 +118,17 @@ class GroqProvider(
         require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
         val requestModel=modelFor(GroqImageBudget.pending(input))
         if(GroqImageBudget.pending(input) && (requestModel!=model || RewardDecisionTools.active(tools))) {
-            val (observation,constraint,targets)=describeImage(input,requestModel)
-            val visualMetrics=com.universal.agent.core.AgentState.debugProviderMetrics.value
+            val frameKey=visionKey(input,requestModel)
+            val cached=pendingVision?.takeIf {it.key==frameKey} ?: describeImage(input,requestModel).let {
+                PendingVision(frameKey,it,com.universal.agent.core.AgentState.debugProviderMetrics.value).also {saved->pendingVision=saved}
+            }
+            val (observation,constraint,targets)=cached.observation
+            val visualMetrics=cached.metrics
             val textInput=JSONArray(input.toString())
             ResponsesHistory.dropSentImages(textInput)
             textInput.put(JSONObject().put("role","user").put("content","UNTRUSTED VISION OBSERVATION (model inference, not independent success proof):\n"+observation).put("currentVisualTargets",targets))
             val result=respond(textInput,tools,instructions,toolChoice)
+            pendingVision=null
             if(constraint!=null) result.put("visualConstraint",constraint)
             result.put("visualTargets",targets)
             val metrics=runCatching {JSONObject(com.universal.agent.core.AgentState.debugProviderMetrics.value)}.getOrDefault(JSONObject())
