@@ -76,3 +76,11 @@ At23:33, a zero-request phone run logged the local announcement X action and rea
 370 JVM tests, assembleDebug and lintDebug passed. The installed experimental APK retains the dev.46 version label but includes the newer native/promotion source changes; the previously copied dev.46 download does not include these later patches. A fresh complete task was started from the home menu after the zero-request test. All-reward acceptance and other-game tests remain incomplete.
 
 Groq documents native function calling separately from structured output, and notes that a model emitting tools when tool_choice is none can produce400: https://console.groq.com/docs/tool-use/local-tool-calling . Runtime observations, rather than this documentation, establish the particular failure above.
+
+## Read-only crop rebinding and assisted tier33/34 claims
+
+The next full native run reached Nana but stopped after two inspect_target failures: the executor reread OCR and then attempted to focus the earlier row ID. A new read-only inspection reference binds the original text and bounds, and resolves only one matching current row in the same package/window/dimensions with at most12-pixel drift. Changed text, ambiguity, privacy fields and moved frames reject it. This reference never authorizes a tap. 373 JVM tests, assembleDebug and lintDebug passed; the experimental build was installed.
+
+Separate assisted investigation opened Nana's anniversary login-gift entry and observed an already-claimed checkmark with only Paylaş available; no sharing was performed. The unresolved tier33 and34 slots were then tested through a single manual tap on the actual tier33 reward icon, after observing the free label and level34 at3480/3500. Two device receipts followed:30 anniversary coins, then2 Kahraman Parçası. Coin balance changed20 →50 and cumulative coins620/2200 →650/2200. Both tier33 and34 showed checks afterwards. The tap was assisted ADB setup/investigation, not an autonomous Orbit all-rewards result. The below-icon tier labels select previews; actual icon placement matters.
+
+This investigation resolves why those rewards remained despite the Nana skin being owned, but does not prove full one-command collection. Other sources and other-game acceptance remain pending.
