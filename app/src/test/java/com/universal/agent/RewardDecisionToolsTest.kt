@@ -196,7 +196,7 @@ class RewardDecisionToolsTest {
         server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",args).toString()))
         server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",JSONObject(args.toString()).put("evidence_ids",JSONArray().put("stale"))).toString()))
         try {
-            val provider=GroqProvider("test","openai/gpt-oss-20b",baseUrl=server.url("/v1").toString().trimEnd('/'))
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'))
             val result=provider.respond(input(),tools(),"","required")
             assertEquals("audit_reward_area",result.getJSONArray("output").getJSONObject(0).getString("name"))
             assertThrows(GroqToolCallException::class.java) {runBlocking {provider.respond(input(),tools(),"","required")}}

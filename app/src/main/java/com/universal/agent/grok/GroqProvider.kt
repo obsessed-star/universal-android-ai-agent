@@ -123,6 +123,7 @@ class GroqProvider(
         val lastScreen=(input.length()-1 downTo 0).firstOrNull {input.getJSONObject(it).optString("content").startsWith("UNTRUSTED SCREEN DATA:")} ?: -1
         val visualPlanning=(maxOf(lastCall,lastScreen)+1 until input.length()).any {input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED VISION OBSERVATION")==true}
         val rewardDecision=RewardDecisionTools.active(decisionTools)
+        val nativeReward=rewardDecision && requestModel=="openai/gpt-oss-20b"
         val rewardWire=if(rewardDecision) RewardWireIds(decisionTools) else null
         // Historical vision is not a current reasoning requirement. Reward proposals
         // select from fresh IDs; medium reasoning consumed the entire action reserve.
@@ -175,21 +176,31 @@ class GroqProvider(
                 body.put("response_format",JSONObject().put("type","json_object"))
                 system.put("content",system.getString("content")+"\nFRESH RECOVERY: Use the SAME typed action envelope and current catalog above. No rejected action ran. task_step and remaining_steps belong ONLY at the top level.")
             }
-
-
+            if(nativeReward) {
+                // The smaller planner repeatedly emitted tool calls in JSON-only mode.
+                // Admit native calls, but keep current enums, full validation and one-action execution.
+                system.put("content",system.getString("content").substringBefore("\nOUTPUT: ONE JSON")+
+                    "\nCall exactly ONE currently offered function. Put task_step and remaining_steps in its arguments. Do not return JSON prose or a second call. Use exact current opaque target IDs; null row IDs are context only. For audit_reward_area use evidence_ids=[\"current_content\"], which binds read-only current inner rows locally and proves no outcome. Use current area aliases: "+rewardWire.areaCatalog)
+                body.remove("response_format")
+                body.put("tools",GroqProtocol.tools(wireTools)).put("tool_choice","required").put("parallel_tool_calls",false)
+            }
         }
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
         val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${decisionTools.length()}"
         val baseline=body.getLong("max_completion_tokens")
         val outputFloor=if(rewardDecision) 1024L else if(deeperPlan) 768L else 512L
         body.put("max_completion_tokens",GroqOutputBudget.limit(outputKey,baseline,outputFloor))
-        val response=try {sendWithBudget(body,if(rewardDecision) "reward_choice" else "")} catch(e:GroqToolCallException) {
+        val response=try {sendWithBudget(body,if(nativeReward) "reward_native" else if(rewardDecision) "reward_choice" else "")} catch(e:GroqToolCallException) {
             // Server-side JSON rejection happens before local normalization. A learned
             // small reserve must not survive it and make the bounded replan fail again.
             GroqOutputBudget.invalidate(outputKey);throw e
         }
         rejectTruncated(response,outputKey)
-        val normalized=if(rewardDecision) {
+        val normalized=if(nativeReward) {
+            try {rewardWire!!.decode(NativeRewardProtocol.normalize(response,rewardWire.tools))}
+            catch(e:org.json.JSONException) {throw GroqToolCallException("schema=reward_native; "+invalidAction(e).recoveryHint)}
+            catch(e:IllegalArgumentException) {throw GroqToolCallException("schema=reward_native; "+invalidAction(e).recoveryHint)}
+        } else if(rewardDecision) {
             try {
                 try {rewardWire!!.decode(RewardChoiceProtocol.normalize(response,rewardWire.tools))}
                 catch(e:IllegalArgumentException) {
