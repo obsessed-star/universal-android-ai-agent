@@ -90,4 +90,34 @@ class GameInterruptionDismissalTest {
         val private=screen("Ret Nedeni");private.getJSONArray("nodes").getJSONObject(0).put("editable",true)
         assertFalse(recovery.candidate(goal,private))
     }
+    private fun selectedReasonForm()=screen("Ret Nedeni","Üzgünüm, çıkmak üzereyim.","Gönder","Kabul Et")
+        .put("package","com.mobile.legends").also {s->s.getJSONArray("nodes").put(JSONObject().put("id","shape.reply-leaving-reason")
+            .put("source","local-shape").put("text","Üzgünüm, çıkmak üzereyim.").put("replyReasonCheckbox",true)
+            .put("replyReasonTone","selected").put("bounds",JSONArray(listOf(400,80,440,120))))}
+    @Test fun onlyExplicitlyAuthorizedSelectedLeavingReasonCanBeSentOnce() {
+        val authorized="$goal. Üzgünüm, çıkmak üzereyim hazır yanıtını gönder."
+        val form=selectedReasonForm();val router=GameInterruptionDismissal()
+        assertFalse(GameInterruptionDismissal.leavingReplyAuthorized(goal))
+        assertFalse(GameInterruptionDismissal.leavingReplyAuthorized("$goal. Üzgünüm, çıkmak üzereyim hazır yanıtını gönderme."))
+        assertFalse(GameInterruptionDismissal.leavingReplyAuthorized("$authorized Gönder düğmesine basma."))
+        assertTrue(GameInterruptionDismissal.leavingReplyAuthorized(authorized))
+        assertNull(router.declineCandidate(goal,form))
+        val action=router.declineCandidate(authorized,form)!!
+        assertEquals("row2",action.getString("id"))
+        assertNull(FreeRewardGuard.rejection(authorized,"tap",action,form))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",action,form))
+        assertNotNull(FreeRewardGuard.rejection(authorized,"tap",JSONObject().put("id","row3"),form))
+        router.markAttempt(form,action);assertNull(router.declineCandidate(authorized,form))
+        assertFalse(com.universal.agent.core.AgentInstructions.forGoal(authorized).contains("never send replies"))
+        assertTrue(com.universal.agent.core.AgentInstructions.forGoal(goal).contains("never send replies"))
+    }
+    @Test fun uncheckedDisabledAmbiguousPrivateAndOtherAppSendTargetsStayBlocked() {
+        val authorized="$goal. Üzgünüm, çıkmak üzereyim hazır yanıtını gönder."
+        fun blocked(form:JSONObject) {assertNull(GameInterruptionDismissal.sendReasonTarget(form));assertNotNull(FreeRewardGuard.rejection(authorized,"tap",JSONObject().put("id","row2"),form))}
+        blocked(selectedReasonForm().put("package","other.game"))
+        blocked(selectedReasonForm().also {it.getJSONArray("nodes").getJSONObject(4).put("replyReasonTone","unselected")})
+        blocked(selectedReasonForm().also {it.getJSONArray("nodes").getJSONObject(2).put("enabled",false)})
+        blocked(selectedReasonForm().also {it.getJSONArray("nodes").getJSONObject(1).put("editable",true)})
+        blocked(selectedReasonForm().also {it.getJSONArray("nodes").put(JSONObject(it.getJSONArray("nodes").getJSONObject(2).toString()).put("id","duplicate"))})
+    }
 }

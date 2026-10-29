@@ -7,6 +7,23 @@ import java.util.Locale
 class GameInterruptionDismissal {
     companion object {
         private fun fold(text:String)=text.trim().lowercase(Locale.ROOT).replace("\u0307","")
+        fun leavingReplyAuthorized(goal:String):Boolean {
+            val text=java.text.Normalizer.normalize(fold(goal),java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"")
+                .replace('ı','i').replace(Regex("[^a-z0-9 ]")," ").replace(Regex("\\s+")," ")
+            return Regex("\\buzgunum cikmak uzereyim hazir yanitini gonder\\b").containsMatchIn(text) &&
+                !text.contains("hazir yanitini gonderme") && !text.contains("gonder dugmesine basma")
+        }
+        fun sendReasonTarget(screen:JSONObject):JSONObject? {
+            if(screen.optString("package")!="com.mobile.legends") return null
+            val nodes=screen.optJSONArray("nodes") ?: return null
+            val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+            if(rows.any {it.optBoolean("editable") || it.optBoolean("password")} ||
+                rows.none {fold(it.optString("text"))=="ret nedeni"} ||
+                rows.count {it.optBoolean("replyReasonCheckbox") && it.optString("source")=="local-shape" &&
+                    it.optString("id")=="shape.reply-leaving-reason" && it.optString("replyReasonTone")=="selected"}!=1) return null
+            return rows.singleOrNull {fold(it.optString("text"))=="gönder" && it.optBoolean("enabled",true) &&
+                it.optString("id").isNotBlank() && it.optJSONArray("bounds")?.let {b->b.length()==4 && b.getInt(2)>b.getInt(0) && b.getInt(3)>b.getInt(1)}==true}
+        }
         fun leavingReasonTarget(screen:JSONObject):JSONObject? {
             val rows=screen.optJSONArray("nodes")?.let {a->(0 until a.length()).map {a.getJSONObject(it)}} ?: return null
             if(rows.none {fold(it.optString("text")) in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")}) return null
@@ -67,13 +84,14 @@ class GameInterruptionDismissal {
     fun candidate(goal:String,screen:JSONObject):Boolean {
         if(!TaskMemory.requiresRewardReceipt(goal) || attemptCount>=8) return false
         val identity=identity(screen) ?: run {
-            if(!foregroundInvitation(screen)) attempted.clear()
+            if(!foregroundInvitation(screen)) {attempted.clear();chosenReasons.clear()}
             return false
         }
         return identity !in attempted
     }
     fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =
-        if(candidate(goal,screen)) (declineTarget(screen) ?: leavingReasonTarget(screen)?.takeIf {reasonKey(screen) !in chosenReasons} ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
+        if(candidate(goal,screen)) (declineTarget(screen) ?: leavingReasonTarget(screen)?.takeIf {reasonKey(screen) !in chosenReasons}
+            ?: sendReasonTarget(screen)?.takeIf {leavingReplyAuthorized(goal)} ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
     private fun identity(screen:JSONObject):String? {
         val nodes=screen.optJSONArray("nodes") ?: return null
         if((0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable") || nodes.getJSONObject(it).optBoolean("password")}) return null
