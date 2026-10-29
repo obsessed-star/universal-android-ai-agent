@@ -3,7 +3,8 @@ package com.universal.agent.core
 /** Shared production instructions for the controller and bounded decision evaluations. */
 object AgentInstructions {
     fun forGoal(goal:String):String {
-        val base=if(TaskMemory.requiresRewardReceipt(goal)) REWARDS else DEFAULT
+        val base=if(TaskMemory.requiresRewardReceipt(goal)) REWARDS+
+            "\nTask-panel assessments cover ONLY that drawer, not its parent event. Close it and inspect parent milestones before resolving the whole area. A next-level progress bar does not prove the current level's free reward is locked: level33 with 3360/3400 still requires inspecting the level33 icon unless already checked. Inspect actual receiving state; do not assume eligibility or invent a receipt. taskPanelAssessments retain the partial assessment while the parent remains pending." else DEFAULT
         return if(GameInterruptionDismissal.leavingReplyAuthorized(goal)) base.replace("leave optional reason forms with press_back, never send replies.",
             "ONLY the explicitly authorized MLBB canned reason Üzgünüm, çıkmak üzereyim may be sent through its fresh Gönder control after its checkbox is visibly selected. Other replies/messages remain forbidden.") else base
     }

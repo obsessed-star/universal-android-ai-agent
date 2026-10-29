@@ -24,6 +24,7 @@ class RewardCoverage {
     fun observedReceipt(pkg:String) {
         catalogPackage=""
         val id=key(pkg,lastSelectedArea)
+        areas[id]?.remove("taskPanelAssessment")
         if(areas[id]?.optString("status") in setOf("exhausted","conditional")) areas[id]?.put("status","pending")
     }
     private fun group(screen:JSONObject):String? {
@@ -198,12 +199,17 @@ class RewardCoverage {
             catalogPackage=pkg
         } else {
             add(pkg,area)
-            areas[key(pkg,area)]?.put("status",status)?.put("observedEvidence",evidenceText)
+            val panelOnly=RewardPanelLayout.bounds(screen)!=null && status in setOf("exhausted","conditional")
+            areas[key(pkg,area)]?.put("status",if(panelOnly) "pending" else status)?.put("observedEvidence",evidenceText)
+            if(panelOnly) areas[key(pkg,area)]?.put("taskPanelAssessment",status)
+            else areas[key(pkg,area)]?.remove("taskPanelAssessment")
             lastAssessmentArea=area;lastAssessmentNavigation=navigationVersion
-            if(status in setOf("pending","blocked")) catalogPackage=""
+            if(panelOnly || status in setOf("pending","blocked")) catalogPackage=""
         }
         return JSONObject().put("ok",true).put("assessmentSource","model; evidence rows validated locally")
-            .put("area",area).put("status",status).put("discoveredCount",discovered.length())
+            .put("area",area).put("status",if(status=="catalog") status else areas[key(pkg,area)]?.optString("status") ?: status)
+            .put("panelAssessment",areas[key(pkg,area)]?.optString("taskPanelAssessment").orEmpty())
+            .put("discoveredCount",discovered.length())
     }
     fun completionIssue():String? {
         if(overflow) return "Discovery exceeded the coverage ledger capacity; report incomplete."
@@ -222,6 +228,8 @@ class RewardCoverage {
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
         .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
         .put("currentAreaAlreadyAudited",lastSelectedArea.isNotBlank() && lastAssessmentArea==lastSelectedArea && lastAssessmentNavigation==navigationVersion)
+        .put("taskPanelAssessments",JSONArray(areas.values.filter {it.has("taskPanelAssessment")}.map {
+            JSONArray(listOf(it.getString("package"),it.getString("area"),it.getString("taskPanelAssessment"))) }))
         .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {

@@ -9,6 +9,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun taskDrawerAssessmentCannotResolveItsParentMilestoneTrack() {
+        val ledger=RewardCoverage();val root=screen("Etkinlikler","Named Event")
+        ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Named Event"),root)
+        root.put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("row1","Named Event","pending",false))))
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),root)
+        fun row(id:String,text:String,y:Int)=JSONObject().put("id",id).put("source","ocr").put("text",text)
+            .put("bounds",JSONArray(listOf(650,y,850,y+30)))
+        val drawer=JSONObject().put("package","game").put("width",1000).put("height",600).put("nodes",JSONArray()
+            .put(row("header","Düzenli Görevler",30)).put(row("other","Mücadele Görevleri",70))
+            .put(row("task","Log in tomorrow 0/1",150)).put(row("bulk","Hepsini Al",540)))
+        ledger.observe(drawer)
+        val result=ledger.audit(audit("Named Event","conditional").put("evidence_ids",JSONArray().put("task")),drawer)
+        assertEquals("pending",result.getString("status"));assertEquals("conditional",result.getString("panelAssessment"))
+        assertEquals(1,ledger.context().getJSONArray("taskPanelAssessments").length())
+        assertNotNull(ledger.completionIssue())
+        val overview=screen("Named Event","Next tier needs level34")
+        ledger.observe(overview)
+        ledger.audit(audit("Named Event","conditional").put("evidence_ids",JSONArray().put("row1")),overview)
+        assertEquals(0,ledger.context().getJSONArray("taskPanelAssessments").length())
+        assertEquals("conditional",ledger.context().getJSONArray("areas").getJSONArray(1).getString(2))
+    }
     @Test fun innerTaskButtonRetainsItsNamedParentInsteadOfCreatingAGlobalTasksRoom() {
         val ledger=RewardCoverage();val root=screen("Etkinlikler","Free Event")
         ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Free Event"),root)
