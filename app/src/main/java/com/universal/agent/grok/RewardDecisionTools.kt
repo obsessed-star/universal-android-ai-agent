@@ -105,6 +105,7 @@ object RewardDecisionTools {
                 fields.remove("x");fields.remove("y")
                 params.put("required",JSONArray(listOf("id","task_step","remaining_steps")))
             }
+            if(name=="inspect_navigation") fields.getJSONObject("corner").put("enum",JSONArray(com.universal.agent.control.NavigationCrop.corners.toList()))
             if(name=="swipe" && panel!=null && screen!=null) {
                 val pad=maxOf(16,screen.optInt("width")/100)
                 for(key in listOf("x","endX")) fields.getJSONObject(key).put("minimum",panel.getInt(0)+pad).put("maximum",panel.getInt(2)-pad)

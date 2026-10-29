@@ -21,17 +21,37 @@ class RewardCoverage {
     private var navigationVersion=0
     private var lastAssessmentNavigation=-1
     private var lastAssessmentArea=""
+    private var outerCategory=""
+    private val inspectedOverviews=linkedSetOf<String>()
+    fun needsOverview(screen:JSONObject):Boolean = lastSelectedArea.isNotBlank() &&
+        key(screen.optString("package"),lastSelectedArea) in areas &&
+        key(screen.optString("package"),lastSelectedArea) !in inspectedOverviews &&
+        RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
+        !PromotionDismissal.announcement(screen.optJSONArray("nodes") ?: JSONArray(),screen.optInt("width"),screen.optInt("height"))
+    fun recordOverview(screen:JSONObject) {
+        if(needsOverview(screen)) inspectedOverviews.add(key(screen.optString("package"),lastSelectedArea))
+    }
+    fun recordOuterNavigation(before:JSONObject,after:JSONObject,x:Int,y:Int) {
+        if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId") ||
+            RewardMenuCatalog.entries(before).size<3 || RewardMenuCatalog.entries(after).size<3 || RewardMenuCatalog.sameViewport(before,after)) return
+        outerCategory="${x*50/before.getInt("width")},${y*50/before.getInt("height")}" // Read-only identity, never a tap location.
+        lastSelectedArea="";catalogPackage=""
+    }
     fun observedReceipt(pkg:String) {
         catalogPackage=""
         val id=key(pkg,lastSelectedArea)
+        inspectedOverviews.remove(id)
         areas[id]?.remove("taskPanelAssessment")
         if(areas[id]?.optString("status") in setOf("exhausted","conditional")) areas[id]?.put("status","pending")
     }
     private fun group(screen:JSONObject):String? {
-        val raw=RewardMenuCatalog.groupKey(screen) ?: return null
+        val base=RewardMenuCatalog.groupKey(screen) ?: return null
+        val raw=if(outerCategory.isBlank()) base else "$base/category:$outerCategory"
         if(raw in menuLists) return raw
         val prefix=screen.optString("package")+"/"+screen.optInt("windowId")+"/"
-        val similar=menuLists.keys.filter {it.startsWith(prefix) && OcrCaptionIdentity.similar(it.removePrefix(prefix),raw.removePrefix(prefix))}
+        val similar=menuLists.keys.filter {it.startsWith(prefix) &&
+            it.substringAfter("/category:","")==raw.substringAfter("/category:","") &&
+            OcrCaptionIdentity.similar(it.removePrefix(prefix).substringBefore("/category:"),raw.removePrefix(prefix).substringBefore("/category:"))}
         return similar.singleOrNull() ?: raw
     }
     fun recordMenuScroll(args:JSONObject,before:JSONObject,after:JSONObject) {
@@ -227,6 +247,7 @@ class RewardCoverage {
         })).put("catalogAudited",catalogPackage.isNotBlank())
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
         .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
+        .put("visuallyInspectedAreas",JSONArray(areas.filterKeys {it in inspectedOverviews}.values.map {it.getString("area")}))
         .put("currentAreaAlreadyAudited",lastSelectedArea.isNotBlank() && lastAssessmentArea==lastSelectedArea && lastAssessmentNavigation==navigationVersion)
         .put("taskPanelAssessments",JSONArray(areas.values.filter {it.has("taskPanelAssessment")}.map {
             JSONArray(listOf(it.getString("package"),it.getString("area"),it.getString("taskPanelAssessment"))) }))

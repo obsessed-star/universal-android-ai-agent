@@ -4,7 +4,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Request-local short labels. Executors only receive original, freshly validated IDs. */
-class RewardWireIds(private val original:JSONArray) {
+class RewardWireIds(private val original:JSONArray,private val bindSingleArea:Boolean=false) {
+    val boundAuditArea:String? get() {
+        if(!bindSingleArea) return null
+        val audit=(0 until original.length()).map {original.getJSONObject(it)}.singleOrNull {it.getString("name")=="audit_reward_area"} ?: return null
+        val values=audit.getJSONObject("parameters").getJSONObject("properties").optJSONObject("area")?.optJSONArray("enum") ?: return null
+        return if(values.length()==1) values.getString(0) else null
+    }
     private val forward=linkedMapOf<String,String>()
     private val areas=linkedMapOf<String,String>()
     private val bodyEvidence=linkedSetOf<String>()
@@ -29,7 +35,12 @@ class RewardWireIds(private val original:JSONArray) {
     val tools:JSONArray get() {
         val copy=JSONArray(original.toString())
         for(i in 0 until copy.length()) {
-            val fields=copy.getJSONObject(i).getJSONObject("parameters").getJSONObject("properties")
+            val tool=copy.getJSONObject(i);val params=tool.getJSONObject("parameters");val fields=params.getJSONObject("properties")
+            if(tool.getString("name")=="audit_reward_area" && boundAuditArea!=null) {
+                fields.remove("area")
+                val required=params.getJSONArray("required")
+                params.put("required",JSONArray((0 until required.length()).map {required.getString(it)}.filter {it!="area"}))
+            }
             fields.optJSONObject("area")?.optJSONArray("enum")?.let {values->
                 for(j in 0 until values.length()) values.put(j,areas.getValue(values.getString(j)))
             }
@@ -77,7 +88,10 @@ class RewardWireIds(private val original:JSONArray) {
         for(i in 0 until calls.length()) {
             val call=calls.getJSONObject(i);if(call.optString("type")!="function_call") continue
             val args=JSONObject(call.getString("arguments"))
-            if(args.has("area") && areas.isNotEmpty()) args.put("area",requireNotNull(areas.entries.singleOrNull {it.value==args.getString("area")}?.key) {"Unknown request-local area"})
+            if(call.getString("name")=="audit_reward_area" && boundAuditArea!=null) {
+                require(!args.has("area")) {"The read-only audit area is locally bound, not a model parameter"}
+                args.put("area",boundAuditArea)
+            } else if(args.has("area") && areas.isNotEmpty()) args.put("area",requireNotNull(areas.entries.singleOrNull {it.value==args.getString("area")}?.key) {"Unknown request-local area"})
             if(args.has("id")) args.put("id",requireNotNull(inverse[args.getString("id")]) {"Unknown request-local target"})
             args.optJSONArray("evidence_ids")?.let {ids->
                 if(bodyEvidence.isNotEmpty()) {

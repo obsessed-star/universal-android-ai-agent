@@ -8,6 +8,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardWireIdsTest {
+    @Test fun singletonAuditAreaIsBoundLocallyAndCannotBeOverridden() {
+        val original=tools()
+        val audit=(0 until original.length()).map {original.getJSONObject(it)}.single {it.getString("name")=="audit_reward_area"}
+        audit.getJSONObject("parameters").getJSONObject("properties").getJSONObject("area").put("enum",JSONArray().put("Observed event"))
+        val wire=RewardWireIds(original,bindSingleArea=true)
+        assertEquals("Observed event",wire.boundAuditArea)
+        val offered=(0 until wire.tools.length()).map {wire.tools.getJSONObject(it)}.single {it.getString("name")=="audit_reward_area"}.getJSONObject("parameters")
+        assertFalse(offered.getJSONObject("properties").has("area"))
+        assertFalse(offered.getJSONArray("required").toString().contains("area"))
+        val args=JSONObject().put("status","conditional").put("evidence_ids",JSONArray().put("current_content"))
+            .put("task_step","Inspect").put("remaining_steps",JSONArray())
+        fun action()=JSONObject().put("output",JSONArray().put(JSONObject().put("type","function_call")
+            .put("name","audit_reward_area").put("arguments",args.toString())))
+        assertEquals("Observed event",JSONObject(wire.decode(action()).getJSONArray("output").getJSONObject(0).getString("arguments")).getString("area"))
+        for(value in listOf("a0","Observed event","Another event")) {
+            args.put("area",value)
+            assertThrows(IllegalArgumentException::class.java) {wire.decode(action())}
+        }
+        assertTrue(audit.getJSONObject("parameters").getJSONObject("properties").has("area"))
+    }
     private fun tools():JSONArray {
         val screen=JSONObject().put("package","game").put("nodes",JSONArray()
             .put(JSONObject().put("id","ocr.abcdef.0").put("text","Claim").put("enabled",true)))

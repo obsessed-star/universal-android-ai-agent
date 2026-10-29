@@ -54,7 +54,7 @@ class CompactRewardProtocolTest {
                 .put("function",JSONObject().put("name","audit_reward_area").put("arguments",args.toString())))))
         val history=RewardChoiceProtocol.messages(source,tools()).getJSONObject(1).getString("content")
         assertFalse(history.contains("old-target"));assertFalse(history.contains("old-evidence"))
-        assertTrue(history.contains("Observed event"));assertTrue(history.contains("conditional"))
+        assertFalse(history.contains("Observed event"));assertTrue(history.contains("conditional"))
         assertTrue(source.toString().contains("old-evidence"))
     }
     @Test fun compactAuditKeepsFreshEvidenceValidation() {

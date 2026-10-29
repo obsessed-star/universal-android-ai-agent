@@ -168,7 +168,7 @@ object AgentController {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
                         if(taskAutoImages && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
-                            ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) &&
+                            (ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) || (TaskMemory.requiresRewardCoverage(command) && memory.rewardCoverage.needsOverview(screen))) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                             val corner=navigationCorner
                             val captured=executor.execute(if(corner==null) "get_screen" else "inspect_navigation",
@@ -271,6 +271,7 @@ object AgentController {
                         }
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         check(response.optString("status", "completed") == "completed") { "Model yanıtı tamamlanmadı; görev durdu" }
+                        if(response.has("visualTargets") && !decisionFocusedImage) memory.rewardCoverage.recordOverview(screen)
                         protocolRecoveries=0;rateLimitRecoveries=0
                         val output = response.optJSONArray("output") ?: error("Model araç yanıtı vermedi")
                         var call: JSONObject? = null
@@ -468,6 +469,8 @@ object AgentController {
                             localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
+                            if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role")=="navigate")
+                                memory.rewardCoverage.recordOuterNavigation(screen,after,visualTarget.getInt("x"),visualTarget.getInt("y"))
                             if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
                                 "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")
                             if(declineInterruption!=null && !GameInterruptionDismissal.foregroundInvitation(after)) {

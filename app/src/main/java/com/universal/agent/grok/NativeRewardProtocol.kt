@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Native function transport; the same fresh schemas and wire-ID decoder still validate every action. */
 object NativeRewardProtocol {
-    fun normalize(response:JSONObject,definitions:JSONArray):JSONObject {
+    fun normalize(response:JSONObject,definitions:JSONArray,boundAuditArea:String?=null):JSONObject {
         val choice=response.getJSONArray("choices").getJSONObject(0)
         require(choice.optString("finish_reason") in setOf("tool_calls","stop")) {"Native reward response is incomplete"}
         val calls=choice.getJSONObject("message").optJSONArray("tool_calls") ?: JSONArray()
@@ -23,6 +23,6 @@ object NativeRewardProtocol {
             .put("task_step",step).put("remaining_steps",remaining)
         val mapped=JSONObject(response.toString())
         mapped.getJSONArray("choices").getJSONObject(0).getJSONObject("message").put("content",envelope.toString())
-        return GroqActionCodec.normalizeJson(mapped,definitions,true)
+        return GroqActionCodec.normalizeJson(mapped,definitions,true,boundAuditArea)
     }
 }

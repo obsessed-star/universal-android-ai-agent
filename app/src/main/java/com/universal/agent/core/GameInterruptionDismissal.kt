@@ -82,11 +82,12 @@ class GameInterruptionDismissal {
     private val chosenReasons=linkedSetOf<String>()
     private fun reasonKey(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
     fun candidate(goal:String,screen:JSONObject):Boolean {
-        if(!TaskMemory.requiresRewardReceipt(goal) || attemptCount>=8) return false
+        if(!TaskMemory.requiresRewardReceipt(goal)) return false
         val identity=identity(screen) ?: run {
-            if(!foregroundInvitation(screen)) {attempted.clear();chosenReasons.clear()}
+            if(!foregroundInvitation(screen)) {attempted.clear();chosenReasons.clear();attemptCount=0}
             return false
         }
+        if(attemptCount>=8) return false
         return identity !in attempted
     }
     fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =

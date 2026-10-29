@@ -11,6 +11,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeRewardProtocolTest {
+    @Test fun nativeAuditValidatesTheOmittedLocallyBoundAreaBeforeDecoding() {
+        val original=RewardDecisionTools.prepare(tools(),input())
+        val audit=(0 until original.length()).map {original.getJSONObject(it)}.single {it.getString("name")=="audit_reward_area"}
+        audit.getJSONObject("parameters").getJSONObject("properties").getJSONObject("area").put("enum",JSONArray().put("Actual event"))
+        val wire=RewardWireIds(original,bindSingleArea=true)
+        val args=JSONObject().put("status","conditional").put("evidence_ids",JSONArray().put("current_content"))
+            .put("task_step","Assess").put("remaining_steps",JSONArray())
+        val normalized=NativeRewardProtocol.normalize(response("audit_reward_area",args),wire.tools,wire.boundAuditArea)
+        val decoded=wire.decode(normalized)
+        val result=JSONObject(decoded.getJSONArray("output").getJSONObject(0).getString("arguments"))
+        assertEquals("Actual event",result.getString("area"));assertEquals("fresh",result.getJSONArray("evidence_ids").getString(0))
+        assertThrows(Exception::class.java) {
+            NativeRewardProtocol.normalize(response("audit_reward_area",args.put("area","invented")),wire.tools,wire.boundAuditArea)
+        }
+    }
     private fun input()=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: Collect daily rewards"))
         .put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n"+JSONObject().put("package","game")
             .put("width",1000).put("height",600).put("nodes",JSONArray().put(JSONObject().put("id","fresh")

@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardTraversalTest {
+    @Test fun outerCategoriesWithTheSameHeadingKeepSeparateMenuEndEvidence() {
+        val before=page();val after=page();val ledger=RewardCoverage();ledger.observe(before)
+        ledger.recordOuterNavigation(before,before,40,200);ledger.observe(before)
+        assertEquals(1,ledger.context().getJSONArray("menuLists").length())
+        RewardMenuCatalog.entries(after).forEachIndexed {i,row->row.put("text","Different category event $i")}
+        ledger.recordOuterNavigation(before,after,40,200);ledger.observe(after)
+        assertEquals(2,ledger.context().getJSONArray("menuLists").length())
+        assertEquals("",ledger.context().getString("lastSelectedArea"))
+        val third=page()
+        ledger.recordOuterNavigation(after,third,40,400);ledger.observe(third)
+        assertEquals(3,ledger.context().getJSONArray("menuLists").length())
+    }
     private val goal="Bütün günlük ödülleri topla"
     private fun page():JSONObject=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText().removePrefix("\uFEFF")).also {
         it.getJSONArray("nodes").put(JSONObject().put("id","body").put("text","Bugün yeni ücretsiz ödül yok; koşullar tamamlanmadı")

@@ -49,7 +49,7 @@ object RewardChoiceProtocol {
                     spec.put("type",JSONArray(listOf(spec.getString("type"),"null")))
                     spec.optJSONArray("enum")?.put(JSONObject.NULL)
                     if(key=="status" && !spec.has("enum")) spec.put("enum",JSONArray(listOf("pending","exhausted","conditional","blocked","catalog",JSONObject.NULL)))
-                    if(key=="corner") spec.put("enum",JSONArray(listOf("top_left","top_right","bottom_left","bottom_right",JSONObject.NULL)))
+                    if(key=="corner") spec.put("enum",JSONArray(com.universal.agent.control.NavigationCrop.corners.toList()+JSONObject.NULL))
                     properties.put(key,spec)
                 }
             }
@@ -64,7 +64,7 @@ object RewardChoiceProtocol {
             when {
                 item.optString("role")=="assistant" && item.has("tool_calls") -> {
                     val call=item.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
-                    val args=JSONObject(call.getString("arguments"));args.remove("id");args.remove("evidence_ids")
+                    val args=JSONObject(call.getString("arguments"));args.remove("id");args.remove("evidence_ids");args.remove("area")
                     out.put(JSONObject().put("role","assistant").put("content","HISTORICAL ACTION (no reusable target/evidence IDs): "+call.getString("name")+" "+args))
                 }
                 item.optString("role")=="tool" -> out.put(JSONObject().put("role","user").put("content","UNTRUSTED ACTION RESULT: "+item.getString("content")))

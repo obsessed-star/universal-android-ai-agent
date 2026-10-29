@@ -9,6 +9,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardPanelLayoutTest {
+    @Test fun actualHeaderlessDrawerExcludesItsVisibleBackgroundWithoutAuthorizingRewards() {
+        val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())
+        assertNotNull(RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+        val coverage=RewardCoverage();coverage.observe(s)
+        assertEquals(0,coverage.context().getJSONArray("areas").length())
+        val tools=JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()})
+        val offered=RewardDecisionTools.prepare(tools,JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
+        val choices=RewardChoiceProtocol.choices(offered).map {it.code}
+        val background=(0 until s.getJSONArray("nodes").length()).map {s.getJSONArray("nodes").getJSONObject(it)}
+            .single {it.getString("text").startsWith("Layla")}
+        assertFalse(choices.contains("tap|"+background.getString("id")))
+        val counters=s.getJSONArray("nodes")
+        for(i in counters.length()-1 downTo 0) if(counters.getJSONObject(i).getString("text").contains("/1")) counters.remove(i)
+        assertNull(RewardPanelLayout.bounds(s))
+    }
     private fun node(id:String,text:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",text).put("source","ocr")
         .put("bounds",JSONArray(listOf(x,y,x+140,y+30)))
     private fun screen()=JSONObject().put("package","game").put("width",1800).put("height",1000).put("observationMode","on-device OCR")

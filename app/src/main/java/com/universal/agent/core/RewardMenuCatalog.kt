@@ -15,7 +15,10 @@ object RewardMenuCatalog {
                 b.getInt(0) in (w*.1).toInt()..(w*.4).toInt() && b.getInt(1)<h*.075 && n.optString("text").length in 4..80
         }
         val title=titles.minByOrNull {it.getJSONArray("bounds").getInt(0)}?.optString("text") ?: return null
-        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+title.lowercase(java.util.Locale.ROOT)
+        val folded=java.text.Normalizer.normalize(title.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("[^a-z0-9]"),"")
+        val heading=if(folded in setOf("10yildonumu","1oyildonumu")) "10yildonumu" else title.lowercase(java.util.Locale.ROOT)
+        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+heading
     }
     fun sameViewport(before:JSONObject,after:JSONObject):Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId")) return false

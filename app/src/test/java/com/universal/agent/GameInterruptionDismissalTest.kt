@@ -8,6 +8,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameInterruptionDismissalTest {
+    @Test fun repeatedSeparateInvitationsRearmOnlyAfterTheForegroundIsClear() {
+        val recovery=GameInterruptionDismissal()
+        val invite=screen("Invitation to play","Decline","Accept")
+        repeat(12) {
+            assertTrue(recovery.candidate(goal,invite));recovery.markAttempt(invite)
+            assertFalse(recovery.candidate(goal,invite))
+            assertFalse(recovery.candidate(goal,screen("Daily rewards")))
+        }
+    }
     @Test fun clubInvitationAndReplyComposerAreRecognizedWithoutAParticularPlayerOrGameTitle() {
         assertTrue(GameInterruptionDismissal.foregroundInvitation(screen("Seni KULÜP oynamaya davet ediyor.","Reddet","Kabul Et")))
         assertTrue(GameInterruptionDismissal.foregroundInvitation(screen("Invitation to play","Decline","Accept")))

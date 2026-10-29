@@ -9,6 +9,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun overviewInspectionIsCachedUntilAnActualReceiptReopensTheArea() {
+        val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler")
+        ledger.observe(root);assertFalse(ledger.needsOverview(root))
+        ledger.recordNavigation("tap",JSONObject().put("id","row0"),root)
+        assertTrue(ledger.needsOverview(root));ledger.recordOverview(root)
+        assertFalse(ledger.needsOverview(root))
+        ledger.observedReceipt("another.game");assertFalse(ledger.needsOverview(root))
+        ledger.observedReceipt("game");assertTrue(ledger.needsOverview(root))
+    }
     @Test fun gameSurfaceAndPunctuationCannotProveEligibilityOrCompletion() {
         val ledger=RewardCoverage();val page=screen("Görevler","Game view",")")
         ledger.observe(page)
