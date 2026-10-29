@@ -12,6 +12,10 @@ import javax.crypto.spec.GCMParameterSpec
 
 class SecureSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    // Admission state contains only credential hashes and quota counters, never keys or screen text.
+    var groqQuotaState:String
+        get()=prefs.getString("groq_quota_state","").orEmpty()
+        set(value) {require(value.length<=128000);prefs.edit().putString("groq_quota_state",value).apply()}
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey("grok-key", null) as? SecretKey)?.let { return it }

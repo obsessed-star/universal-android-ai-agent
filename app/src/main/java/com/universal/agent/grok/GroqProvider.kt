@@ -22,8 +22,11 @@ class GroqProvider(
     private val fallbackKey:String="",
     private val onQuotaKeyChanged:(String)->Unit={},
     private val visionModel:String?=null,
-    fallbackKeys:List<String> = emptyList()
+    fallbackKeys:List<String> = emptyList(),
+    initialQuotaState:String="",
+    private val onQuotaUpdated:(String)->Unit={}
 ) : AiProvider {
+    init {GroqRateBudget.restore(initialQuotaState)}
     private var quotaWaitObserver:suspend ()->Boolean = {false}
     override fun setQuotaWaitObserver(observer:suspend ()->Boolean) {quotaWaitObserver=observer}
     internal var perceptionReasoning="none"
@@ -389,6 +392,7 @@ class GroqProvider(
                         if(payload!=null && tokenConstraint?.outputOnly==true) GroqOutputBudget.cap("$baseUrl/${payload.optString("model",model)}",tokenConstraint.limit)
                         val decoded=runCatching {JSONObject(text)}.getOrNull()
                         if(payload!=null && response.isSuccessful) GroqRateBudget.recordOutputUsage(quotaBucket(payload.optString("model",model)),decoded?.optJSONObject("usage")?.optLong("completion_tokens",0) ?: 0)
+                        if(payload!=null) onQuotaUpdated(GroqRateBudget.snapshot())
                         if(payload!=null) {
                             val usage=decoded?.optJSONObject("usage") ?: JSONObject()
                             val messages=payload.optJSONArray("messages") ?: JSONArray()
