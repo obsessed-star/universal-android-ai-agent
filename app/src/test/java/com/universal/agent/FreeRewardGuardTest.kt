@@ -7,6 +7,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun realMlbbChallengeButtonIsBlockedOutsideItsOcrGlyphBoxEvenWhenInferredAsBack() {
+        val page=JSONObject(javaClass.getResource("/reward-policy/mlbb-star-challenge-overview.json")!!.readText())
+        val nodes=page.getJSONArray("nodes")
+        val challenge=(0 until nodes.length()).map {nodes.getJSONObject(it)}.single {it.optString("text").contains("Mücadele")}
+        val b=challenge.getJSONArray("bounds")
+        val point=JSONObject().put("x",b.getInt(2)+40).put("y",b.getInt(1)-20)
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",point,page))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",180).put("y",50),page))
+        assertNotNull(FreeRewardGuard.rejection(goal,"swipe",JSONObject(point.toString()).put("endX",1200).put("endY",500),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
+        for(role in listOf("navigate","claim","close")) {
+            assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,JSONObject(point.toString())
+                .put("label","Geri").put("role",role),page))
+            for(label in listOf("Mücadele","1 Mücadele","O1 Mücadele","O 1 Mücadele"))
+                assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,JSONObject().put("x",180).put("y",50)
+                    .put("label",label).put("role",role),page))
+        }
+    }
+    @Test fun activeGameplayCannotBeAuditedOrPlayedAsAFreeRewardPage() {
+        val page=screen("Mevcut Puan: 1520");page.getJSONArray("nodes").put(JSONObject().put("id","life").put("text","Dirilmek için Paylaş"))
+        assertNotNull(FreeRewardGuard.restrictedScene(goal,page))
+        assertNotNull(FreeRewardGuard.rejection(goal,"swipe",JSONObject().put("x",100).put("y",100).put("endX",200).put("endY",200),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
+    }
     @Test fun rechargeRejectionOffersActualFreeCaptionForInspectionWithoutTappingIt() {
         val page=screen("Git")
         page.getJSONArray("nodes").put(JSONObject().put("id","title").put("text","İlk Yükleme Hediyesi"))

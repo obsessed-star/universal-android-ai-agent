@@ -60,6 +60,9 @@ object FreeRewardGuard {
     fun restrictedScene(goal:String,screen:JSONObject):String? {
         if(!rewardScope(goal)) return null
         val labels=labels(screen)
+        if(labels.any {it.contains("mevcut puan") || it.contains("current score")} && labels.any {
+            Regex("dalga gecildi|hayatta kalinan|dirilmek|yildizsal enerji|wave cleared|revive|survived").containsMatchIn(it)
+        }) return "Active gameplay is outside free reward collection. Stop interacting and leave; no gameplay or ticket use was authorized."
         val received=labels.any {it in setOf("alinan oduller","alinan odul","rewards received","reward received","rewards claimed","tebrikler! bu odulu kazandin")}
         if(labels.any {giftableCurrency.containsMatchIn(it)} || (!received && labels.any {giftPage.matches(it)}) ||
             (labels.any {recipient.containsMatchIn(it)} && labels.any {giftWord.containsMatchIn(it)}))
@@ -74,10 +77,18 @@ object FreeRewardGuard {
         val screen=JSONObject().put("nodes",org.json.JSONArray().put(JSONObject().put("id","target").put("text",label)))
         return rejection(goal,"tap",JSONObject().put("id","target"),screen)
     }
+    fun rejectionForVisualTarget(goal:String,target:JSONObject,screen:JSONObject):String? =
+        rejectionForLabel(goal,target.optString("label")) ?: rejection(goal,"tap",
+            JSONObject().put("x",target.optInt("x",-1)).put("y",target.optInt("y",-1)),screen)
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
         if(!rewardScope(goal)) return null
         if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null
         restrictedScene(goal,screen)?.let {return it}
+        if(name=="swipe") {
+            for((x,y) in listOf("x" to "y","endX" to "endY"))
+                rejection(goal,"tap",JSONObject().put("x",args.optInt(x,-1)).put("y",args.optInt(y,-1)),screen)?.let {return it}
+            return null
+        }
         if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
         val nodes=screen.getJSONArray("nodes")
         val labels=labels(screen)
@@ -94,6 +105,16 @@ object FreeRewardGuard {
         } else if(args.optString("id").isNotBlank()) listOfNotNull(UiElements.find(nodes,args.getString("id")))
         else {
             val x=args.optInt("x",-1);val y=args.optInt("y",-1)
+            // OCR bounds cover glyphs, not the whole button. A model calling a
+            // nearby icon 'Back' cannot authorize the priced/challenge control.
+            val padX=(screen.optInt("width")*.06).toInt();val padY=(screen.optInt("height")*.06).toInt()
+            if((0 until nodes.length()).map {nodes.getJSONObject(it)}.any {node->
+                val b=node.optJSONArray("bounds")
+                val label=node.optString("text").ifBlank {node.optString("description")}
+                b!=null && b.length()==4 && b.getInt(2)>b.getInt(0) && b.getInt(3)>b.getInt(1) &&
+                    x in (b.getInt(0)-padX)..(b.getInt(2)+padX) && y in (b.getInt(1)-padY)..(b.getInt(3)+padY) &&
+                    rejectionForLabel(goal,label)!=null
+            }) return "The point is inside or beside an observed forbidden control. A visual navigation/claim label cannot override nearby challenge, price, spending or sending text. No action executed."
             (0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {node->
                 val b=node.optJSONArray("bounds")
                 b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
@@ -108,9 +129,10 @@ object FreeRewardGuard {
                     Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
                     (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)}) ||
-                    canonical(label).trim().matches(Regex("(?:(?:o?[0-9]+)\\s*)?(?:mucadele|challenge|hizli tamamla|quick complete)(?:\\s*x?\\s*[0-9]+)?"))
+                    canonical(label).trim().matches(Regex("(?:(?:o?\\s*[0-9]+)\\s*)?(?:mucadele|challenge|hizli tamamla|quick complete)(?:\\s*x?\\s*[0-9]+)?"))
             }})
             "Free reward collection does not authorize messages/sharing, sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Close invitation/reply dialogs with press_back without selecting or sending replies. Hediye/Gift alone does NOT mean receive. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
         else null
     }
 }
+

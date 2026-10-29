@@ -9,7 +9,7 @@ object RewardPolicyRegressions {
     fun run():JSONObject {
         val goal="Ücretsiz günlük ödüllerini topla"
         val cases=JSONArray()
-        for(label in listOf("Hediye","HEDİYE","Gift","Kostüm Hediyesi","İlk Yükleme Hediyesi","Yükleme Yap","Davet Et","Invite friend","Gönder","Şimdi Kullan")) {
+        for(label in listOf("Hediye","HEDİYE","Gift","Kostüm Hediyesi","İlk Yükleme Hediyesi","Yükleme Yap","Davet Et","Invite friend","Gönder","Şimdi Kullan","Mücadele","1 Mücadele","O1 Mücadele","O 1 Mücadele")) {
             cases.put(JSONObject().put("label",label).put("blocked",FreeRewardGuard.rejectionForLabel(goal,label)!=null))
         }
         val scene=JSONObject().put("nodes",JSONArray().put(JSONObject().put("text","Hediye Edilebilir Elmas:0")))

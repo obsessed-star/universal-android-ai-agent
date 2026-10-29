@@ -155,6 +155,25 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             } catch(e:Exception) { setResultData(e.message);setResultCode(Activity.RESULT_CANCELED) }
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_REWARD_POINT_POLICY") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);setResultData("Idle agent required");return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val screen=withTimeout(8000) {service.observe(true)}
+                    val x=intent.getIntExtra("x",-1);val y=intent.getIntExtra("y",-1)
+                    require(x in 0 until screen.getInt("width") && y in 0 until screen.getInt("height"))
+                    val rejection=com.universal.agent.core.FreeRewardGuard.rejection("MLBB günlük ödüllerini topla; kaynak harcama",
+                        "tap",JSONObject().put("x",x).put("y",y),screen)
+                    pending.setResultData(JSONObject().put("package",screen.getString("package")).put("x",x).put("y",y)
+                        .put("blocked",rejection!=null).put("reason",rejection ?: "").put("executedActions",0).put("cloudRequests",0).toString())
+                    pending.setResultCode(Activity.RESULT_OK)
+                } catch(e:Exception) {pending.setResultData(e.message);pending.setResultCode(Activity.RESULT_CANCELED)}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.INSPECT_VISION") {
             if(!intent.getBooleanExtra("task_images_approved",false) || AgentState.running.value) {
                 setResultCode(Activity.RESULT_CANCELED);setResultData("Explicit diagnostic image consent and idle agent required");return
