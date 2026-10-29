@@ -91,7 +91,15 @@ object RewardDecisionTools {
                 tool.put("description","Audit an explored area without touching the phone. Automatically registered areas are already pending: do not spend a turn registering them again. Use an offered full area title and status. exhausted requires checking all subtabs/list ends and free claims; conditional requires observed unmet requirements; blocked means unresolved; catalog means root discovery checked. Cite current inner content rows, never just a sidebar title. Assessments are not receipts.")
                 val areas=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")?.optJSONArray("areas") ?: JSONArray()
                 if(areas.length()>0) fields.getJSONObject("area").put("enum",JSONArray((0 until areas.length()).map {areas.getJSONArray(it).getString(1)}.distinct()))
-                fields.getJSONObject("status").put("enum",JSONArray(if(areas.length()>0) listOf("exhausted","conditional","blocked","catalog") else listOf("pending","exhausted","conditional","blocked","catalog")))
+                val coverage=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")
+                val lists=coverage?.optJSONArray("menuLists") ?: JSONArray()
+                val canClose=areas.length()>0 && coverage?.optBoolean("overflow")!=true &&
+                    (0 until areas.length()).all {areas.getJSONArray(it).optString(2) in setOf("exhausted","conditional")} &&
+                    (0 until lists.length()).all {lists.getJSONObject(it).optBoolean("endObserved")}
+                val statuses=mutableListOf("exhausted","conditional","blocked")
+                if(areas.length()==0) statuses.add(0,"pending")
+                if(canClose) statuses.add("catalog")
+                fields.getJSONObject("status").put("enum",JSONArray(statuses))
             }
             out.put(tool)
         }}

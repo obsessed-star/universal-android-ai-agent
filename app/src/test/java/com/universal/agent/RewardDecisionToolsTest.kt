@@ -45,6 +45,19 @@ class RewardDecisionToolsTest {
         val noBody=RewardDecisionTools.prepare(tools(),input(s))
         assertFalse((0 until noBody.length()).any {noBody.getJSONObject(it).getString("name")=="audit_reward_area"})
     }
+    @Test fun catalogClosureIsNotOfferedUntilKnownAreasAndMenuEndsAreResolved() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+            .put("menuLists",JSONArray().put(JSONObject().put("endObserved",false)))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        fun statuses()=definition(RewardDecisionTools.prepare(tools(),input(s)),"audit_reward_area")
+            .getJSONObject("parameters").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString()
+        assertFalse(statuses().contains("catalog"))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"conditional")
+        assertFalse(statuses().contains("catalog"))
+        coverage.getJSONArray("menuLists").getJSONObject(0).put("endObserved",true)
+        assertTrue(statuses().contains("catalog"))
+        coverage.put("overflow",true);assertFalse(statuses().contains("catalog"))
+    }
     @Test fun selectedMenuAndItsVisualClaimGuessCannotMasqueradeAsRewardIcons() {
         val s=screen().put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
         val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
@@ -153,6 +166,11 @@ class RewardDecisionToolsTest {
             assertEquals(fields.length(),schema.getJSONArray("required").length())
             assertEquals("low",request.getString("reasoning_effort"));assertEquals(1500,request.getInt("max_completion_tokens"))
             assertEquals(3,fields.length());assertEquals(1,server.requestCount)
+            val system=request.getJSONArray("messages").getJSONObject(0).getString("content")
+            val catalog=system.substringAfter("Current action schemas (! required, ? optional):\n")
+            assertTrue(catalog.contains("evidence_ids:array! items=[\"r"))
+            assertFalse(catalog.contains("task_step:"));assertFalse(catalog.contains("remaining_steps:"))
+            assertFalse(system.contains("CURRENT ALLOWED decisions"))
         } finally {server.shutdown()}
     }
     @Test fun selectedTargetCannotBeGeneratedOrReplacedInFlatChoiceArguments() {

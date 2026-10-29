@@ -5,6 +5,19 @@ import org.json.JSONObject
 
 /** Small strict envelope; only the selected action's arguments cross local validation. */
 object RewardChoiceProtocol {
+    /** The planner sees the same current enums as the decoder, without nested progress fields. */
+    fun actionCatalog(tools:JSONArray):String=(0 until tools.length()).joinToString("\n") {i->
+        val tool=tools.getJSONObject(i);val params=tool.getJSONObject("parameters")
+        val fields=params.getJSONObject("properties");val required=params.getJSONArray("required")
+        val needed=(0 until required.length()).map {required.getString(it)}.toSet()
+        val args=fields.keys().asSequence().filter {it !in setOf("task_step","remaining_steps")}.joinToString {key->
+            val spec=fields.getJSONObject(key)
+            key+":"+spec.getString("type")+(if(key in needed) "!" else "?")+
+                (spec.optJSONArray("enum")?.toString() ?: "")+
+                (spec.optJSONObject("items")?.optJSONArray("enum")?.let {" items="+it} ?: "")
+        }
+        tool.getString("name")+"("+args+"): "+tool.optString("description")
+    }
     data class Choice(val code:String,val name:String,val id:String?=null)
     fun choices(tools:JSONArray):List<Choice> = buildList {
         for(i in 0 until tools.length()) {

@@ -154,8 +154,8 @@ class GroqProvider(
             val rewardMessages=rewardWire.messages(RewardChoiceProtocol.messages(messages,wireTools))
             val system=rewardMessages.getJSONObject(0)
             system.put("content",system.getString("content").substringBefore("\nCURRENT ALLOWED decisions")+
-                "\nOUTPUT: ONE JSON {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. Use the matching typed action schema. Parameterless arguments are null; unused optional fields are null. Copy target and evidence IDs exactly from the current schema. Audit inner content, never sidebar captions. Actions:\n"+
-                (0 until wireTools.length()).joinToString("\n") {i->wireTools.getJSONObject(i).let {it.getString("name")+": "+it.getString("description")}})
+                "\nOUTPUT: ONE JSON {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. task_step and remaining_steps MUST be at the top level, never inside action or arguments. Use the matching typed action schema. Parameterless arguments are null; unused optional fields are null. Copy target and evidence IDs exactly from the current catalog. Audit inner content, never sidebar captions. Current action schemas (! required, ? optional):\n"+
+                RewardChoiceProtocol.actionCatalog(wireTools))
             val format=GroqActionCodec.responseFormat(wireTools,true)
             format.getJSONObject("json_schema").put("name","reward_choice")
             body.put("messages",rewardMessages).put("response_format",format)
@@ -166,7 +166,7 @@ class GroqProvider(
                 // Keep the same typed envelope and explicit current field/ID catalog;
                 // all actions still pass the full local schema and freshness checks.
                 body.put("response_format",JSONObject().put("type","json_object"))
-                system.put("content",system.getString("content")+"\nFRESH RECOVERY: Use the SAME typed action envelope above. No rejected action ran. Current action schemas:\n"+wireTools.toString())
+                system.put("content",system.getString("content")+"\nFRESH RECOVERY: Use the SAME typed action envelope and current catalog above. No rejected action ran. task_step and remaining_steps belong ONLY at the top level.")
             }
 
 
