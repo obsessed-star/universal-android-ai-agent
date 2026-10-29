@@ -344,7 +344,7 @@ object AgentController {
                             return@repeat
                         }
                         val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
-                        val visualPoint=if(name=="tap" && observedTarget?.optString("source")=="ocr") observedTarget.getJSONArray("bounds").let {
+                        val visualPoint=if(name=="tap" && observedTarget!=null && observedTarget.optString("source") in setOf("ocr","local-shape")) observedTarget.getJSONArray("bounds").let {
                             Pair((it.getInt(0)+it.getInt(2))/2,(it.getInt(1)+it.getInt(3))/2)
                         } else if(name=="tap" && args.optString("id").isBlank() && args.has("x") && args.has("y")) Pair(args.getInt("x"),args.getInt("y")) else null
                         val visualCoordinate=visualPoint!=null &&
@@ -486,7 +486,7 @@ object AgentController {
                             if(changes.length()>0) AgentState.log("Cihaz değişikliği: $changes")
                             val progressArgs=JSONObject(args.toString()).also {a->
                                 // OCR hash churn must not turn an ineffective action into progress.
-                                if(name=="tap" && observedTarget?.optString("source")=="ocr" && visualPoint!=null) {
+                                if(name=="tap" && observedTarget?.optString("source") in setOf("ocr","local-shape") && visualPoint!=null) {
                                     a.remove("id");a.put("x",visualPoint.first).put("y",visualPoint.second)
                                 }
                             }

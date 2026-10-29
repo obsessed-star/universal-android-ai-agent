@@ -191,7 +191,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
                         check(target.optBoolean("enabled",true)) {"Hedef devre dışı; dokunma uygulanmadı"}
                         val canonicalId=target.getString("id")
-                        if(target.optString("source")=="ocr") {
+                        if(target.optString("source") in setOf("ocr","local-shape")) {
                             val b=target.getJSONArray("bounds")
                             service.gesture((b.getInt(0)+b.getInt(2))/2f,(b.getInt(1)+b.getInt(3))/2f)
                         } else {

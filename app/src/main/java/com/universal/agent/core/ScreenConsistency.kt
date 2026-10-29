@@ -75,7 +75,7 @@ object ScreenConsistency {
             }
             val old=target(before) ?: return false
             val current=target(after) ?: return false
-            if(old.optString("source")=="ocr" || current.optString("source")=="ocr") {
+            if(old.optString("source") in setOf("ocr","local-shape") || current.optString("source") in setOf("ocr","local-shape")) {
                 if(old.optString("source")!=current.optString("source") || old.optString("text")!=current.optString("text")) return false
                 if(listOf("rewardButtonTone","rewardTabState").any {old.opt(it)!=current.opt(it)}) return false
                 val a=old.getJSONArray("bounds");val b=current.getJSONArray("bounds")
