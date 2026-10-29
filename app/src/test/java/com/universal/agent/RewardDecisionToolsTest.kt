@@ -11,6 +11,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardDecisionToolsTest {
+    @Test fun incompleteFinishCannotAbandonOtherKnownPendingAreas() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        fun offered(name:String)=RewardDecisionTools.prepare(tools(),input(s)).let {ts->(0 until ts.length()).any {ts.getJSONObject(it).getString("name")==name}}
+        assertFalse(offered("finish_task"));assertFalse(offered("stop_task"))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"blocked")
+        assertTrue(offered("finish_task"))
+    }
     private fun tools(reward:Boolean=true)=JSONArray(ToolCatalog.agentTools(true,true,rewardAudit=reward).map {it.agentFunction()})
     private fun screen(id:String="fresh")=JSONObject().put("package","game").put("width",100).put("height",200).put("nodes",JSONArray()
         .put(JSONObject().put("id",id).put("text","Görevler"))

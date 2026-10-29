@@ -8,7 +8,7 @@ object RewardDecisionTools {
     private fun plain(text:String)=java.text.Normalizer.normalize(text.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
     private val allowed=setOf("audit_reward_area","get_screen","inspect_navigation","inspect_target","tap","swipe",
-        "press_back","press_home","list_installed_apps","launch_app","wait","stop_task","finish_task")
+        "press_back","press_home","list_installed_apps","launch_app","wait","finish_task")
     fun active(tools:JSONArray)=(0 until tools.length()).any {tools.getJSONObject(it).let {tool->tool.optString("name")=="audit_reward_area" || tool.optBoolean("rewardScope")}}
     fun prepare(tools:JSONArray,input:JSONArray):JSONArray {
         if(!active(tools)) return tools
@@ -19,6 +19,8 @@ object RewardDecisionTools {
         val screen=screenIndex?.let {runCatching {JSONObject(input.getJSONObject(it).getString("content").substringAfter('\n'))}.getOrNull()}
         val ids=linkedSetOf<String>();val evidence=linkedSetOf<String>()
         val blocked=screen?.optJSONArray("ineffectiveTapIds") ?: JSONArray()
+        val frontier=screen?.optJSONObject("taskMemory")?.optJSONObject("rewardCoverage")?.optJSONArray("areas") ?: JSONArray()
+        val pendingAreas=(0 until frontier.length()).any {frontier.getJSONArray(it).optString(2)=="pending"}
         val blockedIds=(0 until blocked.length()).map {blocked.getString(it)}.toSet()
         val blockedLabels=linkedSetOf<String>()
         val nodes=screen?.optJSONArray("nodes") ?: JSONArray()
@@ -83,6 +85,7 @@ object RewardDecisionTools {
         }
         return JSONArray().also {out->for(i in 0 until tools.length()) {
             val original=tools.getJSONObject(i);val name=original.getString("name")
+            if(name=="finish_task" && pendingAreas) continue
             if(grayTaskPanel && name=="inspect_target") continue
             if(name=="audit_reward_area" && screen!=null && com.universal.agent.core.GameInterruptionDismissal.foregroundInvitation(screen)) continue
             val selectable=when(name) {

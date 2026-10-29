@@ -79,4 +79,11 @@ class LocalRewardNavigationTest {
         areas.getJSONArray(0).put(2,"conditional")
         assertEquals("menu.1",router.candidate(goal,s,coverage)!!.getString("id"))
     }
+    @Test fun drawerOpenedByGoDoesNotReopenViaItsOverviewTasksEntry() {
+        val drawer=screen("Düzenli Görevler","Mücadele Görevleri","Hepsini Al")
+        val coverage=JSONObject().put("lastSelectedArea","Named Event").put("areas",JSONArray().put(JSONArray(listOf("example.game","Named Event","pending"))))
+        val router=LocalRewardNavigation();router.needsCatalogReturn(goal,drawer,coverage)
+        assertNull(router.candidate(goal,screen("Görevler"),coverage))
+        assertNotNull(router.candidate(goal,screen("Görevler"),JSONObject().put("lastSelectedArea","Another Event")))
+    }
 }

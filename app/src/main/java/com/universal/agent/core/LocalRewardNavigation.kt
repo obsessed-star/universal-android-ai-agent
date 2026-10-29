@@ -36,6 +36,9 @@ class LocalRewardNavigation {
         if(!TaskMemory.requiresRewardCoverage(goal) || returnKey(screen,coverage) in catalogReturns ||
             RewardPanelLayout.bounds(screen)==null || GameInterruptionDismissal.foregroundInvitation(screen) ||
             FreeRewardGuard.restrictedScene(goal,screen)!=null) return false
+        // Go/Enter can open the task drawer directly. Seeing that drawer already
+        // counts as visiting its Tasks route; do not reopen it from the overview.
+        attempted.add(window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))+"/@tasks")
         if((coverage.optJSONArray("areas")?.length() ?: 0)==0) return true
         val array=screen.optJSONArray("nodes") ?: return false
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
