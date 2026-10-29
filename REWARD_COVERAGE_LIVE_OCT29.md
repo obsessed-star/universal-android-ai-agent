@@ -64,3 +64,15 @@ Quota waiting now yields every two seconds for local invitation checks in prefli
 After an explored full-page event is assessed conditional, exhausted or blocked, a one-shot local Back can return to its known observed sidebar. It requires a matching current event heading, no foreground task drawer/invitation/private form, a recorded parent menu and no local free claim candidate. It does not mark the area complete, and unresolved areas stay unresolved.
 
 363 JVM tests, assembleDebug and lintDebug passed. The latest guarded dev.46 APK was installed. Full one-command coverage and other-game acceptance remain unverified.
+
+## Native planner transport and announcement dismissal
+
+The 20B planner repeatedly returned a tool call while the reward path expected JSON-only output. The branch now uses required native function calls for this model, with one-call validation, the same current target/area aliases and schemas, and the existing free-reward/executor checks. Other reward planners retain their typed JSON path. Native mock-server tests reject stale aliases, extra/missing fields, multiple calls and truncated responses. This transport was live exercised without the previous tool-choice-none failure; the run instead exposed repeated audits of unvisited root categories behind an announcement.
+
+Root categories now cannot be assessed before actual navigation selects an area; root catalog closure remains separately gated. A locally detected MLBB announcement is dismissed only when the current announcement heading, two home menu captions and one diagonal-X shape coexist. Go and dimmed background interactions remain blocked. No native enabled/checked state is invented. Tests include only the cropped actual X, without player details, plus missing/ambiguous/private/invitation contexts.
+
+At23:33, a zero-request phone run logged the local announcement X action and reached the event overview. The cumulative cloud counter stayed1859 →1859, and the final screenshot independently showed the announcement absent. This verifies local dismissal and traversal to the event screen, not full reward coverage or a particular reward grant. A prior zero-request attempt was on the Android home screen and established no announcement outcome.
+
+370 JVM tests, assembleDebug and lintDebug passed. The installed experimental APK retains the dev.46 version label but includes the newer native/promotion source changes; the previously copied dev.46 download does not include these later patches. A fresh complete task was started from the home menu after the zero-request test. All-reward acceptance and other-game tests remain incomplete.
+
+Groq documents native function calling separately from structured output, and notes that a model emitting tools when tool_choice is none can produce400: https://console.groq.com/docs/tool-use/local-tool-calling . Runtime observations, rather than this documentation, establish the particular failure above.

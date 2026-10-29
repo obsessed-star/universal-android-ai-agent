@@ -1,0 +1,1 @@
+The actual-x.png fixture contains only the diagonal close mark cropped from the MLBB announcement observed on29 October2026. Player names, profiles and other UI were excluded. Tests use this pixel crop with separate positive and negative context fixtures; shape matching alone does not establish button semantics, a successful dismissal, or full reward coverage.
