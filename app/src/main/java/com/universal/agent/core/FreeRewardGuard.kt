@@ -80,7 +80,7 @@ object FreeRewardGuard {
     fun rejectionForVisualTarget(goal:String,target:JSONObject,screen:JSONObject):String? {
         rejectionForLabel(goal,target.optString("label"))?.let {return it}
         val x=target.optInt("x",-1);val y=target.optInt("y",-1)
-        val strip=target.optString("navigationCorner")=="left_edge" && target.optString("role")=="navigate" &&
+        val strip=target.optString("navigationCorner")=="left_edge" && target.optString("role") in setOf("navigate","unknown") &&
             x in 0 until (screen.optInt("width")*.1).toInt() &&
             y in (screen.optInt("height")*.1).toInt()..(screen.optInt("height")*.9).toInt() && RewardMenuCatalog.entries(screen).size>=3
         // A current magnified category badge can itself be a number. Only the

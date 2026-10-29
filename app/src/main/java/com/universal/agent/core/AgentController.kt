@@ -475,7 +475,7 @@ object AgentController {
                             localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
-                            if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role")=="navigate")
+                            if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role") in setOf("navigate","unknown"))
                                 memory.rewardCoverage.recordOuterNavigation(screen,after,visualTarget.getInt("x"),visualTarget.getInt("y"))
                             if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
                                 "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")

@@ -35,7 +35,7 @@ class RewardCoverage {
         if(!outerCatalogRequired || RewardMenuCatalog.entries(screen).size<3) return
         val w=screen.optInt("width");val h=screen.optInt("height")
         val tabs=(0 until targets.length()).map {targets.getJSONObject(it)}.filter {
-            it.optString("navigationCorner")=="left_edge" && it.optString("role")=="navigate" &&
+            it.optString("navigationCorner")=="left_edge" && it.optString("role") in setOf("navigate","unknown") &&
                 it.optInt("x") in 0 until (w*.12).toInt() && it.optInt("y") in (h*.1).toInt()..(h*.9).toInt()
         }
         if(tabs.size<2 || tabs.maxOf {it.getInt("y")}-tabs.minOf {it.getInt("y")}<h*.1) return

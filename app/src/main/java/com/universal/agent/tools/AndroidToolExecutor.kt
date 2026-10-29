@@ -88,7 +88,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "get_screen", "inspect_target", "inspect_navigation" -> {
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
-                    val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target"
+                    val categoryStrip=name=="inspect_navigation" && args.optString("corner")=="left_edge"
+                    val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target" || categoryStrip
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
                     var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
                     var nodes = screen.getJSONArray("nodes")
@@ -165,7 +166,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         }
                     }
                     if(useGuides) {
-                        val columns=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
+                        val columns=if(categoryStrip) 6 else if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
                         val rows=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 12 else 24
                         val guideCanvas=Canvas(small)
                         val line=Paint().apply {color=Color.argb(70,255,255,255);strokeWidth=0.5f}

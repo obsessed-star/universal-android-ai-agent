@@ -9,10 +9,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardPanelLayoutTest {
-    @Test fun loginAndMatchHeadingsExcludeTheSameBackgroundAsOtherTaskDrawers() {
+    @Test fun inlineLoginAndMatchTabsDoNotHideTheEventCatalogOrInventADrawer() {
         for(title in listOf("Giriş Görevleri","Maç Görevleri","Login Tasks","Match Tasks")) {
-            val s=screen();s.getJSONArray("nodes").getJSONObject(1).put("text",title)
-            assertNotNull(title,RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+            val s=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText())
+            s.getJSONArray("nodes").put(node("header",title,2000,100)).put(node("bulk","Hepsini Al",2300,1100))
+            assertNull(title,RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).size>=3)
         }
     }
     @Test fun actualHeaderlessDrawerExcludesItsVisibleBackgroundWithoutAuthorizingRewards() {

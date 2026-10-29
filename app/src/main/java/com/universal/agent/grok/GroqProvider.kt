@@ -303,7 +303,7 @@ class GroqProvider(
         val completionLimit=GroqOutputBudget.limit(outputKey,baseline,outputFloor)
         val body=JSONObject().put("model",visualModel).put("messages",messages).put("temperature",0)
             .put("reasoning_effort",observationReasoning).put("max_completion_tokens",completionLimit)
-            .put("response_format",if(recovering) JSONObject().put("type","json_object") else ScreenObservationSchema.format(focused,guided))
+            .put("response_format",if(recovering) JSONObject().put("type","json_object") else ScreenObservationSchema.format(focused,guided,categories=categories))
         val response=try {sendWithBudget(body,"screen_observation")} catch(e:GroqToolCallException) {
             GroqOutputBudget.invalidate(outputKey);throw e
         }

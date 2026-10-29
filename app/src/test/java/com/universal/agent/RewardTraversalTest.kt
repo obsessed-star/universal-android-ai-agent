@@ -13,6 +13,7 @@ class RewardTraversalTest {
         val target=JSONObject().put("label","Anniversary category").put("role","navigate").put("navigationCorner","left_edge").put("x",150).put("y",225)
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",150).put("y",225),s))
         assertNull(FreeRewardGuard.rejectionForVisualTarget(goal,target,s))
+        target.put("role","unknown");assertNull(FreeRewardGuard.rejectionForVisualTarget(goal,target,s))
         target.put("role","claim");assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,target,s))
         target.put("role","navigate")
         nodes.put(JSONObject().put("id","forbidden").put("text","O 1 Mücadele").put("bounds",JSONArray(listOf(140,215,210,245))))
