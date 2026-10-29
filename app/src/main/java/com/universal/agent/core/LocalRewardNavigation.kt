@@ -8,6 +8,26 @@ class LocalRewardNavigation {
     private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {node.optString("text")}
     private val attempted=linkedSetOf<String>()
     private val catalogReturns=linkedSetOf<String>()
+    private val resolvedReturns=linkedSetOf<String>()
+    fun needsResolvedAreaReturn(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
+        if(!TaskMemory.requiresRewardCoverage(goal) || returnKey(screen,coverage) in resolvedReturns ||
+            RewardPanelLayout.bounds(screen)!=null || RewardMenuCatalog.entries(screen).isNotEmpty() ||
+            GameInterruptionDismissal.foregroundInvitation(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null) return false
+        val area=coverage.optString("lastSelectedArea")
+        val areas=coverage.optJSONArray("areas") ?: return false
+        if(area.isBlank() || (0 until areas.length()).map {areas.getJSONArray(it)}.none {
+            it.optString(0)==screen.optString("package") && it.optString(1)==area && it.optString(2) in setOf("conditional","exhausted","blocked")
+        }) return false
+        // A known sidebar is the parent destination. Never back out of an unknown root.
+        val lists=coverage.optJSONArray("menuLists") ?: return false
+        if((0 until lists.length()).none {lists.getJSONObject(it).optString("id").startsWith(window(screen)+"/")}) return false
+        val nodes=screen.optJSONArray("nodes") ?: return false
+        val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+        if(rows.any {it.optBoolean("password") || it.optBoolean("editable") ||
+            Regex("emin misiniz|onayla|confirm",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return false
+        return rows.any {OcrCaptionIdentity.similar(it.optString("text"),area)}
+    }
+    fun markResolvedAreaReturned(screen:JSONObject,coverage:JSONObject) {resolvedReturns.add(returnKey(screen,coverage))}
     private var scrollAttempts=0
     fun scrollCandidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || scrollAttempts>=24 || FreeRewardGuard.restrictedScene(goal,screen)!=null ||

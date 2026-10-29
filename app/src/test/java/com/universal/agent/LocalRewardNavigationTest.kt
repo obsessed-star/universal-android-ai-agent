@@ -7,6 +7,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun auditedFullPageReturnsToItsKnownSidebarOnceWithoutAnotherCloudDecision() {
+        val router=LocalRewardNavigation();val page=screen("Kayan Yıldız Tırmanışı","En Yüksek Puan")
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yıldız Tırmanışı")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Kayan Yıldız Tırmanışı","conditional"))))
+            .put("menuLists",JSONArray().put(JSONObject().put("id","example.game/3/Anniversary")))
+        assertTrue(router.needsResolvedAreaReturn(goal,page,coverage))
+        router.markResolvedAreaReturned(page,coverage)
+        assertFalse(router.needsResolvedAreaReturn(goal,page,coverage))
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn("Sesi aç",page,coverage))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"pending")
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"blocked")
+        assertTrue(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+        coverage.remove("menuLists")
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+    }
+    @Test fun resolvedReturnRequiresActualEventHeadingAndCannotLeaveAnInvitationOrPrivateForm() {
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yıldız Tırmanışı")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Kayan Yıldız Tırmanışı","conditional"))))
+            .put("menuLists",JSONArray().put(JSONObject().put("id","example.game/3/Anniversary")))
+        val router=LocalRewardNavigation()
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Game view"),coverage))
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Kayan Yıldız Tırmanışı","Onayla"),coverage))
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Kayan Yıldız Tırmanışı","Davet edildin","Kabul Et","Reddet"),coverage))
+        val privatePage=screen("Kayan Yıldız Tırmanışı");privatePage.getJSONArray("nodes").getJSONObject(0).put("editable",true)
+        assertFalse(router.needsResolvedAreaReturn(goal,privatePage,coverage))
+    }
     private val goal="Oyundaki günlük ödülleri topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","example.game").put("windowId",3)
         .put("width",1800).put("height",1000).put("observationMode","on-device OCR")
