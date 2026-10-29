@@ -64,12 +64,16 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                     val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
                     val screen=service.observe(true)
                     val helper=com.universal.agent.core.GameInterruptionDismissal
+                    val nodes=screen.getJSONArray("nodes")
+                    val reasonBox=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optBoolean("replyReasonCheckbox")}
                     pending.setResultCode(Activity.RESULT_OK)
                     pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0)
                         .put("foregroundInvitation",helper.foregroundInvitation(screen))
                         .put("declineId",helper.declineTarget(screen)?.optString("id"))
                         .put("closeId",helper.replyCloseTarget(screen)?.optString("id"))
                         .put("reasonId",helper.leavingReasonTarget(screen)?.optString("id"))
+                        .put("reasonCheckboxTone",reasonBox?.optString("replyReasonTone"))
+                        .put("reasonCheckboxBounds",reasonBox?.optJSONArray("bounds"))
                         .put("width",screen.optInt("width")).put("height",screen.optInt("height")).toString())
                 } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only invitation check unavailable")}
                 finally {pending.finish()}

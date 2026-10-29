@@ -1,0 +1,1 @@
+These two 29 October 2026 device crops contain only MLBB's standard rejection-reason form, without player names or the surrounding account UI. `unselected.png` precedes a manual checkbox tap; `selected.png` shows the illuminated check after that tap. They verify shape recognition, not autonomous end-to-end invitation dismissal. The canned reply was not sent.

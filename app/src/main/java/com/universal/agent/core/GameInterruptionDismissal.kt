@@ -10,11 +10,15 @@ class GameInterruptionDismissal {
         fun leavingReasonTarget(screen:JSONObject):JSONObject? {
             val rows=screen.optJSONArray("nodes")?.let {a->(0 until a.length()).map {a.getJSONObject(it)}} ?: return null
             if(rows.none {fold(it.optString("text")) in setOf("ret nedeni","reddetme nedeni","decline reason","rejection reason")}) return null
+            rows.singleOrNull {it.optBoolean("replyReasonCheckbox")}?.let {checkbox->
+                return checkbox.takeIf {it.optString("replyReasonTone")=="unselected"}
+            }
             return rows.singleOrNull {n->
                 val caption=java.text.Normalizer.normalize(fold(n.optString("text")),java.text.Normalizer.Form.NFD)
                     .replace(Regex("\\p{M}+"),"").replace('ı','i')
                 caption.trimEnd('.','!')=="uzgunum, cikmak uzereyim" && n.optString("id").isNotBlank() &&
-                    n.optBoolean("enabled",true) && !n.optBoolean("password") && !n.optBoolean("editable") && n.optJSONArray("bounds")!=null
+                    n.optString("source")!="ocr" && n.optBoolean("enabled",true) && !n.optBoolean("checked") && !n.optBoolean("selected") &&
+                    !n.optBoolean("password") && !n.optBoolean("editable") && n.optJSONArray("bounds")!=null
             }
         }
         fun replyCloseTarget(screen:JSONObject):JSONObject? {

@@ -74,6 +74,9 @@ class GameInterruptionDismissalTest {
     }
     @Test fun authorizedLeavingReasonIsSelectedOnceAndDoesNotAuthorizeSend() {
         val form=screen("Ret Nedeni","Üzgünüm, çıkmak üzereyim.","Gönder")
+        assertNull(GameInterruptionDismissal.leavingReasonTarget(form))
+        form.getJSONArray("nodes").getJSONObject(1).put("source","local-shape")
+            .put("replyReasonCheckbox",true).put("replyReasonTone","unselected")
         val recovery=GameInterruptionDismissal();val choice=recovery.declineCandidate(goal,form)!!
         assertEquals("row1",choice.getString("id"));assertNull(FreeRewardGuard.rejection(goal,"tap",choice,form))
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","row2"),form))
