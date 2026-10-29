@@ -20,6 +20,14 @@ class RewardPanelLayoutTest {
         val background=(0 until s.getJSONArray("nodes").length()).map {s.getJSONArray("nodes").getJSONObject(it)}
             .single {it.getString("text").startsWith("Layla")}
         assertFalse(choices.contains("tap|"+background.getString("id")))
+        val bulk=(0 until s.getJSONArray("nodes").length()).map {s.getJSONArray("nodes").getJSONObject(it)}.single {it.getString("text")=="Hepsini AI"}
+        bulk.put("rewardButtonTone","gray")
+        val selected=JSONObject().put("lastSelectedArea","Event").put("areas",JSONArray().put(JSONArray(listOf(s.getString("package"),"Event","pending"))))
+        val router=LocalRewardNavigation();val goal="MLBB tüm ücretsiz günlük ödülleri topla"
+        assertFalse(router.needsCatalogReturn(goal,s,selected))
+        selected.put("currentAreaAlreadyAudited",true)
+        assertTrue(router.needsCatalogReturn(goal,s,selected))
+        router.markCatalogReturned(s,selected);assertFalse(router.needsCatalogReturn(goal,s,selected))
         val counters=s.getJSONArray("nodes")
         for(i in counters.length()-1 downTo 0) if(counters.getJSONObject(i).getString("text").contains("/1")) counters.remove(i)
         assertNull(RewardPanelLayout.bounds(s))

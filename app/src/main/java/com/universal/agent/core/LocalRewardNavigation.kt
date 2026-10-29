@@ -73,6 +73,7 @@ class LocalRewardNavigation {
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         val gray=nodes.any {it.optString("rewardButtonTone")=="gray"}
         val tabs=nodes.filter {fold(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}
+        if(gray && tabs.isEmpty() && coverage.optBoolean("currentAreaAlreadyAudited")) return true
         // Return once after visiting observed task tabs. This is navigation only:
         // unseen rows and milestones remain pending, never auto-audited as complete.
         return gray && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
