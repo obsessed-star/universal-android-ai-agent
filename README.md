@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.44 — Gözlenen ret kutusu ve daha dar ödül denetimleri (29 Ekim 2026)
+
+Kullanıcının izin verdiği “Üzgünüm, çıkmak üzereyim.” seçeneğinde metne değil, güncel görüntüde bulunan kutuya dokunur; yanan işareti tekrar kapatmaz. **Telefonda 0 bulut isteğiyle kutunun seçildiği doğrulandı.** Gönder işlemi izin kapsamına eklenmedi; kapanmayan ret formu tam taramayı engelleyebiliyor.
+
+Güncel alan/kanıt bağlama, OCR kimliği değişen dokunuşların gezinme hafızası ve aynı alanda tekrarlanan salt okunur denetimleri sınırlama eklendi. 333 JVM testi, derleme ve lint geçti. Bir otomatik çalışmada 3 Kayan Yıldız Mücadele Bileti alındı. **Bütün ödülleri tek komutla toplama kabul testi tamamlanmadı; diğer oyunlara henüz geçilmedi.** [Canlı sonuçlar ve sınırlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
 ## 0.2.15-dev.43 — Maç davetinde Reddet (28 Ekim 2026)
 
 Tanınan maç davetlerini güncel Reddet/Decline düğmesiyle yerel reddeder; isteğe bağlı ret nedeni formundan mesaj göndermeden çıkar. Diğer davet kontrolleri ve arka plan dokunuşları engelli kalır. **318 test, derleme ve lint geçti. APK hazır; USB/ADB bağlantısı kesildiği için kurulum ve gerçek davetle canlı doğrulama bekliyor.** [Ayrıntılar](MATCH_INVITE_DEV43.md).
