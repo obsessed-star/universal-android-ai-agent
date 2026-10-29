@@ -66,4 +66,17 @@ class LocalRewardNavigationTest {
         router.record("tap",shop,s,c)
         assertNull(router.candidate(goal,s,c))
     }
+    @Test fun aliasedSelectedCaptionCannotReopenTheSamePendingRoom() {
+        val s=screen();val nodes=s.getJSONArray("nodes")
+        repeat(3) {i->nodes.put(JSONObject().put("id","menu.$i").put("source","ocr").put("ocrLineCount",2)
+            .put("text",if(i==0) "Anniversary speclal costume rewards" else "Event $i rewards")
+            .put("bounds",JSONArray(listOf(100,150+i*240,300,210+i*240))))}
+        nodes.getJSONObject(0).put("rewardCatalogArea","Anniversary special costume rewards")
+        val areas=JSONArray().put(JSONArray(listOf("example.game","Anniversary special costume rewards","pending")))
+            .put(JSONArray(listOf("example.game","Event 1 rewards","pending"))).put(JSONArray(listOf("example.game","Event 2 rewards","pending")))
+        val coverage=JSONObject().put("lastSelectedArea","Anniversary special costume rewards").put("areas",areas)
+        val router=LocalRewardNavigation();assertNull(router.candidate(goal,s,coverage))
+        areas.getJSONArray(0).put(2,"conditional")
+        assertEquals("menu.1",router.candidate(goal,s,coverage)!!.getString("id"))
+    }
 }

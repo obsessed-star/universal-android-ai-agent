@@ -76,6 +76,10 @@ class RewardCoverage {
         val pkg=screen.getString("package")
         val labels=observed.getOrPut(pkg) {linkedSetOf()}
         val nodes=screen.getJSONArray("nodes")
+        val entries=RewardMenuCatalog.entries(screen)
+        val rootSurface=entries.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
+            (0 until nodes.length()).map {nodes.getJSONObject(it).optString("text")}.filter {category.matches(it) && !taskCategory.matches(it)}.distinct().size>=2
+        if(rootSurface) lastSelectedArea=""
         for(i in 0 until nodes.length()) {
             val node=nodes.getJSONObject(i)
             if(node.optBoolean("password") || node.optBoolean("editable")) continue
@@ -86,11 +90,11 @@ class RewardCoverage {
                 if(node.optString("id").isNotBlank()) observedRows[pkg+"/"+node.getString("id")]=label
                 while(observedRows.size>600) observedRows.remove(observedRows.keys.first())
                 // Only navigation/category captions, never arbitrary reward receipt text.
-                if(category.matches(label)) add(pkg,label)
+                if(category.matches(label) && entries.isEmpty() && RewardPanelLayout.bounds(screen)==null &&
+                    (rootSurface || lastSelectedArea.isBlank() || category.matches(lastSelectedArea))) add(pkg,label)
             }
         }
         while(labels.size>600) labels.remove(labels.first())
-        val entries=RewardMenuCatalog.entries(screen)
         currentMenuGroup=group(screen).orEmpty()
         if(currentMenuGroup.isNotBlank()) {
             if(currentMenuGroup !in menuLists && menuLists.size>=24) overflow=true else menuLists.putIfAbsent(currentMenuGroup,false)
@@ -109,6 +113,7 @@ class RewardCoverage {
         entries.forEach {n-> val label=n.getString("text");labels.add(label)
             if(key(pkg,label) !in areas && currentMenuGroup.isNotBlank()) menuLists[currentMenuGroup]=false
             add(pkg,label)
+            n.put("rewardCatalogArea",areas[key(pkg,label)]?.getString("area") ?: label)
             if(n.has("attentionBadge")) {
                 val id=key(pkg,label);val badge=n.getBoolean("attentionBadge")
                 if(badge && attention[id]==false && areas[id]?.optString("status") in setOf("exhausted","conditional")) {
@@ -119,7 +124,7 @@ class RewardCoverage {
         }
         screen.put("rewardMenuEntries",JSONArray(entries.map {n->
             val label=n.getString("text")
-            JSONArray().put(n.getString("id")).put(label).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
+            JSONArray().put(n.getString("id")).put(n.getString("rewardCatalogArea")).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
                 .put(lastSelectedArea.isNotBlank() && key(pkg,label)==key(pkg,lastSelectedArea))
         }))
         if(entries.isNotEmpty()) {
@@ -131,7 +136,8 @@ class RewardCoverage {
         if(name!="tap") return
         val nodes=before.optJSONArray("nodes") ?: JSONArray()
         val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
-        target?.optString("text")?.takeIf {category.matches(it) && areas.containsKey(key(before.getString("package"),it))}
+        target?.optString("text")?.takeIf {category.matches(it) && areas.containsKey(key(before.getString("package"),it)) &&
+            (lastSelectedArea.isBlank() || !taskCategory.matches(it))}
             ?.let {lastSelectedArea=areas.getValue(key(before.getString("package"),it)).getString("area")}
         val entries=before.optJSONArray("rewardMenuEntries") ?: return
         for(i in 0 until entries.length()) {
@@ -219,6 +225,7 @@ class RewardCoverage {
         .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
+        private val taskCategory=Regex("(?:görevler|quests?|missions?|tasks)",RegexOption.IGNORE_CASE)
         private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|üyelik|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
     }
 }

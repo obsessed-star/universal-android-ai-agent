@@ -9,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun innerTaskButtonRetainsItsNamedParentInsteadOfCreatingAGlobalTasksRoom() {
+        val ledger=RewardCoverage();val root=screen("Etkinlikler","Free Event")
+        ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Free Event"),root)
+        root.put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("row1","Free Event","pending",false))))
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),root)
+        val inner=screen("Free Event","Görevler");ledger.observe(inner)
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),inner)
+        assertEquals("Free Event",ledger.context().getString("lastSelectedArea"))
+        assertEquals(2,ledger.context().getJSONArray("areas").length())
+        ledger.observe(screen("Mağaza","Etkinlikler"))
+        assertEquals("",ledger.context().getString("lastSelectedArea"))
+    }
     @Test fun observedRootCategoryTapSetsTheCurrentAreaWithoutInventingAnAudit() {
         val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler");ledger.observe(root)
         ledger.recordNavigation("tap",JSONObject().put("id","row0"),root)

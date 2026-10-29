@@ -91,6 +91,8 @@ class OcrTextBlocksTest {
         val next=screen();next.getJSONArray("nodes").getJSONObject(2).put("text","Anniversary special costurne rewards 10")
         ledger.observe(next)
         assertEquals(4,ledger.context().getJSONArray("areas").length())
+        assertEquals("Anniversary special costume rewards 10",next.getJSONArray("nodes").getJSONObject(2).getString("rewardCatalogArea"))
+        assertEquals("Anniversary special costume rewards 10",next.getJSONArray("rewardMenuEntries").getJSONArray(2).getString(1))
         val different=screen();different.getJSONArray("nodes").getJSONObject(2).put("text","Anniversary special costume rewards 11")
         ledger.observe(different)
         assertEquals(5,ledger.context().getJSONArray("areas").length())

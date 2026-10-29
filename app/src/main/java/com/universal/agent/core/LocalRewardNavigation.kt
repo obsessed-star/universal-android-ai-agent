@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 /** One-shot visible task navigation, never a claim, combat action, coordinate or recorded route. */
 class LocalRewardNavigation {
+    private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {node.optString("text")}
     private val attempted=linkedSetOf<String>()
     private val catalogReturns=linkedSetOf<String>()
     private var scrollAttempts=0
@@ -21,7 +22,7 @@ class LocalRewardNavigation {
         if((0 until lists.length()).any {lists.getJSONObject(it).optString("id")==group && lists.getJSONObject(it).optBoolean("endObserved")}) return null
         val areas=coverage.optJSONArray("areas") ?: return null
         if(menu.any {n->(0 until areas.length()).map {areas.getJSONArray(it)}.singleOrNull {
-            fold(it.getString(1))==fold(n.getString("text"))}?.optString(2).let {it==null || it=="pending"}}) return null
+            fold(it.getString(1))==fold(catalogCaption(n))}?.optString(2).let {it==null || it=="pending"}}) return null
         val left=menu.minOf {it.getJSONArray("bounds").getInt(0)};val right=menu.maxOf {it.getJSONArray("bounds").getInt(2)}
         val h=screen.optInt("height");val top=menu.minOf {it.getJSONArray("bounds").getInt(1)}
         val bottom=menu.maxOf {it.getJSONArray("bounds").getInt(3)}
@@ -49,7 +50,7 @@ class LocalRewardNavigation {
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
-        val caption=fold(node.optString("text"))
+        val caption=fold(catalogCaption(node))
         val route=if(listOf("gorevler","tasks","quests","missions").any {oneOcrError(caption,it)}) "@tasks" else caption
         val area=if(caption in rootMenus) "@root" else fold(coverage.optString("lastSelectedArea"))
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+area+"/"+route
@@ -91,10 +92,10 @@ class LocalRewardNavigation {
         val areas=coverage.optJSONArray("areas") ?: JSONArray()
         fun status(label:String)=(0 until areas.length()).map {areas.getJSONArray(it)}
             .singleOrNull {fold(it.getString(1))==fold(label)}?.optString(2) ?: "pending"
-        val current=menu.firstOrNull {fold(it.optString("text"))==fold(selected)}
+        val current=menu.firstOrNull {fold(catalogCaption(it))==fold(selected)}
         if(menu.isNotEmpty()) {
             if(current!=null && status(selected)=="pending") return null
-            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(n.getString("text"))=="pending" && identity(n,screen,coverage) !in attempted &&
+            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
