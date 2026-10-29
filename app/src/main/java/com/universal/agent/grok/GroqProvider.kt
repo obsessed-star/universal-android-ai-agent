@@ -186,10 +186,13 @@ class GroqProvider(
         val normalized=if(rewardDecision) {
             try {
                 try {rewardWire!!.decode(RewardChoiceProtocol.normalize(response,rewardWire.tools))}
-                catch(e:IllegalArgumentException) {RewardChoiceProtocol.normalize(response,decisionTools)}
+                catch(e:IllegalArgumentException) {
+                    try {RewardChoiceProtocol.normalize(response,decisionTools)}
+                    catch(_:Exception) {throw e}
+                }
             }
-            catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
-            catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
+            catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);recordLocalRewardFailure(response);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
+            catch(e:IllegalArgumentException) {GroqOutputBudget.invalidate(outputKey);recordLocalRewardFailure(response);throw GroqToolCallException("schema=reward_choice; "+invalidAction(e).recoveryHint)}
         } else if(compactActions) {
             try {GroqActionCodec.normalizeJson(response,decisionTools,typedArguments)}
             catch(e:org.json.JSONException) {GroqOutputBudget.invalidate(outputKey);throw invalidAction(e)}
@@ -334,6 +337,12 @@ class GroqProvider(
             nextEstimates[requestModel]=GroqQuotaEstimate.estimate(quotaKey,GroqImageBudget.nextEstimate(promptChars,promptTokens,charsPerToken[requestModel] ?: 3.0,imageCount,completionReserve))
         }
         return response
+    }
+    private fun recordLocalRewardFailure(response:JSONObject) {
+        val raw=response.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+        val hint=GroqSchemaFailure.describe(JSONObject().put("failed_generation",raw),"reward_choice")
+        com.universal.agent.core.AgentState.debugSchemaFailure.value=JSONObject().put("model",model).put("phase","local")
+            .put("hint",hint).toString()
     }
     private fun invalidAction(error:Exception):GroqToolCallException {
         val hint=if(error is IllegalArgumentException) error.message.orEmpty() else "JSON validation: "+error.message.orEmpty().take(350)

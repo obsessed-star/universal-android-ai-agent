@@ -58,6 +58,16 @@ object GroqSchemaFailure {
             if(action!=null) {
                 parts.add("action.name="+(action.optString("name").takeIf {name->com.universal.agent.tools.ToolCatalog.all.any {it.name==name}} ?: kind(action.opt("name"))))
                 parts.add("action.arguments="+kind(action.opt("arguments")))
+                val args=action.optJSONObject("arguments")
+                args?.optJSONArray("evidence_ids")?.let {ids->
+                    fun selector(value:String)=when {
+                        value in setOf("current_content","current-content","currentContent","content")->value
+                        value.matches(Regex("[ra][0-9]{1,3}"))->value
+                        value.startsWith("ocr.")->"original-row"
+                        else->"other"
+                    }
+                    parts.add("evidence="+(0 until minOf(ids.length(),8)).joinToString(",") {selector(ids.optString(it))})
+                }
                 parts.add("copy target/evidence IDs exactly from the current offered enums; action not executed")
             } else {
                 for(key in listOf("decision","arguments","task_step","remaining_steps")) parts.add(key+"="+kind(data.opt(key)))
