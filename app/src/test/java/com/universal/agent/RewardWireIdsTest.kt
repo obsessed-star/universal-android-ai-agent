@@ -30,6 +30,23 @@ class RewardWireIdsTest {
         assertEquals("r0",mapped.getString("id"));assertEquals(screen.getString("text"),mapped.getString("text"))
         assertEquals("ocr.abcdef.0",JSONObject(source.getJSONObject(0).getString("content")).getString("id"))
     }
+    @Test fun contextOnlyRowsCannotLeakUnOfferedSelectorsOrAlternateActionIds() {
+        val wire=RewardWireIds(tools())
+        val compact=JSONObject().put("rows",JSONArray()
+            .put(JSONArray().put("ocr.abcdef.0").put("Claim").put(JSONArray(listOf(0,0,20,20))).put("o").put(JSONObject().put("a","alternate-private-id")))
+            .put(JSONArray().put("ocr.selected-sidebar").put("Selected event title").put(JSONArray(listOf(30,0,60,20))).put("o")))
+            .put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("ocr.selected-sidebar","Selected event title","pending",true))))
+        val source=JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$compact"))
+        val mapped=JSONObject(wire.messages(source).getJSONObject(0).getString("content").substringAfter('\n'))
+        assertEquals("r0",mapped.getJSONArray("rows").getJSONArray(0).getString(0))
+        assertFalse(mapped.getJSONArray("rows").getJSONArray(0).getJSONObject(4).has("a"))
+        assertTrue(mapped.getJSONArray("rows").getJSONArray(1).isNull(0))
+        assertTrue(mapped.getJSONArray("rewardMenuEntries").getJSONArray(0).isNull(0))
+        assertEquals("Selected event title",mapped.getJSONArray("rows").getJSONArray(1).getString(1))
+        assertFalse(mapped.toString().contains("ocr.selected-sidebar"))
+        assertFalse(mapped.toString().contains("alternate-private-id"))
+        assertEquals("ocr.selected-sidebar",compact.getJSONArray("rows").getJSONArray(1).getString(0))
+    }
     @Test fun areaAliasIsDecodedWithoutRewritingVisibleTitlesOrAcceptingUnknownAreas() {
         val original=tools()
         val audit=(0 until original.length()).map {original.getJSONObject(it)}.single {it.getString("name")=="audit_reward_area"}

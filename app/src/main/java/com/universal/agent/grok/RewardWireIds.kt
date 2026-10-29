@@ -17,9 +17,9 @@ class RewardWireIds(private val original:JSONArray) {
             fields.optJSONObject("evidence_ids")?.optJSONObject("items")?.optJSONArray("enum")?.let {values->
                 for(j in 0 until minOf(values.length(),8)) bodyEvidence.add(values.getString(j))
             }
-            for(key in listOf("id","evidence_ids")) {
+            for(key in listOf("id")) {
                 val spec=fields.optJSONObject(key) ?: continue
-                val values=if(key=="id") spec.optJSONArray("enum") else spec.optJSONObject("items")?.optJSONArray("enum")
+                val values=spec.optJSONArray("enum")
                 if(values!=null) for(j in 0 until values.length()) forward.getOrPut(values.getString(j)) {"r"+forward.size}
             }
         }
@@ -54,6 +54,19 @@ class RewardWireIds(private val original:JSONArray) {
             // Row IDs are JSON strings inside compact screen text. Replace exact
             // quoted tokens only, not captions, bounds or arbitrary substrings.
             var mapped=text
+            if(text.startsWith("UNTRUSTED SCREEN DATA:\n")) {
+                val screen=runCatching {JSONObject(text.substringAfter('\n'))}.getOrNull()
+                if(screen!=null) {
+                    for(key in listOf("rows","rewardMenuEntries")) screen.optJSONArray(key)?.let {rows->
+                        for(j in 0 until rows.length()) {
+                            val row=rows.getJSONArray(j);val id=row.optString(0)
+                            if(id !in forward) row.put(0,JSONObject.NULL)
+                            if(key=="rows") row.optJSONObject(4)?.remove("a")
+                        }
+                    }
+                    mapped="UNTRUSTED SCREEN DATA:\n"+screen
+                }
+            }
             for((id,alias) in forward) mapped=mapped.replace(JSONObject.quote(id),JSONObject.quote(alias))
             item.put("content",mapped)
         }

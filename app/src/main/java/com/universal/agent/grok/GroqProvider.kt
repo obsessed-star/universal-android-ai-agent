@@ -156,7 +156,7 @@ class GroqProvider(
             system.put("content",system.getString("content").substringBefore("\nCURRENT ALLOWED decisions")+
                 "\nOUTPUT: ONE JSON {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. task_step and remaining_steps MUST be at the top level, never inside action or arguments. Use the matching typed action schema. Parameterless arguments are null; unused optional fields are null. Copy target and evidence IDs exactly from the current catalog. Audit inner content, never sidebar captions. Current action schemas (! required, ? optional):\n"+
                 RewardChoiceProtocol.actionCatalog(wireTools)+"\nArea aliases (use the code in area; titles remain screen data): "+rewardWire.areaCatalog+
-                "\nFor audit_reward_area, evidence_ids MUST be [\"current_content\"]. This request-local read-only reference binds current offered inner-content rows locally; it is not a claim receipt or proof that other tabs were checked. Never copy tap IDs into audit evidence.")
+                "\nFor audit_reward_area, evidence_ids MUST be [\"current_content\"]. This request-local read-only reference binds current offered inner-content rows locally; it is not a claim receipt or proof that other tabs were checked. Never copy tap IDs into audit evidence. A null row ID is context only and is not offered for any target tool; inspect an offered inner-content row, never a selected sidebar caption.")
             val format=GroqActionCodec.responseFormat(wireTools,true)
             format.getJSONObject("json_schema").put("name","reward_choice")
             body.put("messages",rewardMessages).put("response_format",format)
