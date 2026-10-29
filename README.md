@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.46 — Mücadele düğmesi koruması ve kota beklemesinde yerel kontrol (29 Ekim 2026)
+
+20B canlı denemesi kabul testini geçemedi: Kayan Yıldız mini oyunu açıldı ve bilet18→17 düştü. Deneme durdurulup oyundan çıkıldı. Gerçek OCR kaydındaki `O 1 Mücadele` biçimi, görsel etiket/rol ayrımı ve yasak düğmenin metin dışındaki kenarları için koruma düzeltildi. Telefonda aynı kenar noktasının **dokunmadan engellendiği**, geri alanının serbest kaldığı doğrulandı; bu kontrol0 API isteği ve0 eylem kullandı.
+
+Kota beklerken yerel davet kontrolü, yeniden başlatmalarda kota süresini koruma ve denetlenen tam sayfa etkinlikten gözlenen üst listeye tek seferlik dönüş eklendi. **363 JVM testi, derleme ve lint geçti. Tüm ödülleri tek komutla toplama henüz doğrulanmadı; diğer oyunlara geçilmedi.** [Canlı kayıt ve sınırlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
 ## 0.2.15-dev.45 — İzinli davet yanıtı ve denetim döngüsü düzeltmesi (29 Ekim 2026)
 
 Gelen daveti reddetme, izin verilen “Üzgünüm, çıkmak üzereyim.” kutusunu seçme ve Gönder ile kapatma zinciri telefonda **0 bulut isteğiyle doğrulandı**. Gönder yalnızca görevde bu hazır yanıta açık izin varsa ve kutu güncel görüntüde seçiliyse kullanılabilir.

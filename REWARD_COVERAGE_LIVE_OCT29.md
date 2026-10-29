@@ -50,3 +50,17 @@ The user separately approved spending exactly 600 anniversary coins for Nana Dü
 
 A subsequent live run repeatedly submitted conditional assessments while the only known area was already conditional. The planner restriction had allowed repeated area assessments whenever catalog closure was possible. The branch now offers only catalog in that state, then removes the audit tool after closure until navigation changes the assessment context. Both offered enums and local argument validation enforce this. Bare Game view/surface descriptions and punctuation are excluded from offered and executor-validated evidence. 353 JVM tests, assembleDebug and lintDebug passed; the verified experimental APK was installed and a new run started from the game home screen. This is not a full-coverage result.
 
+
+## dev.46: quota handling, local catalog return, and a failed 20B live run
+
+The 120B planner exhausted daily quota. A bounded 20B run was tried with the same free-reward restrictions. It failed acceptance: around 12:28 it entered Kayan Yıldız Tırmanışı gameplay, and the ticket balance fell from18 to17. The agent was stopped when this was observed; Android Back plus the observed exit confirmation ended the game. Gameplay produced a10-point result, which is not counted as authorized free-reward collection. This cannot be undone by restoring an app build. No overall collection success or speed claim follows from this run.
+
+The actual fresh OCR caption was `O 1 Mücadele`, with an icon-like O separated from the ticket count. The old anchored policy accepted O1 but missed O 1. Also, appending a model's role to a label weakened an exact label check, and a visual point could sit beside the glyph bounds while still inside the button. The fix matches the spaced OCR variant, checks the actual visual label separately from its inferred role, and rejects nearby points and swipe endpoints around observed forbidden controls. Active gameplay text also stops reward interaction. A real-device OCR fixture covers this failure.
+
+On the installed dev.46 build, the read-only current-screen point probe blocked (2497,942), just outside the challenge glyph box, while allowing the top-left back neighborhood (180,50). Both probes executed zero actions and zero cloud requests. Earlier probes failed before the spaced-OCR fix; those failures were retained in work evidence. The probe is not an autonomous all-rewards test.
+
+Quota waiting now yields every two seconds for local invitation checks in preflight, measured request admission and429 recovery. Tests verify that interruption does not send an API request or erase the cooldown. Credential-hash admission counters/cooldowns are persisted in private app preferences so process restarts do not immediately retry every known exhausted credential. Neither keys nor screen text are stored in this quota record. This persistence and the quota-time invitation path still need dedicated live outcome verification.
+
+After an explored full-page event is assessed conditional, exhausted or blocked, a one-shot local Back can return to its known observed sidebar. It requires a matching current event heading, no foreground task drawer/invitation/private form, a recorded parent menu and no local free claim candidate. It does not mark the area complete, and unresolved areas stay unresolved.
+
+363 JVM tests, assembleDebug and lintDebug passed. The latest guarded dev.46 APK was installed. Full one-command coverage and other-game acceptance remain unverified.
