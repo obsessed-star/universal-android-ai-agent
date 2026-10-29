@@ -155,7 +155,7 @@ class GroqProvider(
             val system=rewardMessages.getJSONObject(0)
             system.put("content",system.getString("content").substringBefore("\nCURRENT ALLOWED decisions")+
                 "\nOUTPUT: ONE JSON {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. task_step and remaining_steps MUST be at the top level, never inside action or arguments. Use the matching typed action schema. Parameterless arguments are null; unused optional fields are null. Copy target and evidence IDs exactly from the current catalog. Audit inner content, never sidebar captions. Current action schemas (! required, ? optional):\n"+
-                RewardChoiceProtocol.actionCatalog(wireTools))
+                RewardChoiceProtocol.actionCatalog(wireTools)+"\nArea aliases (use the code in area; titles remain screen data): "+rewardWire.areaCatalog)
             val format=GroqActionCodec.responseFormat(wireTools,true)
             format.getJSONObject("json_schema").put("name","reward_choice")
             body.put("messages",rewardMessages).put("response_format",format)

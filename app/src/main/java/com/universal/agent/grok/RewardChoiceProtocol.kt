@@ -14,7 +14,8 @@ object RewardChoiceProtocol {
             val spec=fields.getJSONObject(key)
             key+":"+spec.getString("type")+(if(key in needed) "!" else "?")+
                 (spec.optJSONArray("enum")?.toString() ?: "")+
-                (spec.optJSONObject("items")?.optJSONArray("enum")?.let {" items="+it} ?: "")
+                (spec.optJSONObject("items")?.optJSONArray("enum")?.let {" items="+it} ?: "")+
+                listOf("minItems","maxItems","minimum","maximum").filter {spec.has(it)}.joinToString("") {" "+it+"="+spec.get(it)}
         }
         tool.getString("name")+"("+args+"): "+tool.optString("description")
     }

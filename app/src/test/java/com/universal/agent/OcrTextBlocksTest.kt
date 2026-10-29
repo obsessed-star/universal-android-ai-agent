@@ -69,6 +69,14 @@ class OcrTextBlocksTest {
         assertEquals(5,ledger.context().getJSONArray("areas").length())
         assertFalse(com.universal.agent.core.OcrCaptionIdentity.similar("Daily Quest I","Daily Quest II"))
     }
+    @Test fun observedShortHeadingAndMissingLettersDoNotMultiplyTheCatalog() {
+        val identity=com.universal.agent.core.OcrCaptionIdentity
+        assertTrue(identity.similar("10. Yıl Dönümü","10, Yj Dönümü"))
+        assertTrue(identity.similar("Kayan Yıldız Tırmanışı","Kayan Yldız Tmanişı"))
+        assertFalse(identity.similar("10. Yıl Dönümü","11. Yıl Dönümü"))
+        assertFalse(identity.similar("Daily Quest I","Daily Quest II"))
+        assertFalse(identity.similar("Nana'nın 10. Yıl Dönümü Epik Kostümünü Ücretsiz Kazan!","Dönümü Epik Kostümünü Ücretsiz Kazan!"))
+    }
     @Test fun sidebarTitleAloneCannotBeAuditedAsCompletedAndFocusedFragmentsAreNotAreas() {
         val s=screen();val ledger=RewardCoverage();ledger.observe(s)
         val first=s.getJSONArray("rewardMenuEntries").getJSONArray(0)

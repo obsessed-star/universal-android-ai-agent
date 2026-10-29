@@ -6,9 +6,13 @@ import org.json.JSONObject
 /** Request-local short labels. Executors only receive original, freshly validated IDs. */
 class RewardWireIds(private val original:JSONArray) {
     private val forward=linkedMapOf<String,String>()
+    private val areas=linkedMapOf<String,String>()
     init {
         for(i in 0 until original.length()) {
             val fields=original.getJSONObject(i).getJSONObject("parameters").getJSONObject("properties")
+            fields.optJSONObject("area")?.optJSONArray("enum")?.let {values->
+                for(j in 0 until values.length()) areas.getOrPut(values.getString(j)) {"a"+areas.size}
+            }
             for(key in listOf("id","evidence_ids")) {
                 val spec=fields.optJSONObject(key) ?: continue
                 val values=if(key=="id") spec.optJSONArray("enum") else spec.optJSONObject("items")?.optJSONArray("enum")
@@ -17,10 +21,14 @@ class RewardWireIds(private val original:JSONArray) {
         }
     }
     private val reverse get()=forward.entries.associate {it.value to it.key}
+    val areaCatalog:String get()=JSONObject(areas.entries.associate {it.value to it.key}).toString()
     val tools:JSONArray get() {
         val copy=JSONArray(original.toString())
         for(i in 0 until copy.length()) {
             val fields=copy.getJSONObject(i).getJSONObject("parameters").getJSONObject("properties")
+            fields.optJSONObject("area")?.optJSONArray("enum")?.let {values->
+                for(j in 0 until values.length()) values.put(j,areas.getValue(values.getString(j)))
+            }
             for(key in listOf("id","evidence_ids")) {
                 val spec=fields.optJSONObject(key) ?: continue
                 val values=if(key=="id") spec.optJSONArray("enum") else spec.optJSONObject("items")?.optJSONArray("enum")
@@ -47,6 +55,7 @@ class RewardWireIds(private val original:JSONArray) {
         for(i in 0 until calls.length()) {
             val call=calls.getJSONObject(i);if(call.optString("type")!="function_call") continue
             val args=JSONObject(call.getString("arguments"))
+            if(args.has("area") && areas.isNotEmpty()) args.put("area",requireNotNull(areas.entries.singleOrNull {it.value==args.getString("area")}?.key) {"Unknown request-local area"})
             if(args.has("id")) args.put("id",requireNotNull(inverse[args.getString("id")]) {"Unknown request-local target"})
             args.optJSONArray("evidence_ids")?.let {ids->for(j in 0 until ids.length())
                 ids.put(j,requireNotNull(inverse[ids.getString(j)]) {"Unknown request-local evidence"})}

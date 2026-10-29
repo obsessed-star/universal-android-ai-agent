@@ -434,10 +434,15 @@ object AgentController {
                             return@withTimeout
                         }
                         if(result.optBoolean("ok")) {
-                            if(declineInterruption!=null && result.optBoolean("accepted")) interruptions.markAttempt(screen,args)
-                            if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,args,screen,result)
-                            localNavigation.record(name,args,screen,memory.rewardCoverage.context())
-                            memory.rewardCoverage.recordNavigation(name,args,screen)
+                            // A fresh, pixel-verified OCR tap may execute as coordinates
+                            // after OCR ID jitter. Retain its observed selector only for
+                            // navigation bookkeeping; never replay it to the executor.
+                            val recordedArgs=JSONObject(args.toString())
+                            if(name=="tap" && observedTarget!=null) recordedArgs.put("id",observedTarget.getString("id"))
+                            if(declineInterruption!=null && result.optBoolean("accepted")) interruptions.markAttempt(screen,recordedArgs)
+                            if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,recordedArgs,screen,result)
+                            localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
+                            memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
                             if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
