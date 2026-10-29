@@ -17,7 +17,7 @@ class NavigationCropTest {
     }
     @Test fun fullHeightCategoryStripIncludesMiddleAndBottomTabsInEitherOrientation() {
         for((w,h) in listOf(2688 to 1216,1080 to 2400)) {
-            assertEquals(listOf(0,0,w*2/5,h),NavigationCrop.bounds("left_edge",w,h))
+            assertEquals(listOf(0,0,w/10,h),NavigationCrop.bounds("left_edge",w,h))
             ToolCatalog.validate("inspect_navigation",JSONObject().put("corner","left_edge"))
         }
     }

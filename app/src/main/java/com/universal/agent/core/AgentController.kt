@@ -396,7 +396,8 @@ object AgentController {
                             input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", "{\"ok\":false,\"error\":\"Screen changed while waiting. No action executed. If OCR lacks the navigation icon or the same coordinate action keeps being rejected, use get_screen to observe it rather than guessing another coordinate. Plan from the next fresh observation.\"}"))
                             return@repeat
                         }
-                        val forbiddenRewardAction=FreeRewardGuard.rejection(command,name,args,currentScreen)
+                        val forbiddenRewardAction=if(name=="tap" && visualTarget!=null) FreeRewardGuard.rejectionForVisualTarget(command,visualTarget,currentScreen)
+                            else FreeRewardGuard.rejection(command,name,args,currentScreen)
                         if(forbiddenRewardAction!=null) {
                             check(replans++ < 2) { "Ücretsiz ödül görevinde satın alma/takas hedefi tekrarlandı; görev tamamlanmadı" }
                             AgentState.log("Ücretsiz ödül görevinde satın alma/takas hedefi uygulanmadı")

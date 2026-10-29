@@ -11,7 +11,7 @@ object RewardPanelLayout {
         fun text(n:JSONObject)=java.text.Normalizer.normalize(n.optString("text").lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
         if(nodes.none {text(it) in setOf("hepsini al","hepsini ai","tumunu al","claim all","collect all")}) return null
-        val headers=nodes.filter {text(it) in setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","regular tasks","challenge tasks","daily tasks","weekly tasks") && it.optJSONArray("bounds")!=null}
+        val headers=nodes.filter {text(it) in com.universal.agent.control.RewardPixels.taskTabs && it.optJSONArray("bounds")!=null}
         val width=screen.optInt("width");val height=screen.optInt("height")
         if(width<=0 || height<=0) return null
         if(headers.isEmpty()) {

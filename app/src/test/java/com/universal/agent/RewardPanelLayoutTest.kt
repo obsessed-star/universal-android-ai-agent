@@ -9,6 +9,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardPanelLayoutTest {
+    @Test fun loginAndMatchHeadingsExcludeTheSameBackgroundAsOtherTaskDrawers() {
+        for(title in listOf("Giriş Görevleri","Maç Görevleri","Login Tasks","Match Tasks")) {
+            val s=screen();s.getJSONArray("nodes").getJSONObject(1).put("text",title)
+            assertNotNull(title,RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+        }
+    }
     @Test fun actualHeaderlessDrawerExcludesItsVisibleBackgroundWithoutAuthorizingRewards() {
         val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())
         assertNotNull(RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).isEmpty())

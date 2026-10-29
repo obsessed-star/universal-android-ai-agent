@@ -77,9 +77,25 @@ object FreeRewardGuard {
         val screen=JSONObject().put("nodes",org.json.JSONArray().put(JSONObject().put("id","target").put("text",label)))
         return rejection(goal,"tap",JSONObject().put("id","target"),screen)
     }
-    fun rejectionForVisualTarget(goal:String,target:JSONObject,screen:JSONObject):String? =
-        rejectionForLabel(goal,target.optString("label")) ?: rejection(goal,"tap",
-            JSONObject().put("x",target.optInt("x",-1)).put("y",target.optInt("y",-1)),screen)
+    fun rejectionForVisualTarget(goal:String,target:JSONObject,screen:JSONObject):String? {
+        rejectionForLabel(goal,target.optString("label"))?.let {return it}
+        val x=target.optInt("x",-1);val y=target.optInt("y",-1)
+        val strip=target.optString("navigationCorner")=="left_edge" && target.optString("role")=="navigate" &&
+            x in 0 until (screen.optInt("width")*.1).toInt() &&
+            y in (screen.optInt("height")*.1).toInt()..(screen.optInt("height")*.9).toInt() && RewardMenuCatalog.entries(screen).size>=3
+        // A current magnified category badge can itself be a number. Only the
+        // bare-number rejection is relaxed in the observed outer strip; every
+        // spending, gameplay, sending and foreground rule still runs below.
+        val current=if(strip) JSONObject(screen.toString()).also {copy->
+            val nodes=copy.getJSONArray("nodes")
+            for(i in nodes.length()-1 downTo 0) {
+                val n=nodes.getJSONObject(i);val b=n.optJSONArray("bounds")
+                if(n.optString("source")=="ocr" && n.optString("text").trim().matches(Regex("[0-9o]+",RegexOption.IGNORE_CASE)) &&
+                    b!=null && b.getInt(2)<=screen.optInt("width")*.1) nodes.remove(i)
+            }
+        } else screen
+        return rejection(goal,"tap",JSONObject().put("x",x).put("y",y),current)
+    }
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
         if(!rewardScope(goal)) return null
         if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null

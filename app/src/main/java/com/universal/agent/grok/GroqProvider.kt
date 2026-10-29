@@ -295,7 +295,7 @@ class GroqProvider(
         val lowReserve=GroqOutputBudget.limit("$baseUrl/$visualModel/observation/low/ceiling-probe",2400,1024)
         // Reasoning can consume the reserve before the JSON body is complete.
         // A controller-authorized fresh retry must not repeat the same failed mode.
-        val observationReasoning=if(recovering) "none" else if(focused && lowReserve>=1536) "low" else if(focused) "none" else perceptionReasoning
+        val observationReasoning=if(recovering || categories) "none" else if(focused && lowReserve>=1536) "low" else if(focused) "none" else perceptionReasoning
         val baseline=if(observationReasoning!="none") 2400L else if(recovering) 1600L else 800L
         val outputKey="$baseUrl/$visualModel/observation/$observationReasoning/${if(focused) "focus" else "full"}/typed-v2"
         val outputFloor=if(observationReasoning=="none") 256L else 1024L
