@@ -30,6 +30,33 @@ Screenshots and full OCR recordings remain in the local chat workspace because s
 
 ## Teaching artifact and remaining work
 
-`reward-demonstrations-v1.json` contains ten event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. It is preparation only and is not yet connected to the runtime. After manual discovery is complete, integration should select a small relevant example from current observed facts, preserve all fresh-action checks, and verify the behavior on renamed, reordered and unseen events. Including the entire casebook on every model call would work against the user's token-cost requirement.
+`reward-demonstrations-v1.json` contains thirteen event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. It is preparation only and is not yet connected to the runtime. After manual discovery is complete, integration should select a small relevant example from current observed facts, preserve all fresh-action checks, and verify the behavior on renamed, reordered and unseen events. Including the entire casebook on every model call would work against the user's token-cost requirement.
 
 The phone disconnected before the additional battle-pass EXP source could be inspected. That attempted navigation did not execute. Full manual discovery remains incomplete: outer categories and remaining home reward roots still need inspection. Agent teaching, complete one-command MLBB acceptance, and the requested more complex tasks in other games remain pending. None of these are replaced by the five receipts above or the389 JVM tests that passed before the manual phase.
+
+## Resumed session and attribution limits
+
+After reconnection the game had reset its daily login state. The human later confirmed simultaneous phone input during this interval. These are observed account outcomes and shared manual demonstrations, not isolated Codex causation or autonomous Orbit acceptance. Some receipts disappeared or parent milestones became checked outside the logged taps. No runtime task was running; the cumulative Groq counter remained1973 in the saved diagnostics.
+
+| Observed outcome | Evidence labels and limits |
+| --- | --- |
+| Layla progress960 to1000, plus later20 cosmic cores | `teach-r2-layla-daily-claim`, `teach-r2-cosmic20-receipt`; later parent total must be freshly rechecked |
+| Four completed pre-download tiles checked | `teach-r2-predownload-art100-receipt`; named receipts include S.A.B.E.R. Avci trial,16 Magic Dust,2 Lucky Tickets; art60 item identity was not captured immediately |
+| Weekly login receiving reward:3 Magic Dust | `teach-r2-weekly-login-receipt`; no content submission or vote |
+| Four earned Battle Challenge chests:159 Magic Dust,4 Hero Fragments,one Olumsuz Kral trial | `teach-r2-battle-challenge-receipt`; both task lists scanned to stationary ends |
+| Three free daily falling-star tickets, balance17 to20 | `teach-r2-falling-settled`; no ticketed challenge performed |
+| Nana daily80EXP opened tier35;50 anniversary coins, wallet50 to100 | `teach-r2-nana-login80`, `teach-r2-nana-tier35-receipt`; prior600coin costume exchange not repeated |
+| Daily15 task-skip coupons,62 to77 | `teach-r2-skip15-receipt`; no coupon-use action |
+| Daily20 promo diamonds, collected110/825 to130/825 | `teach-r2-promo20-claim`; both alternative extra requirements now unmet |
+| Special costume progress190 to220 and Gece Kuzgunu receipt | `teach-r2-special30-claim`, `teach-r2-special30-receipt`; parent became checked during shared control, not an isolated agent milestone claim |
+| Main store free daily source | `teach-r2-store-daily-free`; duplicate trial automatically converted to4 battle points |
+| Explicit free lucky-wheel allowance gave5 Magic Dust | `teach-r2-lucky-free-claim`, `teach-r2-lucky-free-ack`;22 tickets unchanged, next action costs a ticket and free cooldown is48h |
+| Free membership privilege50 points | `teach-r3-perks-gift-inspect`; named quantity50 receipt; adjacent privilege items remained locked |
+
+A further delayed automatically opened chest receipt showed Aydinlik ve Karanlik (1day). Its originating claim was not established, so it is not counted as another independent claim. Automatic opening by the game is distinct from choosing an inventory Use Now action.
+
+The outer Daily and News categories were visited. Daily catalog exposed8 sources, including2 below the initial viewport; News exposed additional informational, survey, community-follow and Twitch entries. Their sidebar ends have local pixel/counter proofs. The extra battle-pass EXP source was finally inspected and explicitly requires spending battle points; no exchange was made. Star-member chance draws cost diamonds; weekly diamond pass is unsubscribed. Collection thresholds through22000 were checked, current25280 is below44000. These observations do not close the remaining roots.
+
+The prediction login task showed1/1 and an Al control, but one tap produced no receipt, claimed-state change or wallet increase. Its200 points remain UNRESOLVED, not collected. Repeated match invitations were declined, selecting and sending only the human-authorized exit reason after checking its selected state.
+
+At the final checkpoint the phone entered its charging screensaver, Android reported keyguard showing/inputRestricted, and Orbit's accessibility connection was absent. Live actions stopped; unlock was requested. Remaining work includes ordinary daily/activity/free-chest roots, complete news/overview follow-up coverage, unresolved prediction delivery, final root recheck, and later independent single-command acceptance. The casebook remains disconnected from runtime until manual discovery is complete.
