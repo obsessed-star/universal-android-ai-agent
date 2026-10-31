@@ -152,6 +152,17 @@
       "verification": "Completion requires an actual receipt, claimed-state transition or independent balance delta.",
       "lesson": "Tool success and a completed counter are insufficient evidence that the server delivered a reward.",
       "localEvidence": ["teach-r2-esport-tasks", "teach-r2-prediction-login200", "teach-r2-prediction-login200-result"]
+    },
+    {
+      "pattern": "public-summary-versus-actionable-reward-source",
+      "observed": {
+        "summary": "A public profile view shows category emblems with no receive controls.",
+        "alternateSource": "A separate main-menu entry with similar headings exposes category progress, upgrade navigation and an earned-reward grid."
+      },
+      "decision": "Keep coverage scoped to the actual source and controls observed. Inspect the separate current entry and collect only its completed free receiving rewards.",
+      "verification": "Named quantity receipts and changed category progress; inspect all newly exposed categories and parent milestones before closing coverage.",
+      "lesson": "Matching page titles or category artwork do not prove equivalent reward capabilities. A read-only summary cannot close a separate actionable source.",
+      "localEvidence": ["teach-r3-season-achievements", "oct31-main-collection", "oct31-season-upgrade-inspect", "oct31-season-slayer-claim", "oct31-season-titan-claim", "oct31-season-mage-claim"]
     }
   ]
 }

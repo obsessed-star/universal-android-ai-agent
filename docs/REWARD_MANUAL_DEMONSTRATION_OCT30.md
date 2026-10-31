@@ -30,7 +30,7 @@ Screenshots and full OCR recordings remain in the local chat workspace because s
 
 ## Teaching artifact and remaining work
 
-`reward-demonstrations-v1.json` contains thirteen event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. It is preparation only and is not yet connected to the runtime. After manual discovery is complete, integration should select a small relevant example from current observed facts, preserve all fresh-action checks, and verify the behavior on renamed, reordered and unseen events. Including the entire casebook on every model call would work against the user's token-cost requirement.
+`reward-demonstrations-v1.json` contains fourteen event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. It is preparation only and is not yet connected to the runtime. After manual discovery is complete, integration should select a small relevant example from current observed facts, preserve all fresh-action checks, and verify the behavior on renamed, reordered and unseen events. Including the entire casebook on every model call would work against the user's token-cost requirement.
 
 The phone disconnected before the additional battle-pass EXP source could be inspected. That attempted navigation did not execute. Full manual discovery remains incomplete: outer categories and remaining home reward roots still need inspection. Agent teaching, complete one-command MLBB acceptance, and the requested more complex tasks in other games remain pending. None of these are replaced by the five receipts above or the389 JVM tests that passed before the manual phase.
 
@@ -60,3 +60,19 @@ The outer Daily and News categories were visited. Daily catalog exposed8 sources
 The prediction login task showed1/1 and an Al control, but one tap produced no receipt, claimed-state change or wallet increase. Its200 points remain UNRESOLVED, not collected. Repeated match invitations were declined, selecting and sending only the human-authorized exit reason after checking its selected state.
 
 At the final checkpoint the phone entered its charging screensaver, Android reported keyguard showing/inputRestricted, and Orbit's accessibility connection was absent. Live actions stopped; unlock was requested. Remaining work includes ordinary daily/activity/free-chest roots, complete news/overview follow-up coverage, unresolved prediction delivery, final root recheck, and later independent single-command acceptance. The casebook remains disconnected from runtime until manual discovery is complete.
+
+## October31: separate actionable achievement source
+
+The phone was reconnected and unlocked. Orbit's existing control accessibility service was restored through the Android settings UI; diagnostics confirmed enabled/connected and no running task. No new model request was initiated during this manual phase.
+
+The home hourglass/card control opens Bang Bang Cards. All3 reward-preview tabs were inspected: progress19/45, zero further rewards today and an approximately8h cooldown. Its rules require matches to earn flip points; none was started. The fresh mail audit found informational report/esport notices with no reward attachment; receiving tabs were empty.
+
+The main home Collection entry exposes actionable season achievement controls, whereas the previously inspected public profile view did not. Its upgrade navigation opens an earned-reward grid with6 current categories. This is evidence against treating matching page headings as equivalent coverage.
+
+| Actual manual receipt | Quantity and follow-up |
+| --- | --- |
+| `oct31-season-slayer-claim` |40 Style Points; progress0 to40/120; grid end independently verified |
+| `oct31-season-titan-claim` |120 Style Points; first parent threshold reached; grid end verified, parent milestone remains to inspect |
+| `oct31-season-mage-claim` |470 Style Points plus20 bonus; explicit receipt; acknowledgement, grid end and parent rewards remain pending |
+
+Total650 Style Points were received in these3 manual actions. This is not autonomous agent acceptance. The USB connection disappeared before the last receipt could be acknowledged; the guard aborted the next action. The other3 current categories remain uninspected. Fresh observation is required before resuming the open receipt.
