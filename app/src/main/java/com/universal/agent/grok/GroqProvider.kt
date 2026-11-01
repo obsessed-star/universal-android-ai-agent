@@ -153,7 +153,8 @@ class GroqProvider(
             item.optString("role")=="user" && item.optString("content").startsWith("PROTOCOL FEEDBACK:") && item.optString("content").contains("schema=android_action")
         }
         val choice = if(toolChoice is JSONObject) JSONObject().put("type", "function").put("function", JSONObject().put("name", toolChoice.getString("name"))) else toolChoice
-        var messages = GroqProtocol.messages(input, instructions,compactActions)
+        val taughtInstructions = instructions + if (rewardDecision) RewardDemonstrations.prompt(input) else ""
+        var messages = GroqProtocol.messages(input, taughtInstructions,compactActions)
         if(compactActions) {
             messages=GroqActionCodec.jsonMessages(messages,typedArguments)
             val catalog=GroqActionCodec.tools(decisionTools).getJSONObject(0).getJSONObject("function")

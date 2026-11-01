@@ -30,7 +30,7 @@ Screenshots and full OCR recordings remain in the local chat workspace because s
 
 ## Teaching artifact and remaining work
 
-`reward-demonstrations-v1.json` contains fourteen event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. It is preparation only and is not yet connected to the runtime. After manual discovery is complete, integration should select a small relevant example from current observed facts, preserve all fresh-action checks, and verify the behavior on renamed, reordered and unseen events. Including the entire casebook on every model call would work against the user's token-cost requirement.
+`reward-demonstrations-v1.json` contains fourteen event-independent state-transition examples. It contains no reusable device selectors, coordinates or event-name routing table. As of dev.47 it is packaged as a Java resource and connected to both native 20B and typed 120B reward decisions. Local retrieval selects at most two complete examples from current visible state, within 2600 characters, without copying screen text into system instructions. Fresh-action checks remain authoritative. Mock-provider tests cover both transports and renamed/reordered events; these checks do not establish autonomous live acceptance.
 
 The phone disconnected before the additional battle-pass EXP source could be inspected. That attempted navigation did not execute. Full manual discovery remains incomplete: outer categories and remaining home reward roots still need inspection. Agent teaching, complete one-command MLBB acceptance, and the requested more complex tasks in other games remain pending. None of these are replaced by the five receipts above or the389 JVM tests that passed before the manual phase.
 
@@ -59,7 +59,7 @@ The outer Daily and News categories were visited. Daily catalog exposed8 sources
 
 The prediction login task showed1/1 and an Al control, but one tap produced no receipt, claimed-state change or wallet increase. Its200 points remain UNRESOLVED, not collected. Repeated match invitations were declined, selecting and sending only the human-authorized exit reason after checking its selected state.
 
-At the final checkpoint the phone entered its charging screensaver, Android reported keyguard showing/inputRestricted, and Orbit's accessibility connection was absent. Live actions stopped; unlock was requested. Remaining work includes ordinary daily/activity/free-chest roots, complete news/overview follow-up coverage, unresolved prediction delivery, final root recheck, and later independent single-command acceptance. The casebook remains disconnected from runtime until manual discovery is complete.
+At the final checkpoint the phone entered its charging screensaver, Android reported keyguard showing/inputRestricted, and Orbit's accessibility connection was absent. Live actions stopped; unlock was requested. Remaining work includes ordinary daily/activity/free-chest roots, complete news/overview follow-up coverage, unresolved prediction delivery, final root recheck, and later independent single-command acceptance. This was the earlier checkpoint; dev.47 subsequently connected the casebook to runtime. Complete autonomous coverage remains a separate live acceptance requirement.
 
 ## October31: separate actionable achievement source
 
@@ -76,3 +76,14 @@ The main home Collection entry exposes actionable season achievement controls, w
 | `oct31-season-mage-claim` |470 Style Points plus20 bonus; explicit receipt; acknowledgement, grid end and parent rewards remain pending |
 
 Total650 Style Points were received in these3 manual actions. This is not autonomous agent acceptance. The USB connection disappeared before the last receipt could be acknowledged; the guard aborted the next action. The other3 current categories remain uninspected. Fresh observation is required before resuming the open receipt.
+
+
+## November 1 runtime integration (dev.47)
+
+Reviewed examples now enter the actual reward provider request, selected locally from the latest screen only. Retrieval uses generic bilingual state terms, not event titles, package-specific routes or saved coordinates. Evidence filenames, archived target IDs and raw current text are excluded from teaching instructions. The shipped casebook is generated from this documentation source at build time. The model is guided with examples at inference time; its weights are not fine-tuned.
+
+An explicit zero-red-badge goal now blocks verified completion while known attention areas remain, including conditional areas. Normal free-reward goals can still explain paid/unmet conditions without spending. Badge observations remain perception-dependent; this is not proof that every visual badge has been detected.
+
+The first live run spent repeated perception calls on a membership announcement and quota waits, without a verified reward receipt. The current screenshot/OCR exposed a too-large caption-height threshold in announcement detection (about 5.4% of display height versus the previous 7% minimum). The threshold is now 2% to cover the subsequently observed smaller caption too, retaining the existing two dimmed-root captions, announcement wording, position, unique locally detected X and fresh-frame execution checks. A regression covers the smaller caption; no coordinates or announcement event title were added as a route.
+
+Validation: 396 JVM tests, assembleDebug and lintDebug passed for dev.48. Distinct successive announcement headlines each allow one local close; OCR-near-identical headlines do not rearm it, with a maximum of eight distinct announcements per task. APK installation and packaged-casebook presence were verified. A fresh single-command run is in progress; no all-rewards or zero-badge success is asserted here.

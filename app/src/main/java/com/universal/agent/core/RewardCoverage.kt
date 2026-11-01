@@ -161,7 +161,11 @@ class RewardCoverage {
             if(key(pkg,label) !in areas && currentMenuGroup.isNotBlank()) menuLists[currentMenuGroup]=false
             add(pkg,label)
             n.put("rewardCatalogArea",areas[key(pkg,label)]?.getString("area") ?: label)
-            if(n.has("attentionBadge")) {
+        }
+        // Root categories can have badges too, even outside an event sidebar.
+        for(i in 0 until nodes.length()) {
+            val n=nodes.getJSONObject(i);val label=n.optString("text").trim()
+            if(key(pkg,label) in areas && n.has("attentionBadge") && !n.optBoolean("password") && !n.optBoolean("editable")) {
                 val id=key(pkg,label);val badge=n.getBoolean("attentionBadge")
                 if(badge && attention[id]==false && areas[id]?.optString("status") in setOf("exhausted","conditional")) {
                     areas[id]?.put("status","pending");catalogPackage=""
@@ -258,7 +262,12 @@ class RewardCoverage {
             .put("panelAssessment",areas[key(pkg,area)]?.optString("taskPanelAssessment").orEmpty())
             .put("discoveredCount",discovered.length())
     }
-    fun completionIssue():String? {
+    fun completionIssue(requireNoAttention:Boolean=false):String? {
+        if(requireNoAttention) {
+            val remaining=areas.filter {attention[it.key]==true}.values
+            if(remaining.isNotEmpty()) return "Red attention badges remain: "+remaining.joinToString {it.getString("area")}+
+                ". Explain unmet requirements, but report verified=false for the requested zero-badge outcome."
+        }
         if(overflow) return "Discovery exceeded the coverage ledger capacity; report incomplete."
         outerIssue()?.let {return it}
         if(menuLists.values.any {!it}) return "Observed event menu lists still have unverified ends; scroll the menu pane, not its task body."

@@ -9,6 +9,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun explicitZeroBadgeGoalCannotSucceedWithAConditionalRedBadge() {
+        val ledger=RewardCoverage()
+        val page=screen("Etkinlikler","Next free reward tomorrow 0/1")
+        page.getJSONArray("nodes").getJSONObject(0).put("attentionBadge",true)
+        ledger.observe(page)
+        ledger.audit(audit("Etkinlikler","conditional").put("evidence_ids",JSONArray().put("row1")),page)
+        ledger.audit(audit("Etkinlikler","catalog").put("evidence_ids",JSONArray().put("row1")),page)
+        assertNull(ledger.completionIssue())
+        assertTrue(ledger.completionIssue(true)!!.contains("Red attention badges remain"))
+        page.getJSONArray("nodes").getJSONObject(0).put("attentionBadge",false)
+        ledger.observe(page)
+        assertNull(ledger.completionIssue(true))
+        assertTrue(TaskMemory.requiresClearedRewardBadges("Tüm kırmızı noktaları gider ve ödülleri topla"))
+        assertTrue(TaskMemory.requiresClearedRewardBadges("Collect rewards and clear all red badges"))
+        assertFalse(TaskMemory.requiresClearedRewardBadges("Collect daily rewards"))
+    }
     @Test fun overviewInspectionIsCachedUntilAnActualReceiptReopensTheArea() {
         val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler")
         ledger.observe(root);assertFalse(ledger.needsOverview(root))

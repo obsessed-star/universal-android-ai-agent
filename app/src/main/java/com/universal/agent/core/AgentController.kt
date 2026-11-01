@@ -429,7 +429,7 @@ object AgentController {
                                 .put("output","{\"ok\":false,\"error\":\"This same action on this same screen already had no effect. Do not repeat it. Use another actual clickable control or navigation. Check read-only state and completed receipts; if the goal was already applied, go to its result screen and finish.\"}"))
                             return@repeat
                         }
-                        val coverageIssue=if(visionDegraded) "Screenshot perception failed; unresolved visual checks remain. Report verified=false and missing areas." else if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue() else null
+                        val coverageIssue=if(visionDegraded) "Screenshot perception failed; unresolved visual checks remain. Report verified=false and missing areas." else if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue(TaskMemory.requiresClearedRewardBadges(command)) else null
                         if(name=="finish_task" && args.optBoolean("verified") && coverageIssue!=null) {
                             if(unsupportedCompletions++>=2) {AgentState.log("Tamamlanamadı: Ödül bölümlerinin tamamı doğrulanmadı.");return@withTimeout}
                             AgentState.log("Eksik ödül kapsamı; erken başarı bildirimi reddedildi")

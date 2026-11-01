@@ -1,5 +1,11 @@
 # Orbit — Android AI Agent
 
+## 0.2.15-dev.48 — Gösterimlerden öğrenen ödül kararları (1 Kasım 2026)
+
+Elle doğrulanan 14 durum örneği artık ajanın karar akışında kullanılıyor. Güncel ekran için en fazla iki örnek yerel olarak seçilir; ek öğretim metni 2600 karakterle sınırlıdır. Etkinlik isimleri, eski hedef kimlikleri ve kayıtlı koordinatlar rota olarak kullanılmaz. Kırmızı noktaları sıfırlama istenmişse bilinen noktalar kaldığında doğrulanmış başarı engellenir. Farklı yazı boyutundaki tanıtımların arkasına basılmasına yol açan algılama eşiği düzeltildi.
+
+396 JVM testi, APK derlemesi ve lint geçti; sürüm telefona kuruldu. **Tüm ödülleri ve kırmızı noktaları tek komutla bitirme canlı olarak henüz doğrulanmadı.** [Öğretim ve canlı sınırlar](docs/REWARD_MANUAL_DEMONSTRATION_OCT30.md).
+
 ## 0.2.15-dev.46 — Mücadele düğmesi koruması ve kota beklemesinde yerel kontrol (29 Ekim 2026)
 
 20B canlı denemesi kabul testini geçemedi: Kayan Yıldız mini oyunu açıldı ve bilet18→17 düştü. Deneme durdurulup oyundan çıkıldı. Gerçek OCR kaydındaki `O 1 Mücadele` biçimi, görsel etiket/rol ayrımı ve yasak düğmenin metin dışındaki kenarları için koruma düzeltildi. Telefonda aynı kenar noktasının **dokunmadan engellendiği**, geri alanının serbest kaldığı doğrulandı; bu kontrol0 API isteği ve0 eylem kullandı.

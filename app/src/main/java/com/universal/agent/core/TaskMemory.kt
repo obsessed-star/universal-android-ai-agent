@@ -91,6 +91,8 @@ class TaskMemory {
         }}))
     }
     companion object {
+        fun requiresClearedRewardBadges(goal:String):Boolean =
+            Regex("k[ıi]rm[ıi]z[ıi].{0,40}nokta|red.{0,30}(?:dot|badge)",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) &&
             Regex("günlük|daily|tüm|bütün|hepsi|all|ödüller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         fun requiresRewardReceipt(goal:String):Boolean {

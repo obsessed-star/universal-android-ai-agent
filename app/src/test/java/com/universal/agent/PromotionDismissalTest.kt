@@ -9,6 +9,29 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class PromotionDismissalTest {
+    @Test fun differentlySizedAnnouncementCaptionStillBlocksBackgroundAndFindsCurrentX() {
+        val nodes=rows()
+        nodes.getJSONObject(2).put("text","ŞİMDİ OYUNDA").put("bounds",JSONArray(listOf(440,410,555,427)))
+        PromotionClosePixels.annotate(1000,500,actualPixels(),nodes)
+        val page=screen(nodes)
+        assertNotNull(PromotionDismissal.candidate(page))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","store"),page))
+        assertNull(LocalRewardNavigation().candidate(goal,page,JSONObject()))
+    }
+    @Test fun successiveAnnouncementsEachGetOneLocalCloseWithoutRearmingTheSameHeadline() {
+        val nodes=rows().put(row("headline","A completely new collection",250,280,720,330))
+        PromotionClosePixels.annotate(1000,500,actualPixels(),nodes)
+        val local=LocalRewardActions();val page=screen(nodes)
+        val first=local.candidate(goal,page)!!
+        local.recordResult("tap",first,page,JSONObject().put("ok",true).put("accepted",true))
+        assertNull(local.candidate(goal,page))
+        nodes.getJSONObject(3).put("text","A completely new collectlon")
+        assertNull(local.candidate(goal,page))
+        nodes.getJSONObject(3).put("text","Different season membership")
+        assertNotNull(local.candidate(goal,page))
+        local.recordResult("tap",first,page,JSONObject().put("ok",true).put("accepted",true))
+        assertNull(local.candidate(goal,page))
+    }
     private val goal="MLBB günlük ödüllerini topla"
     private fun rows()=JSONArray().put(row("store","Mağaza",30,200,100,230))
         .put(row("events","Etkinlikler",30,300,110,330)).put(row("ad","SIMDI GYUNDA",300,350,700,450))

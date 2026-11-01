@@ -9,8 +9,8 @@ android {
         applicationId = "com.universal.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.2.15-dev.46"
+        versionCode = 64
+        versionName = "0.2.15-dev.48"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -19,6 +19,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+// Ship the same reviewed casebook used by the teaching documentation, without copying it by hand.
+val rewardTeachingResources by tasks.registering(Copy::class) {
+    from(rootProject.file("docs/reward-demonstrations-v1.json"))
+    into(layout.buildDirectory.dir("generated/rewardTeachingResources"))
+}
+android.sourceSets.getByName("main").resources.srcDir(layout.buildDirectory.dir("generated/rewardTeachingResources").get().asFile)
+tasks.named("preBuild").configure { dependsOn(rewardTeachingResources) }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.13.0")

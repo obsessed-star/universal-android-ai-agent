@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "partial-manual-demonstrations-not-yet-connected-to-runtime",
+  "status": "runtime-retrieval-connected-autonomous-live-acceptance-pending",
   "purpose": "Teach state transitions that remain useful when event titles, ordering, dates and layouts change.",
   "constraints": [
     "Discover the current catalog on every run; demonstration titles and coordinates are never executable selectors.",
@@ -14,34 +14,86 @@
       "pattern": "earned-task-bulk-with-alternative-requirements",
       "observed": {
         "bulk": "current explicit gold collect-all control",
-        "tasks": ["earned login reward", "earned match reward", "unmet recharge OR completed free friend-match alternative"]
+        "tasks": [
+          "earned login reward",
+          "earned match reward",
+          "unmet recharge OR completed free friend-match alternative"
+        ]
       },
       "decision": "Collect the already-earned receiving rewards; leave the recharge route untouched.",
       "verification": "Receipt and independent event-currency balance delta; affected tasks checked and bulk control gray.",
       "lesson": "An unmet paid alternative does not erase a separately completed free branch. A spending caption elsewhere does not authorize spending.",
-      "localEvidence": ["teach-promotion-carnival", "teach-carnival-claim", "teach-carnival-daily-list-2"]
+      "localEvidence": [
+        "teach-promotion-carnival",
+        "teach-carnival-claim",
+        "teach-carnival-daily-list-2"
+      ],
+      "retrievalTerms": [
+        "claim all",
+        "hepsini al",
+        "recharge",
+        "yukle",
+        "alternative",
+        "veya"
+      ]
     },
     {
       "pattern": "follow-up-milestone-after-task-claim",
       "observed": {
         "progress": "current progress exceeds an unchecked reward threshold",
-        "tiers": ["earlier tier checked", "earned tier unchecked with highlighted card", "later tiers above current progress"]
+        "tiers": [
+          "earlier tier checked",
+          "earned tier unchecked with highlighted card",
+          "later tiers above current progress"
+        ]
       },
       "decision": "Inspect the separate milestone view, then select the actual earned reward icon rather than its threshold caption.",
       "verification": "Named item receipt followed by a check on the same reward card.",
       "lesson": "Task-pane completion and parent-event milestone completion are separate obligations. Highlighting alone is not eligibility.",
-      "localEvidence": ["teach-legends-milestones", "teach-legends-tier8-receipt", "teach-legends-tier8-confirm"]
+      "localEvidence": [
+        "teach-legends-milestones",
+        "teach-legends-tier8-receipt",
+        "teach-legends-tier8-confirm"
+      ],
+      "retrievalTerms": [
+        "milestone",
+        "esik",
+        "progress",
+        "ilerleme",
+        "upgrade",
+        "yukselt",
+        "puan"
+      ]
     },
     {
       "pattern": "one-free-offer-in-a-mixed-event-store",
       "observed": {
-        "offers": ["explicit free offer with remaining allowance", "priced offers", "locked special offers"],
+        "offers": [
+          "explicit free offer with remaining allowance",
+          "priced offers",
+          "locked special offers"
+        ],
         "confirmation": "foreground dialog repeats free price and a bounded quantity"
       },
       "decision": "Open only the explicit free offer, recheck its current confirmation, and receive it without altering priced offers or reminder toggles.",
       "verification": "Named received-item receipt and the free offer exhausted. Do not invent a wallet delta when the displayed counters do not change.",
       "lesson": "Store context does not make all items paid, and a discount alone does not make an item free.",
-      "localEvidence": ["teach-mro-store", "teach-mro-weekly-free", "teach-mro-weekly-receipt", "teach-mro-store-pixel-proof-2"]
+      "localEvidence": [
+        "teach-mro-store",
+        "teach-mro-weekly-free",
+        "teach-mro-weekly-receipt",
+        "teach-mro-store-pixel-proof-2"
+      ],
+      "retrievalTerms": [
+        "store",
+        "magaza",
+        "free",
+        "ucretsiz",
+        "offer",
+        "teklif",
+        "quantity",
+        "adet"
+      ]
     },
     {
       "pattern": "daily-receiving-versus-consuming-owned-items",
@@ -52,18 +104,48 @@
       "decision": "Receive the free daily bundle; leave the item-use control untouched.",
       "verification": "Quantity on the reward receipt, independent inventory increase, and a checked daily panel.",
       "lesson": "Acquiring a coupon and using a coupon are different operations.",
-      "localEvidence": ["teach-current-daily-skip", "teach-daily-skip-coupons-receipt", "teach-daily-skip-ack"]
+      "localEvidence": [
+        "teach-current-daily-skip",
+        "teach-daily-skip-coupons-receipt",
+        "teach-daily-skip-ack"
+      ],
+      "retrievalTerms": [
+        "daily",
+        "gunluk",
+        "login",
+        "giris",
+        "use",
+        "kullan"
+      ]
     },
     {
       "pattern": "completed-social-reward-versus-outgoing-help-request",
       "observed": {
         "guide": "The current in-game guide explicitly distinguishes a request symbol that sends a message from a receiving symbol after completed help.",
-        "rows": ["completed-help receiving symbol", "uncompleted-help request symbols"]
+        "rows": [
+          "completed-help receiving symbol",
+          "uncompleted-help request symbols"
+        ]
       },
       "decision": "Collect only the already-completed receiving reward. Do not press request symbols, search recipients, or create new social actions.",
       "verification": "Reward receipt, inventory delta, completed-row check and claimed allowance delta.",
       "lesson": "Interpret an ambiguous icon using current contextual evidence; never generalize a bare gift label into receiving permission.",
-      "localEvidence": ["teach-skip-extra-rules", "teach-skip-extra-guide", "teach-earned-help-receipt", "teach-earned-help-ack"]
+      "localEvidence": [
+        "teach-skip-extra-rules",
+        "teach-skip-extra-guide",
+        "teach-earned-help-receipt",
+        "teach-earned-help-ack"
+      ],
+      "retrievalTerms": [
+        "help",
+        "yardim",
+        "request",
+        "istek",
+        "gift",
+        "hediye",
+        "friend",
+        "arkadas"
+      ]
     },
     {
       "pattern": "checked-tasks-and-time-gated-tabs",
@@ -74,7 +156,20 @@
       "decision": "Inspect the actual remaining tabs and list ends, record the current unmet requirements, and move on without retrying claims or playing matches.",
       "verification": "Current tab state, complete list traversal and parent milestone inspection; assessments alone are not receipts.",
       "lesson": "Use the app's eligibility state rather than assuming the local calendar date makes a task available.",
-      "localEvidence": ["teach-layla-regular-end-proof", "teach-layla-challenge-list-end-proof", "teach-cosmic-login-list-end-proof"]
+      "localEvidence": [
+        "teach-layla-regular-end-proof",
+        "teach-layla-challenge-list-end-proof",
+        "teach-cosmic-login-list-end-proof"
+      ],
+      "retrievalTerms": [
+        "locked",
+        "kilitli",
+        "tomorrow",
+        "yarin",
+        "gray",
+        "cooldown",
+        "kalan sure"
+      ]
     },
     {
       "pattern": "inline-task-pane-versus-modal-drawer",
@@ -85,7 +180,20 @@
       "decision": "Keep inline navigation usable. Dismiss a true foreground drawer once before choosing its background controls; verify that it actually closed.",
       "verification": "Observed view transition and restored parent controls, not just an accepted tap or Back call.",
       "lesson": "Task-tab wording alone does not prove modality.",
-      "localEvidence": ["teach-special-login", "teach-special-match", "teach-layla-panel-close", "teach-legends-task-close"]
+      "localEvidence": [
+        "teach-special-login",
+        "teach-special-match",
+        "teach-layla-panel-close",
+        "teach-legends-task-close"
+      ],
+      "retrievalTerms": [
+        "tasks",
+        "gorevler",
+        "drawer",
+        "modal",
+        "panel",
+        "backdrop"
+      ]
     },
     {
       "pattern": "list-end-under-repeated-row-templates",
@@ -96,7 +204,20 @@
       "decision": "Compare current content identity and geometry. Continue when any new items appear; never infer an end from repeated counters alone.",
       "verification": "Bounded observed-pane scan and independent pixel/counter stability, with frame/window consistency.",
       "lesson": "Scroll the list being explored, separately from its parent catalog or other panes.",
-      "localEvidence": ["teach-mro-store-list-1", "teach-mro-store-list-2", "teach-mro-store-pixel-proof-end-proof", "teach-anniversary-sidebar-end-proof"]
+      "localEvidence": [
+        "teach-mro-store-list-1",
+        "teach-mro-store-list-2",
+        "teach-mro-store-pixel-proof-end-proof",
+        "teach-anniversary-sidebar-end-proof"
+      ],
+      "retrievalTerms": [
+        "scroll",
+        "kaydir",
+        "list",
+        "liste",
+        "weekly",
+        "haftalik"
+      ]
     },
     {
       "pattern": "dynamic-catalog-and-nested-reward-sources",
@@ -107,7 +228,20 @@
       "decision": "Build the frontier from current observations, explore each outer category and list end, and retain newly discovered child sources before leaving.",
       "verification": "Every discovered current source has observed eligibility and follow-up coverage; one initial viewport or shared header cannot close discovery.",
       "lesson": "Learn the discovery algorithm, not a tour of named events or screen coordinates.",
-      "localEvidence": ["teach-event-root", "teach-anniversary-highlights-ready", "teach-anniversary-sidebar-3"]
+      "localEvidence": [
+        "teach-event-root",
+        "teach-anniversary-highlights-ready",
+        "teach-anniversary-sidebar-3"
+      ],
+      "retrievalTerms": [
+        "events",
+        "etkinlikler",
+        "overview",
+        "genel bakis",
+        "schedule",
+        "takvim",
+        "menu"
+      ]
     },
     {
       "pattern": "unread-notification-without-reward",
@@ -118,7 +252,21 @@
       "decision": "Read the notification if appropriate, but do not submit the survey, delete mail or invent an earned attachment.",
       "verification": "Unread marker clears while no reward receipt or balance delta is present.",
       "lesson": "Clearing a notification and collecting a reward are different outcomes.",
-      "localEvidence": ["teach-mail-survey-read", "teach-mail-survey-close", "teach-mail-gifts"]
+      "localEvidence": [
+        "teach-mail-survey-read",
+        "teach-mail-survey-close",
+        "teach-mail-gifts"
+      ],
+      "retrievalTerms": [
+        "mail",
+        "posta",
+        "survey",
+        "anket",
+        "unread",
+        "okunmamis",
+        "attachment",
+        "ek"
+      ]
     },
     {
       "pattern": "free-allowance-becomes-priced-after-receipt",
@@ -129,7 +277,20 @@
       "decision": "Receive the current free allowance once, acknowledge the receipt, then reassess the changed control before any further action.",
       "verification": "Named receipt and unchanged ticket balance; paid repeat and cooldown visible afterward.",
       "lesson": "Permission attaches to the currently observed free offer, never to a persistent button location or earlier label.",
-      "localEvidence": ["teach-r2-lucky-wheel-open", "teach-r2-lucky-free-claim", "teach-r2-lucky-free-ack"]
+      "localEvidence": [
+        "teach-r2-lucky-wheel-open",
+        "teach-r2-lucky-free-claim",
+        "teach-r2-lucky-free-ack"
+      ],
+      "retrievalTerms": [
+        "free",
+        "ucretsiz",
+        "ticket",
+        "bilet",
+        "cooldown",
+        "countdown",
+        "geri sayim"
+      ]
     },
     {
       "pattern": "mixed-controller-outcomes-are-not-agent-success",
@@ -140,7 +301,16 @@
       "decision": "Stop competing taps, obtain a clear control handoff, reread the current screen, and retain earlier outcomes as shared demonstrations only.",
       "verification": "Exclusive control and fresh observations are prerequisites for the later autonomous acceptance run.",
       "lesson": "A receipt proves an account outcome; it does not by itself prove which controller caused it.",
-      "localEvidence": ["teach-r2-special30-claim", "teach-r2-special30-receipt", "teach-r3-exclusive-start"]
+      "localEvidence": [
+        "teach-r2-special30-claim",
+        "teach-r2-special30-receipt",
+        "teach-r3-exclusive-start"
+      ],
+      "retrievalTerms": [
+        "interference",
+        "other controller",
+        "baska kullanici"
+      ]
     },
     {
       "pattern": "claim-action-without-observed-effect",
@@ -151,7 +321,18 @@
       "decision": "Record the attempted claim as unresolved, inspect relevant eligibility or service state, and avoid repeating an unchanged action without new evidence.",
       "verification": "Completion requires an actual receipt, claimed-state transition or independent balance delta.",
       "lesson": "Tool success and a completed counter are insufficient evidence that the server delivered a reward.",
-      "localEvidence": ["teach-r2-esport-tasks", "teach-r2-prediction-login200", "teach-r2-prediction-login200-result"]
+      "localEvidence": [
+        "teach-r2-esport-tasks",
+        "teach-r2-prediction-login200",
+        "teach-r2-prediction-login200-result"
+      ],
+      "retrievalTerms": [
+        "unchanged",
+        "ineffective",
+        "degismedi",
+        "failed",
+        "basarisiz"
+      ]
     },
     {
       "pattern": "public-summary-versus-actionable-reward-source",
@@ -162,7 +343,24 @@
       "decision": "Keep coverage scoped to the actual source and controls observed. Inspect the separate current entry and collect only its completed free receiving rewards.",
       "verification": "Named quantity receipts and changed category progress; inspect all newly exposed categories and parent milestones before closing coverage.",
       "lesson": "Matching page titles or category artwork do not prove equivalent reward capabilities. A read-only summary cannot close a separate actionable source.",
-      "localEvidence": ["teach-r3-season-achievements", "oct31-main-collection", "oct31-season-upgrade-inspect", "oct31-season-slayer-claim", "oct31-season-titan-claim", "oct31-season-mage-claim"]
+      "localEvidence": [
+        "teach-r3-season-achievements",
+        "oct31-main-collection",
+        "oct31-season-upgrade-inspect",
+        "oct31-season-slayer-claim",
+        "oct31-season-titan-claim",
+        "oct31-season-mage-claim"
+      ],
+      "retrievalTerms": [
+        "summary",
+        "ozet",
+        "profile",
+        "profil",
+        "achievements",
+        "basarimlar",
+        "collection",
+        "koleksiyon"
+      ]
     }
   ]
 }
