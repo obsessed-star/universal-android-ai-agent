@@ -43,6 +43,12 @@ object RewardDemonstrations {
                 append(node.optString("contentDescription").take(160)); append(' ')
                 append(node.optString("rewardButtonTone")); append(' ')
             }
+            // A current threshold track is a state pattern, regardless of event title or values.
+            val numericRows=(0 until nodes.length()).mapNotNull { nodes.optJSONObject(it) }.count {
+                !it.optBoolean("password") && !it.optBoolean("editable") &&
+                    it.optString("text").trim().matches(Regex("[0-9]{1,7}"))
+            }
+            if(numericRows>=3) append(" milestone progress ")
             if ((screen.optJSONArray("ineffectiveTapIds")?.length() ?: 0) > 0) append(" unchanged ineffective tap ")
         })
         val ranked = examples.mapIndexed { index, example ->

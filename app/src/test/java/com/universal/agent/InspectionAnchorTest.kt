@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InspectionAnchorTest {
+    @Test fun readOnlyOcrCropToleratesCaptionNoiseButNeverChangedNumbersOrAmbiguousLocations() {
+        val before=row("old").put("text","Progress milestone 1250").put("source","ocr")
+        val anchor=InspectionAnchor.bind(screen(before),"old")!!
+        val after=row("fresh").put("text","Progress miIestone 1250").put("source","ocr")
+        assertNotNull(anchor.resolve(screen(after)))
+        assertNull(anchor.resolve(screen(JSONObject(after.toString()).put("text","Progress milestone 1750"))))
+        assertNull(anchor.resolve(screen(after,JSONObject(after.toString()).put("id","duplicate"))))
+        assertNull(anchor.resolve(screen(JSONObject(after.toString()).put("source","native"))))
+        assertNull(anchor.resolve(screen(JSONObject(after.toString()).put("password",true))))
+    }
     private fun row(id:String,x:Int=200)=JSONObject().put("id",id).put("text","33")
         .put("bounds",JSONArray(listOf(x,600,x+40,630)))
     private fun screen(vararg rows:JSONObject)=JSONObject().put("package","game").put("windowId",1)

@@ -12,7 +12,9 @@ class InspectionAnchor private constructor(private val screen:JSONObject,private
         return (0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
             val b=it.optJSONArray("bounds")
             !it.optBoolean("password") && !it.optBoolean("editable") && b!=null && b.length()==4 &&
-                it.optString("text").ifBlank {it.optString("description")}.trim()==text &&
+                (it.optString("text").ifBlank {it.optString("description")}.trim()==text ||
+                    (node.optString("source")=="ocr" && it.optString("source")=="ocr" &&
+                        com.universal.agent.core.OcrCaptionIdentity.similar(text,it.optString("text")))) &&
                 (0..3).all {i->kotlin.math.abs(bounds.getInt(i)-b.getInt(i))<=12}
         }.singleOrNull()
     }

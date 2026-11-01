@@ -41,6 +41,10 @@ class RewardDemonstrationsTest {
             .contains("dynamic-catalog-and-nested-reward-sources"))
         assertEquals("",RewardDemonstrations.prompt(JSONArray()))
     }
+    @Test fun unnamedThresholdTrackRetrievesParentMilestoneLessonWithoutSavedThresholds() {
+        assertTrue(RewardDemonstrations.prompt(input(screen("New Festival","Free","310","740","1800","2300")))
+            .contains("follow-up-milestone-after-task-claim"))
+    }
 
     @Test fun onlyLatestFrameSelectsAtMostTwoWholeExamplesWithinBudget() {
         val history=input(screen("Mail","Survey","Attachment"))
