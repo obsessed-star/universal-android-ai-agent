@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun singleLoginRewardNeverUsesTheObservedGoldCollectAllButton() {
+        val s=screen("Giriş Görevleri","Oyuna giriş yap. 1/1","Hepsini AI")
+        s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("rewardButtonTone","gold")
+        assertNull(LocalRewardActions().candidate("Yalnızca zaten kazanılmış bir ücretsiz giriş ödülü al.",s))
+        assertNull(LocalRewardActions().candidate("Günlük ödülleri topla; Hepsini Al düğmesine basma.",s))
+        assertEquals("row2",LocalRewardActions().candidate(goal,s)?.getString("id"))
+    }
+
     @Test fun actualHeaderlessTaskDrawerAllowsOneGoldBulkAttemptAndRequiresAnEarnedCounter() {
         val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())
             .put("rewardAreaIdentity","Efsanelerle Dolu On Yil")

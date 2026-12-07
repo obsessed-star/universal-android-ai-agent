@@ -75,6 +75,7 @@ object AgentController {
                     provider = grok
                     val initialState=DeviceObservation.capture(service)
                     val memory=TaskMemory()
+                    val singleReward=TaskMemory.singleRewardRequested(command)
                     val localRewards=LocalRewardActions()
                     val localNavigation=LocalRewardNavigation()
                     val interruptions=GameInterruptionDismissal()
@@ -221,7 +222,8 @@ object AgentController {
                             if(dismissInterruption) interruptions.markAttempt(screen) else if(resolvedReturn) localNavigation.markResolvedAreaReturned(screen,memory.rewardCoverage.context()) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
                             val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localScroll!!
                             localArgs.put("task_step",if(choosingReason) "İzin verilen çıkmak üzereyim ret nedenini işaretle" else if(closingReply) "Ret nedeni penceresini gözlenen X ile kapat" else if(declineInterruption!=null) "Güncel maç davetini Reddet ile geri çevir" else if(dismissInterruption) "Ret nedeni ekranından mesaj göndermeden geri çık" else if(resolvedReturn) "Denetlenen etkinlikten ana etkinlik listesine bir kez dön" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
-                                memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent") ?: JSONArray().put("Diğer ödül bölümlerini keşfet ve doğrula"))
+                                memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
+                                    ?: JSONArray().put(if(singleReward) "Yalnız istenen ödülü doğrula" else "Diğer ödül bölümlerini keşfet ve doğrula"))
                             if(sendingReason) localArgs.put("task_step","İzin verilen çıkmak üzereyim hazır yanıtını gönder")
                             if(closePromotion) localArgs.put("task_step","Tanıtımı gözlenen X ile kapat")
                             AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")

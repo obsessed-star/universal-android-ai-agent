@@ -96,7 +96,8 @@ class LocalRewardNavigation {
         return longer.indices.any {longer.removeRange(it,it+1)==shorter}
     }
     fun candidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
-        if(!TaskMemory.requiresRewardReceipt(goal) || attempted.size>=64 || RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
+        if(!TaskMemory.requiresRewardReceipt(goal) || TaskMemory.singleRewardRequested(goal) || attempted.size>=64 ||
+            RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
             GameInterruptionDismissal.foregroundInvitation(screen)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null

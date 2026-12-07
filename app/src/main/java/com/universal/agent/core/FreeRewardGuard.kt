@@ -35,6 +35,8 @@ object FreeRewardGuard {
     }
     // Normalization is for policy matching only; never rewrite action selectors or user text.
     private fun canonical(value:String)=value.lowercase(Locale.ROOT).replace("\u0307","").replace('ı','i').replace('ü','u').replace('ö','o').replace('ş','s').replace('ç','c').replace('ğ','g').replace(Regex("\\s+")," ").trim()
+    private val bulkCaptions = setOf("hepsini al", "hepsini ai", "tumunu al", "tumunu topla", "collect all", "claim all")
+    fun bulkClaimCaption(label:String):Boolean = canonical(label).trimEnd('.', '!', ':') in bulkCaptions
     private val spending=Regex("satin\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend|recharge|subscribe)\\b|\\btop[ -]?up\\b|\\byukle(?:me)?\\b|abone ol|elmas al|buy diamonds")
     private val money=Regex("[₺$€£¥₹₽]\\s*[0-9]|[0-9][0-9.,]*\\s*(?:tl|try|usd|eur|gbp)\\b",RegexOption.IGNORE_CASE)
     private val rechargePage=Regex("^(?:yukleme(?: yap)?|recharge|top[ -]?up|elmas satin al|buy diamonds|diamond shop|odeme|payment|checkout)$")
@@ -108,6 +110,8 @@ object FreeRewardGuard {
             return null
         }
         if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
+        if(name=="tap_sequence" && TaskMemory.singleRewardRequested(goal))
+            return "A single-reward request does not authorize a batch of taps. Use one current control for that reward."
         if(RewardMemoryCard.foreground(screen)) return "A memory detail covers the event. Leave it with press_back before touching background menus, reactions or sharing. This detail is not a reward receipt."
         val nodes=screen.getJSONArray("nodes")
         val labels=labels(screen)
@@ -148,6 +152,9 @@ object FreeRewardGuard {
                 b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
             }
         }
+        if(TaskMemory.bulkRewardExcluded(goal) && targets.any {
+            bulkClaimCaption(it.optString("text")) || bulkClaimCaption(it.optString("description"))
+        }) return "Collect All is outside the user's requested scope. Use only a current individual receiving control."
         if(targets.any {it.optString("rewardButtonTone")=="gray"})
             return "Current local pixels show a gray bulk-claim button. No tap executed; inspect other tabs/menus instead."
         if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))})

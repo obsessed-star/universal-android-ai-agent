@@ -21,6 +21,7 @@ class LocalRewardActions {
         }
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
+        if(TaskMemory.bulkRewardExcluded(goal)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null
@@ -36,7 +37,7 @@ class LocalRewardActions {
         // An explicit collect-all caption in a task panel authorizes ONE attempt,
         // not an enabled/claimed inference. The stable panel key prevents OCR jitter
         // from re-arming a disabled button; receipts/progress must still be observed.
-        val button=nodes.singleOrNull {label(it) in bulk &&
+        val button=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(label(it)) &&
             (if(it.optString("source")=="ocr") it.optString("rewardButtonTone")=="gold" else it.optBoolean("clickable")) &&
             it.optBoolean("enabled",true) && !it.optBoolean("checked")} ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
@@ -49,7 +50,7 @@ class LocalRewardActions {
         if(name!="tap") return false
         val nodes=screen.optJSONArray("nodes") ?: return false
         return (0 until nodes.length()).map {nodes.getJSONObject(it)}.any {
-            it.optString("id")==args.optString("id") && label(it) in bulk
+            it.optString("id")==args.optString("id") && FreeRewardGuard.bulkClaimCaption(label(it))
         }
     }
     fun repeatedBulk(name:String,args:JSONObject,screen:JSONObject)=
@@ -81,7 +82,6 @@ class LocalRewardActions {
     }
     companion object {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
-        private val bulk=setOf("hepsini al","hepsini ai","tümünü al","collect all","claim all")
         private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks)")
         private val blocking=Regex("davet|invitation|invite|emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
         private val fraction=Regex("(?<![0-9])([0-9]{1,7})\\s*/\\s*([0-9]{1,7})(?![0-9])")

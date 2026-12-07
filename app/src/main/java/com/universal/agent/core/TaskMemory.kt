@@ -93,7 +93,17 @@ class TaskMemory {
     companion object {
         fun requiresClearedRewardBadges(goal:String):Boolean =
             Regex("k[ıi]rm[ıi]z[ıi].{0,40}nokta|red.{0,30}(?:dot|badge)",RegexOption.IGNORE_CASE).containsMatchIn(goal)
-        fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) &&
+        private val singleReward = Regex(
+            """\b(?:tek(?:\s+bir)?|1)\s+(?:(?:ücretsiz|bedava|günlük|giriş|etkinlik)\s+){0,2}ödül|\b(?:sadece|yalnızca)\b[^.!?\r\n]{0,100}?\bbir\s+(?:(?:ücretsiz|bedava|günlük|giriş|etkinlik)\s+){0,2}ödül|\b(?:only|just|exactly)\s+one\s+(?:(?:earned|free|daily|login|event)\s+){0,2}reward\b""",
+            RegexOption.IGNORE_CASE
+        )
+        private val noBulk = Regex(
+            """(?:hepsini\s+al|t[üu]m[üu]n[üu]\s+al|toplu\s+al)[^.!?\r\n]{0,28}\b(?:basma|kullanma|yok|alma|yapma)\b|\b(?:do not|don't|never)\s+(?:(?:use|tap|press)\s+(?:the\s+)?)?(?:claim|collect)\s+all\b""",
+            RegexOption.IGNORE_CASE
+        )
+        fun singleRewardRequested(goal:String):Boolean = requiresRewardReceipt(goal) && singleReward.containsMatchIn(goal)
+        fun bulkRewardExcluded(goal:String):Boolean = singleRewardRequested(goal) || noBulk.containsMatchIn(goal)
+        fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) && !singleRewardRequested(goal) &&
             Regex("günlük|daily|tüm|bütün|hepsi|all|ödüller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         fun requiresRewardReceipt(goal:String):Boolean {
             val normalized=goal.lowercase(java.util.Locale.ROOT)

@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun singleRewardScopeRejectsBulkThroughObservedAndVisualTargets() {
+        val single="Giriş Görevleri sekmesinde yalnızca tamamlanmış bir ücretsiz ödülü al."
+        val page=screen("Hepsini AI")
+        val id=JSONObject().put("id","target")
+        val point=JSONObject().put("x",100).put("y",75).put("label","Ödül Al").put("role","claim")
+        page.getJSONArray("nodes").getJSONObject(0).put("bounds",JSONArray(listOf(95,65,120,85)))
+        assertNotNull(FreeRewardGuard.rejection(single,"tap",id,page))
+        assertNotNull(FreeRewardGuard.rejectionForVisualTarget(single,point,page))
+        assertNotNull(FreeRewardGuard.rejection(single,"tap_sequence",JSONObject().put("ids",JSONArray().put("target")),page))
+        assertNull(FreeRewardGuard.rejection(single,"tap",id,screen("Ücretsiz Al")))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",id,page))
+    }
+
     @Test fun bareOcrProgressFractionsCannotBeClaimButtonsButNamedTabsRemainAvailable() {
         for(label in listOf("0/25","O/25","1 / 1","18")) {
             val s=screen(label);s.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
