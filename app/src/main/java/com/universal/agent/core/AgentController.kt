@@ -24,6 +24,8 @@ object AgentController {
     private var job: Job? = null
     private var provider: AiProvider? = null
     private var generation = 0L
+    private const val MLBB_PACKAGE = "com.mobile.legends"
+    private val appSwitchTools = setOf("launch_app","open_settings","press_home","open_file")
 
 
     fun stop() {
@@ -36,8 +38,14 @@ object AgentController {
         AgentAccessibilityService.instance?.getSystemService(NotificationManager::class.java)?.cancel(42)
         AgentState.log("Görev durduruldu")
     }
+    fun startDailyRewards(context:Context) = start(context,
+        "Mobile Legends'ta tüm günlük görev ödüllerini topla. Ücretsiz veya promosyon dahil hiçbir elmas alma.",
+        cloud=true,targetPackage=MLBB_PACKAGE,
+        preferTextObservation=!SecureSettings(context).automaticTaskImages)
+
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
-        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false) {
+        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
+        targetPackage:String?=null) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -60,7 +68,16 @@ object AgentController {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     AgentState.log("Görev başlatıldı • ${if(cloud) settings.providerLabel else "Yerel kontrol"}")
-                    if(service.agentInForeground()) {
+                    if(targetPackage!=null) {
+                        check(service.unlocked()) {"Telefon kilitli"}
+                        context.startActivity(context.packageManager.getLaunchIntentForPackage(targetPackage)
+                            ?: error("Mobile Legends telefonda bulunamadı"))
+                        val entered=withTimeoutOrNull(15_000) {
+                            while(service.foregroundPackage()!=targetPackage) delay(200)
+                            true
+                        }
+                        check(entered==true) {"Mobile Legends ekranı açılamadı"}
+                    } else if(service.agentInForeground()) {
                         val activity=context as? android.app.Activity
                         if(activity != null) activity.moveTaskToBack(true) else service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                     }
@@ -112,6 +129,7 @@ object AgentController {
                         val recent=verifiedScreen
                         var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
+                        requireTargetPackage(screen,targetPackage)
                         verifiedScreen=null
                         memory.observe(screen)
                         if(navigationCorner=="left_edge" && RewardMenuCatalog.entries(screen).size<3) navigationCorner=null
@@ -119,6 +137,7 @@ object AgentController {
                             navigationCorner="left_edge";needsVisualRecovery=true
                         }
                         screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
+                        screen.put("rewardTextOnly",visionDegraded)
                         rejectRestrictedScreen(executor,screen,command)
                         if(localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
                             val options=RewardPanelDismissal.candidates(command,screen)
@@ -170,8 +189,13 @@ object AgentController {
                                 AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
                                 return@repeat
                             }
-                            if(quotaWait>0) screen=awaitTaskScreen(service)
+                            if(quotaWait>0) {
+                                screen=awaitTaskScreen(service)
+                                screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
+                                screen.put("rewardTextOnly",visionDegraded)
+                            }
                         }
+                        requireTargetPackage(screen,targetPackage)
                         rejectRestrictedScreen(executor,screen,command)
                         val pendingFrame=pendingImageFrame
                         if(com.universal.agent.grok.GroqImageBudget.pending(input) && pendingFrame!=null &&
@@ -211,6 +235,7 @@ object AgentController {
                         val imagesEnabled=!visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
                         val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
+                            .filterNot {targetPackage!=null && it.name in appSwitchTools}
                         val enabledFunctions = JSONArray(enabledTools.map { it.agentFunction() })
                         val resolvedReturn=localRewards.candidate(command,screen)==null && localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context())
                         val catalogReturn=resolvedReturn || (localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()))
@@ -299,6 +324,7 @@ object AgentController {
                         }
                         val action = call!!
                         val name = action.getString("name")
+                        check(targetPackage==null || name !in appSwitchTools) {"Günlük ödül görevi yalnızca Mobile Legends içinde çalışır"}
                         val proposedArgs=JSONObject(action.getString("arguments"))
                         val args=if(name=="tap") TapGrounding.preferObservedText(proposedArgs,response.optJSONArray("visualTargets"),screen) else proposedArgs
                         action.put("arguments",args.toString())
@@ -355,6 +381,7 @@ object AgentController {
                         AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
                         check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
                         val currentScreen = awaitTaskScreen(service)
+                        requireTargetPackage(currentScreen,targetPackage)
                         if(currentScreen.optString("package")==screen.optString("package") &&
                             currentScreen.optInt("windowId")==screen.optInt("windowId")) {
                             currentScreen.put("rewardAreaIdentity",screen.optString("rewardAreaIdentity"))
@@ -582,6 +609,11 @@ object AgentController {
             catch (e: CancellationException) { if(taskGeneration == generation) AgentState.log("Görev kullanıcı tarafından durduruldu") }
             catch (e: Exception) { if(taskGeneration == generation) AgentState.log(e.message ?: "Görev hatası") }
             finally { if (taskGeneration == generation) { provider?.cancel(); provider = null; service.approval.cancel(); service.hideStop(); AgentState.running.value = false; TaskExecutionService.stopWhenIdle(); AgentState.persist(); service.getSystemService(NotificationManager::class.java).cancel(42) } }
+        }
+    }
+    private fun requireTargetPackage(screen:JSONObject,targetPackage:String?) {
+        check(targetPackage==null || screen.optString("package")==targetPackage) {
+            "Mobile Legends ön planda olmadığı için günlük ödül görevi durduruldu"
         }
     }
     private suspend fun rejectRestrictedScreen(executor:AndroidToolExecutor,screen:JSONObject,goal:String) {

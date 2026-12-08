@@ -89,7 +89,8 @@ class AgentAccessibilityService : AccessibilityService() {
         check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
         return root
     }
-    fun agentInForeground(): Boolean = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()==packageName
+    fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
+    fun agentInForeground():Boolean = foregroundPackage()==packageName
 
     fun snapshot(): JSONObject {
         check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }

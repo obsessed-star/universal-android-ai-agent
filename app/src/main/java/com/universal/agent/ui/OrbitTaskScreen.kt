@@ -28,7 +28,7 @@ import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.launch
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
+fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCollectDailyRewards:()->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val status by AgentState.status.collectAsState()
@@ -36,16 +36,16 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onSto
     val goal by AgentState.lastCommand.collectAsState()
     var command by rememberSaveable { mutableStateOf("") }
     var cloud by rememberSaveable { mutableStateOf(settings.taskUsesCloud) }
-    var confirm by remember { mutableStateOf(false) }
+    var pendingCloudStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     var help by remember { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
-    fun submit() {
+    fun submit(useCloud:Boolean,start:()->Unit) {
         val ready=com.universal.agent.control.AgentAccessibilityService.instance!=null
         AgentState.connected.value=ready
-        if(!ready) help=true else if(cloud) confirm=true else onStart(command,false)
+        if(!ready) help=true else if(useCloud) pendingCloudStart=start else start()
     }
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
@@ -78,9 +78,8 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onSto
                     Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
                     Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
                     Spacer(Modifier.height(8.dp))
-                    listOf("Günlük ödüller" to "Mobile Legends'e gir ve ücretsiz günlük ödüllerimi topla.",
-                        "Uygulamada bir görev" to "", "Bir işi adım adım tamamla" to "").forEach { (title,prompt)->
-                        Surface(Modifier.fillMaxWidth().clickable {command=prompt},shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                    listOf("Uygulamada bir görev", "Bir işi adım adım tamamla").forEach { title ->
+                        Surface(Modifier.fillMaxWidth().clickable {command=""},shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
                             }
@@ -106,6 +105,10 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onSto
                 }
             }
             if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Telefon kontrolünü etkinleştir",fontSize=12.sp,color=Color(0xFFB8B8B8))}
+            OutlinedButton(onClick={submit(true,onCollectDailyRewards)},enabled=!running,
+                modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp)) {
+                Text("Günlük ödülleri topla")
+            }
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),color=Color(0xFF272727),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF3B3B3B))) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     BasicTextField(value=command,onValueChange={if(it.length<=3000)command=it},enabled=!running,
@@ -124,7 +127,13 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onSto
                             }
                         }
                         Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
-                            .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {if(running)onStop() else submit()}
+                            .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
+                                if(running) onStop() else {
+                                    val submittedCommand=command
+                                    val submittedCloud=cloud
+                                    submit(submittedCloud) {onStart(submittedCommand,submittedCloud)}
+                                }
+                            }
                             .semantics {contentDescription=if(running) "Durdur" else "Görevi başlat"},contentAlignment=Alignment.Center) {
                             Text(if(running) "■" else "↑",fontSize=23.sp,fontWeight=FontWeight.Bold,color=if(running||command.isNotBlank())Color(0xFF161616) else Color(0xFF737373),modifier=Modifier.clearAndSetSemantics{})
                         }
@@ -136,6 +145,10 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onSto
     }
     if(help) AlertDialog(onDismissRequest={help=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmetini sistem ayarlarında aç. Hizmet hatalı çalışıyorsa kapatıp yeniden aç.")},
         confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={help=false}){Text("Kapat")}})
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Görevi başlat")},text={Text("Komutun ve görünen ekran metinleri ${settings.providerLabel} servisine gider. Oyun gibi görsel ekranlar cihazda OCR ile okunur; bu okuma için görüntü dosyası gönderilmez. En fazla 120 adım / 20 dakika. Dilediğin an durdurabilirsin.")},
-        confirmButton={TextButton(onClick={confirm=false;onStart(command,true)}){Text("Bu görevi onayla")}},dismissButton={TextButton(onClick={confirm=false}){Text("Vazgeç")}})
+    pendingCloudStart?.let {start ->
+        AlertDialog(onDismissRequest={pendingCloudStart=null},title={Text("Görevi başlat")},
+            text={Text("Komut ve ekrandan okunan metinler ${settings.providerLabel} servisine gider. Görüntü paylaşımı için uygulamadaki görüntü onayı geçerlidir. Görevi dilediğin an durdurabilirsin.")},
+            confirmButton={TextButton(onClick={pendingCloudStart=null;start()}){Text("Bu görevi onayla")}},
+            dismissButton={TextButton(onClick={pendingCloudStart=null}){Text("Vazgeç")}})
+    }
 }

@@ -107,7 +107,8 @@ class LocalRewardNavigation {
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         if(nodes.any {Regex("emin misiniz|onayla|confirm|satın al|purchase|tebrikler",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val menu=RewardMenuCatalog.entries(screen)
-        if(menu.size>=3 && coverage.optBoolean("outerCategoryCatalogRequired") && !coverage.optBoolean("outerCategoryCatalogObserved")) return null
+        if(menu.size>=3 && coverage.optBoolean("outerCategoryCatalogRequired") && !coverage.optBoolean("outerCategoryCatalogObserved") &&
+            !screen.optBoolean("rewardTextOnly")) return null
         if(menu.size<3 && nodes.any {Regex("ödül ön.?izle|reward preview",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val edge=menu.maxOfOrNull {it.getJSONArray("bounds").getInt(2)}
         val selected=coverage.optString("lastSelectedArea")

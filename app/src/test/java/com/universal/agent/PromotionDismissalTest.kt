@@ -9,6 +9,22 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class PromotionDismissalTest {
+    @Test fun aNewCinematicAnnouncementIsRecognizedWithoutItsEventName() {
+        val nodes=rows()
+        nodes.getJSONObject(2).put("text","YENİ KAHRAMANIN SİNEMATİK TANITIMI")
+        nodes.put(row("headline","Yeni bir etkinlik",300,320,730,395))
+        PromotionClosePixels.annotate(1000,500,actualPixels(),nodes)
+        val page=screen(nodes)
+        assertEquals("Yeni bir etkinlik",PromotionDismissal.headline(page))
+        assertEquals("shape.promotion-close",LocalRewardActions().candidate(goal,page)?.getString("id"))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","store"),page))
+    }
+    @Test fun anAnnouncementScheduleCanAppearAboveItsArtwork() {
+        val nodes=rows()
+        nodes.getJSONObject(2).put("text","CANLI YAYIN ZAMANI").put("bounds",JSONArray(listOf(380,58,630,80)))
+        PromotionClosePixels.annotate(1000,500,actualPixels(),nodes)
+        assertNotNull(PromotionDismissal.candidate(screen(nodes)))
+    }
     @Test fun differentlySizedAnnouncementCaptionStillBlocksBackgroundAndFindsCurrentX() {
         val nodes=rows()
         nodes.getJSONObject(2).put("text","ŞİMDİ OYUNDA").put("bounds",JSONArray(listOf(440,410,555,427)))
