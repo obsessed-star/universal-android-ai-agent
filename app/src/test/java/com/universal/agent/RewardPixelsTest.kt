@@ -9,6 +9,17 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class RewardPixelsTest {
+    @Test fun detectsNearbyRedDotOnRightSideOfScreenWithoutFlaggingDistantTab() {
+        val w=1000;val h=500
+        val p=IntArray(w*h)
+        for(y in 78..87) for(x in 799..808) p[y*w+x]=0xffff3333.toInt()
+        val first=JSONObject().put("source","ocr").put("text","Mağaza").put("bounds",JSONArray(listOf(690,102,800,120)))
+        val other=JSONObject().put("source","ocr").put("text","Günlük Görevler").put("bounds",JSONArray(listOf(740,210,828,230)))
+        RewardPixels.annotate(w,h,p,JSONArray().put(first).put(other))
+        assertTrue(first.optBoolean("attentionBadge"))
+        assertFalse(other.optBoolean("attentionBadge"))
+        assertFalse(first.has("claimed"))
+    }
     private fun pixels(file:String,x:Int,y:Int):IntArray {
         val crop=ImageIO.read(javaClass.getResource("/reward-pixels/$file"))
         val out=IntArray(2688*1216)

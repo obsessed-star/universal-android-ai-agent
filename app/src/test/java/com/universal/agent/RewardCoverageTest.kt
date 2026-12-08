@@ -9,6 +9,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun menuEndNeedsTwoStationarySwipesAndResetsOnMovement() {
+        fun menu(title:String,shift:Int=0):JSONObject {
+            fun row(text:String,x:Int,y:Int,lines:Int)=JSONObject().put("source","ocr").put("text",text).put("id",text)
+                .put("ocrLineCount",lines).put("bounds",JSONArray(listOf(x,y,x+120,y+25)))
+            return JSONObject().put("package","game").put("windowId",5).put("width",1000).put("height",600)
+                .put("observationMode","on-device OCR").put("nodes",JSONArray()
+                    .put(row(title,150,16,1))
+                    .put(row("Special login event",60,100+shift,2))
+                    .put(row("Weekly challenge",60,215+shift,2))
+                    .put(row("Milestone rewards",60,365+shift,2)))
+        }
+        val ledger=RewardCoverage()
+        val first=menu("Daily events")
+        val moved=menu("Daily events",20)
+        val other=menu("Arena calendar")
+        val swipe=JSONObject().put("x",90).put("endX",90).put("y",400).put("endY",100)
+        fun proven()=ledger.context().getJSONArray("menuLists").getJSONObject(0).getBoolean("endObserved")
+        ledger.recordMenuScroll(swipe,first,first);assertFalse(proven())
+        ledger.recordMenuScroll(swipe,first,moved);assertFalse(proven())
+        ledger.recordMenuScroll(swipe,moved,moved);assertFalse(proven())
+        ledger.observe(other)
+        ledger.recordMenuScroll(swipe,moved,moved);assertFalse(proven())
+        ledger.recordMenuScroll(swipe,moved,moved);assertTrue(proven())
+    }
+
+
     @Test fun explicitZeroBadgeGoalCannotSucceedWithAConditionalRedBadge() {
         val ledger=RewardCoverage()
         val page=screen("Etkinlikler","Next free reward tomorrow 0/1")

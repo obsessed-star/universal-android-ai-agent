@@ -7,6 +7,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun markedMlbbLobbyMenuTakesPriorityAndDeferredMenuIsSkipped() {
+        val router=LocalRewardNavigation()
+        val page=screen("Etkinlikler","Mağaza").put("package","com.mobile.legends")
+        page.getJSONArray("nodes").getJSONObject(1).put("attentionBadge",true)
+        val coverage=JSONObject()
+        val marked=router.candidate(goal,page,coverage)!!
+        assertEquals("ocr.1",marked.getString("id"))
+        router.defer(marked,page,coverage)
+        assertEquals("ocr.0",router.candidate(goal,page,coverage)!!.getString("id"))
+    }
+    @Test fun choosesOnlyTheMarkedEligibleInnerTabNotAMarkedClaim() {
+        val page=screen("Düzenli Görevler","Mücadele Görevleri","Satın Al").put("package","com.mobile.legends")
+        val nodes=page.getJSONArray("nodes")
+        nodes.getJSONObject(1).put("attentionBadge",true)
+        nodes.getJSONObject(2).put("attentionBadge",true)
+        // A mixed-screen purchase caption remains a reason to leave this ambiguous panel to the guarded planner.
+        val coverage=JSONObject().put("lastSelectedArea","Etkinlik")
+        assertNull(LocalRewardNavigation().candidate(goal,page,coverage))
+        nodes.getJSONObject(2).put("text","Hepsini Al")
+        assertEquals("ocr.1",LocalRewardNavigation().candidate(goal,page,coverage)!!.getString("id"))
+        nodes.getJSONObject(1).put("selected",true)
+        assertNotEquals("ocr.2",LocalRewardNavigation().candidate(goal,page,coverage)?.optString("id"))
+    }
     @Test fun rejectedLocalRouteIsDeferredWithoutTreatingItsTaskTabAsVisited() {
         val router=LocalRewardNavigation();val page=screen("Tasks");val coverage=JSONObject().put("lastSelectedArea","Free event")
         val action=router.candidate(goal,page,coverage)!!

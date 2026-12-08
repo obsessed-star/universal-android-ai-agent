@@ -124,9 +124,15 @@ class LocalRewardNavigation {
                 n.optString("id").isNotBlank() && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null
         }
-        // Multiple inner tabs/routes need a planner, never choose one arbitrarily.
-        if(routes.size>1) return null
-        if(routes.size==1) return JSONObject().put("id",routes.single().getString("id"))
+        // Prefer a fresh, unambiguous marked route over blind choices; a badge
+        // cannot turn a shop tile, claim button or paid action into a route.
+        val markedRoutes=routes.filter {it.optBoolean("attentionBadge")}
+        if(markedRoutes.size==1 && pkg=="com.mobile.legends") return JSONObject().put("id",markedRoutes.single().getString("id"))
+        if(routes.size==1 && (pkg!="com.mobile.legends" || menu.isNotEmpty() ||
+                selected.isNotBlank() || RewardPanelLayout.bounds(screen)!=null)) {
+            return JSONObject().put("id",routes.single().getString("id"))
+        }
+        if(routes.size>1 && (menu.isNotEmpty() || RewardPanelLayout.bounds(screen)!=null)) return null
         if(RewardPanelLayout.bounds(screen)!=null) return null
         val areas=coverage.optJSONArray("areas") ?: JSONArray()
         fun status(label:String)=(0 until areas.length()).map {areas.getJSONArray(it)}
@@ -138,14 +144,16 @@ class LocalRewardNavigation {
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
-        for(caption in rootMenus) {
+        val rootCandidates=rootMenus.mapNotNull {caption->
             val candidates=nodes.filter {n->fold(n.optString("text"))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(n.getString("text"))=="pending" &&
                 identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
-            if(candidates.size==1) return JSONObject().put("id",candidates.single().getString("id"))
+            candidates.singleOrNull()
         }
-        return null
+        val nextRoot=if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
+            ?: rootCandidates.firstOrNull() else rootCandidates.firstOrNull()
+        return nextRoot?.let {JSONObject().put("id",it.getString("id"))}
     }
     fun record(name:String,args:JSONObject,screen:JSONObject,coverage:JSONObject) {
         if(name=="swipe") {scrollAttempts++;return}

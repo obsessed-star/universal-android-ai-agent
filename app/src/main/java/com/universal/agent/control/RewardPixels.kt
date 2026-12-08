@@ -9,6 +9,8 @@ object RewardPixels {
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
     private val bulk=setOf("hepsini al","hepsini ai","tumunu al","claim all","collect all")
+    private val lobbyLabels=setOf("etkinlikler","events","gunluk oduller","daily rewards","gorevler","tasks",
+        "gelen kutusu","inbox","posta","mail","magaza","shop")
     val taskTabs=setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","giris gorevleri","mac gorevleri",
         "regular tasks","challenge tasks","daily tasks","weekly tasks","login tasks","match tasks")
     fun annotate(width:Int,height:Int,pixels:IntArray,nodes:JSONArray) {
@@ -17,6 +19,9 @@ object RewardPixels {
             val n=nodes.getJSONObject(i);val b=n.optJSONArray("bounds") ?: continue
             if(n.optString("source")!="ocr" || n.optBoolean("focusedLocalText")) continue
             val label=fold(n.optString("text"))
+            if(label in taskTabs || label in lobbyLabels) {
+                n.put("attentionBadge",redBadge(width,height,pixels,b,sidebar=false))
+            }
             if(label !in bulk && label !in taskTabs) continue
             val tone=tone(width,height,pixels,b)
             if(label in bulk) n.put("rewardButtonTone",tone)
@@ -40,9 +45,14 @@ object RewardPixels {
         }
         return when {gold>count*.25->"gold";gray>count*.35->"gray";purple>count*.25->"purple";else->"unknown"}
     }
-    private fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray):Boolean {
-        val left=b.getInt(0).coerceIn(0,w-1);val right=minOf((w*.32).toInt(),b.getInt(2)+(w*.08).toInt()).coerceIn(left+1,w)
-        val top=(b.getInt(1)-h*.04).toInt().coerceIn(0,h-1);val bottom=(b.getInt(1)+h*.018).toInt().coerceIn(top+1,h)
+    private fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray,sidebar:Boolean=true):Boolean {
+        // Sidebar badges are aligned alongside OCR text; lobby icons and inner tabs
+        // can be anywhere. For those, use only a small region above the right edge.
+        val left=(if(sidebar) b.getInt(0) else b.getInt(2)-(w*.025).toInt()).coerceIn(0,w-1)
+        val right=(if(sidebar) minOf((w*.32).toInt(),b.getInt(2)+(w*.08).toInt())
+            else b.getInt(2)+(w*.023).toInt()).coerceIn(left+1,w)
+        val top=(b.getInt(1)-h*(if(sidebar) .04 else .07)).toInt().coerceIn(0,h-1)
+        val bottom=(b.getInt(1)+h*.018).toInt().coerceIn(top+1,h)
         val rw=right-left;val rh=bottom-top;val mask=BooleanArray(rw*rh)
         for(y in 0 until rh) for(x in 0 until rw) {
             val p=pixels[(y+top)*w+x+left];val r=(p ushr 16) and 255;val g=(p ushr 8) and 255;val blue=p and 255

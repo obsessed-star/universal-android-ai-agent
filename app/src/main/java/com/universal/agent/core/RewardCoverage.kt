@@ -79,13 +79,25 @@ class RewardCoverage {
             OcrCaptionIdentity.similar(it.removePrefix(prefix).substringBefore("/category:"),raw.removePrefix(prefix).substringBefore("/category:"))}
         return similar.singleOrNull() ?: raw
     }
+    private var pendingMenuEnd: Pair<String,JSONObject>?=null
     fun recordMenuScroll(args:JSONObject,before:JSONObject,after:JSONObject) {
+        val previous=pendingMenuEnd
+        pendingMenuEnd=null
         val id=group(before) ?: return
         val entries=RewardMenuCatalog.entries(before)
         val left=entries.minOf {it.getJSONArray("bounds").getInt(0)};val right=entries.maxOf {it.getJSONArray("bounds").getInt(2)}
         if(args.optInt("x",-1) !in left..right || args.optInt("endX",-1) !in left..right ||
             args.optInt("y")-args.optInt("endY")<before.optInt("height")*.2) return
-        if(RewardMenuCatalog.sameViewport(before,after) && group(after)==id) menuLists[id]=true
+        if(group(after)!=id || !RewardMenuCatalog.sameViewport(before,after)) {
+            menuLists[id]=false
+            return
+        }
+        if(previous?.first==id && RewardMenuCatalog.sameViewport(previous.second,before)) {
+            menuLists[id]=true
+        } else {
+            pendingMenuEnd=id to JSONObject(after.toString())
+            menuLists.putIfAbsent(id,false)
+        }
     }
     private fun areaCaption(label:String):Boolean {
         val value=caption(label)
@@ -118,6 +130,7 @@ class RewardCoverage {
         catalogPackage=""
     }
     fun observe(screen:JSONObject) {
+        pendingMenuEnd?.let { if(group(screen)!=it.first || !RewardMenuCatalog.sameViewport(it.second,screen)) pendingMenuEnd=null }
         RewardPanelLayout.bounds(screen)?.let {screen.put("rewardPanelBounds",it)}
         val pkg=screen.getString("package")
         val labels=observed.getOrPut(pkg) {linkedSetOf()}

@@ -66,10 +66,15 @@ object FreeRewardGuard {
             Regex("dalga gecildi|hayatta kalinan|dirilmek|yildizsal enerji|wave cleared|revive|survived").containsMatchIn(it)
         }) return "Active gameplay is outside free reward collection. Stop interacting and leave; no gameplay or ticket use was authorized."
         val received=labels.any {it in setOf("alinan oduller","alinan odul","rewards received","reward received","rewards claimed","tebrikler! bu odulu kazandin")}
-        if(labels.any {giftableCurrency.containsMatchIn(it)} || (!received && labels.any {giftPage.matches(it)}) ||
+        // Shop categories and an explicit free offer can coexist with paid tiles.
+        val shopTitle=labels.any {it in setOf("magaza","shop","store")}
+        val shopCatalog=shopTitle && labels.any {it in setOf("one cikanlar","featured","kahramanlar","heroes","kostumler","skins","cekilis","draw")}
+        val mixedShop=shopTitle &&
+            labels.any {it in setOf("ucretsiz al","claim free","collect free","ucretsiz","free")}
+        if(labels.any {giftableCurrency.containsMatchIn(it)} || (!mixedShop && !shopCatalog && !received && labels.any {giftPage.matches(it)}) ||
             (labels.any {recipient.containsMatchIn(it)} && labels.any {giftWord.containsMatchIn(it)}))
             return "Outgoing gift/recipient page is outside free reward collection. Do not choose a recipient, search friends, send, confirm or spend diamonds. Exit with press_back; no gift was authorized."
-        if(labels.any {rechargePage.matches(it)})
+        if(labels.any {it in setOf("odeme","payment","checkout")} || (!mixedShop && labels.any {rechargePage.matches(it)}))
             return "Free reward task reached a recharge/payment page. No interaction authorized. Exit with press_back; recharge gifts require spending."
         return null
     }
@@ -98,6 +103,43 @@ object FreeRewardGuard {
         } else screen
         return rejection(goal,"tap",JSONObject().put("x",x).put("y",y),current)
     }
+    // Record observed button captions only from a fixed vocabulary; never save raw OCR,
+    // a model-invented label, editable fields, account names or arbitrary tool arguments.
+    fun rejectionTrace(name:String,args:JSONObject,screen:JSONObject,visual:JSONObject?):String {
+        val captions=listOf("Hepsini Al","Hepsini AI","Tümünü Al","Collect All","Claim All","Ücretsiz Al",
+            "Ödül Al","Claim","Satın Al","Buy","Takas","Exchange","Yükleme","Recharge","Git","Go",
+            "Mücadele","Challenge","Hediye","Gift","Gönder","Send","Davet","Invite","Kabul Et","Reddet",
+            "Geri","Back","Mağaza","Shop","Etkinlikler","Events","Görevler","Tasks")
+        val nodes=screen.optJSONArray("nodes") ?: org.json.JSONArray()
+        val x=(visual ?: args).optInt("x",-1); val y=(visual ?: args).optInt("y",-1)
+        val ids=args.optJSONArray("ids")
+        val actionId=args.optString("id")
+        val px=(screen.optInt("width")*.06).toInt(); val py=(screen.optInt("height")*.06).toInt()
+        val evidence=mutableListOf<String>()
+        for(i in 0 until nodes.length()) {
+            val node=nodes.optJSONObject(i) ?: continue
+            if(node.optBoolean("password") || node.optBoolean("editable")) continue
+            val id=node.optString("id")
+            val b=node.optJSONArray("bounds")
+            val inside=b!=null && b.length()==4 && b.optInt(2)>b.optInt(0) && b.optInt(3)>b.optInt(1)
+            val exact=(actionId.isNotBlank() && id==actionId) ||
+                (id.isNotBlank() && ids!=null && (0 until ids.length()).any {ids.optString(it)==id}) ||
+                (inside && x in b!!.optInt(0)..b.optInt(2) && y in b.optInt(1)..b.optInt(3))
+            val nearby=!exact && inside && x>=0 && y>=0 && x in (b!!.optInt(0)-px)..(b.optInt(2)+px) &&
+                y in (b.optInt(1)-py)..(b.optInt(3)+py)
+            if(!exact && !nearby) continue
+            val label=node.optString("text").ifBlank {node.optString("description")}
+            val caption=captions.firstOrNull {canonical(it)==canonical(label)}
+                ?: if(money.matches(label.trim())) "Fiyat" else if(label.trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))) "Sayısal etiket" else null
+            if(caption!=null) evidence.add((if(exact) "hedef" else "yakın")+"="+caption+
+                (if(node.optString("rewardButtonTone")=="gray") " (gri)" else ""))
+        }
+        val verb=if(name in setOf("tap","long_press","tap_sequence","swipe","type_text")) name else "diğer"
+        val pos=if(x>=0 && y>=0) " ($x,$y)" else ""
+        val observed=evidence.distinct().sortedBy { !it.startsWith("hedef=") }.take(5).joinToString(", ")
+        return "$verb$pos; "+observed.ifBlank {"doğrulanmış düğme adı yok"}
+    }
+
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
         if(!rewardScope(goal)) return null
         if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null

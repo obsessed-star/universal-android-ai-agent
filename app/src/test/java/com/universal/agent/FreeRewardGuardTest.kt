@@ -7,6 +7,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun shopToolbarGiftLabelIsNotARecipientSceneEvenWithoutFreeOfferOcr() {
+        val p=screen("Hediye Gönder")
+        val nodes=p.getJSONArray("nodes")
+        nodes.put(JSONObject().put("id","shop").put("text","MAĞAZA"))
+            .put(JSONObject().put("id","featured").put("text","Öne Çıkanlar"))
+        assertNull(FreeRewardGuard.restrictedScene(goal,p))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),p))
+        nodes.put(JSONObject().put("id","recipient").put("text","Alıcı seç"))
+        assertNotNull(FreeRewardGuard.restrictedScene(goal,p))
+    }
+    @Test fun mixedShopDoesNotTurnFreeTileIntoCheckout() {
+        val p=screen("Ücretsiz Al")
+        val n=p.getJSONArray("nodes")
+        n.put(JSONObject().put("id","shop").put("text","Mağaza"))
+            .put(JSONObject().put("id","recharge").put("text","Yükleme Yap"))
+            .put(JSONObject().put("id","gift").put("text","Kostüm Hediyesi"))
+            .put(JSONObject().put("id","diamonds").put("text","₺155,99"))
+        assertNull(FreeRewardGuard.restrictedScene(goal,p))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),p))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","diamonds"),p))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","recharge"),p))
+        n.put(JSONObject().put("id","dialog").put("text","Ödeme"))
+        assertNotNull(FreeRewardGuard.restrictedScene(goal,p))
+    }
+    @Test fun rejectionTraceUsesObservedCaptionsAndDoesNotLeakEditableOrInventedLabels() {
+        val p=screen("Hepsini Al")
+        val nodes=p.getJSONArray("nodes")
+        nodes.getJSONObject(0).put("bounds",JSONArray(listOf(95,65,120,85))).put("rewardButtonTone","gray")
+        nodes.put(JSONObject().put("id","secret").put("text","secret@example.com").put("editable",true)
+            .put("bounds",JSONArray(listOf(95,65,120,85))))
+        val args=JSONObject().put("x",100).put("y",75)
+        val trace=FreeRewardGuard.rejectionTrace("tap",args,p,JSONObject(args.toString()).put("label","Invented"))
+        assertTrue(trace.contains("Hepsini Al (gri)"))
+        assertTrue(trace.contains("(100,75)"))
+        assertFalse(trace.contains("secret"))
+        assertFalse(trace.contains("Invented"))
+    }
     @Test fun singleRewardScopeRejectsBulkThroughObservedAndVisualTargets() {
         val single="Giriş Görevleri sekmesinde yalnızca tamamlanmış bir ücretsiz ödülü al."
         val page=screen("Hepsini AI")

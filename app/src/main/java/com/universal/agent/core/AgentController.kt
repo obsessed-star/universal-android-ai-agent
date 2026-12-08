@@ -90,7 +90,13 @@ object AgentController {
                     var previousSelection="";var previousScreen:JSONObject?=null;var previousStateSignature=""
                     var rateLimitRecoveries=0
                     var protocolRecoveries=0
-                    var visionDegraded=false
+                    val localRewardObservationOnly=preferTextObservation && !taskImagesApproved &&
+                        TaskMemory.requiresRewardReceipt(command)
+                    var visionDegraded=localRewardObservationOnly
+                    if(localRewardObservationOnly) input.put(JSONObject().put("role","user").put("content",
+                        "Use fresh on-device OCR and native labels. No screenshot upload tools are available. " +
+                        "If an icon cannot be safely identified, leave that area blocked and continue to other visible " +
+                        "reward areas. Report incomplete until receipts and coverage are verified."))
                     var unsupportedCompletions=0
                     var verifiedScreen:JSONObject?=null
                     var verifiedAt=0L
@@ -401,12 +407,19 @@ object AgentController {
                         val forbiddenRewardAction=if(name=="tap" && visualTarget!=null) FreeRewardGuard.rejectionForVisualTarget(command,visualTarget,currentScreen)
                             else FreeRewardGuard.rejection(command,name,args,currentScreen)
                         if(forbiddenRewardAction!=null) {
-                            check(replans++ < 2) { "Ücretsiz ödül görevinde satın alma/takas hedefi tekrarlandı; görev tamamlanmadı" }
-                            AgentState.log("Ücretsiz ödül görevinde satın alma/takas hedefi uygulanmadı")
+                            val trace=FreeRewardGuard.rejectionTrace(name,args,currentScreen,visualTarget)
+                            AgentState.log("Ödül engeli: $trace | $forbiddenRewardAction")
+                            if(TaskMemory.requiresRewardCoverage(command)) {
+                                // This target remains blocked; other independently checked routes
+                                // may proceed. Session-wide request, step and time limits still apply.
+                                if(visualTarget==null && name=="tap") localNavigation.defer(args,currentScreen,memory.rewardCoverage.context())
+                            } else {
+                                check(replans++ < 2) { "Ödül işlemi art arda engellendi; görev tamamlanmadı. Son engel: $trace" }
+                            }
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                                 .put("output",JSONObject().put("ok",false).put("error",forbiddenRewardAction)
                                     .put("actualFreeInspectionCandidates",FreeRewardGuard.inspectionCandidates(command,currentScreen))
-                                    .put("recovery","The rejected recharge/gift/invite target is not a route to free rewards. Do not select it again. If an actual free caption is listed, use inspect_target on its exact id to inspect the receiving control; otherwise leave this area and audit its condition. Candidates are observed labels, not proof of enabled/claimed state.").toString()))
+                                    .put("recovery",if(visionDegraded) "Do not retry this control or guess coordinates. Observe again with local OCR. Use a different clearly labelled reward menu, or back out of a blocked overlay. If you cannot verify the area, report it as incomplete." else "This action was not executed. Do not select it again. If an actual free caption is listed, use inspect_target on its exact id to inspect the receiving control; otherwise leave this area and audit its condition. Candidates are observed labels, not proof of enabled/claimed state.").toString()))
                             return@repeat
                         }
                         if(!VisualObservation.allows(response.optJSONObject("visualConstraint"),name,args,screen)) {
@@ -571,7 +584,14 @@ object AgentController {
         val rewardScene=FreeRewardGuard.restrictedScene(goal,screen)
         if(!checkout && rewardScene==null) return
         val cancelled=executor.execute("press_back",JSONObject()).optBoolean("ok")
-        val kind=if(checkout) "Ödeme" else "Ödül kapsamı dışındaki hediye/alıcı veya yükleme"
+        val kind=when {
+            checkout -> "Ödeme"
+            rewardScene?.startsWith("Active gameplay")==true -> "Aktif oyun"
+            rewardScene?.startsWith("Outgoing gift")==true -> "Hediye gönderme/alıcı seçimi"
+            rewardScene?.startsWith("Free reward task reached a recharge")==true -> "Yükleme/ödeme"
+            else -> "Ödül kapsamı dışındaki"
+        }
+        AgentState.log("Ödül ekranı engeli: $kind | geri dönüş komutu kabul edildi=$cancelled | "+ (rewardScene ?: "Checkout"))
         error(if(cancelled) "$kind ekranından geri çıkıldı; yetkisiz işlem yapılmadan görev durduruldu" else "$kind ekranında işlem engellendi; görev durduruldu")
     }
     private fun appendScreenImage(input:JSONArray,result:JSONObject,image:String) {

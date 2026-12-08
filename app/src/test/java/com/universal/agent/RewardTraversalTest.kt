@@ -87,6 +87,8 @@ class RewardTraversalTest {
         ledger.recordMenuScroll(wrong,s,s)
         assertFalse(ledger.context().getJSONArray("menuLists").getJSONObject(0).getBoolean("endObserved"))
         ledger.recordMenuScroll(swipe,s,s)
+        assertNotNull(router.scrollCandidate(goal,s,ledger.context()))
+        ledger.recordMenuScroll(swipe,s,s)
         assertNull(router.scrollCandidate(goal,s,ledger.context()))
         ledger.audit(audit(area,"catalog"),s);assertNull(ledger.completionIssue())
     }
