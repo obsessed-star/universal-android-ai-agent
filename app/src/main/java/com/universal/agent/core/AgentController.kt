@@ -107,6 +107,7 @@ object AgentController {
                     var previousSelection="";var previousScreen:JSONObject?=null;var previousStateSignature=""
                     var rateLimitRecoveries=0
                     var protocolRecoveries=0
+                    var invalidPlanCorrections=0
                     val localRewardObservationOnly=preferTextObservation && !taskImagesApproved &&
                         TaskMemory.requiresRewardReceipt(command)
                     var visionDegraded=localRewardObservationOnly
@@ -377,7 +378,17 @@ object AgentController {
                             AgentState.log("Metinle eşleşmeyen koordinat uygulanmadı; güncel görüntü gerekli")
                             return@repeat
                         }
-                        memory.acceptPlan(name,args)
+                        try {
+                            memory.acceptPlan(name,args)
+                        } catch(e:IllegalArgumentException) {
+                            check(invalidPlanCorrections++<1) {"Model düzeltmeden sonra da geçerli bir görev planı üretmedi"}
+                            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                                .put("output",JSONObject().put("ok",false).put("error",
+                                    "No action executed. Use a nonempty task_step of at most 400 characters and at most 12 short, nonempty remaining_steps strings, each at most 300 characters. If work remains, do not report verified completion. Reobserve and continue.").toString()))
+                            AgentState.log("Modelin görev planı uygulanmadı. Kısa bir planla yeniden denenecek")
+                            return@repeat
+                        }
+                        invalidPlanCorrections=0
                         AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
                         check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
                         val currentScreen = awaitTaskScreen(service)
