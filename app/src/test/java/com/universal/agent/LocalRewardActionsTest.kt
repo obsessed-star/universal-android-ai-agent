@@ -7,6 +7,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun anUnseenInlineTaskPaneIsDetectedFromAlignedRowsAndTheCurrentGoldBulkControl() {
+        fun row(id:String,text:String,left:Int,top:Int,right:Int) = JSONObject().put("id",id).put("text",text).put("source","ocr")
+            .put("bounds",JSONArray(listOf(left,top,right,top+30)))
+        val rows=JSONArray()
+            .put(row("heading","Brand-new weekly bonus",630,62,855))
+            .put(row("log","Oyuna giriş yap",620,150,775))
+            .put(row("met","1/1",910,150,940))
+            .put(row("games","Birlikte üç maç oyna",620,278,799))
+            .put(row("unmet","1/3",912,278,943))
+            .put(row("bulk","Hepsini Al",840,520,947).put("rewardButtonTone","gold"))
+        val page=JSONObject().put("package","new.game").put("windowId",4).put("width",1000).put("height",600).put("nodes",rows)
+        val actions=LocalRewardActions()
+        assertEquals("bulk",actions.candidate(goal,page)?.getString("id"))
+        actions.markAttempt(page)
+        rows.getJSONObject(5).put("id","fresh-bulk-id")
+        assertNull(actions.candidate(goal,page))
+        rows.getJSONObject(2).put("text","0/1")
+        assertNull(LocalRewardActions().candidate(goal,page))
+        rows.getJSONObject(2).put("text","1/1")
+        rows.put(row("premium","Ücretsiz Elmas",620,365,780))
+        assertNull(LocalRewardActions().candidate(goal,page))
+    }
     @Test fun singleLoginRewardNeverUsesTheObservedGoldCollectAllButton() {
         val s=screen("Giriş Görevleri","Oyuna giriş yap. 1/1","Hepsini AI")
         s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("rewardButtonTone","gold")

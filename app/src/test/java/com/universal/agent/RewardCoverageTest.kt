@@ -27,11 +27,14 @@ class RewardCoverageTest {
         val swipe=JSONObject().put("x",90).put("endX",90).put("y",400).put("endY",100)
         fun proven()=ledger.context().getJSONArray("menuLists").getJSONObject(0).getBoolean("endObserved")
         ledger.recordMenuScroll(swipe,first,first);assertFalse(proven())
+        assertTrue(ledger.needsMenuEndConfirmation(swipe,first))
+        assertFalse(ledger.needsMenuEndConfirmation(JSONObject(swipe.toString()).put("endX",900),first))
         ledger.recordMenuScroll(swipe,first,moved);assertFalse(proven())
         ledger.recordMenuScroll(swipe,moved,moved);assertFalse(proven())
         ledger.observe(other)
         ledger.recordMenuScroll(swipe,moved,moved);assertFalse(proven())
         ledger.recordMenuScroll(swipe,moved,moved);assertTrue(proven())
+        assertFalse(ledger.needsMenuEndConfirmation(swipe,moved))
     }
 
 

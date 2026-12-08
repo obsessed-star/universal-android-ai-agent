@@ -355,6 +355,10 @@ object AgentController {
                         AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
                         check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
                         val currentScreen = awaitTaskScreen(service)
+                        if(currentScreen.optString("package")==screen.optString("package") &&
+                            currentScreen.optInt("windowId")==screen.optInt("windowId")) {
+                            currentScreen.put("rewardAreaIdentity",screen.optString("rewardAreaIdentity"))
+                        }
                         rejectRestrictedScreen(executor,currentScreen,command)
                         if(cancelExit && ExitConfirmationDismissal.candidate(currentScreen)?.optString("id")!=args.optString("id")) {
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -435,7 +439,8 @@ object AgentController {
                             previousScreen?.let {ScreenConsistency.sameProgressContext(name,args,it,screen)}==true
                         repeats = if (fingerprint == previousAction || sameVisualContext) repeats+1 else 0; previousAction = fingerprint
                         previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
-                        if((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState)) {
+                        val confirmsMenuEnd=name=="swipe" && memory.rewardCoverage.needsMenuEndConfirmation(args,screen)
+                        if(!confirmsMenuEnd && ((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState))) {
                             needsVisualRecovery=true;executor.recoveryCellGuides=true
                             if(name=="press_back") navigationCorner="top_left"
                             check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }

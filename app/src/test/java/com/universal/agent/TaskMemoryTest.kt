@@ -54,6 +54,8 @@ class TaskMemoryTest {
         assertTrue(TaskMemory.requiresRewardReceipt("Ödüllerimi almak istiyorum."))
     }
     @Test fun TurkishClaimRequestsNeedAReceiptWhileReadOnlyQuestionsDoNot() {
+        assertTrue(TaskMemory.requiresRewardCoverage("Mobile Legends'ta tüm günlük ödevleri topla"))
+        assertTrue(TaskMemory.requiresRewardCoverage("Oyundaki gunluk gorevleri topla"))
         assertTrue(TaskMemory.requiresRewardReceipt("Ücretsiz seviye ödüllerini al"))
         assertTrue(TaskMemory.requiresRewardReceipt("Günlük ödülü alın"))
         assertFalse(TaskMemory.requiresRewardReceipt("Ödüller zaten alınmış mı kontrol et"))

@@ -1,6 +1,8 @@
 package com.universal.agent
 
 import com.universal.agent.core.LocalRewardNavigation
+import com.universal.agent.core.FreeRewardGuard
+import com.universal.agent.core.RewardCoverage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -29,6 +31,22 @@ class LocalRewardNavigationTest {
         assertEquals("ocr.1",LocalRewardNavigation().candidate(goal,page,coverage)!!.getString("id"))
         nodes.getJSONObject(1).put("selected",true)
         assertNotEquals("ocr.2",LocalRewardNavigation().candidate(goal,page,coverage)?.optString("id"))
+    }
+    @Test fun onlyAnObservedMailboxCanOfferItsBadgedReceivingFolderAsNavigation() {
+        val page=screen("POSTA","Sistem","Hediyeler","Delete All","Hepsini Al")
+        val rows=page.getJSONArray("nodes")
+        rows.getJSONObject(0).put("bounds",JSONArray(listOf(220,40,365,100)))
+        rows.getJSONObject(1).put("bounds",JSONArray(listOf(55,210,200,270)))
+        rows.getJSONObject(2).put("bounds",JSONArray(listOf(60,365,205,425))).put("attentionBadge",true)
+        val ledger=RewardCoverage()
+        ledger.observe(page)
+        val args=LocalRewardNavigation().candidate(goal,page,ledger.context())!!
+        assertEquals("ocr.2",args.getString("id"))
+        ledger.recordNavigation("tap",args,page)
+        assertEquals("Hediyeler",ledger.context().getString("lastSelectedArea"))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",args,page))
+        rows.getJSONObject(0).put("text","Gift shop")
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",args,page))
     }
     @Test fun rejectedLocalRouteIsDeferredWithoutTreatingItsTaskTabAsVisited() {
         val router=LocalRewardNavigation();val page=screen("Tasks");val coverage=JSONObject().put("lastSelectedArea","Free event")

@@ -1,6 +1,7 @@
 package com.universal.agent.control
 
 import com.universal.agent.core.RewardMenuCatalog
+import com.universal.agent.core.RewardMailTabs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,7 +29,7 @@ object RewardPixels {
             if(label in taskTabs && tone in setOf("gold","purple")) n.put("rewardTabState",if(tone=="gold") "selected" else "other")
         }
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
-        for(n in RewardMenuCatalog.entries(screen)) {
+        for(n in RewardMenuCatalog.entries(screen)+RewardMailTabs.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
         }

@@ -104,7 +104,7 @@ class TaskMemory {
         fun singleRewardRequested(goal:String):Boolean = requiresRewardReceipt(goal) && singleReward.containsMatchIn(goal)
         fun bulkRewardExcluded(goal:String):Boolean = singleRewardRequested(goal) || noBulk.containsMatchIn(goal)
         fun requiresRewardCoverage(goal:String):Boolean = requiresRewardReceipt(goal) && !singleRewardRequested(goal) &&
-            Regex("günlük|daily|tüm|bütün|hepsi|all|ödüller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)
+            Regex("g[üu]nl[üu]k|daily|t[üu]m|b[üu]t[üu]n|hepsi|all|[öo]d[üu]ller|rewards",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         fun requiresRewardReceipt(goal:String):Boolean {
             val normalized=goal.lowercase(java.util.Locale.ROOT)
             // "Görev toplama" can be a prohibition: substring matching treated it as "topla".
@@ -113,8 +113,9 @@ class TaskMemory {
             val english=normalized.replace(Regex("\\b(?:do not|don't|never)\\s+(?:collect|claim)\\b"),"")
             // Players also say "günlük görevleri topla": collecting completed
             // task rewards is distinct from playing/completing those tasks.
-            val collectionSubject=Regex("ödül|görev|etkinlik|reward|\\b(?:daily|quests?|missions?|tasks?|events?)\\b",RegexOption.IGNORE_CASE)
-            return (collectionSubject.containsMatchIn(normalized) && turkishClaim.containsMatchIn(normalized)) ||
+            val collectionSubject=Regex("[öo]d[üu]l|g[öo]rev|etkinlik|reward|\\b(?:daily|quests?|missions?|tasks?|events?)\\b",RegexOption.IGNORE_CASE)
+            val dailyAssignments=Regex("g[üu]nl[üu]k\\s+[öo]dev").containsMatchIn(normalized)
+            return ((dailyAssignments || collectionSubject.containsMatchIn(normalized)) && turkishClaim.containsMatchIn(normalized)) ||
                 (collectionSubject.containsMatchIn(english) && Regex("\\b(?:collect|claim)(?:ing)?\\b").containsMatchIn(english))
         }
     }

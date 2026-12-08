@@ -80,14 +80,24 @@ class RewardCoverage {
         return similar.singleOrNull() ?: raw
     }
     private var pendingMenuEnd: Pair<String,JSONObject>?=null
+    fun needsMenuEndConfirmation(args:JSONObject,screen:JSONObject):Boolean {
+        val (id,previous)=pendingMenuEnd ?: return false
+        return menuLists[id]!=true && group(screen)==id && RewardMenuCatalog.sameViewport(previous,screen) &&
+            swipesMenu(args,screen)
+    }
+    private fun swipesMenu(args:JSONObject,screen:JSONObject):Boolean {
+        val entries=RewardMenuCatalog.entries(screen)
+        if(entries.isEmpty()) return false
+        val left=entries.minOf {it.getJSONArray("bounds").getInt(0)}
+        val right=entries.maxOf {it.getJSONArray("bounds").getInt(2)}
+        return args.optInt("x",-1) in left..right && args.optInt("endX",-1) in left..right &&
+            args.optInt("y")-args.optInt("endY")>=screen.optInt("height")*.2
+    }
     fun recordMenuScroll(args:JSONObject,before:JSONObject,after:JSONObject) {
         val previous=pendingMenuEnd
         pendingMenuEnd=null
         val id=group(before) ?: return
-        val entries=RewardMenuCatalog.entries(before)
-        val left=entries.minOf {it.getJSONArray("bounds").getInt(0)};val right=entries.maxOf {it.getJSONArray("bounds").getInt(2)}
-        if(args.optInt("x",-1) !in left..right || args.optInt("endX",-1) !in left..right ||
-            args.optInt("y")-args.optInt("endY")<before.optInt("height")*.2) return
+        if(!swipesMenu(args,before)) return
         if(group(after)!=id || !RewardMenuCatalog.sameViewport(before,after)) {
             menuLists[id]=false
             return
@@ -136,8 +146,9 @@ class RewardCoverage {
         val labels=observed.getOrPut(pkg) {linkedSetOf()}
         val nodes=screen.getJSONArray("nodes")
         val entries=RewardMenuCatalog.entries(screen)
+        val mailTabs=RewardMailTabs.entries(screen)
         if(pkg=="com.mobile.legends" && entries.size>=3) outerCatalogRequired=true
-        val rootSurface=entries.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
+        val rootSurface=entries.isEmpty() && mailTabs.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
             (0 until nodes.length()).map {nodes.getJSONObject(it).optString("text")}.filter {category.matches(it) && !taskCategory.matches(it)}.distinct().size>=2
         if(rootSurface) lastSelectedArea=""
         for(i in 0 until nodes.length()) {
@@ -175,6 +186,11 @@ class RewardCoverage {
             add(pkg,label)
             n.put("rewardCatalogArea",areas[key(pkg,label)]?.getString("area") ?: label)
         }
+        mailTabs.forEach { node ->
+            val label=node.optString("text").ifBlank {node.optString("description")}
+            add(pkg,label)
+            node.put("rewardCatalogArea",areas[key(pkg,label)]?.optString("area") ?: label)
+        }
         // Root categories can have badges too, even outside an event sidebar.
         for(i in 0 until nodes.length()) {
             val n=nodes.getJSONObject(i);val label=n.optString("text").trim()
@@ -186,8 +202,8 @@ class RewardCoverage {
                 attention[id]=badge
             }
         }
-        screen.put("rewardMenuEntries",JSONArray(entries.map {n->
-            val label=n.getString("text")
+        screen.put("rewardMenuEntries",JSONArray((entries+mailTabs).map {n->
+            val label=n.optString("text").ifBlank {n.optString("description")}
             JSONArray().put(n.getString("id")).put(n.getString("rewardCatalogArea")).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
                 .put(lastSelectedArea.isNotBlank() && key(pkg,label)==key(pkg,lastSelectedArea))
         }))
@@ -200,9 +216,11 @@ class RewardCoverage {
         if(name!="tap") return
         val nodes=before.optJSONArray("nodes") ?: JSONArray()
         val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
-        target?.optString("text")?.takeIf {category.matches(it) && areas.containsKey(key(before.getString("package"),it)) &&
-            (lastSelectedArea.isBlank() || !taskCategory.matches(it))}
-            ?.let {lastSelectedArea=areas.getValue(key(before.getString("package"),it)).getString("area")}
+        target?.let { node ->
+            val label=node.optString("text").ifBlank {node.optString("description")}
+            if(node in RewardMailTabs.entries(before) || (category.matches(label) && (lastSelectedArea.isBlank() || !taskCategory.matches(label))))
+                areas[key(before.getString("package"),label)]?.let {lastSelectedArea=it.getString("area")}
+        }
         val entries=before.optJSONArray("rewardMenuEntries") ?: return
         for(i in 0 until entries.length()) {
             val row=entries.getJSONArray(i)
@@ -313,6 +331,6 @@ class RewardCoverage {
                 text.lowercase(Locale.ROOT) !in setOf("game view","gameview","surfaceview","unitysurfaceview")
         }
         private val taskCategory=Regex("(?:görevler|quests?|missions?|tasks)",RegexOption.IGNORE_CASE)
-        private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|üyelik|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
+        private val category=Regex("(?:günlük(?: görevler| ödüller)?|etkinlikler?|görevler|posta|gelen kutusu|mağaza|(?:yıldız )?üyelik|starlight|daily(?: tasks| rewards)?|events?|quests?|missions?|mail|inbox|shop|rewards)",RegexOption.IGNORE_CASE)
     }
 }

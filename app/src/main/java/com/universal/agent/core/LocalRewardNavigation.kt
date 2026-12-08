@@ -137,6 +137,16 @@ class LocalRewardNavigation {
         val areas=coverage.optJSONArray("areas") ?: JSONArray()
         fun status(label:String)=(0 until areas.length()).map {areas.getJSONArray(it)}
             .singleOrNull {fold(it.getString(1))==fold(label)}?.optString(2) ?: "pending"
+        val mailTabs=RewardMailTabs.entries(screen)
+        if(mailTabs.isNotEmpty()) {
+            if(mailTabs.any {fold(catalogCaption(it))==fold(selected) && status(catalogCaption(it))=="pending"}) return null
+            return mailTabs.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
+                val label=catalogCaption(node)
+                node.optBoolean("enabled",true) && !node.optBoolean("selected") && !node.optBoolean("checked") &&
+                    status(label)=="pending" && identity(node,screen,coverage) !in attempted && identity(node,screen,coverage) !in deferred &&
+                    FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)==null
+            }?.let {JSONObject().put("id",it.getString("id"))}
+        }
         val current=menu.firstOrNull {fold(catalogCaption(it))==fold(selected)}
         if(menu.isNotEmpty()) {
             if(current!=null && status(selected)=="pending") return null
@@ -164,6 +174,7 @@ class LocalRewardNavigation {
         while(attempted.size>64) attempted.remove(attempted.first())
     }
     companion object {
-        private val rootMenus=listOf("etkinlikler","events","gunluk oduller","daily rewards","gunluk gorevler","daily tasks","gelen kutusu","inbox","posta","mail","magaza","shop")
+        private val rootMenus=listOf("etkinlikler","events","gunluk oduller","daily rewards","gunluk gorevler","daily tasks",
+            "gelen kutusu","inbox","posta","mail","magaza","shop","yildiz uyelik","uyelik","starlight")
     }
 }

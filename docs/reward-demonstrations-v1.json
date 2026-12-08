@@ -244,6 +244,18 @@
       ]
     },
     {
+      "pattern": "attention-badge-and-bulk-claim",
+      "observed": {
+        "earned": "A highlighted event contains a current available bulk claim for completed free task rows.",
+        "other": "Another badge opens a notice, item choice, or premium section without an earned non-diamond claim."
+      },
+      "decision": "Prioritize badged sources. Use Collect All once when the included earned items are free and known non-diamond. Leave surveys, choices, purchases, and item use alone. Recheck the affected source and its parent.",
+      "verification": "A receipt, fresh claimed state, or independent inventory change verifies a claim. A cleared badge alone verifies no reward. Record what explains remaining badges.",
+      "lesson": "Use current badge and claim state across changing event names, order and layouts.",
+      "localEvidence": ["user-guide-01", "user-guide-02"],
+      "retrievalTerms": ["attention badge", "hepsini al", "collect all", "kirmizi nokta", "mailbox"]
+    },
+    {
       "pattern": "unread-notification-without-reward",
       "observed": {
         "notification": "unread survey invitation without an attachment",

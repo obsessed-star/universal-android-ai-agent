@@ -29,17 +29,17 @@ class LocalRewardActions {
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val labels=nodes.map {label(it)}
         if(labels.any {blocking.containsMatchIn(it)}) return null
-        if(labels.none {taskPanel.matches(it)} && RewardPanelLayout.bounds(screen)==null) return null
-        if(labels.none {value->fraction.findAll(value).any {m->
-            val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
-            current!=null && total!=null && total>0 && current==total
-        }}) return null
         // An explicit collect-all caption in a task panel authorizes ONE attempt,
         // not an enabled/claimed inference. The stable panel key prevents OCR jitter
         // from re-arming a disabled button; receipts/progress must still be observed.
         val button=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(label(it)) &&
             (if(it.optString("source")=="ocr") it.optString("rewardButtonTone")=="gold" else it.optBoolean("clickable")) &&
             it.optBoolean("enabled",true) && !it.optBoolean("checked")} ?: return null
+        val inline=RewardTaskRows.inlineProgress(screen,button)
+        val knownPanel=labels.any {taskPanel.matches(it)} || RewardPanelLayout.bounds(screen)!=null
+        if(!knownPanel && inline.isEmpty()) return null
+        val requirements=inline.ifEmpty {labels.flatMap(RewardTaskRows::progress)}
+        if(requirements.none {it.complete}) return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
@@ -76,7 +76,12 @@ class LocalRewardActions {
             it.optBoolean("selected") || it.optString("rewardTabState")=="selected"
         }.map {label(it)}.filter {taskPanel.matches(it)}
         val panel=(selected.ifEmpty {labels.filter {taskPanel.matches(it)}}).sorted().joinToString("|")
-            .ifBlank {if(RewardPanelLayout.bounds(screen)!=null) "@headerless-tasks" else ""}
+            .ifBlank {
+                if(RewardPanelLayout.bounds(screen)!=null) "@headerless-tasks"
+                else if((0 until nodes.length()).map {nodes.getJSONObject(it)}.any {
+                        FreeRewardGuard.bulkClaimCaption(label(it)) && RewardTaskRows.inlineProgress(screen,it).isNotEmpty()
+                    }) "@inline-tasks" else ""
+            }
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+screen.optString("rewardAreaIdentity")+"/"+
             if(panel.isNotBlank()) "bulk/$panel" else "receipt"
     }
@@ -84,6 +89,5 @@ class LocalRewardActions {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
         private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks)")
         private val blocking=Regex("davet|invitation|invite|emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
-        private val fraction=Regex("(?<![0-9])([0-9]{1,7})\\s*/\\s*([0-9]{1,7})(?![0-9])")
     }
 }

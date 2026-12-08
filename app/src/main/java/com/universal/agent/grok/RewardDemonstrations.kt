@@ -40,8 +40,9 @@ object RewardDemonstrations {
                 val node = nodes.optJSONObject(index) ?: continue
                 if (node.optBoolean("password") || node.optBoolean("editable")) continue
                 append(node.optString("text").take(160)); append(' ')
-                append(node.optString("contentDescription").take(160)); append(' ')
+                append(node.optString("description").ifBlank { node.optString("contentDescription") }.take(160)); append(' ')
                 append(node.optString("rewardButtonTone")); append(' ')
+                if(node.optBoolean("attentionBadge")) append(" attention badge ")
             }
             // A current threshold track is a state pattern, regardless of event title or values.
             val numericRows=(0 until nodes.length()).mapNotNull { nodes.optJSONObject(it) }.count {

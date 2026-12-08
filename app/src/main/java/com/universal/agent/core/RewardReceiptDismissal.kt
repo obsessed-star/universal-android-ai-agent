@@ -8,7 +8,7 @@ object RewardReceiptDismissal {
     private fun normalized(value:String)=value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
     private val headings=setOf("alınan ödüller", "alınan ödül", "rewards received", "reward received", "rewards claimed", "tebrikler! bu ödülü kazandın")
     private val acknowledgements=setOf("tamam", "ok", "okay")
-    private val useActions=setOf("şimdi kullan","use now")
+    private val useActions=setOf("kullan","şimdi kullan","use","use now")
     private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm",RegexOption.IGNORE_CASE)
     private fun heading(value:String):Boolean {
         if(value in headings) return true
