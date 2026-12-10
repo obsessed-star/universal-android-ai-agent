@@ -1,6 +1,30 @@
 # Orbit — Android AI Agent
 
-Orbit is an Android automation prototype for user-started workflows. The local Settings route uses the Android accessibility tree to verify the result and works without an API key. On Android 11 or later, enable Orbit in Android Accessibility settings and choose **Ekran ayarlarını aç** on the home screen. See [agent permissions](docs/AGENT_PERMISSIONS.md), [development progress](docs/PROGRESS.md), and [benchmarks](docs/BENCHMARK_RESULTS.md).
+Orbit is an Android automation prototype for mobile QA, repeated Settings checks and accessibility research. It records supported actions, replays verified workflows, and shows the outcome for each run.
+
+## Install and try it
+
+1. Build the APK with `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on other platforms. Use JDK 17 and Android SDK 36 to build.
+2. Install `app/build/outputs/apk/debug/app-debug.apk` on Android 11 or newer. Enable **Orbit • Telefon kontrolü** in Android Accessibility settings and complete Orbit's setup.
+3. Choose **Ekran ayarlarını aç** or **Wi-Fi ayarlarını aç**. Orbit confirms the page without requiring an API key.
+4. Open **İş akışları**, choose **Kayda başla**, run supported Settings steps, and then save the sequence. The library can replay, import and export saved workflows.
+
+## Permissions and providers
+
+**Default Access** runs routine actions within scope. **Human-in-the-loop** reviews planned actions and supports changing a proposed Settings destination. **Full Access** skips optional confirmations for the current session. An explicit session end or loss of its Android service connection resets access. A cloud task requires an app selection and provider consent. Supported local Settings workflows call no model.
+
+## Development and evaluation
+
+- [Architecture](docs/ARCHITECTURE.md), [agent permissions](docs/AGENT_PERMISSIONS.md), and [security](docs/SECURITY.md)
+- [Benchmark and device coverage](docs/BENCHMARK_RESULTS.md), [local model experiment](docs/LOCAL_PERCEPTION.md), and [roadmap](docs/ROADMAP.md)
+- [Pilot plan](docs/PILOT_PLAN.md) and [implementation status](docs/PROGRESS.md)
+- The Netlify-compatible site can be previewed by serving the `site` directory. Publishing is a separate action.
+
+Contributions should include the task scope, expected observable result and a reproducible test. Use original or owner-authorized fixtures. No repository-wide license file is currently declared.
+
+<details>
+<summary>Turkish release history</summary>
+
 
 ## 0.2.15-dev.49 — Gösterimlerden öğrenen ödül kararları (1 Kasım 2026)
 
@@ -298,4 +322,6 @@ Bu APK debug imzalıdır. Üretim için Android Studio **Generate Signed Bundle 
 - [Görüntü girdisi](https://docs.x.ai/developers/model-capabilities/images/understanding)
 - [Android AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
 - Kabul testlerinin gerçek sonuçları: [TEST_RESULTS.md](TEST_RESULTS.md).
+
+</details>
 

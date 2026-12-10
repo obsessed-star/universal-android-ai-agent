@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
         }
         SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
         com.universal.agent.ui.OrbitTaskScreen(settings,
-            onStart={command,cloud->AgentController.start(this@MainActivity,command,cloud)},
+            onStart={command,cloud,pkg->AgentController.start(this@MainActivity,command,cloud,targetPackage=pkg)},
             onCollectDailyRewards={AgentController.startDailyRewards(this@MainActivity)},
             onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
@@ -162,7 +162,10 @@ class MainActivity : ComponentActivity() {
                     if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
                     if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
                     if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Orbit • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
-                    if(confirmCloud) AlertDialog(onDismissRequest={confirmCloud=false}, title={Text("${settings.providerLabel} görevini başlat")}, text={Text("Bu görevde görünen ekran metinleri ve komutun ${settings.providerLabel} API'ye gönderilir. Kişisel içerik bulunan uygulamaları önce kapat. Ücretsiz hak uygulamadan ölçülemez; istekler hesabının koşullarına tabidir. En fazla 120 adım ve 20 dakika. Dokunma ve kaydırma ayrıca onay istemez. Metin/dosya yazma ayrıca onaylanır. Görüntüler, ayarlarda seçtiğin görüntü onayı kapsamına göre gönderilir.")}, confirmButton={TextButton(onClick={confirmCloud=false; AgentController.start(this@MainActivity, command, true)}){Text("Bu görevi onayla")}}, dismissButton={TextButton(onClick={confirmCloud=false}){Text("Vazgeç")}})
+                    if (confirmCloud) com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, dismiss = { confirmCloud = false }) { pkg ->
+                        confirmCloud = false
+                        AgentController.start(this@MainActivity, command, true, targetPackage = pkg)
+                    }
                     Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F))) { Text(status, Modifier.padding(18.dp), style=MaterialTheme.typography.bodyLarge) }
                     Text("İşlem geçmişi", style=MaterialTheme.typography.titleMedium)
                     if(history.isEmpty()) Text("Henüz görev yok. İlk yerel denemeni başlat.", color=MaterialTheme.colorScheme.secondary)
@@ -178,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick=reopenSetup) {Text("Kurulum kılavuzunu aç")}
                     var clearDialog by remember { mutableStateOf(false) }
                     OutlinedButton(onClick={clearDialog=true}) {Text("Anahtarı ve yerel ayarları sil")}
-                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı ve tercihler silinecek. Klasördeki dosyalar silinmez.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); AgentState.clearLocalState(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
+                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı, tercihler, yerel akışlar ve çalışma geçmişi silinecek.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); AgentController.endAccessSession(); com.universal.agent.storage.WorkflowStore(this@MainActivity).clear(); com.universal.agent.storage.TaskRunStore(this@MainActivity).clear(); com.universal.agent.storage.ReviewFeedbackStore(this@MainActivity).clear(); AgentState.clearLocalState(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
                 } else {
                     Text("Yerel MCP", style=MaterialTheme.typography.titleLarge)
                     Text("Aynı telefondaki yetkilendirdiğin istemciler için. İnternete açılmaz. Oturum açıkken ekran verisine erişilebilir; dokunma ve kaydırma onaysızdır; yazma ve görüntü aktarımı onay gerektirir. Grok bu adrese doğrudan bağlanmaz.")

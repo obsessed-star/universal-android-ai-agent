@@ -16,12 +16,13 @@ object LocalTaskPlanner {
     private val titles = mapOf(
         "general" to setOf("settings", "ayarlar"),
         "bluetooth" to setOf("bluetooth", "connected devices", "bağlı cihazlar"),
-        "wifi" to setOf("wi-fi", "wifi", "internet"),
+        "wifi" to setOf("wi-fi", "wi‑fi", "wifi", "wlan", "internet", "kablosuz"),
         "display" to setOf("display", "display & touch", "ekran", "ekran ve dokunma"),
         "storage" to setOf("storage", "depolama"),
         "apps" to setOf("apps", "applications", "app management", "uygulamalar", "uygulama yönetimi")
     )
-    private val headingIds = setOf("action_bar_title", "collapsing_toolbar", "toolbar", "settings_homepage_title")
+    val sections: Set<String> get() = titles.keys.toSet()
+    private val headingIds = setOf("action_bar_title", "collapsing_toolbar", "toolbar", "settings_homepage_title", "base_sink_page_primary_title")
 
     private val homeSearchTitles = setOf("search settings", "ayarlarda ara", "ayarlarda arama yap")
 

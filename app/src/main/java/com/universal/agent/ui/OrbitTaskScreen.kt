@@ -28,22 +28,26 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.LocalTaskPlanner
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.storage.SecureSettings
+import com.universal.agent.storage.WorkflowRecording
 import kotlinx.coroutines.launch
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCollectDailyRewards:()->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
+fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Unit,onCollectDailyRewards:()->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val status by AgentState.status.collectAsState()
     val history by AgentState.history.collectAsState()
+    val workflowDraft by WorkflowRecording.draft.collectAsState()
     val goal by AgentState.lastCommand.collectAsState()
     val accessMode by AgentController.accessMode.collectAsState()
     var permissionsMenu by remember { mutableStateOf(false) }
     var approveFullAccess by remember { mutableStateOf(false) }
     var command by rememberSaveable { mutableStateOf("") }
     var cloud by rememberSaveable { mutableStateOf(settings.taskUsesCloud) }
+    var pendingScopedCommand by remember { mutableStateOf<String?>(null) }
     var pendingCloudStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     var help by remember { mutableStateOf(false) }
+    var workflowLibrary by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     val drawer=rememberDrawerState(DrawerValue.Closed)
@@ -62,6 +66,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
             })
             Text("ÇALIŞMA ALANI",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
             NavigationDrawerItem(label={Text("Görevler")},selected=true,onClick={scope.launch{drawer.close()}})
+            NavigationDrawerItem(label={Text("İş akışları")},selected=false,onClick={
+                scope.launch { drawer.close(); workflowLibrary = true }
+            })
             NavigationDrawerItem(label={Text("Araçlar")},selected=false,onClick=onTools)
             Spacer(Modifier.weight(1f))
             NavigationDrawerItem(label={Text("Ayarlar")},selected=false,onClick=onSettings)
@@ -104,7 +111,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
                     Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
                     Spacer(Modifier.height(8.dp))
                     listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit(false) { onStart(title, false) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit(false) { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
                             }
@@ -127,6 +134,11 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
                             if(details) history.take(40).forEach {Text(it,fontSize=11.sp,lineHeight=17.sp,color=Color(0xFF898989))}
                         }
                     }
+                }
+            }
+            workflowDraft?.let { steps ->
+                TextButton(onClick = { workflowLibrary = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text("Akış kaydı açık • ${steps.size} adım")
                 }
             }
             if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Telefon kontrolünü etkinleştir",fontSize=12.sp,color=Color(0xFFB8B8B8))}
@@ -156,7 +168,10 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
                                 if(running) onStop() else {
                                     val submittedCommand=command
                                     val submittedCloud=cloud && LocalTaskPlanner.section(submittedCommand)==null
-                                    submit(submittedCloud) {onStart(submittedCommand,submittedCloud)}
+                                    submit(false) {
+                                        if (submittedCloud) pendingScopedCommand = submittedCommand
+                                        else onStart(submittedCommand, false, null)
+                                    }
                                 }
                             }
                             .semantics {contentDescription=if(running) "Durdur" else "Görevi başlat"},contentAlignment=Alignment.Center) {
@@ -170,6 +185,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
     }
     if(help) AlertDialog(onDismissRequest={help=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmetini sistem ayarlarında aç. Hizmet hatalı çalışıyorsa kapatıp yeniden aç.")},
         confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={help=false}){Text("Kapat")}})
+    if (workflowLibrary) WorkflowLibrary { workflowLibrary = false }
     if (approveFullAccess) AlertDialog(
         onDismissRequest = { approveFullAccess = false },
         title = { Text("Bu oturum için Full Access") },
@@ -180,6 +196,12 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
         }) { Text("Bu oturumda izin ver") } },
         dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
     )
+    pendingScopedCommand?.let { task ->
+        CloudTaskApproval(settings.providerLabel, dismiss = { pendingScopedCommand = null }) { pkg ->
+            pendingScopedCommand = null
+            onStart(task, true, pkg)
+        }
+    }
     pendingCloudStart?.let {start ->
         AlertDialog(onDismissRequest={pendingCloudStart=null},title={Text("Görevi başlat")},
             text={Text("Komut ve ekrandan okunan metinler ${settings.providerLabel} servisine gider. Görüntü paylaşımı için uygulamadaki görüntü onayı geçerlidir. Görevi dilediğin an durdurabilirsin.")},

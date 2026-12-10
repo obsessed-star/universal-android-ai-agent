@@ -3,7 +3,8 @@
 | Check | Result |
 | --- | --- |
 | Baseline at `1b77a51` | 413 JVM tests passed |
-| V3 debug build | 421 JVM tests passed, app and test APKs built, lint passed |
+| First V3 debug build | 421 JVM tests passed, app and test APKs built, lint passed |
+| Dev.63 debug build | 426 JVM tests passed, app and test APKs built, lint passed |
 | Android 16 emulator, x86_64, 1080 × 2400 at 420 dpi | Display Settings verified on 10 consecutive runs |
 | Display Settings timing | Median 1.83 seconds, range 1.49–2.10 seconds, from the test's UI action to verified state |
 | Display Settings provider usage | 0 requests across the 10 runs, checked against Orbit's request counter |
@@ -11,8 +12,11 @@
 | Other supported Settings routes | General, Wi-Fi, Bluetooth, Storage and Apps verified with cloud mode selected and 0 provider requests |
 | Human-in-the-loop | Rejection stopped navigation. Approval allowed a fresh run to finish |
 | Full Access | Persisted across two workflows and backgrounding. Explicit session end restored Default Access |
-| Physical RedMagic 11 Air and MLBB | No physical device was visible during the first run. The follow-up found Android 16 with Orbit dev.61 installed. No physical V3 workflow was executed. |
+| Saved Settings workflow | Recorded Display and Wi-Fi, saved and loaded the sequence, and verified two replayed steps with 0 model requests on the emulator |
+| Physical RedMagic 11 Air, Android 16, Turkish, 1216 × 2688 | Dev.63 Display and Wi-Fi verified, 0 requests each. Orbit measured 350 ms and 289 ms from task initialization through verification. |
+| RedMagic Human-in-the-loop | Changed a Display proposal to Wi-Fi, waited for approval, verified Wi-Fi and reported a partial result for the original request. Ending the session returned the visible mode to Default Access. |
+| Direct Android intent baseline, emulator | 5/5 successful Display launches. Median 1.14 seconds from intent dispatch to a visible Display control. Orbit's 1.70-second median also includes UI command submission and runtime reporting. |
 
-The emulator used English system labels and Turkish Orbit labels. An initial 20-run attempt stopped after four successful runs because the test's navigation-drawer reset assertion failed. The follow-up used the normal command field and verified each result. Physical-device performance, live cloud usage and full daily reward collection remain unverified.
+The emulator used English system labels and Turkish Orbit labels. An initial 20-run attempt stopped after four successful runs when the navigation-drawer reset assertion failed. The follow-up used the normal command field and verified each result. On RedMagic, initial launches exposed OEM heading differences for Display and Wi-Fi. The tests passed after adding the observed system title resource and the localized Wi-Fi heading to the verifier. The physical times use a narrower measurement boundary than emulator instrumentation. Live cloud usage and real game reward collection remain unverified. [Moonton terms](https://mlbbesports.com/legal/terms)
 
 Reproduce on an isolated English-language Android emulator after completing Orbit setup: `adb shell am instrument -w -e class com.universal.agent.OrbitSessionWorkflowTest com.universal.agent.test/androidx.test.runner.AndroidJUnitRunner`. Install the debug application and the test APK before running. The test uses the Android Accessibility consent UI if instrumentation startup disconnects the service.

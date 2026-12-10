@@ -16,11 +16,17 @@ import android.util.Base64
 import androidx.documentfile.provider.DocumentFile
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.core.AgentController
+import com.universal.agent.core.ActionDeclined
+import com.universal.agent.core.TaskFailure
+import com.universal.agent.core.TaskResult
 import com.universal.agent.core.AgentState
 import com.universal.agent.core.RewardPanelDismissal
+import com.universal.agent.core.LocalTaskPlanner
+import com.universal.agent.storage.ReviewFeedbackStore
 import com.universal.agent.security.ActionAuthorization
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.security.AgentActionPolicy
+import com.universal.agent.security.CloudPrivacy
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -54,21 +60,45 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         return name
     }
     private fun launch(intent: Intent) { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    internal fun settingsPackage(section: String): String? = settingsIntent(section).component?.packageName
+
+    private fun settingsIntent(section: String): Intent {
+        val action = when (section) {
+            "general" -> Settings.ACTION_SETTINGS
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            "wifi" -> Settings.ACTION_WIFI_SETTINGS
+            "display" -> Settings.ACTION_DISPLAY_SETTINGS
+            "sound" -> Settings.ACTION_SOUND_SETTINGS
+            "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+            "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+            else -> error("Desteklenmeyen ayarlar bölümü")
+        }
+        // CLEAR_TOP can resume the wrong OEM Settings fragment.
+        val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val activity = service.packageManager.resolveActivity(
+            intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo ?: error("Bu Android Ayarlar bölümü cihazda bulunamadı")
+        return intent.setComponent(ComponentName(activity.packageName, activity.name))
+    }
+
     private fun authorization(): ActionAuthorization? = sessionId?.let {
         AgentController.accessSession.current.value.also { granted ->
-            check(granted.sessionId == it) { "Oturum sona erdi" }
+            if (granted.sessionId != it) throw TaskFailure(TaskResult.SESSION_EXPIRED, "Oturum sona erdi")
         }
     }
 
     private suspend fun checkBoundary(granted: ActionAuthorization?, name: String, args: JSONObject) {
         currentCoroutineContext().ensureActive()
         check(service.unlocked()) { "Telefon kilitli" }
-        check(authorization() == granted) { "Erişim modu değişti; eylem yeniden değerlendirilmeli" }
+        if (authorization() != granted) throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Erişim modu değişti; eylem uygulanmadı")
         if (targetPackage != null) {
             when (name) {
                 "launch_app" -> check(args.getString("package") == targetPackage) { "Görev kapsamı dışında uygulama" }
-                "open_settings", "press_home", "open_file" -> error("Görev kapsamı dışına çıkılamaz")
-                else -> check(service.foregroundPackage() == targetPackage) { "Görev uygulaması artık ekranda değil" }
+                "open_settings", "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps" ->
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Görev kapsamı dışına çıkılamaz")
+                else -> if (service.foregroundPackage() != targetPackage) {
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Görev uygulaması artık ekranda değil")
+                }
             }
         }
     }
@@ -80,12 +110,26 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
 
     private suspend fun approve(granted: ActionAuthorization?, name: String, args: JSONObject, summary: String) {
         val before = screenAnchor()
-        val approved = service.approval.confirm(summary)
+        val section = args.optString("section").takeIf { name == "open_settings" && it in LocalTaskPlanner.sections }
+        val alternatives = if (section != null && granted?.mode == AgentAccessMode.HUMAN) {
+            (LocalTaskPlanner.sections - section).associateWith(LocalTaskPlanner::label)
+        } else emptyMap()
+        val review = service.approval.review(summary, alternatives)
         checkBoundary(granted, name, args)
-        if (!approved) throw CancellationException("Kullanıcı işlemi reddetti veya onay süresi doldu")
+        val feedback = ReviewFeedbackStore(service)
+        if (!review.approved) {
+            if (granted != null) feedback.record(name, section, null, "rejected")
+            throw ActionDeclined()
+        }
         delay(250)
         checkBoundary(granted, name, args)
         check(screenAnchor() == before) { "Onay sırasında ekran değişti. Güncel eylem için yeniden onay gerekli." }
+        val replacement = review.alternative
+        if (replacement != null) {
+            check(replacement in alternatives)
+            args.put("section", replacement)
+        }
+        if (granted != null) feedback.record(name, section, replacement ?: section, if (replacement == null) "approved" else "corrected")
     }
 
     /** Only used after reward navigation identifies a specific non-claim backdrop point. */
@@ -158,16 +202,18 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target" || categoryStrip
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
                     var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
+                    check(!CloudPrivacy.blockedScreen(screen)) { "Hassas ekran görüntülenemez" }
                     var nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
                     val initialPackage=screen.getString("package");val initialWindow=screen.getInt("windowId")
                     val needsImageApproval = !taskImagesApproved || granted?.mode == AgentAccessMode.HUMAN
                     if (needsImageApproval) {
-                        if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
+                        if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw ActionDeclined()
                         delay(300)
                     }
                     checkBoundary(granted, name, args)
                     screen=if(requestedFocus.isNotBlank() && needsImageApproval) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
+                    check(!CloudPrivacy.blockedScreen(screen)) { "Hassas ekran görüntülenemez" }
                     check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"Görüntü onayı sırasında uygulama/pencere değişti"}
                     check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Şifre alanı bulunan ekran görüntülenmez"}
                     checkBoundary(granted, name, args)
@@ -184,7 +230,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val afterNodes=after.getJSONArray("nodes")
                     val sensitiveLayout=(0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable")} ||
                         (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("editable") || afterNodes.getJSONObject(it).optBoolean("password")}
-                    if(after.getString("package")!=initialPackage || after.getInt("windowId")!=initialWindow ||
+                    if(CloudPrivacy.blockedScreen(after) || after.getString("package")!=initialPackage || after.getInt("windowId")!=initialWindow ||
                         (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("password")} ||
                         (sensitiveLayout && com.universal.agent.core.ScreenConsistency.signature(screen)!=com.universal.agent.core.ScreenConsistency.signature(after))) {
                         bitmap.recycle();error("Yakalama sırasında ekran veya hassas alan değişti; görüntü gönderilmedi")
@@ -319,22 +365,11 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Ana ekran eylemi başarısız" }
                 "wait" -> {delay(args.getLong("milliseconds"));result.put("verified",false)}
                 "open_settings" -> {
-                    val action = when(args.getString("section")) {
-                        "general" -> Settings.ACTION_SETTINGS; "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-                        "wifi" -> Settings.ACTION_WIFI_SETTINGS; "display" -> Settings.ACTION_DISPLAY_SETTINGS
-                        "sound" -> Settings.ACTION_SOUND_SETTINGS
-                        "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS; "apps" -> Settings.ACTION_APPLICATION_SETTINGS
-                        else -> error("Desteklenmeyen ayarlar bölümü")
-                    }
-                    // OEM Settings often reuses a task with a different SubSettings fragment.
-                    // CLEAR_TOP alone can resume that old page instead of delivering this category.
-                    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    val activity = service.packageManager.resolveActivity(
-                        intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
-                    )?.activityInfo ?: error("Bu Android Ayarlar bölümü cihazda bulunamadı")
-                    launch(intent.setComponent(ComponentName(activity.packageName, activity.name)))
-                    result.put("requestedSection", args.getString("section"))
-                        .put("expectedPackage", activity.packageName).put("verified", false)
+                    val section = args.getString("section")
+                    val intent = settingsIntent(section)
+                    launch(intent)
+                    result.put("requestedSection", section)
+                        .put("expectedPackage", intent.component!!.packageName).put("verified", false)
                 }
                 "list_installed_apps" -> {
                     val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -375,6 +410,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 else -> error("Bu araç yalnız etkin ajanın görev belleğiyle kullanılabilir")
             }
             result
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "İşlem başarısız") }
+        } catch (e: CancellationException) { throw e } catch (e: TaskFailure) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "İşlem başarısız") }
     }
 }

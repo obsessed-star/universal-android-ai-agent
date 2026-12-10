@@ -39,6 +39,15 @@ class LocalSettingsEvidenceTest {
         assertTrue(LocalTaskPlanner.verify("apps", settings, apps))
     }
 
+    @Test fun redMagicTitleStillRequiresTheExactSystemPackageAndSection() {
+        val redMagic = screen("Ekran", "$settings:id/base_sink_page_primary_title")
+        assertTrue(LocalTaskPlanner.verify("display", settings, redMagic))
+        assertTrue(LocalTaskPlanner.verify("wifi", settings, screen("Kablosuz", "$settings:id/base_sink_page_primary_title")))
+        assertFalse(LocalTaskPlanner.verify("wifi", settings, redMagic))
+        assertFalse(LocalTaskPlanner.verify("bluetooth", settings, redMagic))
+        assertFalse(LocalTaskPlanner.verify("display", settings, redMagic.put("package", "third.party.settings")))
+    }
+
     @Test fun rootSearchBarAndLocalizedHeadingsAreScopedToTheirSections() {
         val home = screen("Search Settings", "$settings:id/search_bar_title")
         assertTrue(LocalTaskPlanner.verify("general", settings, home))

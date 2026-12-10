@@ -7,12 +7,20 @@
 - P2/P8. [Session permissions](AGENT_PERMISSIONS.md) now govern action execution and can be selected from the home screen. The home screen starts the Display or Wi-Fi Settings workflow directly.
 - P6/P7. The [benchmark](BENCHMARK_RESULTS.md) records completed checks and outstanding device coverage.
 
+## Dev.63
+
+- Versioned Settings workflow recording, replay, import and export. The workflow library also displays recent run results.
+- Cloud tasks require a user-selected app scope. Provider copies redact known identifier patterns and block recognizable sensitive screens.
+- Human-in-the-loop can replace a proposed Settings destination. Optional feedback records can be exported or cleared.
+- The Netlify-ready site, architecture, security, research plan and outreach roadmap are in the repository. Publication and recruitment are pending.
+- The small local perception experiment uses synthetic layouts. Its metrics do not establish real-device perception accuracy.
+
 ## Remaining acceptance work
 
 - P3/P4. Extend scope checks to additional apps, screens and roles. Compare native UI, OCR and a small local detector against the same consented test cases, including cases where Orbit should stop.
 - P5/P6. Collect consented, redacted examples with before/after evidence. Split by app and workflow. Compare deterministic replay and OCR against a small model before fine-tuning. Published detector metrics describe the authors’ implementation. [Research abstract](https://goldncloudpublications.com/index.php/irjaem/article/view/1378)
-- P7. The RedMagic phone is now visible to ADB. The V3 release and MLBB reward collection still require a physical-device run. The Android version, orientation, font scale, theme and multiwindow matrix remains open.
-- P9. Update installation examples after physical-device verification. Website and external publication remain pending.
+- P7. Dev.63 is installed on the RedMagic phone. See the [benchmark](BENCHMARK_RESULTS.md) for measured routes. More Android versions, orientation, font scale, theme and multiwindow cases remain open. Live game interaction requires platform authorization. [Moonton terms](https://mlbbesports.com/legal/terms)
+- P9. Build and installation examples and the responsive website are ready for preview. External publication remains pending.
 - P10. Interview 10–20 users about their last repeated Android workflow. Observe five users installing Orbit and trying a controlled workflow for one to two weeks. Measure independent setup, verified success, time saved, chosen permission mode and repeat usage. [Early user research](https://paulgraham.com/startupideas.html), [Manual pilots](https://paulgraham.com/ds.html), [Startup School](https://www.startupschool.org/)
 
 ## V3 prompt coverage

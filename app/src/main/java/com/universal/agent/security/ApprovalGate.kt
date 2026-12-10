@@ -14,23 +14,61 @@ import kotlinx.coroutines.withTimeout
 
 /** The model cannot approve its own calls. Writes and per-capture image requests use physical confirmation. */
 class ApprovalGate(private val service: AgentAccessibilityService) {
-    private var pending: CompletableDeferred<Boolean>? = null
+    internal data class Review(val approved: Boolean, val alternative: String? = null)
+    private var pending: CompletableDeferred<Review>? = null
     private var panel: LinearLayout? = null
     private val wm get() = service.getSystemService(WindowManager::class.java)
-    fun cancel() { pending?.complete(false); panel?.let { runCatching { wm.removeView(it) } }; panel = null; pending = null }
-    suspend fun confirm(summary: String): Boolean {
+    fun cancel() {
+        val awaiting = pending
+        pending = null
+        val shown = panel
+        panel = null
+        shown?.let { runCatching { wm.removeView(it) } }
+        awaiting?.complete(Review(false))
+    }
+
+    suspend fun confirm(summary: String): Boolean = review(summary, emptyMap()).approved
+
+    internal suspend fun review(summary: String, alternatives: Map<String, String>): Review {
         check(pending == null) { "Başka bir işlem onay bekliyor" }
-        val answer = CompletableDeferred<Boolean>()
+        val answer = CompletableDeferred<Review>()
+        var selected: String? = null
         pending = answer
         AgentState.log("Onay bekleniyor: ${summary.lineSequence().first().take(180)}")
         val density = service.resources.displayMetrics.density
         val layout = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL; setPadding(20, 18, 20, 18); setBackgroundColor(Color.rgb(20, 30, 45))
             addView(android.widget.ScrollView(service).apply {
-                addView(TextView(service).apply { text = "İşlem onayı\n$summary\nYalnızca bu adım için geçerli. 45 saniye içinde yanıt verin."; setTextColor(Color.WHITE); textSize = 15f })
+                addView(LinearLayout(service).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(service).apply {
+                        text = "İşlem onayı\n$summary\nYalnızca bu adım için geçerli. 45 saniye içinde yanıt verin."
+                        setTextColor(Color.WHITE)
+                        textSize = 15f
+                    })
+
+                })
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (180*density).toInt()))
-            addView(Button(service).apply { text = "Bu işlemi onayla"; isAllCaps = false; setOnClickListener { answer.complete(true) } })
-            addView(Button(service).apply { text = "Reddet ve durdur"; isAllCaps = false; setOnClickListener { answer.complete(false) } })
+            if (alternatives.isNotEmpty()) {
+                val options = listOf(null to "Önerilen ekran") + alternatives.toList()
+                var index = 0
+                val current = TextView(service).apply {
+                    text = options.first().second
+                    setTextColor(Color.WHITE)
+                }
+                addView(current)
+                addView(Button(service).apply {
+                    text = "Sonraki hedef"
+                    isAllCaps = false
+                    setOnClickListener {
+                        index = (index + 1) % options.size
+                        selected = options[index].first
+                        current.text = options[index].second
+                    }
+                })
+            }
+            addView(Button(service).apply { text = "Bu işlemi onayla"; isAllCaps = false; setOnClickListener { answer.complete(Review(true, selected)) } })
+            addView(Button(service).apply { text = "Reddet ve durdur"; isAllCaps = false; setOnClickListener { answer.complete(Review(false)) } })
         }
         panel = layout
         try {

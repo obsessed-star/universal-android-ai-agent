@@ -33,11 +33,10 @@ class OrbitSessionWorkflowTest {
 
     @Before fun prepare() {
         device.wakeUp()
-        openOrbit()
+        openOrbit(resetUi = true)
         assertTrue("Complete initial setup before running on the test device", SecureSettings(context).setupDone)
         if (AgentAccessibilityService.instance == null) enableOrbitThroughSystemUi()
         instrumentation.runOnMainSync { AgentController.endAccessSession() }
-        resetTask()
     }
 
     @After fun releaseSession() {
@@ -49,11 +48,8 @@ class OrbitSessionWorkflowTest {
         val requests = prefs.requests
         repeat(20) { index ->
             assertTrue(device.wait(Until.hasObject(By.text("Default Access ⌄")), 5_000))
-            val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
-            assertNotNull("Task input", input)
-            if (input.text != task) input.text = task
             val start = SystemClock.elapsedRealtime()
-            click("Görevi başlat", description = true)
+            submitDisplay()
             verifyDisplay()
             println("Orbit display trial ${index + 1}: ${SystemClock.elapsedRealtime() - start} ms (test UI to verified state)")
             openOrbit()
@@ -75,27 +71,78 @@ class OrbitSessionWorkflowTest {
         assertEquals(requests, prefs.requests)
     }
 
+    @Test fun verifiedSettingsCanBeRecordedAndReplayedWithoutCallingAModel() {
+        val prefs = SecureSettings(context)
+        val requests = prefs.requests
+        openWorkflowLibrary()
+        click("Kayda başla")
+        for (command in listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç")) {
+            instrumentation.runOnMainSync { AgentController.start(context, command, cloud = true) }
+            assertTrue(AgentState.status.value, waitFor { !AgentState.running.value && AgentState.status.value.startsWith("Doğrulandı:") })
+            openOrbit()
+        }
+        openWorkflowLibrary()
+        val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+        assertNotNull("Workflow name field", input)
+        val name = "Orbit workflow acceptance ${SystemClock.elapsedRealtime()}"
+        input.text = name
+        click("Kaydet")
+        assertTrue(device.wait(Until.hasObject(By.text(name)), 5_000))
+        // Replay the saved data through the same runtime that serves the library.
+        val saved = com.universal.agent.storage.WorkflowStore(context).list().single { it.name == name }
+        try {
+            assertEquals(listOf("display", "wifi"), saved.sections)
+            click("Kapat")
+            instrumentation.runOnMainSync { AgentController.startWorkflow(context, saved) }
+            assertTrue(AgentState.status.value, waitFor { !AgentState.running.value && AgentState.status.value.startsWith("Akış doğrulandı") })
+            assertEquals(requests, prefs.requests)
+        } finally {
+            com.universal.agent.storage.WorkflowStore(context).delete(saved.id)
+        }
+    }
+
     @Test fun humanModeCanRejectAndThenApproveTheSameWorkflow() {
         selectMode("Default Access", "Human-in-the-loop")
-        click(task)
+        submitDisplay()
         click("Reddet ve durdur")
         assertTrue(waitFor { !AgentState.running.value && AgentState.status.value.contains("durduruldu") })
         assertEquals("com.universal.agent", device.currentPackageName)
-        resetTask()
-        click(task)
+        submitDisplay()
         click(consentPrompt)
         verifyDisplay()
         openOrbit()
         assertTrue(device.hasObject(By.text("Human-in-the-loop ⌄")))
     }
 
+    @Test fun humanCanCorrectAnAllowedDestinationWithoutClaimingOriginalGoal() {
+        selectMode("Default Access", "Human-in-the-loop")
+        submitDisplay()
+        repeat(3) { click("Sonraki hedef") }
+        assertTrue(device.hasObject(By.text("Wi-Fi")))
+        click(consentPrompt)
+        assertTrue(device.wait(Until.hasObject(By.desc("Internet")), 5_000))
+        assertTrue(AgentState.status.value, waitFor {
+            !AgentState.running.value && AgentState.status.value.contains("Kullanıcı hedefi değiştirdi")
+        })
+        assertFalse(AgentState.status.value.startsWith("Doğrulandı: Ekran"))
+    }
+
+    @Test fun directAndroidIntentBaselineUsesTheSameExpectedDisplayPage() {
+        repeat(5) {
+            val start = SystemClock.elapsedRealtime()
+            context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.text("Brightness level")), 5_000))
+            println("Orbit direct intent trial ${it + 1}: ${SystemClock.elapsedRealtime() - start} ms")
+            openOrbit()
+        }
+    }
+
     @Test fun fullAccessSurvivesBackgroundAndMultipleTasksAndEndsFromUi() {
         selectMode("Default Access", "Full Access")
         click("Bu oturumda izin ver")
         repeat(2) {
-            if (it > 0) resetTask()
             assertTrue(device.hasObject(By.text("Full Access ⌄")))
-            click(task)
+            submitDisplay()
             verifyDisplay()
             openOrbit()
         }
@@ -124,10 +171,17 @@ class OrbitSessionWorkflowTest {
         click(target)
     }
 
-    private fun resetTask() {
+    private fun openWorkflowLibrary() {
         click("Menüyü aç", description = true)
-        click("＋  Yeni görev")
-        assertTrue(device.wait(Until.hasObject(By.text("Neler yapalım?")), 5_000))
+        click("İş akışları")
+        assertTrue(device.wait(Until.hasObject(By.text("Yerel iş akışları")), 5_000))
+    }
+
+    private fun submitDisplay() {
+        val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+        assertNotNull("Task input", input)
+        if (input.text != task) input.text = task
+        click("Görevi başlat", description = true)
     }
 
     private fun verifyDisplay() {
@@ -144,8 +198,9 @@ class OrbitSessionWorkflowTest {
         node.click()
     }
 
-    private fun openOrbit() {
-        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    private fun openOrbit(resetUi: Boolean = false) {
+        val flags = if (resetUi) Intent.FLAG_ACTIVITY_CLEAR_TASK else Intent.FLAG_ACTIVITY_SINGLE_TOP
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or flags))
         assertTrue(device.wait(Until.hasObject(By.desc("Menüyü aç")), 6_000))
     }
 
