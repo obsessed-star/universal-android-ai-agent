@@ -20,6 +20,7 @@ class LocalRewardActions {
                 (it.second==headline || OcrCaptionIdentity.similar(it.second,headline))}) return null
             return target
         }
+        if(ExitConfirmationDismissal.mobileDataPrompt(screen)) return ExitConfirmationDismissal.candidate(screen)
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         if(TaskMemory.bulkRewardExcluded(goal)) return null
@@ -53,6 +54,18 @@ class LocalRewardActions {
         return (0 until nodes.length()).map {nodes.getJSONObject(it)}.any {
             it.optString("id")==args.optString("id") && FreeRewardGuard.bulkClaimCaption(label(it))
         }
+    }
+    fun freshBulkTarget(goal:String,args:JSONObject,before:JSONObject,after:JSONObject):JSONObject? {
+        if(!isBulkTarget("tap",args,before) || before.optString("observationMode")!="on-device OCR" ||
+            after.optString("observationMode")!="on-device OCR" || identity(before)!=identity(after) ||
+            before.optInt("width")!=after.optInt("width") || before.optInt("height")!=after.optInt("height")) return null
+        val fresh=candidate(goal,after) ?: return null
+        if(!isBulkTarget("tap",fresh,after)) return null
+        val oldTarget=com.universal.agent.control.UiElements.find(before.getJSONArray("nodes"),args.getString("id")) ?: return null
+        val newTarget=com.universal.agent.control.UiElements.find(after.getJSONArray("nodes"),fresh.getString("id")) ?: return null
+        val oldBounds=oldTarget.getJSONArray("bounds"); val newBounds=newTarget.getJSONArray("bounds")
+        if((0..3).any {kotlin.math.abs(oldBounds.getInt(it)-newBounds.getInt(it))>12}) return null
+        return fresh
     }
     fun repeatedBulk(name:String,args:JSONObject,screen:JSONObject)=
         identity(screen) in attempted && isBulkTarget(name,args,screen)

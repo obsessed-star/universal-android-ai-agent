@@ -15,6 +15,7 @@ class RewardCoverage {
     private val aliases=linkedMapOf<String,String>()
     private var previousMenu=emptyList<Pair<String,Int>>()
     private var previousMenuPackage=""
+    private var previousMenuGroup=""
     private val attention=linkedMapOf<String,Boolean>()
     private val menuLists=linkedMapOf<String,Boolean>()
     private var currentMenuGroup=""
@@ -74,6 +75,13 @@ class RewardCoverage {
         val raw=if(outerCategory.isBlank()) base else "$base/category:$outerCategory"
         if(raw in menuLists) return raw
         val prefix=screen.optString("package")+"/"+screen.optInt("windowId")+"/"
+        if(previousMenuGroup.startsWith(prefix) && previousMenuGroup.substringAfter("/category:","")==outerCategory &&
+            RewardMenuCatalog.entries(screen).count { entry ->
+                val label=entry.optString("text")
+                val y=entry.getJSONArray("bounds").getInt(1)
+                previousMenu.any {(text,oldY)->kotlin.math.abs(y-oldY)<screen.optInt("height")*.025 &&
+                    OcrCaptionIdentity.similar(label,text)}
+            }>=2) return previousMenuGroup
         val similar=menuLists.keys.filter {it.startsWith(prefix) &&
             it.substringAfter("/category:","")==raw.substringAfter("/category:","") &&
             OcrCaptionIdentity.similar(it.removePrefix(prefix).substringBefore("/category:"),raw.removePrefix(prefix).substringBefore("/category:"))}
@@ -140,14 +148,30 @@ class RewardCoverage {
         catalogPackage=""
     }
     fun observe(screen:JSONObject) {
+        val nodes=screen.getJSONArray("nodes")
+        if(GameInterruptionDismissal.foregroundInvitation(screen) || ExitConfirmationDismissal.mobileDataPrompt(screen) ||
+            PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height")) ||
+            RewardReceiptDismissal.candidate(screen)!=null) return
         pendingMenuEnd?.let { if(group(screen)!=it.first || !RewardMenuCatalog.sameViewport(it.second,screen)) pendingMenuEnd=null }
         RewardPanelLayout.bounds(screen)?.let {screen.put("rewardPanelBounds",it)}
         val pkg=screen.getString("package")
         val labels=observed.getOrPut(pkg) {linkedSetOf()}
-        val nodes=screen.getJSONArray("nodes")
         val entries=RewardMenuCatalog.entries(screen)
         val mailTabs=RewardMailTabs.entries(screen)
-        if(pkg=="com.mobile.legends" && entries.size>=3) outerCatalogRequired=true
+        if(pkg=="com.mobile.legends" && entries.size>=3) {
+            outerCatalogRequired=true
+            if(needsOuterCatalog() && screen.optBoolean("rewardTextOnly")) {
+                val localTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
+                    it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"
+                }.map {node ->
+                    val b=node.getJSONArray("bounds")
+                    JSONObject().put("navigationCorner","left_edge").put("role","navigate")
+                        .put("x",(b.getInt(0)+b.getInt(2))/2).put("y",(b.getInt(1)+b.getInt(3))/2)
+                        .put("label",node.optString("description"))
+                }
+                recordOuterCatalog(screen,JSONArray(localTabs))
+            }
+        }
         val rootSurface=entries.isEmpty() && mailTabs.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
             (0 until nodes.length()).map {nodes.getJSONObject(it).optString("text")}.filter {category.matches(it) && !taskCategory.matches(it)}.distinct().size>=2
         if(rootSurface) lastSelectedArea=""
@@ -209,6 +233,7 @@ class RewardCoverage {
         }))
         if(entries.isNotEmpty()) {
             previousMenu=entries.map {Pair(it.getString("text"),it.getJSONArray("bounds").getInt(1))};previousMenuPackage=pkg
+            if(currentMenuGroup.isNotBlank()) previousMenuGroup=currentMenuGroup
         }
     }
     fun recordNavigation(name:String,args:JSONObject,before:JSONObject) {

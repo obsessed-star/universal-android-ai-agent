@@ -169,6 +169,12 @@ object FreeRewardGuard {
                 !args.has("x") && !args.has("y")) return null
             return "An invitation/reply dialog is in front. Use only offered fresh decline/reason/close controls. Send requires explicit goal authorization for the selected leaving-soon canned reason; never accept, send other replies or touch background controls."
         }
+        if(ExitConfirmationDismissal.mobileDataPrompt(screen)) {
+            if(name=="tap" && args.optString("id").isNotBlank() &&
+                args.optString("id")==ExitConfirmationDismissal.candidate(screen)?.optString("id"))
+                return CheckoutGuard.actionRejection(name,args,screen)
+            return "The video data prompt covers the reward menu. Only its current Cancel control may be tapped."
+        }
         if(PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height"))) {
             val close=PromotionDismissal.candidate(screen)?.optString("id")
             val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==close}

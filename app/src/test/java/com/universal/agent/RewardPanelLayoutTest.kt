@@ -39,6 +39,17 @@ class RewardPanelLayoutTest {
         for(i in counters.length()-1 downTo 0) if(counters.getJSONObject(i).getString("text").contains("/1")) counters.remove(i)
         assertNull(RewardPanelLayout.bounds(s))
     }
+    @Test fun oneCyanTaskHeaderBesideAVisibleCatalogIsAnInlinePanel() {
+        val s=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText())
+            .put("observationMode","on-device OCR")
+        val header=node("header","Mücadele Görevleri",1740,190).put("rewardTabTone","cyan")
+        s.getJSONArray("nodes").put(header).put(node("bulk","Hepsini Al",2300,1100))
+        assertNull(RewardPanelLayout.bounds(s))
+        assertTrue(RewardMenuCatalog.entries(s).size>=3)
+        header.put("rewardTabTone","gold")
+        assertNotNull(RewardPanelLayout.bounds(s))
+        assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+    }
     private fun node(id:String,text:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",text).put("source","ocr")
         .put("bounds",JSONArray(listOf(x,y,x+140,y+30)))
     private fun screen()=JSONObject().put("package","game").put("width",1800).put("height",1000).put("observationMode","on-device OCR")

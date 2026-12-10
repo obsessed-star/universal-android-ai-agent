@@ -26,7 +26,9 @@ object RewardPixels {
             if(label !in bulk && label !in taskTabs) continue
             val tone=tone(width,height,pixels,b)
             if(label in bulk) n.put("rewardButtonTone",tone)
-            if(label in taskTabs && tone in setOf("gold","purple")) n.put("rewardTabState",if(tone=="gold") "selected" else "other")
+            if(label in taskTabs && tone in setOf("gold","purple","cyan")) {
+                n.put("rewardTabTone",tone).put("rewardTabState",if(tone=="purple") "other" else "selected")
+            }
         }
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
         for(n in RewardMenuCatalog.entries(screen)+RewardMailTabs.entries(screen)) {
@@ -37,14 +39,15 @@ object RewardPixels {
     fun tone(w:Int,h:Int,pixels:IntArray,b:JSONArray):String {
         val left=(b.getInt(0)-w*.025).toInt().coerceIn(0,w-1);val right=(b.getInt(2)+w*.025).toInt().coerceIn(left+1,w)
         val top=(b.getInt(1)-h*.018).toInt().coerceIn(0,h-1);val bottom=(b.getInt(3)+h*.018).toInt().coerceIn(top+1,h)
-        var count=0;var gold=0;var gray=0;var purple=0
+        var count=0;var gold=0;var gray=0;var purple=0;var cyan=0
         for(y in top until bottom step 2) for(x in left until right step 2) {
             val p=pixels[y*w+x];val r=(p ushr 16) and 255;val g=(p ushr 8) and 255;val blue=p and 255;count++
             if(r>=180 && g>=145 && blue<170 && r>blue*1.2 && g>blue*1.1) gold++
             if(minOf(r,g,blue)>=140 && maxOf(r,g,blue)-minOf(r,g,blue)<30) gray++
             if(blue>140 && blue>r*1.2 && blue>g*1.2) purple++
+            if(g>=155 && blue>=150 && r<110 && g>r*1.3 && blue>r*1.4) cyan++
         }
-        return when {gold>count*.25->"gold";gray>count*.35->"gray";purple>count*.25->"purple";else->"unknown"}
+        return when {gold>count*.25->"gold";gray>count*.35->"gray";purple>count*.25->"purple";cyan>count*.25->"cyan";else->"unknown"}
     }
     private fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray,sidebar:Boolean=true):Boolean {
         // Sidebar badges are aligned alongside OCR text; lobby icons and inner tabs

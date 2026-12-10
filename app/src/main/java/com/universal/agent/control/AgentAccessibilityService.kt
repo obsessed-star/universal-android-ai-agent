@@ -154,7 +154,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val part=Bitmap.createBitmap(bitmap,it.left,it.top,it.width,it.height)
             if(part===bitmap) part.copy(Bitmap.Config.ARGB_8888,false) else part
         }
-        var recognized=screenReader.value.read(bitmap)
+        var recognized=screenReader.value.read(bitmap,readRewardCategories=initial.optString("package")=="com.mobile.legends")
         var focusStatus=if(region==null) "none" else if(crop==null) "window" else "context"
         if(crop!=null && region!=null) {
             val local=screenReader.value.read(crop)

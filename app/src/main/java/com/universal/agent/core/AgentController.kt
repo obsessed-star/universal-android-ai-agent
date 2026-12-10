@@ -209,7 +209,8 @@ object AgentController {
                         else "Ödül alımı doğrulanamadı • $reason")
                     }
 
-                    val needsProvider = "Sonraki adım için kullanılabilir model bağlantısı gerekli"
+                    val needsProvider = if(usesCloud) "Sonraki adım için kullanılabilir model bağlantısı gerekli"
+                        else "Yerelde doğrulanabilen başka adım bulunamadı"
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -244,13 +245,13 @@ object AgentController {
                             throw TaskFailure(TaskResult.UNSAFE_STATE, "Hassas ekran bulut sağlayıcısına gönderilmedi")
                         }
                         verifiedScreen=null
+                        screen.put("rewardTextOnly",visionDegraded)
                         memory.observe(screen)
                         if(navigationCorner=="left_edge" && RewardMenuCatalog.entries(screen).size<3) navigationCorner=null
                         if(memory.rewardCoverage.needsOuterCatalog() && RewardMenuCatalog.entries(screen).size>=3) {
                             navigationCorner="left_edge";needsVisualRecovery=true
                         }
                         screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
-                        screen.put("rewardTextOnly",visionDegraded)
                         rejectRestrictedScreen(executor,screen,command)
                         if(localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
                             val options=RewardPanelDismissal.candidates(command,screen)
@@ -290,7 +291,7 @@ object AgentController {
                                 return@repeat
                             }
                         }
-                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
+                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
@@ -351,7 +352,6 @@ object AgentController {
                             item.optJSONObject("screenGeometry")?.has("cropWidth")==true && parts!=null &&
                                 (0 until parts.length()).any {parts.getJSONObject(it).optString("type")=="input_image"}
                         }
-                        consecutiveLocalMisses=0
                         val observedState=DeviceObservation.capture(service)
                         screen.put("ineffectiveTapIds",ineffective.blockedTapIds(screen,observedState))
                         FreeRewardGuard.annotate(command,screen)
@@ -370,6 +370,8 @@ object AgentController {
                         val localReward=if(catalogReturn) null else localRewards.candidate(command,screen)
                         val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val localScroll=if(localReward==null && localRoute==null && !catalogReturn) localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
+                        val localCategory=if(localReward==null && localRoute==null && localScroll==null && !catalogReturn)
+                            localNavigation.outerCandidate(command,screen) else null
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
@@ -378,24 +380,32 @@ object AgentController {
                         val sendingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReplyAuthorized(command) && GameInterruptionDismissal.sendReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
                         val closingReply=declineInterruption!=null && GameInterruptionDismissal.replyCloseTarget(screen)?.optString("id")==declineInterruption.optString("id")
                         val dismissInterruption=declineInterruption==null && interruptions.candidate(command,screen)
-                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || catalogReturn || dismissInterruption || declineInterruption!=null) {
+                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || localCategory!=null || catalogReturn || dismissInterruption || declineInterruption!=null) {
+                            consecutiveLocalMisses=0
                             if(dismissInterruption) interruptions.markAttempt(screen) else if(resolvedReturn) localNavigation.markResolvedAreaReturned(screen,memory.rewardCoverage.context()) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
-                            val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localScroll!!
+                            val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn) JSONObject() else localReward ?: localRoute ?: localCategory ?: localScroll!!
                             localArgs.put("task_step",if(choosingReason) "İzin verilen çıkmak üzereyim ret nedenini işaretle" else if(closingReply) "Ret nedeni penceresini gözlenen X ile kapat" else if(declineInterruption!=null) "Güncel maç davetini Reddet ile geri çevir" else if(dismissInterruption) "Ret nedeni ekranından mesaj göndermeden geri çık" else if(resolvedReturn) "Denetlenen etkinlikten ana etkinlik listesine bir kez dön" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
                                     ?: JSONArray().put(if(singleReward) "Yalnız istenen ödülü doğrula" else "Diğer ödül bölümlerini keşfet ve doğrula"))
                             if(sendingReason) localArgs.put("task_step","İzin verilen çıkmak üzereyim hazır yanıtını gönder")
                             if(closePromotion) localArgs.put("task_step","Tanıtımı gözlenen X ile kapat")
-                            AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                            if(localCategory!=null) localArgs.put("task_step","Gözlenen dış etkinlik kategorisini aç")
+                            AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localCategory!=null) "Gözlenen dış etkinlik kategorisi yerel açılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
                         } else {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                                if (consecutiveLocalMisses < 3) {
+                                    consecutiveLocalMisses++
+                                    delay(300)
+                                    return@repeat
+                                }
                                 stopBeforeCloud(needsProvider)
                                 return@withTimeout
                             }
+                            consecutiveLocalMisses=0
                             try {
                                 AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
                                 grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
@@ -537,6 +547,10 @@ object AgentController {
                             currentScreen.put("rewardAreaIdentity",screen.optString("rewardAreaIdentity"))
                         }
                         rejectRestrictedScreen(executor,currentScreen,command)
+                        if(localCategory!=null && !ScreenConsistency.canExecute("tap",screen,currentScreen,localCategory)) {
+                            localNavigation.markOuterAttempt(localCategory)
+                            return@repeat
+                        }
                         if(acknowledgeReceipt && !RewardReceiptDismissal.unchanged(screen,currentScreen,localReward!!)) {
                             return@repeat
                         }
@@ -563,6 +577,11 @@ object AgentController {
                             return@repeat
                         }
                         val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
+                        val freshBulk=localReward?.let {localRewards.freshBulkTarget(command,it,screen,currentScreen)}
+                        if(freshBulk!=null && freshBulk.getString("id")!=args.optString("id")) {
+                            args.put("id",freshBulk.getString("id"))
+                            action.put("arguments",args.toString())
+                        }
                         val visualPoint=if(name=="tap" && observedTarget!=null && observedTarget.optString("source") in setOf("ocr","local-shape")) observedTarget.getJSONArray("bounds").let {
                             Pair((it.getInt(0)+it.getInt(2))/2,(it.getInt(1)+it.getInt(3))/2)
                         } else if(name=="tap" && args.optString("id").isBlank() && args.has("x") && args.has("y")) Pair(args.getInt("x"),args.getInt("y")) else null
@@ -570,7 +589,7 @@ object AgentController {
                             screen.optString("observationMode")=="on-device OCR" && currentScreen.optString("observationMode")=="on-device OCR" &&
                             decisionFrame?.pkg==screen.optString("package") && decisionFrame.window==screen.optInt("windowId") &&
                             service.targetFrame?.let {decisionFrame.matchesTarget(it,visualPoint.first,visualPoint.second)}==true
-                        val consistent=ScreenConsistency.canExecute(name,screen,currentScreen,args)
+                        val consistent=freshBulk!=null || ScreenConsistency.canExecute(name,screen,currentScreen,args)
                         if(!consistent && visualCoordinate && observedTarget!=null) {
                             // OCR label spelling/hash can jitter while the actual pixels remain stationary.
                             args.remove("id");args.put("x",visualPoint!!.first).put("y",visualPoint.second)
@@ -647,8 +666,9 @@ object AgentController {
                         }
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
                         if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
-                        val priorReceipts = if (localRewardRun && localRewards.isBulkTarget(name, args, screen))
-                            memory.rewardReceiptIdentities() else null
+                        val bulkTarget=observedTarget?.takeIf {localRewardRun && name=="tap" &&
+                            FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")})}
+                        val priorReceipts = bulkTarget?.let {memory.rewardReceiptIdentities()}
                         val result = executor.execute(name, args)
                         run.event(name, SystemClock.elapsedRealtime(), if (result.optBoolean("ok")) "accepted" else "failed")
                         if(visualTarget!=null) result.put("visualTarget",visualTarget).put("targetLabel","[inferred visual] "+visualTarget.getString("label").take(100))
@@ -674,6 +694,7 @@ object AgentController {
                             val recordedArgs=JSONObject(args.toString())
                             if(name=="tap" && observedTarget!=null) recordedArgs.put("id",observedTarget.getString("id"))
                             if(declineInterruption!=null && result.optBoolean("accepted")) interruptions.markAttempt(screen,recordedArgs)
+                            if(localCategory!=null) localNavigation.markOuterAttempt(localCategory)
                             if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,recordedArgs,screen,result)
                             memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
                             localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
@@ -681,6 +702,8 @@ object AgentController {
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
                             if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role") in setOf("navigate","unknown"))
                                 memory.rewardCoverage.recordOuterNavigation(screen,after,visualTarget.getInt("x"),visualTarget.getInt("y"))
+                            if(localCategory!=null && result.optBoolean("accepted") && visualPoint!=null)
+                                memory.rewardCoverage.recordOuterNavigation(screen,after,visualPoint.first,visualPoint.second)
                             if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
                                 "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")
                             if(declineInterruption!=null && !GameInterruptionDismissal.foregroundInvitation(after)) {
@@ -690,10 +713,30 @@ object AgentController {
                             var stateAfter=DeviceObservation.capture(service)
                             ineffective.record(name,args,screen,after,observedState,stateAfter)
                             memory.observe(after)
-                            if (priorReceipts != null && result.optBoolean("accepted") &&
-                                memory.rewardReceiptIdentities().any { it !in priorReceipts }) {
-                                run.verifiedSteps++
-                                run.event("rewardReceipt", SystemClock.elapsedRealtime(), "observed")
+                            if(priorReceipts!=null && result.optBoolean("accepted")) {
+                                var receipt=memory.rewardReceiptIdentities().any {it !in priorReceipts}
+                                var earnedUse=!receipt && RewardTaskRows.earnedUseIncreased(screen,after,bulkTarget)
+                                val receiptDeadline=SystemClock.elapsedRealtime()+5_000
+                                while(!receipt && !earnedUse && SystemClock.elapsedRealtime()<receiptDeadline &&
+                                    after.optString("package")==screen.optString("package") &&
+                                    after.optInt("windowId")==screen.optInt("windowId")) {
+                                    delay(350)
+                                    after=awaitTaskScreen(service)
+                                    requireTargetPackage(after,targetPackage)
+                                    rejectRestrictedScreen(executor,after,command)
+                                    memory.observe(after)
+                                    receipt=memory.rewardReceiptIdentities().any {it !in priorReceipts}
+                                    earnedUse=!receipt && RewardTaskRows.earnedUseIncreased(screen,after,bulkTarget)
+                                }
+                                stateAfter=DeviceObservation.capture(service)
+                                if(receipt || earnedUse) {
+                                    run.verifiedSteps++
+                                    run.event("rewardReceipt",SystemClock.elapsedRealtime(),if(receipt) "observed" else "earned_use_increased")
+                                    if(earnedUse) {
+                                        memory.rewardCoverage.observedReceipt(after.getString("package"))
+                                        AgentState.log("Ücretsiz görev hakkı artışı doğrulandı • API isteği: 0")
+                                    }
+                                }
                             }
                             // Keep the actual item receipt before closing it. No model calls or completion inference.
                             if(name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {

@@ -8,6 +8,22 @@ class LocalRewardNavigation {
     private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {node.optString("text")}
     private val attempted=linkedSetOf<String>()
     private val deferred=linkedSetOf<String>()
+    private val attemptedCategories=linkedSetOf<String>()
+    fun outerCandidate(goal:String,screen:JSONObject):JSONObject? {
+        if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
+            screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
+            GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null ||
+            FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
+        val rows=screen.getJSONArray("nodes")
+        val candidate=(0 until rows.length()).map(rows::getJSONObject).firstOrNull {node ->
+            val id=node.optString("id")
+            node.optBoolean("rewardCategoryControl") && node.optString("source")=="local-shape" &&
+                id !in attemptedCategories && !node.optBoolean("excludedFromRewardScope") &&
+                FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),screen)==null
+        } ?: return null
+        return JSONObject().put("id",candidate.getString("id"))
+    }
+    fun markOuterAttempt(args:JSONObject) { attemptedCategories.add(args.getString("id")) }
     fun defer(args:JSONObject,screen:JSONObject,coverage:JSONObject) {
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
@@ -75,15 +91,19 @@ class LocalRewardNavigation {
         // Go/Enter can open the task drawer directly. Seeing that drawer already
         // counts as visiting its Tasks route; do not reopen it from the overview.
         attempted.add(window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))+"/@tasks")
-        if((coverage.optJSONArray("areas")?.length() ?: 0)==0) return true
         val array=screen.optJSONArray("nodes") ?: return false
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
-        val gray=nodes.any {it.optString("rewardButtonTone")=="gray"}
+        if((coverage.optJSONArray("areas")?.length() ?: 0)==0 &&
+            (!screen.optBoolean("rewardTextOnly") || nodes.none {
+                FreeRewardGuard.bulkClaimCaption(it.optString("text")) && it.optString("rewardButtonTone")=="gold"
+            })) return true
+        val gray=nodes.singleOrNull {it.optString("rewardButtonTone")=="gray" && FreeRewardGuard.bulkClaimCaption(it.optString("text"))}
         val tabs=nodes.filter {fold(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}
-        if(gray && tabs.isEmpty() && coverage.optBoolean("currentAreaAlreadyAudited")) return true
+        if(gray!=null && tabs.isEmpty() && (coverage.optBoolean("currentAreaAlreadyAudited") ||
+                (screen.optBoolean("rewardTextOnly") && RewardTaskRows.inlineProgress(screen,gray).isNotEmpty()))) return true
         // Return once after visiting observed task tabs. This is navigation only:
         // unseen rows and milestones remain pending, never auto-audited as complete.
-        return gray && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
+        return gray!=null && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
             it.optBoolean("selected") || identity(it,screen,coverage) in attempted}
     }
     fun markCatalogReturned(screen:JSONObject,coverage:JSONObject=JSONObject()) {catalogReturns.add(returnKey(screen,coverage))}

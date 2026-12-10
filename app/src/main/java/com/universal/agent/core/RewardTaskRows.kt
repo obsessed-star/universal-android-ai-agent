@@ -1,10 +1,13 @@
 package com.universal.agent.core
 
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
 
 /** Identifies an inline task pane by its visible requirement rows and bulk control. */
 object RewardTaskRows {
     private val fraction = Regex("""(?<![0-9])([0-9]{1,7})\s*/\s*([0-9]{1,7})(?![0-9])""")
+    private val remaining = Regex("""^(.{5,75}?)\s+(?:kalan hak|remaining (?:attempts|chances|uses))\s*[:：]\s*(\d{1,4})$""")
 
     data class Progress(val current: Long, val required: Long) {
         val complete get() = required > 0 && current == required
@@ -45,4 +48,36 @@ object RewardTaskRows {
     }
 
     private fun centerY(node: JSONObject): Int = node.getJSONArray("bounds").let { (it.optInt(1) + it.optInt(3)) / 2 }
+
+    /** Some task rewards add an earned use to a visible named balance instead of showing a receipt. */
+    fun earnedUseIncreased(before: JSONObject, after: JSONObject, bulk: JSONObject): Boolean {
+        if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId") ||
+            bulk.optString("rewardButtonTone")!="gold" || inlineProgress(before,bulk).none {it.complete}) return false
+        val width=before.optInt("width"); val height=before.optInt("height")
+        if(width<=0 || height<=0 || width!=after.optInt("width") || height!=after.optInt("height")) return false
+        fun rows(screen: JSONObject): List<JSONObject> {
+            val nodes=screen.optJSONArray("nodes") ?: return emptyList()
+            return (0 until nodes.length()).mapNotNull(nodes::optJSONObject)
+                .filter {it.optJSONArray("bounds")?.length()==4 && !it.optBoolean("editable") && !it.optBoolean("password")}
+        }
+        fun samePosition(a:JSONObject,b:JSONObject):Boolean {
+            val x=a.getJSONArray("bounds");val y=b.getJSONArray("bounds")
+            return kotlin.math.abs(x.optInt(0)-y.optInt(0))<=width*.025 &&
+                kotlin.math.abs(centerY(a)-centerY(b))<=height*.04
+        }
+        fun namedCount(node:JSONObject):MatchResult? {
+            val text=Normalizer.normalize(node.optString("text").lowercase(Locale.ROOT),Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
+            return remaining.matchEntire(text)
+        }
+        val current=rows(after)
+        if(current.count {FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
+                it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk)}!=1) return false
+        return rows(before).count { node ->
+            val prior=namedCount(node) ?: return@count false
+            val fresh=current.filter {samePosition(node,it)}.mapNotNull(::namedCount)
+                .singleOrNull {it.groupValues[1]==prior.groupValues[1]} ?: return@count false
+            fresh.groupValues[2].toInt()>prior.groupValues[2].toInt()
+        }==1
+    }
 }

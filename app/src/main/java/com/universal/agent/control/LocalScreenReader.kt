@@ -14,7 +14,7 @@ import kotlin.coroutines.resumeWithException
 class LocalScreenReader {
     private val recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     fun close()=recognizer.close()
-    suspend fun read(bitmap:Bitmap):JSONArray=suspendCancellableCoroutine { continuation ->
+    suspend fun read(bitmap:Bitmap, readRewardCategories:Boolean=false):JSONArray=suspendCancellableCoroutine { continuation ->
         val task=recognizer.process(InputImage.fromBitmap(bitmap,0))
         task.addOnSuccessListener { result ->
             val rows=OcrTextBlocks.rows(result.textBlocks.map { block -> block.lines.mapNotNull {line ->
@@ -26,6 +26,7 @@ class LocalScreenReader {
             ReplyClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             ReplyReasonPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            if (readRewardCategories) RewardCategoryPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if(continuation.isActive) continuation.resume(rows)
         }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }
             .addOnCompleteListener { bitmap.recycle() }

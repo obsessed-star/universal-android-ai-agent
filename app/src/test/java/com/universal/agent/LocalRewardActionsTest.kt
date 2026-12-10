@@ -1,6 +1,7 @@
 package com.universal.agent
 
 import com.universal.agent.core.LocalRewardActions
+import com.universal.agent.core.RewardTaskRows
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -48,6 +49,14 @@ class LocalRewardActionsTest {
         val page=JSONObject().put("package","com.mobile.legends").put("windowId",4)
             .put("width",1000).put("height",1000).put("nodes",rows)
         assertEquals("bulk",LocalRewardActions().candidate(goal,page)?.getString("id"))
+        rows.put(row("count","Kendin Pazarlık Kalan Hak: 2",listOf(440,850,525,905)))
+        val after=JSONObject(page.toString())
+        after.getJSONArray("nodes").getJSONObject(3).put("rewardButtonTone","gray")
+        assertFalse(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
+        after.getJSONArray("nodes").getJSONObject(4).put("text","Kendin Pazarlik Kalan Hak: 3")
+        assertTrue(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
+        after.getJSONArray("nodes").getJSONObject(3).put("rewardButtonTone","gold")
+        assertFalse(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
         rows.getJSONObject(2).put("text","Satın alma onayı")
         assertNull(LocalRewardActions().candidate(goal,page))
     }
@@ -97,6 +106,21 @@ class LocalRewardActionsTest {
             s.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("rewardButtonTone",tone)
             assertNull(LocalRewardActions().candidate(goal,s))
         }
+    }
+    @Test fun renewedBulkCaptionMustStillBeGoldAndInTheSameTaskPane() {
+        val before=screen("Giriş Görevleri","1/1","Hepsini Al").put("observationMode","on-device OCR")
+            .put("rewardAreaIdentity","Event A")
+        before.getJSONArray("nodes").getJSONObject(2).put("source","ocr").put("rewardButtonTone","gold")
+        val after=JSONObject(before.toString())
+        val button=after.getJSONArray("nodes").getJSONObject(2).put("id","fresh").put("text","Hepsini AI")
+        val rewards=LocalRewardActions()
+        val old=rewards.candidate(goal,before)!!
+        assertEquals("fresh",rewards.freshBulkTarget(goal,old,before,after)?.getString("id"))
+        button.put("rewardButtonTone","gray")
+        assertNull(rewards.freshBulkTarget(goal,old,before,after))
+        button.put("rewardButtonTone","gold")
+        after.put("rewardAreaIdentity","Event B")
+        assertNull(rewards.freshBulkTarget(goal,old,before,after))
     }
     @Test fun explicitOcrBulkCaptionPermitsOneAttemptButNeverClaimsEnabledOrSuccessfulState() {
         val actions=LocalRewardActions()
