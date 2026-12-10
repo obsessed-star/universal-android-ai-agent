@@ -1,21 +1,97 @@
 package com.universal.agent.security
 
+import com.universal.agent.control.UiElements
+import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
+import java.util.Locale
 
-/** Checkout is not a capability of this agent. Exiting remains available. */
+/** Device actions never confirm a purchase or spend diamonds, regardless of the goal or access mode. */
 object CheckoutGuard {
-    fun isCheckout(screen:JSONObject):Boolean {
-        val pkg=screen.optString("package")
-        val nodes=screen.optJSONArray("nodes") ?: return false
-        val text=(0 until nodes.length()).joinToString("\n") {
-            val node=nodes.getJSONObject(it)
-            node.optString("text")+" "+node.optString("description")+" "+node.optString("viewId")
-        }
-        val store=pkg in setOf("com.android.vending","com.google.android.gms","com.google.android.apps.walletnfcrel")
-        return store && Regex("sat[ıi]n\\s*al|satın alma|purchase|\\bbuy\\b|checkout|payment|ödeme|billing|gpay",RegexOption.IGNORE_CASE).containsMatchIn(text)
+    private val billingPackages = setOf(
+        "com.android.vending", "com.google.android.gms", "com.google.android.apps.walletnfcrel"
+    )
+    private val exits = setOf("press_back", "press_home", "stop_task", "finish_task", "get_device_info", "get_task_status")
+    private val touches = setOf("tap", "tap_sequence", "long_press", "swipe", "type_text")
+    private val money = Regex("""[₺$€£¥₹₽]\s*\d|\b(?:tl|try|usd|eur|gbp)\s+\d|\d[\d.,]*\s*(?:tl|try|usd|eur|gbp)\b""")
+    private val purchase = Regex("""\b(?:satin\s+al(?:mayi onayla|imi onayla)?|odeme yap|siparisi ver|abone ol|confirm purchase|in-app purchase|buy(?: now)?|purchase(?: now)?|checkout|pay(?: now)?|subscribe(?: now)?|top[ -]?up|recharge)\b""")
+    private val currency = """\b(?:elmas(?:lar)?(?:i|in|la|tan)?|diamonds?)\b"""
+    private val spend = """\b(?:harca(?:yip|mak|yin)?|harcama|spend|spent|use|kullan|dusulecek|deducted|karsiligi|cost|costs)\b"""
+    private val spendCurrency = Regex("""(?:$currency.{0,38}$spend|$spend.{0,38}$currency|\b(?:elmasla|with diamonds)\b)""")
+    private val confirmation = Regex("""^(?:satin almayi onayla|satin alma onayi|confirm purchase|purchase confirmation|confirm payment|odeme onayi|odeme yapmayi onayla|elmas harcama onayi|confirm diamond spending|order summary)$""")
+    private val paymentField = Regex("""\b(?:payment method|card number|card details|billing address|credit card|odeme yontemi|kart numarasi|kart bilgileri|fatura adresi|guvenlik kodu|cvv)\b""")
+    private val affirmative = Regex("""^(?:onayla|confirm|devam et|continue|satin al|buy|odeme yap|pay)$""")
+    private val paymentControlId = Regex("""^(?:purchase_button|buy_button|checkout_button|pay_button|confirm_purchase|payment_confirm|confirm_payment|card_number|credit_card_number|cvv|diamond_spend_button|spend_diamonds_button)$""")
+
+    fun isCheckout(screen: JSONObject): Boolean {
+        val rows = rows(screen)
+        val labels = rows.flatMap { listOf(fold(it.optString("text")), fold(it.optString("description"))) }
+        val paymentUi = rows.any { paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT)) }
+        if (labels.any(confirmation::matches)) return true
+        if (screen.optString("package") in billingPackages &&
+            (paymentUi || labels.any { purchase.containsMatchIn(it) || Regex("""\b(?:payment|odeme|billing|gpay)\b""").containsMatchIn(it) })) return true
+        return labels.any { paymentField.containsMatchIn(it) } &&
+            (paymentUi || labels.any(affirmative::matches) || labels.any(money::containsMatchIn))
     }
-    fun rejection(name:String,screen:JSONObject):String? =
-        if(name !in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status") && isCheckout(screen))
-            "Ödeme/satın alma ekranında otomatik işlem ve görüntü aktarımı engellendi. Yalnız geri/ana ekran ile çıkılabilir."
+
+    fun rejection(name: String, screen: JSONObject): String? =
+        if (name !in exits && isCheckout(screen))
+            "Ödeme veya elmas harcama onayında otomatik işlem engellendi. Geri çıkılabilir."
         else null
+
+    internal fun spendingLabel(value: String): Boolean {
+        val text = fold(value)
+        return money.containsMatchIn(text) || purchase.containsMatchIn(text) || spendCurrency.containsMatchIn(text)
+    }
+
+    fun actionRejection(name: String, args: JSONObject, screen: JSONObject): String? {
+        rejection(name, screen)?.let { return it }
+        if (name !in touches) return null
+        val nodes = screen.optJSONArray("nodes") ?: return null
+        val visible = rows(screen)
+        val paid = visible.filter {
+            spendingLabel(it.optString("text")) || spendingLabel(it.optString("description")) ||
+                paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT))
+        }
+        if (paid.isEmpty()) return null
+        val selectors = when (name) {
+            "tap_sequence" -> args.optJSONArray("ids")?.let { ids -> (0 until ids.length()).map(ids::optString) }.orEmpty()
+            "tap", "type_text" -> listOf(args.optString("id")).filter(String::isNotBlank)
+            else -> emptyList()
+        }
+        val blocked = if (selectors.isNotEmpty()) {
+            selectors.mapNotNull { UiElements.find(nodes, it) }.any { target ->
+                val id = target.optString("id")
+                val actionId = target.optString("actionId").ifBlank { id }
+                paid.any { risk ->
+                    val riskId = risk.optString("id")
+                    risk === target || (actionId.isNotBlank() && (riskId == actionId ||
+                        risk.optString("actionId") == actionId || riskId.startsWith("$actionId.")))
+                }
+            }
+        } else {
+            val parentIds = paid.map { it.optString("actionId") }.filter(String::isNotBlank).toSet()
+            val paidRegions = paid + visible.filter { it.optString("id") in parentIds }
+            val points = if (name == "swipe") listOf("x" to "y", "endX" to "endY") else listOf("x" to "y")
+            points.any { (xKey, yKey) ->
+                args.has(xKey) && args.has(yKey) && paidRegions.any region@ { risk ->
+                    val b = risk.optJSONArray("bounds") ?: return@region false
+                    val inset = if (risk.optString("source") == "ocr") (screen.optInt("width") / 60).coerceIn(6, 24) else 0
+                    b.length() == 4 && b.optInt(2) > b.optInt(0) && b.optInt(3) > b.optInt(1) &&
+                        args.optInt(xKey) in (b.optInt(0) - inset)..(b.optInt(2) + inset) &&
+                        args.optInt(yKey) in (b.optInt(1) - inset)..(b.optInt(3) + inset)
+                }
+            }
+        }
+        return if (blocked) "Elmas harcama ve gerçek para satın alımı engellendi." else null
+    }
+
+    private fun rows(screen: JSONObject): List<JSONObject> {
+        val nodes = screen.optJSONArray("nodes") ?: JSONArray()
+        return (0 until nodes.length()).mapNotNull(nodes::optJSONObject)
+    }
+
+    private fun fold(text: String): String =
+        Normalizer.normalize(text.lowercase(Locale.ROOT).replace('ı', 'i'), Normalizer.Form.NFD)
+            .replace(Regex("""\p{M}+"""), "").trim()
 }

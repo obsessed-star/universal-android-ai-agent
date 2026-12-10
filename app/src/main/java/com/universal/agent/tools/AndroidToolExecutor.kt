@@ -27,6 +27,7 @@ import com.universal.agent.security.ActionAuthorization
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.security.AgentActionPolicy
 import com.universal.agent.security.CloudPrivacy
+import com.universal.agent.security.CheckoutGuard
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -143,7 +144,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         val goal = rewardGoal ?: return false
         val current = service.snapshot()
         if (!RewardPanelDismissal.sameCandidate(goal, observed, current, RewardPanelDismissal.Point(x, y))) return false
-        if (com.universal.agent.security.CheckoutGuard.rejection("tap", current) != null) return false
+        if (CheckoutGuard.actionRejection("tap", args, current) != null) return false
         return service.gesture(x.toFloat(), y.toFloat())
     }
 
@@ -155,7 +156,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             checkBoundary(granted, name, args)
             if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element")) {
                 val current=service.snapshot()
-                com.universal.agent.security.CheckoutGuard.rejection(name,current)?.let {error(it)}
+                CheckoutGuard.actionRejection(name, args, current)?.let { error(it) }
                 rewardGoal?.let {goal->com.universal.agent.core.FreeRewardGuard.rejection(goal,name,args,current)?.let {error(it)}}
             }
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
@@ -183,6 +184,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     else -> error("Onay açıklaması bulunamadı")
                 }
                 approve(granted, name, args, summary)
+                if (name in setOf("tap", "tap_sequence", "long_press", "swipe", "type_text")) {
+                    CheckoutGuard.actionRejection(name, args, service.snapshot())?.let { error(it) }
+                }
             }
             val result = JSONObject().put("ok", true)
             when(name) {

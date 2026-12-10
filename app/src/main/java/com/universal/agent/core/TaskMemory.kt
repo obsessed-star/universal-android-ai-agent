@@ -74,6 +74,7 @@ class TaskMemory {
         .put("observedRewardDetails",JSONArray(rewardDetails.values.toList()))
         .put("rewardCoverage",rewardCoverage.context())
     fun hasRewardReceipt()=rewardReceipts.isNotEmpty()
+    internal fun rewardReceiptIdentities(): Set<String> = rewardDetails.keys.toSet()
     /** Keep the full audit on device; omit duplicate old-screen prose from every request.
      * Every discovered area and status remains in the planner's frontier. */
     fun modelContext(currentPackage:String):JSONObject=context(currentPackage).also { out ->

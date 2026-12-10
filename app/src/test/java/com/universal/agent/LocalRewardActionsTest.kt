@@ -27,6 +27,8 @@ class LocalRewardActionsTest {
         assertNull(LocalRewardActions().candidate(goal,page))
         rows.getJSONObject(2).put("text","1/1")
         rows.put(row("premium","Ücretsiz Elmas",620,365,780))
+        assertEquals("fresh-bulk-id", LocalRewardActions().candidate(goal,page)?.getString("id"))
+        rows.getJSONObject(5).put("text","Hepsini Al • 20 Elmas karşılığı")
         assertNull(LocalRewardActions().candidate(goal,page))
     }
     @Test fun singleLoginRewardNeverUsesTheObservedGoldCollectAllButton() {

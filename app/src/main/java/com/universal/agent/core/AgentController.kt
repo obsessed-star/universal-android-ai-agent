@@ -18,6 +18,7 @@ import com.universal.agent.storage.WorkflowRecording
 import com.universal.agent.storage.TaskRunStore
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.security.CloudPrivacy
+import com.universal.agent.security.CheckoutGuard
 import com.universal.agent.security.AgentAccessSession
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -76,10 +77,18 @@ object AgentController {
         runCatching { store.add(run.report(result, SystemClock.elapsedRealtime())) }
     }
 
-    fun startDailyRewards(context:Context) = start(context,
-        "Mobile Legends'ta tüm günlük görev ödüllerini topla. Ücretsiz veya promosyon dahil hiçbir elmas alma.",
-        cloud=true,targetPackage=MLBB_PACKAGE,
-        preferTextObservation=!SecureSettings(context).automaticTaskImages)
+    fun startDailyRewards(context: Context, cloudFallback: Boolean = false) =
+        startRewardCollection(context, MLBB_PACKAGE, cloudFallback)
+
+    internal fun startRewardCollection(context: Context, targetPackage: String, cloudFallback: Boolean) {
+        val goal = if (targetPackage == MLBB_PACKAGE) "Mobile Legends'ta tüm günlük görev ödüllerini topla."
+            else "Tüm günlük görev ödüllerini topla."
+        start(
+            context, "$goal Ücretsiz elmaslar dahil kazanılmış ödülleri al. Elmas harcama veya gerçek parayla satın alma.",
+            cloud = cloudFallback, targetPackage = targetPackage, allowLocalRewards = true,
+            preferTextObservation = !SecureSettings(context).automaticTaskImages
+        )
+    }
 
     fun startWorkflow(context: Context, workflow: SettingsWorkflow) {
         start(context, workflow.name, cloud = false, workflow = workflow)
@@ -87,16 +96,20 @@ object AgentController {
 
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
         requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
-        targetPackage:String?=null, workflow: SettingsWorkflow? = null) {
+        targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
         if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
         require(command.isNotBlank() && command.length <= 3000)
         val localSections = workflow?.sections?.toList() ?: if (targetPackage == null) listOfNotNull(LocalTaskPlanner.section(command)) else emptyList()
-        val usesCloud = cloud && localSections.isEmpty()
-        if(!usesCloud && localSections.isEmpty()) { AgentState.log("Bu görev yerel denemede desteklenmiyor. Genel görevler için Groq ajanını seç. Yerel deneme yalnızca ayar ekranı açar."); return }
+        val localRewardRun = allowLocalRewards && !targetPackage.isNullOrBlank() && TaskMemory.requiresRewardReceipt(command)
+        if (!cloud && localSections.isEmpty() && !localRewardRun) {
+            AgentState.log("Bu görev yerel denemede desteklenmiyor. Genel görevler için Groq ajanını seç.")
+            return
+        }
         val settings = SecureSettings(context)
+        val usesCloud = cloud && localSections.isEmpty() && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
@@ -121,7 +134,8 @@ object AgentController {
             try {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
-                    AgentState.log("Görev başlatıldı • ${if (usesCloud) settings.providerLabel else "Yerel kontrol"} • ${accessSession.current.value.mode.label}")
+                    val route = if (localRewardRun) "Yerel ödül kontrolü" else if (usesCloud) settings.providerLabel else "Yerel kontrol"
+                    AgentState.log("Görev başlatıldı • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
                         service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
                         rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
@@ -149,13 +163,7 @@ object AgentController {
                         val activity=context as? android.app.Activity
                         if(activity != null) activity.moveTaskToBack(true) else service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                     }
-                    val grok = providerOverride ?: ProviderFactory.prepare(settings, beforeRequest = {
-                        check(run.requests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
-                        run.requests++
-                        settings.requests += 1
-                    })
-                    provider = grok
-                    if (CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
+                    if (usesCloud && CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
                         throw TaskFailure(TaskResult.UNSAFE_STATE, "Özel uygulama ekrandayken bulut görevi başlatılmadı")
                     }
                     val initialState=DeviceObservation.capture(service)
@@ -168,7 +176,40 @@ object AgentController {
                         val fresh=awaitTaskScreen(service)
                         interruptions.candidate(command,fresh)
                     }
-                    grok.setQuotaWaitObserver(quotaObserver)
+                    var taskProvider: AiProvider? = providerOverride
+                    providerOverride?.setQuotaWaitObserver(quotaObserver)
+                    provider = taskProvider
+                    suspend fun providerForDecision(): AiProvider? {
+                        if (!usesCloud || run.requests >= requestBudget) return null
+                        taskProvider?.let { return it }
+                        val prepared = try {
+                            ProviderFactory.prepare(settings, beforeRequest = {
+                                check(run.requests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                                run.requests++
+                                settings.requests += 1
+                            })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (!localRewardRun) throw e
+                            return null
+                        }
+                        prepared.setQuotaWaitObserver(quotaObserver)
+                        taskProvider = prepared
+                        provider = prepared
+                        return prepared
+                    }
+
+                    fun stopBeforeCloud(reason: String) {
+                        val evidence = run.verifiedSteps > 0
+                        outcome = if (evidence) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
+                        AgentState.debugTaskEvidence.value = memory.context().toString()
+                        AgentState.log(if (evidence)
+                            "Ücretsiz ödül alımı gözlendi. Tüm ödül alanları doğrulanamadı • $reason"
+                        else "Ödül alımı doğrulanamadı • $reason")
+                    }
+
+                    val needsProvider = "Sonraki adım için kullanılabilir model bağlantısı gerekli"
                     val ineffective=IneffectiveActions()
                     val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
                     var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -193,13 +234,12 @@ object AgentController {
                     val panelStabilityWaits=mutableMapOf<String,Int>()
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
-                        val taskAutoImages=!visionDegraded && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
                         val recent=verifiedScreen
                         var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
                             !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
                         requireTargetPackage(screen,targetPackage)
-                        if (CloudPrivacy.blockedScreen(screen)) {
+                        if (usesCloud && CloudPrivacy.blockedScreen(screen)) {
                             throw TaskFailure(TaskResult.UNSAFE_STATE, "Hassas ekran bulut sağlayıcısına gönderilmedi")
                         }
                         verifiedScreen=null
@@ -249,11 +289,20 @@ object AgentController {
                                 return@repeat
                             }
                         }
-                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
-                            check(run.requests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
+                            val grok = providerForDecision()
+                            if (grok == null) {
+                                if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                                stopBeforeCloud(needsProvider)
+                                return@withTimeout
+                            }
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
+                            if (quotaWait >= remainingTime && localRewardRun) {
+                                stopBeforeCloud("Model kota beklemesi görev süresini aşıyor")
+                                return@withTimeout
+                            }
                             check(quotaWait<remainingTime) {"Groq kota beklemesi ${(quotaWait+999)/1000} saniye; bu görevde kalan süreden uzun. Görev tamamlanmadı; sonuçlar korunuyor."}
                             try {grok.awaitReady(pendingVisual)}
                             catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
@@ -273,6 +322,8 @@ object AgentController {
                             (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         }
+                        val taskAutoImages = taskProvider != null && !visionDegraded && settings.imageConsent &&
+                            (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
                         if(taskAutoImages && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                             (ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) || (TaskMemory.requiresRewardCoverage(command) && memory.rewardCoverage.needsOverview(screen))) &&
                             !com.universal.agent.grok.GroqImageBudget.pending(input)) {
@@ -302,7 +353,6 @@ object AgentController {
                         screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
                             .put("taskMemory",memory.modelContext(screen.getString("package")).also {if(visionDegraded) it.put("visualObservationUnavailable",true)})
                         input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n${CloudPrivacy.forProvider(screen)}"))
-                        AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
                         val imagesEnabled=!visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
                         val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
                         val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
@@ -331,51 +381,59 @@ object AgentController {
                             AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
-                        } else try {
-                            check(run.requests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
-                            grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
-                        }
-                        catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
-                            AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
-                            return@repeat
-                        }
-                        catch(e:com.universal.agent.grok.GroqRateLimitException) {
-                            val quotaLabel=if(e.quotaKind=="TPD") "Groq günlük token kotası (TPD)" else if(e.quotaKind=="RPD") "Groq günlük istek kotası (RPD)" else "Groq hız/kota sınırı"
-                            if(grok.tryAlternateQuotaKey()) {
-                                val otherWait=grok.readyWaitMillis(com.universal.agent.grok.GroqImageBudget.pending(input))
-                                check(otherWait<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                                    "$quotaLabel • Diğer kayıtlı anahtarın da beklemesi ${(otherWait+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
-                                }
-                                AgentState.log("Groq kotası • Şifreli yedek anahtara geçildi; görev ilerlemesi korunuyor")
-                                return@repeat
+                        } else {
+                            val grok = providerForDecision()
+                            if (grok == null) {
+                                if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                                stopBeforeCloud(needsProvider)
+                                return@withTimeout
                             }
-                            check(e.retryAfterMillis<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                                "$quotaLabel • Bekleme ${(e.retryAfterMillis+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
+                            try {
+                                AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
+                                grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
                             }
-                            check(rateLimitRecoveries++ < 2) { "Groq hız sınırı iki beklemeye rağmen sürüyor; görev tamamlanmadı" }
-                            AgentState.log("$quotaLabel • İlerleme korunuyor; ${(e.retryAfterMillis+999)/1000} saniye bekleniyor (${rateLimitRecoveries}/2). Durdur ile iptal edebilirsin.")
-                            try {com.universal.agent.grok.QuotaWait.await(e.retryAfterMillis,quotaObserver)}
                             catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
                                 AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
-                            }
-                            // No tool call was returned or executed. Re-observe before the next decision.
-                            return@repeat
-                        }
-                        catch(e:com.universal.agent.grok.GroqToolCallException) {
-                            if(protocolRecoveries>=1 && e.recoveryHint.contains("schema=screen_observation") &&
-                                TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
-                                visionDegraded=true;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
-                                com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
-                                AgentState.log("Görsel gözlem iki kez başarısız; belirsiz hedefler bırakılıp okunabilir diğer bölümlere geçiliyor")
-                                input.put(JSONObject().put("role","user").put("content",
-                                    "PROTOCOL FEEDBACK: Screenshot perception failed twice. No rejected image observation or coordinates may be used. Image tools are unavailable for the rest of this run. Use only fresh observed OCR/native IDs for clear navigation, or press_back once to leave this area. Record uncertain areas blocked and visit other pending menus. Never infer a reward or mark the entire task verified; finish incomplete with missing visual checks."))
                                 return@repeat
                             }
-                            check(protocolRecoveries++<1) { "Model iki kez geçersiz araç çağrısı üretti; görev tamamlanmadı" }
-                            AgentState.log("Geçersiz model çağrısı uygulanmadı; taze ekranla bir kez yeniden planlanıyor")
-                            input.put(JSONObject().put("role","user").put("content",
-                                "PROTOCOL FEEDBACK: The provider rejected the generated function call. Validation feedback: ${e.recoveryHint.ifBlank { "invalid tool call" }}. No device action was executed. Read the next fresh screen and return exactly one offered function with valid schema arguments, task_step and remaining_steps. Do not repeat completed actions or invent a receipt."))
-                            return@repeat
+                            catch(e:com.universal.agent.grok.GroqRateLimitException) {
+                                val quotaLabel=if(e.quotaKind=="TPD") "Groq günlük token kotası (TPD)" else if(e.quotaKind=="RPD") "Groq günlük istek kotası (RPD)" else "Groq hız/kota sınırı"
+                                if(grok.tryAlternateQuotaKey()) {
+                                    val otherWait=grok.readyWaitMillis(com.universal.agent.grok.GroqImageBudget.pending(input))
+                                    check(otherWait<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
+                                        "$quotaLabel • Diğer kayıtlı anahtarın da beklemesi ${(otherWait+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
+                                    }
+                                    AgentState.log("Groq kotası • Şifreli yedek anahtara geçildi; görev ilerlemesi korunuyor")
+                                    return@repeat
+                                }
+                                check(e.retryAfterMillis<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
+                                    "$quotaLabel • Bekleme ${(e.retryAfterMillis+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
+                                }
+                                check(rateLimitRecoveries++ < 2) { "Groq hız sınırı iki beklemeye rağmen sürüyor; görev tamamlanmadı" }
+                                AgentState.log("$quotaLabel • İlerleme korunuyor; ${(e.retryAfterMillis+999)/1000} saniye bekleniyor (${rateLimitRecoveries}/2). Durdur ile iptal edebilirsin.")
+                                try {com.universal.agent.grok.QuotaWait.await(e.retryAfterMillis,quotaObserver)}
+                                catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
+                                    AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                                }
+                                // No tool call was returned or executed. Re-observe before the next decision.
+                                return@repeat
+                            }
+                            catch(e:com.universal.agent.grok.GroqToolCallException) {
+                                if(protocolRecoveries>=1 && e.recoveryHint.contains("schema=screen_observation") &&
+                                    TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
+                                    visionDegraded=true;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
+                                    com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
+                                    AgentState.log("Görsel gözlem iki kez başarısız; belirsiz hedefler bırakılıp okunabilir diğer bölümlere geçiliyor")
+                                    input.put(JSONObject().put("role","user").put("content",
+                                        "PROTOCOL FEEDBACK: Screenshot perception failed twice. No rejected image observation or coordinates may be used. Image tools are unavailable for the rest of this run. Use only fresh observed OCR/native IDs for clear navigation, or press_back once to leave this area. Record uncertain areas blocked and visit other pending menus. Never infer a reward or mark the entire task verified; finish incomplete with missing visual checks."))
+                                    return@repeat
+                                }
+                                check(protocolRecoveries++<1) { "Model iki kez geçersiz araç çağrısı üretti; görev tamamlanmadı" }
+                                AgentState.log("Geçersiz model çağrısı uygulanmadı; taze ekranla bir kez yeniden planlanıyor")
+                                input.put(JSONObject().put("role","user").put("content",
+                                    "PROTOCOL FEEDBACK: The provider rejected the generated function call. Validation feedback: ${e.recoveryHint.ifBlank { "invalid tool call" }}. No device action was executed. Read the next fresh screen and return exactly one offered function with valid schema arguments, task_step and remaining_steps. Do not repeat completed actions or invent a receipt."))
+                                return@repeat
+                            }
                         }
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         check(response.optString("status", "completed") == "completed") { "Model yanıtı tamamlanmadı; görev durdu" }
@@ -409,6 +467,7 @@ object AgentController {
                         }
                         val visualTarget=if(name=="tap" && args.optString("id").startsWith("visual.")) try {
                             VisualObservation.target(response.optJSONArray("visualTargets"),args.getString("id"),screen).also {
+                                require(!CheckoutGuard.spendingLabel(it.optString("label"))) {"Görselde harcama veya satın alma hedefi seçildi"}
                                 require(FreeRewardGuard.rejectionForVisualTarget(command,it,screen)==null) {"Ücretsiz ödül görevinde görsel harcama/oyun hedefi uygulanmadı"}
                                 require(!TaskMemory.requiresRewardReceipt(command) || it.optString("role")!="claim" || it.optBoolean("focused")) {
                                     "Full-screen reward position is uncertain. Use inspect_target with its current observed threshold/item label; then choose the actual reward ICON from the focused visual.* targets. No tap executed."
@@ -577,6 +636,8 @@ object AgentController {
                         }
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
                         if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
+                        val priorReceipts = if (localRewardRun && localRewards.isBulkTarget(name, args, screen))
+                            memory.rewardReceiptIdentities() else null
                         val result = executor.execute(name, args)
                         run.event(name, SystemClock.elapsedRealtime(), if (result.optBoolean("ok")) "accepted" else "failed")
                         if(visualTarget!=null) result.put("visualTarget",visualTarget).put("targetLabel","[inferred visual] "+visualTarget.getString("label").take(100))
@@ -618,6 +679,11 @@ object AgentController {
                             var stateAfter=DeviceObservation.capture(service)
                             ineffective.record(name,args,screen,after,observedState,stateAfter)
                             memory.observe(after)
+                            if (priorReceipts != null && result.optBoolean("accepted") &&
+                                memory.rewardReceiptIdentities().any { it !in priorReceipts }) {
+                                run.verifiedSteps++
+                                run.event("rewardReceipt", SystemClock.elapsedRealtime(), "observed")
+                            }
                             // Keep the actual item receipt before closing it. No model calls or completion inference.
                             if(name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {
                                 RewardReceiptDismissal.candidate(after)?.let { dismissal ->

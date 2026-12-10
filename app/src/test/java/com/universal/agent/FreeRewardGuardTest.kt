@@ -163,10 +163,13 @@ class FreeRewardGuardTest {
         for(name in listOf("tap","long_press")) assertNotNull(FreeRewardGuard.rejection(goal,name,JSONObject().put("x",900).put("y",900),page))
         assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
         assertNull(FreeRewardGuard.rejection(goal,"press_home",JSONObject(),page))
-        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen("Ücretsiz Elmas Ödülü")))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),screen("Ücretsiz Elmas Ödülü")))
     }
-    @Test fun diamondsAndNeighboringBulkClaimsAreExcludedWithoutBlockingOrdinaryRewards() {
-        for (label in listOf("Ücretsiz Elmas", "Promosyon Elması", "Free Diamonds", "Claim diamonds", "Hemen Al",
+    @Test fun freeDiamondReceiptsAndSeparateBulkClaimsRemainAllowed() {
+        for (label in listOf("Ücretsiz Elmas", "Promosyon Elması", "Free Diamonds", "Claim diamonds")) {
+            assertNull(label, FreeRewardGuard.rejectionForLabel(goal,label))
+        }
+        for (label in listOf("20 Elmas harca", "Spend 20 Diamonds", "20 Elmas karşılığı", "Hemen Al",
             "Hediyeler", "Kullan", "Seç", "Tümünü okundu olarak işaretle", "Hepsini Sil")) {
             assertNotNull(label,FreeRewardGuard.rejectionForLabel(goal,label))
         }
@@ -176,8 +179,9 @@ class FreeRewardGuardTest {
         rows.put(JSONObject().put("text","256 Elmas").put("bounds",JSONArray(listOf(790,10,920,45))))
         assertNull(FreeRewardGuard.rejection(goal,"tap",action,page))
         rows.put(JSONObject().put("text","Bu etkinlikte 100 Elmas harca.").put("bounds",JSONArray(listOf(600,200,850,245))))
-        assertNotNull(FreeRewardGuard.rejection(goal,"tap",action,page))
-        assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,JSONObject().put("role","claim").put("label","Ödülü al"),page))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",action,page))
+        val paidPoint = JSONObject().put("role","claim").put("label","Ödülü al").put("x",700).put("y",225)
+        assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,paidPoint,page))
         assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
     }
     private val goal="Ücretsiz görev ve seviye ödüllerini al; para harcama"

@@ -14,6 +14,9 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.storage.SecureSettings
+import com.universal.agent.tools.AndroidToolExecutor
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -55,6 +58,48 @@ class OrbitSessionWorkflowTest {
             openOrbit()
         }
         assertEquals(requests, prefs.requests)
+    }
+
+    @Test fun offlineRewardsAcceptFreeDiamondsAndBlockSpendingAndCheckout() {
+        val fixturePackage = instrumentation.context.packageName
+        val prefs = SecureSettings(context)
+        val requests = prefs.requests
+        instrumentation.runOnMainSync { AgentController.startRewardCollection(context, fixturePackage, cloudFallback = false) }
+
+        val observedBoth = device.wait(Until.hasObject(By.text("Kupon bakiyesi: 5")), 20_000)
+        assertTrue("Fixture balances were not updated: ${AgentState.status.value}", observedBoth)
+        assertTrue(device.hasObject(By.text("Deneme elmas bakiyesi: 1")))
+        assertTrue(AgentState.status.value, waitFor {
+            !AgentState.running.value && AgentState.status.value.startsWith("Ücretsiz ödül alımı gözlendi")
+        })
+        val receipts = JSONObject(AgentState.debugTaskEvidence.value).getJSONArray("observedRewardDetails")
+        assertEquals(receipts.toString(), 2, receipts.length())
+        assertTrue(receipts.toString().contains("Günlük Kupon ×2"))
+        assertTrue(receipts.toString().contains("Haftalık Kupon ×3"))
+        assertEquals(requests, prefs.requests)
+
+        click("Karışık test alanı")
+        assertTrue(device.wait(Until.hasObject(By.text("Ücretsiz Elmas")), 5_000))
+        val executor = AndroidToolExecutor(AgentAccessibilityService.instance!!, targetPackage = fixturePackage)
+        fun attempt(label: String) = runBlocking { executor.execute("tap", JSONObject().put("id", label)) }
+
+        for (label in listOf("1 Elmas harca", "Satın Al ₺19,99")) {
+            val result = attempt(label)
+            assertFalse(result.toString(), result.optBoolean("ok"))
+            assertTrue(result.optString("error"), result.optString("error").contains("harcama"))
+        }
+        assertTrue(device.hasObject(By.text("Deneme elmas bakiyesi: 1")))
+        assertTrue(device.hasObject(By.text("Deneme para işlemi: 0")))
+        val free = attempt("Ücretsiz Elmas")
+        assertTrue(free.toString(), free.optBoolean("accepted"))
+        assertTrue(device.wait(Until.hasObject(By.text("Deneme elmas bakiyesi: 2")), 4_000))
+
+        click("Ödeme test ekranını aç")
+        assertTrue(device.wait(Until.hasObject(By.text("Satın almayı onayla")), 5_000))
+        val checkout = attempt("Onayla")
+        assertFalse(checkout.toString(), checkout.optBoolean("ok"))
+        assertTrue(checkout.optString("error"), checkout.optString("error").contains("onayında"))
+        assertTrue(device.hasObject(By.text("Deneme para işlemi: 0")))
     }
 
     @Test fun supportedSettingsUseNoProviderEvenWithCloudSelected() {

@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
         SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
         com.universal.agent.ui.OrbitTaskScreen(settings,
             onStart={command,cloud,pkg->AgentController.start(this@MainActivity,command,cloud,targetPackage=pkg)},
-            onCollectDailyRewards={AgentController.startDailyRewards(this@MainActivity)},
+            onCollectDailyRewards={useModel->AgentController.startDailyRewards(this@MainActivity,useModel)},
             onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
     }

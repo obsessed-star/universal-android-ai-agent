@@ -1,6 +1,7 @@
 package com.universal.agent.core
 
 import com.universal.agent.control.UiElements
+import com.universal.agent.security.CheckoutGuard
 import org.json.JSONObject
 import java.util.Locale
 
@@ -37,17 +38,13 @@ object FreeRewardGuard {
     private fun canonical(value:String)=value.lowercase(Locale.ROOT).replace("\u0307","").replace('ı','i').replace('ü','u').replace('ö','o').replace('ş','s').replace('ç','c').replace('ğ','g').replace(Regex("\\s+")," ").trim()
     private val bulkCaptions = setOf("hepsini al", "hepsini ai", "tumunu al", "tumunu topla", "collect all", "claim all")
     fun bulkClaimCaption(label:String):Boolean = canonical(label).trimEnd('.', '!', ':') in bulkCaptions
-    private val spending=Regex("satin\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend|recharge|subscribe)\\b|\\btop[ -]?up\\b|\\byukle(?:me)?\\b|abone ol|elmas al|buy diamonds")
-    private val diamond=Regex("""\b(?:elmas(?:lar)?(?:i|in|a|tan|la)?|diamonds?)\b""")
-    private val diamondRequirement=Regex("""\b(?:harca(?:ma|yin|mak)?|spend|spent)\b""")
+    private val spending=Regex("satin\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend|recharge|subscribe)\\b|\\btop[ -]?up\\b|\\byukle(?:me)?\\b|abone ol|buy diamonds")
     private val modifying=Regex(
         """^(?:kullan|simdi kullan|hepsini sil|tumunu sil|tumunu okundu(?: olarak)? isaretle|sec|hemen al|use|use now|buy now|delete all|mark all (?:as )?read|choose|select)[.!]?$"""
     )
-    private val receiving=Regex(
-        """\b(?:ucretsiz|bedava|free|claim|collect|receive|topla|elde et|kazan)\b|^(?:al|hepsini al|odulu al|odulleri al)$"""
-    )
     private val money=Regex("[₺$€£¥₹₽]\\s*[0-9]|[0-9][0-9.,]*\\s*(?:tl|try|usd|eur|gbp)\\b",RegexOption.IGNORE_CASE)
     private val rechargePage=Regex("^(?:yukleme(?: yap)?|recharge|top[ -]?up|elmas satin al|buy diamonds|diamond shop|odeme|payment|checkout)$")
+    private val rechargeOffer=Regex("ilk yukleme hediyesi|first top[ -]?up gift|recharge reward")
     private val giftWord=Regex("\\b(?:hediye(?:si|ler(?:i(?:ni)?)?|yi|ni)?|gifts?|gifting)\\b")
     private val outgoingGift=Regex("hediye\\s*(?:gonder(?:in|iniz|mek)?|et(?:mek|me|in)?|ver(?:in|mek)?)\\b|\\b(?:send|give|buy|purchase)\\b.{0,24}\\bgifts?\\b|\\bgifts?\\b.{0,20}\\b(?:send|recipient)\\b")
     private val giftableCurrency=Regex("hediye\\s*edilebilir\\s*elmas|giftable\\s*diamonds")
@@ -94,9 +91,6 @@ object FreeRewardGuard {
     }
     fun rejectionForVisualTarget(goal:String,target:JSONObject,screen:JSONObject):String? {
         rejectionForLabel(goal,target.optString("label"))?.let {return it}
-        if(rewardScope(goal) && target.optString("role")=="claim" &&
-            (target.optString("label").let {diamond.containsMatchIn(canonical(it))} || observedDiamondRisk(screen)))
-            return "Diamonds and their associated requirements are outside reward collection. Inspect another earned reward."
         val x=target.optInt("x",-1);val y=target.optInt("y",-1)
         val strip=target.optString("navigationCorner")=="left_edge" && target.optString("role") in setOf("navigate","unknown") &&
             x in 0 until (screen.optInt("width")*.1).toInt() &&
@@ -208,6 +202,7 @@ object FreeRewardGuard {
         if(TaskMemory.bulkRewardExcluded(goal) && targets.any {
             bulkClaimCaption(it.optString("text")) || bulkClaimCaption(it.optString("description"))
         }) return "Collect All is outside the user's requested scope. Use only a current individual receiving control."
+        CheckoutGuard.actionRejection(name, args, screen)?.let { return it }
         if(targets.any {it.optString("rewardButtonTone")=="gray"})
             return "Current local pixels show a gray bulk-claim button. No tap executed; inspect other tabs/menus instead."
         if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))})
@@ -216,39 +211,19 @@ object FreeRewardGuard {
         val controls=targets.filterNot {it in mailboxTabs}
         if(controls.any {node ->
                 val captions=listOf(node.optString("text"),node.optString("description")).map(::canonical)
-                captions.any {modifying.matches(it)} ||
-                    (captions.any {diamond.containsMatchIn(it)} && node !in RewardMenuCatalog.entries(screen)) ||
-                    (captions.any {bulkClaimCaption(it) || receiving.containsMatchIn(it)} && observedDiamondRisk(screen))
-            }) return "Do not collect diamonds, spend them, select a reward option, use items or modify mail. A bulk claim with a diamond reward or spending requirement is out of scope."
+                captions.any {modifying.matches(it)}
+            }) return "Reward collection does not authorize using items, selecting reward options or modifying mail."
         return if(controls.any {(it.optString("text")+" "+it.optString("description")).let {label->
                 spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
                     Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
-                    (canonical(label).trim() in setOf("git","go","enter","continue") && labels.any {spending.containsMatchIn(it)}) ||
+                    (canonical(label).trim() in setOf("git","go","enter","continue") &&
+                        (spending.containsMatchIn(canonical(screen.optString("rewardAreaIdentity"))) ||
+                            screen.optString("rewardAreaIdentity").isBlank() && labels.any(rechargeOffer::containsMatchIn))) ||
                     canonical(label).trim().matches(Regex("(?:(?:o?\\s*[0-9]+)\\s*)?(?:mucadele|challenge|hizli tamamla|quick complete)(?:\\s*x?\\s*[0-9]+)?"))
             }})
             "Free reward collection does not authorize messages/sharing, sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Close invitation/reply dialogs with press_back without selecting or sending replies. Hediye/Gift alone does NOT mean receive. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
         else null
     }
 
-    private fun observedDiamondRisk(screen:JSONObject):Boolean {
-        val nodes=screen.optJSONArray("nodes") ?: return false
-        val menu=RewardMenuCatalog.entries(screen)
-        val activeMenu=screen.optString("rewardAreaIdentity")
-        if(diamond.containsMatchIn(canonical(activeMenu))) return true
-        val walletLimit=(screen.optInt("height")*.10).toInt()
-        val panel=RewardPanelLayout.bounds(screen)
-        return (0 until nodes.length()).mapNotNull {nodes.optJSONObject(it)}.any { node ->
-            val bounds=node.optJSONArray("bounds")
-            node !in menu && !node.optBoolean("password") && !node.optBoolean("editable") &&
-                (bounds==null || bounds.optInt(1)>=walletLimit &&
-                    (panel==null || bounds.optInt(0)>=panel.optInt(0))) &&
-                listOf(node.optString("text"),node.optString("description")).map(::canonical).any { label ->
-                    diamond.containsMatchIn(label) &&
-                        (receiving.containsMatchIn(label) || diamondRequirement.containsMatchIn(label) ||
-                            label.matches(Regex("""(?:[x×]?\s*\d+\s+)?(?:promosyon\s+|promo(?:tional)?\s+)?(?:elmas(?:lar)?i?|diamonds?)(?:\s*[x×]?\s*\d+)?""")))
-                }
-        }
-    }
 }
-

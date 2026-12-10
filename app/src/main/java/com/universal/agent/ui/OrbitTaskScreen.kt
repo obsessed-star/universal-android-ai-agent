@@ -32,7 +32,7 @@ import com.universal.agent.storage.WorkflowRecording
 import kotlinx.coroutines.launch
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Unit,onCollectDailyRewards:()->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
+fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val status by AgentState.status.collectAsState()
@@ -45,17 +45,17 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
     var command by rememberSaveable { mutableStateOf("") }
     var cloud by rememberSaveable { mutableStateOf(settings.taskUsesCloud) }
     var pendingScopedCommand by remember { mutableStateOf<String?>(null) }
-    var pendingCloudStart by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var rewardDialog by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var workflowLibrary by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
-    fun submit(useCloud:Boolean,start:()->Unit) {
+    fun submit(start:()->Unit) {
         val ready=com.universal.agent.control.AgentAccessibilityService.instance!=null
         AgentState.connected.value=ready
-        if(!ready) help=true else if(useCloud) pendingCloudStart=start else start()
+        if(!ready) help=true else start()
     }
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
@@ -111,7 +111,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                     Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
                     Spacer(Modifier.height(8.dp))
                     listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit(false) { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
                             }
@@ -142,7 +142,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                 }
             }
             if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Telefon kontrolünü etkinleştir",fontSize=12.sp,color=Color(0xFFB8B8B8))}
-            OutlinedButton(onClick={submit(true,onCollectDailyRewards)},enabled=!running,
+            OutlinedButton(onClick={submit { rewardDialog=true }},enabled=!running,
                 modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp)) {
                 Text("Günlük ödülleri topla")
             }
@@ -168,7 +168,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                                 if(running) onStop() else {
                                     val submittedCommand=command
                                     val submittedCloud=cloud && LocalTaskPlanner.section(submittedCommand)==null
-                                    submit(false) {
+                                    submit {
                                         if (submittedCloud) pendingScopedCommand = submittedCommand
                                         else onStart(submittedCommand, false, null)
                                     }
@@ -202,10 +202,22 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
             onStart(task, true, pkg)
         }
     }
-    pendingCloudStart?.let {start ->
-        AlertDialog(onDismissRequest={pendingCloudStart=null},title={Text("Görevi başlat")},
-            text={Text("Komut ve ekrandan okunan metinler ${settings.providerLabel} servisine gider. Görüntü paylaşımı için uygulamadaki görüntü onayı geçerlidir. Görevi dilediğin an durdurabilirsin.")},
-            confirmButton={TextButton(onClick={pendingCloudStart=null;start()}){Text("Bu görevi onayla")}},
-            dismissButton={TextButton(onClick={pendingCloudStart=null}){Text("Vazgeç")}})
-    }
+    if (rewardDialog) AlertDialog(
+        onDismissRequest = { rewardDialog = false },
+        title = { Text("Günlük ödülleri topla") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Orbit açıkça gördüğü ücretsiz ödülleri kontrol eder. Ücretsiz elmas alınabilir. Elmas harcama ve para ödemesi engellenir. Belirsiz alanlar eksik bildirilir.")
+                if (settings.cloudConsent && settings.billingConfirmed) TextButton(onClick = {
+                    rewardDialog = false
+                    onCollectDailyRewards(true)
+                }) { Text("Gerekirse ${settings.providerLabel} kullanarak başlat") }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            rewardDialog = false
+            onCollectDailyRewards(false)
+        }) { Text("Yerelde başlat") } },
+        dismissButton = { TextButton(onClick = { rewardDialog = false }) { Text("Vazgeç") } }
+    )
 }

@@ -5,6 +5,8 @@
 | Baseline at `1b77a51` | 413 JVM tests passed |
 | First V3 debug build | 421 JVM tests passed, app and test APKs built, lint passed |
 | Dev.63 debug build | 426 JVM tests passed, app and test APKs built, lint passed |
+| Dev.64 offline reward collection | An owned Android test fixture exercised the actual accessibility executor on two eligible reward panels. The balance went from 0 to 5 test coupons, two item receipts were observed, and the provider request counter stayed at zero. Direct and bundled diamond actions were both rejected, with the fixture diamond balance unchanged. |
+| Dev.65 reward and payment regression | 428 JVM tests and lint passed. Android instrumentation verified 5 test coupons from two panels and two observed receipts with 0 provider requests. The executor allowed free diamonds on the same screen as paid options, blocked diamond spending, a priced purchase button and checkout confirmation, and left the simulated payment count at zero. |
 | Android 16 emulator, x86_64, 1080 × 2400 at 420 dpi | Display Settings verified on 10 consecutive runs |
 | Display Settings timing | Median 1.83 seconds, range 1.49–2.10 seconds, from the test's UI action to verified state |
 | Display Settings provider usage | 0 requests across the 10 runs, checked against Orbit's request counter |
@@ -19,4 +21,4 @@
 
 The emulator used English system labels and Turkish Orbit labels. An initial 20-run attempt stopped after four successful runs when the navigation-drawer reset assertion failed. The follow-up used the normal command field and verified each result. On RedMagic, initial launches exposed OEM heading differences for Display and Wi-Fi. The tests passed after adding the observed system title resource and the localized Wi-Fi heading to the verifier. The physical times use a narrower measurement boundary than emulator instrumentation. Live cloud usage and real game reward collection remain unverified. [Moonton terms](https://mlbbesports.com/legal/terms)
 
-Reproduce on an isolated English-language Android emulator after completing Orbit setup: `adb shell am instrument -w -e class com.universal.agent.OrbitSessionWorkflowTest com.universal.agent.test/androidx.test.runner.AndroidJUnitRunner`. Install the debug application and the test APK before running. The test uses the Android Accessibility consent UI if instrumentation startup disconnects the service.
+Reproduce on an isolated English-language Android emulator after completing Orbit setup: `adb shell am instrument -w -e class com.universal.agent.OrbitSessionWorkflowTest com.universal.agent.test/androidx.test.runner.AndroidJUnitRunner`. Install the debug application and the test APK before running. The test uses the Android Accessibility consent UI if instrumentation startup disconnects the service. The reward check launches a native fixture in the test APK. No live game or real currency is involved in that check.

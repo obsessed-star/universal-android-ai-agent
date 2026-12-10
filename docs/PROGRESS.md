@@ -15,6 +15,10 @@
 - The Netlify-ready site, architecture, security, research plan and outreach roadmap are in the repository. Publication and recruitment are pending.
 - The small local perception experiment uses synthetic layouts. Its metrics do not establish real-device perception accuracy.
 
+## Dev.65 — 11 December 2026
+
+Daily rewards offer **Yerelde başlat**. Observed and eligible claims run before provider setup. Optional model support starts only when a local decision is unavailable. Orbit retains observed receipts and reports partial progress when later areas remain unresolved. Earned free or promotional diamonds can be collected. Diamond spending and real-money purchases are independently blocked by the action executor.
+
 ## Remaining acceptance work
 
 - P3/P4. Extend scope checks to additional apps, screens and roles. Compare native UI, OCR and a small local detector against the same consented test cases, including cases where Orbit should stop.
