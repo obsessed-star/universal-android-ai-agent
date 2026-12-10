@@ -55,4 +55,20 @@ class RewardPixelsTest {
             .put(JSONObject().put("id","claim").put("text","Hepsini Al").put("source","ocr").put("bounds",JSONArray(listOf(500,350,650,400)))))
         assertNull(LocalRewardActions().candidate("Günlük ödülleri topla",s))
     }
+    @Test fun blurredSlashRequiresMatchingFractionAlignmentAndAnAmberTaskIcon() {
+        val w=1000;val h=500;val pixels=IntArray(w*h)
+        fun row(id:String,label:String,left:Int,top:Int,right:Int)=JSONObject().put("id",id).put("source","ocr")
+            .put("text",label).put("bounds",JSONArray(listOf(left,top,right,top+15)))
+        val blurred=row("earned","212",918,100,938)
+        val bulk=row("collect","Hepsini Al",850,450,945)
+        val rows=JSONArray().put(blurred).put(row("second","1/5",918,200,938)).put(row("third","1/7",918,300,938)).put(bulk)
+        for (y in 440..473) for (x in 829..969) pixels[y*w+x]=0xfff4d044.toInt()
+        RewardPixels.annotate(w,h,pixels,rows)
+        assertFalse(blurred.has("rewardProgressCounter"))
+        for (y in 144..171) for (x in 913..943) pixels[y*w+x]=0xffef9921.toInt()
+        RewardPixels.annotate(w,h,pixels,rows)
+        assertEquals("2/2",blurred.getString("rewardProgressCounter"))
+        assertEquals("212",blurred.getString("text"))
+        assertFalse(blurred.has("claimed"))
+    }
 }

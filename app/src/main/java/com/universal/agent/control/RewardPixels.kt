@@ -2,6 +2,7 @@ package com.universal.agent.control
 
 import com.universal.agent.core.RewardMenuCatalog
 import com.universal.agent.core.RewardMailTabs
+import com.universal.agent.core.RewardTaskRows
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,10 +31,44 @@ object RewardPixels {
                 n.put("rewardTabTone",tone).put("rewardTabState",if(tone=="purple") "other" else "selected")
             }
         }
+        annotateEarnedFraction(width,height,pixels,nodes)
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
         for(n in RewardMenuCatalog.entries(screen)+RewardMailTabs.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
+        }
+    }
+    private fun annotateEarnedFraction(w:Int,h:Int,pixels:IntArray,nodes:JSONArray) {
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val bulkButton=rows.singleOrNull {fold(it.optString("text")) in bulk && it.optString("rewardButtonTone")=="gold"} ?: return
+        val bulkBounds=bulkButton.getJSONArray("bounds")
+        val counterLane=rows.filter {node->
+            val b=node.optJSONArray("bounds")
+            node.optString("source")=="ocr" && b!=null && b.optInt(0)>w*.88 &&
+                b.optInt(1)>h*.13 && b.optInt(3)<bulkBounds.optInt(1)-h*.1
+        }
+        val counters=counterLane.filter {it.optString("text").trim().matches(Regex("[0-9]+\\s*/\\s*[0-9]+"))}
+        if(counters.size<2) return
+        val blurredSlash=counterLane.singleOrNull {node->
+            val value=node.optString("text").trim()
+            value.length==3 && value[0] in '1'..'9' && value[0]==value[2] && value[1]=='1' &&
+                counters.count {kotlin.math.abs(it.getJSONArray("bounds").optInt(2)-node.getJSONArray("bounds").optInt(2))<w*.015}>=2
+        } ?: return
+        val b=blurredSlash.getJSONArray("bounds")
+        val center=(b.optInt(0)+b.optInt(2))/2
+        val y=(b.optInt(1)+b.optInt(3))/2
+        var samples=0; var amber=0
+        for(py in (y+h*.075).toInt() until minOf(h,(y+h*.135).toInt()) step 2) {
+            for(px in (center-w*.016).toInt() until minOf(w,(center+w*.016).toInt()) step 2) {
+                val p=pixels[py*w+px]
+                val r=p shr 16 and 255; val g=p shr 8 and 255; val blue=p and 255
+                samples++
+                if(r>=200 && g in 92..216 && blue<110 && r>g*1.12) amber++
+            }
+        }
+        if(samples>0 && amber>samples*.27) {
+            val digit=blurredSlash.optString("text").trim().first()
+            blurredSlash.put("rewardProgressCounter","$digit/$digit")
         }
     }
     fun tone(w:Int,h:Int,pixels:IntArray,b:JSONArray):String {

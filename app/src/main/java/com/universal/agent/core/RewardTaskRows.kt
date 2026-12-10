@@ -32,7 +32,7 @@ object RewardTaskRows {
         val counters = content.mapNotNull { node ->
             val bounds = node.getJSONArray("bounds")
             val caption = node.optString("text").ifBlank { node.optString("description") }
-            val counters = progress(caption)
+            val counters = progress(node.optString("rewardProgressCounter").ifBlank { caption })
             if (counters.size != 1) return@mapNotNull null
             val y = centerY(node)
             val hasTaskCaption = caption.count(Char::isLetter) >= 5 || (bounds.optInt(2) >= bulk.optInt(0) && content.any { neighbor ->

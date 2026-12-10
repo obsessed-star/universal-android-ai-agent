@@ -16,7 +16,8 @@ object RewardPanelLayout {
         val headers=nodes.filter {text(it) in drawerTabs && it.optJSONArray("bounds")!=null}
         val width=screen.optInt("width");val height=screen.optInt("height")
         if(width<=0 || height<=0) return null
-        if(headers.singleOrNull()?.optString("rewardTabTone")=="cyan" &&
+        if(headers.any {it.optString("rewardTabTone")=="cyan"} &&
+            headers.none {it.optString("rewardTabTone") in setOf("gold","purple")} &&
             RewardMenuCatalog.sidebarEntries(screen).size>=3) return null
         if(headers.isEmpty()) {
             // Some task drawers have no heading: require multiple separate right-side

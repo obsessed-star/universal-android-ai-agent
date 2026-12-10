@@ -152,8 +152,15 @@ object AgentController {
                         return@withTimeout
                     }
                     if(targetPackage!=null) {
-                        val launch = executor.execute("launch_app", JSONObject().put("package", targetPackage))
-                        check(launch.optBoolean("ok")) { launch.optString("error") }
+                        val resumedOpenGame=localRewardRun && service.agentInForeground() &&
+                            (context as? android.app.Activity)?.moveTaskToBack(true)==true && withTimeoutOrNull(700) {
+                                while(service.foregroundPackage()!=targetPackage) delay(70)
+                                true
+                            }==true
+                        if(!resumedOpenGame) {
+                            val launch = executor.execute("launch_app", JSONObject().put("package", targetPackage))
+                            check(launch.optBoolean("ok")) { launch.optString("error") }
+                        }
                         val entered=withTimeoutOrNull(15_000) {
                             while(service.foregroundPackage()!=targetPackage) delay(200)
                             true
