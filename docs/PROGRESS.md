@@ -1,0 +1,16 @@
+# Orbit V3 progress
+
+## 10 December 2026
+
+- P0. 413 JVM tests passed on the starting commit. The [audit](PROJECT_AUDIT.md) records the initial findings.
+- P1/P3. Supported Android Settings tasks run locally first. A system handler opens the requested page and Orbit verifies the foreground package and page evidence. Tasks using a model have a default limit of 48 provider requests.
+- P2/P8. [Session permissions](AGENT_PERMISSIONS.md) now govern action execution and can be selected from the home screen. The home screen starts the Display or Wi-Fi Settings workflow directly.
+- P6/P7. The [benchmark](BENCHMARK_RESULTS.md) records completed checks and outstanding device coverage.
+
+## Remaining acceptance work
+
+- P3/P4. Extend scope checks to additional apps, screens and roles. Compare native UI, OCR and a small local detector against the same consented test cases, including cases where Orbit should stop.
+- P5/P6. Collect consented, redacted examples with before/after evidence. Split by app and workflow. Compare deterministic replay and OCR against a small model before fine-tuning. Published detector metrics describe the authors’ implementation. [Research abstract](https://goldncloudpublications.com/index.php/irjaem/article/view/1378)
+- P7. RedMagic 11 Air and the MLBB reward workflow are blocked until the phone and test screen are available. Physical-device repetitions and the Android version, orientation, font scale, theme and multiwindow matrix remain open.
+- P9. Update installation examples after physical-device verification. Website and external publication remain pending.
+- P10. Interview 10–20 users about their last repeated Android workflow. Observe five users installing Orbit and trying a controlled workflow for one to two weeks. Measure independent setup, verified success, time saved, chosen permission mode and repeat usage. [Early user research](https://paulgraham.com/startupideas.html), [Manual pilots](https://paulgraham.com/ds.html), [Startup School](https://www.startupschool.org/)

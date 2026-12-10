@@ -37,6 +37,6 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
             wm.addView(layout, WindowManager.LayoutParams((340*density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = (32*density).toInt() })
             return withTimeout(45000) { answer.await() }
-        } finally { cancel() }
+        } finally { if (pending === answer) cancel() }
     }
 }

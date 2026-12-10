@@ -24,6 +24,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.agent.core.AgentState
+import com.universal.agent.core.AgentController
+import com.universal.agent.core.LocalTaskPlanner
+import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.launch
 
@@ -34,6 +37,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
     val status by AgentState.status.collectAsState()
     val history by AgentState.history.collectAsState()
     val goal by AgentState.lastCommand.collectAsState()
+    val accessMode by AgentController.accessMode.collectAsState()
+    var permissionsMenu by remember { mutableStateOf(false) }
+    var approveFullAccess by remember { mutableStateOf(false) }
     var command by rememberSaveable { mutableStateOf("") }
     var cloud by rememberSaveable { mutableStateOf(settings.taskUsesCloud) }
     var pendingCloudStart by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -72,14 +78,33 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
                 TextButton(onClick=onSettings) {Text("Ayarlar",color=Color(0xFFAAAAAA),fontSize=12.sp)}
             }
             HorizontalDivider(color=Color(0xFF292929),thickness=0.5.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { permissionsMenu = true }) {
+                        Text("${accessMode.label} ⌄", color = Color(0xFFDDDDDD))
+                    }
+                    DropdownMenu(expanded = permissionsMenu, onDismissRequest = { permissionsMenu = false }) {
+                        AgentAccessMode.entries.forEach { mode ->
+                            DropdownMenuItem(text = { Text(mode.label) }, onClick = {
+                                permissionsMenu = false
+                                if (mode == AgentAccessMode.FULL && accessMode != mode) approveFullAccess = true
+                                else AgentController.changeAccessMode(mode)
+                            })
+                        }
+                    }
+                }
+                if (accessMode != AgentAccessMode.DEFAULT || running) {
+                    TextButton(onClick = AgentController::endAccessSession) { Text("Oturumu bitir", color = Color(0xFFBBBBBB)) }
+                }
+            }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
                 if(goal.isBlank()) {
                     Spacer(Modifier.height(38.dp))
                     Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
                     Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
                     Spacer(Modifier.height(8.dp))
-                    listOf("Uygulamada bir görev", "Bir işi adım adım tamamla").forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable {command=""},shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                    listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit(false) { onStart(title, false) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
                             }
@@ -130,7 +155,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
                             .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
                                 if(running) onStop() else {
                                     val submittedCommand=command
-                                    val submittedCloud=cloud
+                                    val submittedCloud=cloud && LocalTaskPlanner.section(submittedCommand)==null
                                     submit(submittedCloud) {onStart(submittedCommand,submittedCloud)}
                                 }
                             }
@@ -145,6 +170,16 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean)->Unit,onCol
     }
     if(help) AlertDialog(onDismissRequest={help=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmetini sistem ayarlarında aç. Hizmet hatalı çalışıyorsa kapatıp yeniden aç.")},
         confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={help=false}){Text("Kapat")}})
+    if (approveFullAccess) AlertDialog(
+        onDismissRequest = { approveFullAccess = false },
+        title = { Text("Bu oturum için Full Access") },
+        text = { Text("Orbit, başlattığın görevin kapsamındaki olağan adımları tek tek sormadan uygulayabilir. Hassas işlemler ve görüntü aktarımı kendi izinlerine tabidir. İzni menüden iptal edebilir veya oturumu bitirebilirsin.") },
+        confirmButton = { TextButton(onClick = {
+            AgentController.changeAccessMode(AgentAccessMode.FULL)
+            approveFullAccess = false
+        }) { Text("Bu oturumda izin ver") } },
+        dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
+    )
     pendingCloudStart?.let {start ->
         AlertDialog(onDismissRequest={pendingCloudStart=null},title={Text("Görevi başlat")},
             text={Text("Komut ve ekrandan okunan metinler ${settings.providerLabel} servisine gider. Görüntü paylaşımı için uygulamadaki görüntü onayı geçerlidir. Görevi dilediğin an durdurabilirsin.")},

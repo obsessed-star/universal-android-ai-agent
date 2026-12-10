@@ -69,7 +69,7 @@ class AgentAccessibilityService : AccessibilityService() {
     private fun detach() {
         // A late callback from an older binding must not clear a newer connection.
         if(instance === this) {
-            AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
+            AgentController.endAccessSession(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
             instance = null; AgentState.connected.value = false
         }
         approval.cancel(); hideStop()

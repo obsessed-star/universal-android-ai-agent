@@ -2,6 +2,8 @@ package com.universal.agent.tools
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -15,17 +17,27 @@ import androidx.documentfile.provider.DocumentFile
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
+import com.universal.agent.core.RewardPanelDismissal
+import com.universal.agent.security.ActionAuthorization
+import com.universal.agent.security.AgentAccessMode
+import com.universal.agent.security.AgentActionPolicy
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.util.UUID
 
-class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null) {
+class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null,
+    private val sessionId: UUID? = null,
+    private val targetPackage: String? = null
+) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
     private var inspectionAnchor:com.universal.agent.control.InspectionAnchor?=null
@@ -33,7 +45,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     var recoveryCellGuides = false
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
         private set
-    private val gated = setOf("type_text", "create_document", "save_file", "open_file", "rename_file")
     private fun tree(): DocumentFile {
         check(settings.treeUri.isNotEmpty()) { "Önce uygulamada bir klasör seçin" }
         return DocumentFile.fromTreeUri(service, Uri.parse(settings.treeUri)) ?: error("Klasör izni geçersiz")
@@ -43,11 +54,61 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         return name
     }
     private fun launch(intent: Intent) { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    private fun authorization(): ActionAuthorization? = sessionId?.let {
+        AgentController.accessSession.current.value.also { granted ->
+            check(granted.sessionId == it) { "Oturum sona erdi" }
+        }
+    }
+
+    private suspend fun checkBoundary(granted: ActionAuthorization?, name: String, args: JSONObject) {
+        currentCoroutineContext().ensureActive()
+        check(service.unlocked()) { "Telefon kilitli" }
+        check(authorization() == granted) { "Erişim modu değişti; eylem yeniden değerlendirilmeli" }
+        if (targetPackage != null) {
+            when (name) {
+                "launch_app" -> check(args.getString("package") == targetPackage) { "Görev kapsamı dışında uygulama" }
+                "open_settings", "press_home", "open_file" -> error("Görev kapsamı dışına çıkılamaz")
+                else -> check(service.foregroundPackage() == targetPackage) { "Görev uygulaması artık ekranda değil" }
+            }
+        }
+    }
+
+    private fun JSONArray.joinLabels() = (0 until length()).joinToString(" → ") { getString(it) }
+
+    private fun screenAnchor(): String = if (service.agentInForeground()) service.packageName
+        else service.snapshot().toString()
+
+    private suspend fun approve(granted: ActionAuthorization?, name: String, args: JSONObject, summary: String) {
+        val before = screenAnchor()
+        val approved = service.approval.confirm(summary)
+        checkBoundary(granted, name, args)
+        if (!approved) throw CancellationException("Kullanıcı işlemi reddetti veya onay süresi doldu")
+        delay(250)
+        checkBoundary(granted, name, args)
+        check(screenAnchor() == before) { "Onay sırasında ekran değişti. Güncel eylem için yeniden onay gerekli." }
+    }
+
+    /** Only used after reward navigation identifies a specific non-claim backdrop point. */
+    internal suspend fun tapRewardBackdrop(x: Int, y: Int, observed: JSONObject): Boolean {
+        val granted = authorization()
+        val args = JSONObject().put("x", x).put("y", y)
+        checkBoundary(granted, "tap", args)
+        if (AgentActionPolicy.requiresApproval(granted?.mode, "tap")) {
+            approve(granted, "tap", args, "Ödül panelini kapatmak için gözlenen boş alana dokunulacak ($x, $y).")
+        }
+        val goal = rewardGoal ?: return false
+        val current = service.snapshot()
+        if (!RewardPanelDismissal.sameCandidate(goal, observed, current, RewardPanelDismissal.Point(x, y))) return false
+        if (com.universal.agent.security.CheckoutGuard.rejection("tap", current) != null) return false
+        return service.gesture(x.toFloat(), y.toFloat())
+    }
+
     suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
         val inspection=if(name=="inspect_target") inspectionAnchor.also {inspectionAnchor=null} else null
         try {
             ToolCatalog.validate(name, args)
-            check(service.unlocked()) { "Telefon kilitli" }
+            val granted = authorization()
+            checkBoundary(granted, name, args)
             if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element")) {
                 val current=service.snapshot()
                 com.universal.agent.security.CheckoutGuard.rejection(name,current)?.let {error(it)}
@@ -56,23 +117,28 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
                 com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))
             }
-            if (name in gated && !navigationSearch) {
-                val before = service.snapshot().toString()
+            if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
                 val summary = when (name) {
                     "tap" -> if(args.optString("id").isNotBlank()) {
-                        val node = service.resolve(args.getString("id"))
-                        "Dokunulacak öğe: " + (node.text ?: node.contentDescription ?: "Metinsiz düğme").toString().take(140) + "\nUygulama: " + node.packageName
+                        val target = com.universal.agent.control.UiElements.find(service.snapshot().getJSONArray("nodes"), args.getString("id"))
+                            ?: error("Güncel hedef bulunamadı")
+                        "Dokunulacak öğe: " + target.optString("text").ifBlank { target.optString("description").ifBlank { args.getString("id") } }.take(140) +
+                            "\nUygulama: " + service.foregroundPackage()
                     } else "Ekrana dokunulacak: x=${args.getInt("x")}, y=${args.getInt("y")}. Hedefi ekranda kontrol edin."
                     "long_press" -> "Ekrana uzun basılacak: x=${args.getInt("x")}, y=${args.getInt("y")}."
                     "swipe" -> "Ekran kaydırılacak: (${args.getInt("x")}, ${args.getInt("y")}) → (${args.getInt("endX")}, ${args.getInt("endY")})."
+                    "press_back" -> "Etkin ekrandan geri çıkılacak."
+                    "press_home" -> "Android ana ekranına dönülecek."
+                    "tap_sequence" -> "Aynı pencerede şu öğelere sırayla dokunulacak:\n${args.getJSONArray("ids").joinLabels()}"
+                    "launch_app" -> "Açılacak uygulama: ${args.getString("package")}"
+                    "open_settings" -> "Görev için Android Ayarlar ekranı açılacak: ${args.getString("section")}"
                     "type_text" -> "Metin alanına ${args.getString("text").length} karakter yazılacak.\nUygulama: ${service.resolve(args.getString("id")).packageName}\nYazılacak metnin tamamı:\n${args.getString("text")}"
                     "save_file", "create_document" -> "${args.getString("name")} oluşturulacak (${args.getString("text").length} karakter).\nBelgenin tamamı:\n${args.getString("text")}"
                     "rename_file" -> "${args.getString("name")} dosyasının adı ${args.getString("newName")} olarak değiştirilecek."
-                    else -> "${args.getString("name")} dosyası uygun uygulamada açılacak."
+                    "open_file" -> "${args.getString("name")} dosyası uygun uygulamada açılacak."
+                    else -> error("Onay açıklaması bulunamadı")
                 }
-                if (!service.approval.confirm(summary)) throw CancellationException("Kullanıcı işlemi reddetti")
-                delay(250)
-                check(service.snapshot().toString() == before) { "Onay sırasında ekran değişti. Yeni ekranı inceleyin ve yeniden onay alın." }
+                approve(granted, name, args, summary)
             }
             val result = JSONObject().put("ok", true)
             when(name) {
@@ -95,14 +161,23 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     var nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
                     val initialPackage=screen.getString("package");val initialWindow=screen.getInt("windowId")
-                    if(!taskImagesApproved) {
+                    val needsImageApproval = !taskImagesApproved || granted?.mode == AgentAccessMode.HUMAN
+                    if (needsImageApproval) {
                         if (!service.approval.confirm("Bu ekranın görüntüsü alınacak. Düzenlenebilir alanlar maskelenir; diğer kişisel içerikleri kontrol edin. Yapay zekâ görevinde ${settings.providerLabel} servisine, MCP oturumunda bağlı istemciye gönderilir.")) throw CancellationException("Görüntü reddedildi")
                         delay(300)
                     }
-                    screen=if(requestedFocus.isNotBlank() && !taskImagesApproved) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
+                    checkBoundary(granted, name, args)
+                    screen=if(requestedFocus.isNotBlank() && needsImageApproval) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
                     check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"Görüntü onayı sırasında uygulama/pencere değişti"}
                     check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Şifre alanı bulunan ekran görüntülenmez"}
+                    checkBoundary(granted, name, args)
                     val original = service.screenshot()
+                    try {
+                        checkBoundary(granted, name, args)
+                    } catch (e: Exception) {
+                        original.recycle()
+                        throw e
+                    }
                     if(original.width!=screen.getInt("width") || original.height!=screen.getInt("height")) {original.recycle();error("Ekran yönü değişti; görüntü gönderilmedi")}
                     val bitmap = original.copy(Bitmap.Config.ARGB_8888, true); original.recycle()
                     val after=service.snapshot()
@@ -220,6 +295,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     check(targets.none { it.optString("source")=="ocr" }) { "Görsel oyun menülerinde her dokunmadan sonra ekran yeniden okunmalı; tap kullanın" }
                     val receipts=JSONArray()
                     for(target in targets) {
+                        checkBoundary(granted, name, args)
                         val current=try { service.snapshot() } catch(e:CancellationException) { throw e } catch(e:Exception) {
                             result.put("sequenceStopped",e.message ?: "Ekran okunamadı; kalan dokunmalar yapılmadı")
                             break
@@ -252,8 +328,13 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                     // OEM Settings often reuses a task with a different SubSettings fragment.
                     // CLEAR_TOP alone can resume that old page instead of delivering this category.
-                    launch(Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                    result.put("requestedSection",args.getString("section")).put("verified", false)
+                    val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    val activity = service.packageManager.resolveActivity(
+                        intent, PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
+                    )?.activityInfo ?: error("Bu Android Ayarlar bölümü cihazda bulunamadı")
+                    launch(intent.setComponent(ComponentName(activity.packageName, activity.name)))
+                    result.put("requestedSection", args.getString("section"))
+                        .put("expectedPackage", activity.packageName).put("verified", false)
                 }
                 "list_installed_apps" -> {
                     val list = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)

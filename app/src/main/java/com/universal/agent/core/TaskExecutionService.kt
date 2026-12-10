@@ -29,5 +29,9 @@ class TaskExecutionService : Service() {
         if(!AgentState.running.value) stopSelfResult(startId)
         return START_NOT_STICKY
     }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        AgentController.endAccessSession()
+        super.onTaskRemoved(rootIntent)
+    }
     override fun onDestroy() { if(current===this) current=null;stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy() }
 }

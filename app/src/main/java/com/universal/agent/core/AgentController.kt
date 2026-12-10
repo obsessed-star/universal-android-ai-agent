@@ -13,6 +13,11 @@ import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.grok.AiProvider
 import com.universal.agent.grok.ProviderFactory
 import com.universal.agent.storage.SecureSettings
+import com.universal.agent.security.AgentAccessMode
+import com.universal.agent.security.AgentAccessSession
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import com.universal.agent.tools.AndroidToolExecutor
 import com.universal.agent.tools.ToolCatalog
 import kotlinx.coroutines.*
@@ -25,6 +30,23 @@ object AgentController {
     private var provider: AiProvider? = null
     private var generation = 0L
     private const val MLBB_PACKAGE = "com.mobile.legends"
+    internal val accessSession = AgentAccessSession()
+    val accessMode = accessSession.current.map { it.mode }.stateIn(scope, SharingStarted.Eagerly, AgentAccessMode.DEFAULT)
+
+    fun changeAccessMode(mode: AgentAccessMode) {
+        if (accessSession.changeMode(mode)) {
+            if (AgentState.running.value) {
+                AgentAccessibilityService.instance?.approval?.cancel()
+                AgentState.log("Yeni erişim modu: ${mode.label}")
+            }
+        }
+    }
+
+    fun endAccessSession() {
+        accessSession.end()
+        if (AgentState.running.value) stop()
+    }
+
     private val appSwitchTools = setOf("launch_app","open_settings","press_home","open_file")
 
 
@@ -44,22 +66,25 @@ object AgentController {
         preferTextObservation=!SecureSettings(context).automaticTaskImages)
 
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
-        requestLimit:Int=Int.MAX_VALUE,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
+        requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
         targetPackage:String?=null) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
         if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
         require(command.isNotBlank() && command.length <= 3000)
-        val localSection = if(cloud) null else LocalTaskPlanner.section(command)
+        val localSection = if (targetPackage == null) LocalTaskPlanner.section(command) else null
+        val usesCloud = cloud && localSection == null
         if(!cloud && localSection == null) { AgentState.log("Bu görev yerel denemede desteklenmiyor. Genel görevler için Groq ajanını seç. Yerel deneme yalnızca ayar ekranı açar."); return }
         val settings = SecureSettings(context)
-        if (cloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Seçilen sağlayıcı için veri aktarımı ve kota koşullarını önce onaylayın"); return }
+        if (usesCloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Seçilen sağlayıcı için veri aktarımı ve kota koşullarını önce onaylayın"); return }
         AgentState.running.value = true
         AgentState.lastCommand.value=command
         AgentState.debugSchemaFailure.value="{}"
         AgentState.debugTaskEvidence.value="{}"
         val taskGeneration = ++generation
+        val sessionId = accessSession.current.value.sessionId
+        val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
         service.showStop()
         job = scope.launch {
             val taskDuration=timeoutMillis.coerceIn(1,AgentLimits.TIMEOUT_MS)
@@ -67,11 +92,18 @@ object AgentController {
             try {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
-                    AgentState.log("Görev başlatıldı • ${if(cloud) settings.providerLabel else "Yerel kontrol"}")
+                    AgentState.log("Görev başlatıldı • ${if (usesCloud) settings.providerLabel else "Yerel kontrol"} • ${accessSession.current.value.mode.label}")
+                    val executor = AndroidToolExecutor(
+                        service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
+                        rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
+                    )
+                    if (localSection != null) {
+                        local(localSection, executor, service)
+                        return@withTimeout
+                    }
                     if(targetPackage!=null) {
-                        check(service.unlocked()) {"Telefon kilitli"}
-                        context.startActivity(context.packageManager.getLaunchIntentForPackage(targetPackage)
-                            ?: error("Mobile Legends telefonda bulunamadı"))
+                        val launch = executor.execute("launch_app", JSONObject().put("package", targetPackage))
+                        check(launch.optBoolean("ok")) { launch.optString("error") }
                         val entered=withTimeoutOrNull(15_000) {
                             while(service.foregroundPackage()!=targetPackage) delay(200)
                             true
@@ -81,11 +113,9 @@ object AgentController {
                         val activity=context as? android.app.Activity
                         if(activity != null) activity.moveTaskToBack(true) else service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
                     }
-                    val executor = AndroidToolExecutor(service,cloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),rewardGoal=command)
-                    if (!cloud) { local(localSection!!, executor, service); return@withTimeout }
                     var taskRequests=0
                     val grok = providerOverride ?: ProviderFactory.prepare(settings, beforeRequest = {
-                        check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                        check(taskRequests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                         taskRequests++
                         settings.requests += 1
                     })
@@ -151,10 +181,9 @@ object AgentController {
                                 if(point!=null) {
                                     // A dedicated local navigation gesture, not a model coordinate
                                     // proposal and not an inferred claim/receipt. No UI state is invented.
-                                    ensureActive();check(service.unlocked()) {"Telefon kilitli"}
-                                    localNavigation.markCatalogReturned(fresh,memory.rewardCoverage.context())
-                                    AgentState.log("Görev paneli dışındaki gözlenen boş alanla kapatılıyor • Groq isteği: 0")
-                                    val accepted=service.gesture(point.x.toFloat(),point.y.toFloat())
+                                    val accepted = executor.tapRewardBackdrop(point.x, point.y, fresh)
+                                    if (accepted) localNavigation.markCatalogReturned(fresh, memory.rewardCoverage.context())
+                                    AgentState.log("Görev paneli kapatma denemesi • API isteği: 0")
                                     kotlinx.coroutines.delay(300)
                                     val after=awaitTaskScreen(service)
                                     val closed=accepted && RewardPanelDismissal.verifiedClosed(fresh,after)
@@ -180,7 +209,7 @@ object AgentController {
                             }
                         }
                         if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen)) {
-                            check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                            check(taskRequests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                             val pendingVisual=com.universal.agent.grok.GroqImageBudget.pending(input)
                             val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                             val quotaWait=grok.readyWaitMillis(pendingVisual)
@@ -262,7 +291,7 @@ object AgentController {
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                                 .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
                         } else try {
-                            check(taskRequests < requestLimit) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                            check(taskRequests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
                             grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
                         }
                         catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
@@ -665,13 +694,21 @@ object AgentController {
     private suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService) {
         val result = executor.execute("open_settings", JSONObject().put("section", section))
         check(result.optBoolean("ok")) { result.optString("error") }
-        val screen=withTimeout(8000) {
-            var current=service.snapshot()
-            while(!current.getString("package").contains("settings",true)) {delay(200);current=service.snapshot()}
-            current
+        val expectedPackage = result.getString("expectedPackage")
+        val verified = withTimeoutOrNull(8_000) {
+            var matched = false
+            while (!matched) {
+                if (service.unlocked() && service.foregroundPackage() == expectedPackage) {
+                    // No readable tree is a normal intermediate state during activity transitions.
+                    val screen = runCatching { service.snapshot() }.getOrNull()
+                    matched = screen != null && LocalTaskPlanner.verify(section, expectedPackage, screen)
+                }
+                if (!matched) delay(200)
+            }
+            true
         }
-        check(screen.getString("package").contains("settings", true)) { "Ayarlar ekranının açıldığı doğrulanamadı" }
-        AgentState.log("Doğrulandı: ${LocalTaskPlanner.label(section)} ayarlar ekranı açık. Ayar değişikliği uygulanmadı.")
+        check(verified == true) { "${LocalTaskPlanner.label(section)} ayarlar ekranı doğrulanamadı" }
+        AgentState.log("Doğrulandı: ${LocalTaskPlanner.label(section)} ayarlar ekranı açık • API isteği: 0")
     }
     fun taskNotification(context: Context): Notification {
         val nm = context.getSystemService(NotificationManager::class.java)

@@ -1,5 +1,5 @@
 <resources>
-    <string name="service_description">Yalnızca başlattığınız görevlerde ekran öğelerini okur ve telefonu kontrol eder. Eylemler ekrandaki açık onayınızdan sonra yürütülür. Yapay zekâ görevlerinde ekran metni seçtiğiniz Groq veya xAI servisine gönderilir; görüntü aktarımı ayrıca etkinleştirilir. Şifre alanları okunmaz. İstediğiniz anda durdurabilir veya bu servisi kapatabilirsiniz.</string>
+    <string name="service_description">Başlattığınız görevlerde ekran öğelerini okur ve telefonu kontrol eder. Seçtiğiniz erişim modu eylem onaylarını belirler. Bulut görevlerinde ekran metni seçtiğiniz sağlayıcıya gider. Görüntü aktarımı ayrı izne tabidir. Şifre alanları okunmaz. İstediğiniz anda görevi durdurabilir veya servisi kapatabilirsiniz.</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>

@@ -35,6 +35,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
+    override fun onDestroy() {
+        if (isFinishing) AgentController.endAccessSession()
+        super.onDestroy()
+    }
+
     private lateinit var settings: SecureSettings
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
@@ -79,7 +84,7 @@ class MainActivity : ComponentActivity() {
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
                 0 -> Text("Android 11 ve üzeri. Root, Termux veya bilgisayar bağlantısı gerekmez. Yerel denemeyle ayarları açabilir; Grok ile daha genel görevler deneyebilirsin.")
-                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır. Her görüntüde onay verebilir veya ayarlardan başlattığın görev boyunca görüntü kullanımına izin verebilirsin. Dokunma ve kaydırma ek onay istemez. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ayrıca onaylanır. Her zaman durdurabilirsin.")
+                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır. Her görüntüde onay verebilir veya ayarlardan başlattığın görev boyunca görüntü kullanımına izin verebilirsin. Ana ekrandaki erişim modu, dokunma ve kaydırma gibi eylemlerin onay gereksinimini belirler. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ayrıca onaylanır. Her zaman durdurabilirsin.")
                 2 -> {
                     Text("Android ayarlarında Orbit servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik ayarlarını aç") }
@@ -148,7 +153,7 @@ class MainActivity : ComponentActivity() {
                         Button(onClick={
                             val ready = AgentAccessibilityService.instance != null
                             AgentState.connected.value = ready
-                            if(!ready) controlHelp=true else if(cloud) confirmCloud=true else AgentController.start(this@MainActivity, command, false)
+                            if(!ready) controlHelp=true else if(cloud && com.universal.agent.core.LocalTaskPlanner.section(command)==null) confirmCloud=true else AgentController.start(this@MainActivity, command, false)
                         }, enabled=!running && command.isNotBlank()) { Text("Görevi başlat") }
                         OutlinedButton(onClick={AgentController.stop(); LocalMcpServer.active?.stop()}, enabled=running || LocalMcpServer.active!=null) { Text("Durdur") }
                     }

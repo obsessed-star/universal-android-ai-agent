@@ -1,5 +1,7 @@
 # Orbit — Android AI Agent
 
+Orbit is an Android automation prototype for user-started workflows. The local Settings route uses the Android accessibility tree to verify the result and works without an API key. On Android 11 or later, enable Orbit in Android Accessibility settings and choose **Ekran ayarlarını aç** on the home screen. See [agent permissions](docs/AGENT_PERMISSIONS.md), [development progress](docs/PROGRESS.md), and [benchmarks](docs/BENCHMARK_RESULTS.md).
+
 ## 0.2.15-dev.49 — Gösterimlerden öğrenen ödül kararları (1 Kasım 2026)
 
 Elle doğrulanan 14 durum örneği artık ajanın karar akışında kullanılıyor. Güncel ekran için en fazla iki örnek yerel olarak seçilir; ek öğretim metni 2600 karakterle sınırlıdır. Etkinlik isimleri, eski hedef kimlikleri ve kayıtlı koordinatlar rota olarak kullanılmaz. Kırmızı noktaları sıfırlama istenmişse bilinen noktalar kaldığında doğrulanmış başarı engellenir. Farklı yazı boyutundaki tanıtımların arkasına basılmasına yol açan algılama eşiği düzeltildi.
