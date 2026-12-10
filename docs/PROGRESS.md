@@ -11,6 +11,18 @@
 
 - P3/P4. Extend scope checks to additional apps, screens and roles. Compare native UI, OCR and a small local detector against the same consented test cases, including cases where Orbit should stop.
 - P5/P6. Collect consented, redacted examples with before/after evidence. Split by app and workflow. Compare deterministic replay and OCR against a small model before fine-tuning. Published detector metrics describe the authors’ implementation. [Research abstract](https://goldncloudpublications.com/index.php/irjaem/article/view/1378)
-- P7. RedMagic 11 Air and the MLBB reward workflow are blocked until the phone and test screen are available. Physical-device repetitions and the Android version, orientation, font scale, theme and multiwindow matrix remain open.
+- P7. The RedMagic phone is now visible to ADB. The V3 release and MLBB reward collection still require a physical-device run. The Android version, orientation, font scale, theme and multiwindow matrix remains open.
 - P9. Update installation examples after physical-device verification. Website and external publication remain pending.
 - P10. Interview 10–20 users about their last repeated Android workflow. Observe five users installing Orbit and trying a controlled workflow for one to two weeks. Measure independent setup, verified success, time saved, chosen permission mode and repeat usage. [Early user research](https://paulgraham.com/startupideas.html), [Manual pilots](https://paulgraham.com/ds.html), [Startup School](https://www.startupschool.org/)
+
+## V3 prompt coverage
+
+| Prompt section | Coverage after the first V3 commit |
+| --- | --- |
+| §§4–6, baseline and Android architecture | Partial. The audit and six verified Settings routes are available. Model latency, API cost and failure-rate baselines are pending. The existing native tree, OCR and optional images remain in use. Generalized routing and browser DOM evaluation are pending. |
+| §§7–9, computer vision and routing | Partial. Known Settings requests use the deterministic route and model calls have a default request ceiling. The consented dataset, classifiers and detectors, model training/deployment, measured model comparison, routing between model tiers, cache comparison and task cost ceiling are pending. LLM fine-tuning requires evidence of a bottleneck. |
+| §10, workflow memory | Pending. Existing reward evidence records and fixed Settings routes cover specific purposes. General recording, versioned storage, state-based replay and import/export are unimplemented. |
+| §§11–13, safety and verification | Partial. The three runtime modes, expiring approvals and explicit Settings evidence are implemented. The reward action executor is scoped to the game package. Human review lacks proposal editing, alternatives and consented correction capture. General app/screen/element allowlists, broad sensitive-content masking, systematic prompt injection tests, a unified recovery taxonomy and structured result statuses remain pending. |
+| §§14–16, benchmark and testing | Partial. The original commit proved 10 consecutive runs on one emulator and tested approval and session behavior. See the [benchmark](BENCHMARK_RESULTS.md) for subsequent results. Real hardware, popup/failure scenarios and comparison with manual use, scripts, baseline and model tiers remain pending. |
+| §§17–18, logs and UX | Partial. The permission menu and existing activity history are usable. Per-run structured logs, user correction records, benchmark dashboards, optional dataset controls and unassisted onboarding validation are pending. |
+| §§19–24, product and documentation | Partial. The progress, permissions, audit and benchmark notes are available. The full English README, architecture and mentor material, alternatives assessment, Netlify site, interview and pilot materials, marketing and real user validation are pending. No external publication or outreach occurred. |

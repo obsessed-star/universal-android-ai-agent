@@ -44,14 +44,16 @@ class OrbitSessionWorkflowTest {
         instrumentation.runOnMainSync { AgentController.endAccessSession() }
     }
 
-    @Test fun displaySettingsIsVerifiedTenTimesWithoutModelRequests() {
+    @Test fun displaySettingsIsVerifiedTwentyTimesWithoutModelRequests() {
         val prefs = SecureSettings(context)
         val requests = prefs.requests
-        repeat(10) { index ->
-            if (index > 0) resetTask()
-            assertTrue(device.hasObject(By.text("Default Access ⌄")))
+        repeat(20) { index ->
+            assertTrue(device.wait(Until.hasObject(By.text("Default Access ⌄")), 5_000))
+            val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+            assertNotNull("Task input", input)
+            if (input.text != task) input.text = task
             val start = SystemClock.elapsedRealtime()
-            click(task)
+            click("Görevi başlat", description = true)
             verifyDisplay()
             println("Orbit display trial ${index + 1}: ${SystemClock.elapsedRealtime() - start} ms (test UI to verified state)")
             openOrbit()
