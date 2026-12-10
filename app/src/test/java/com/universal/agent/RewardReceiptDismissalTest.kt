@@ -47,4 +47,22 @@ class RewardReceiptDismissalTest {
         assertFalse(RewardReceiptDismissal.unchanged(before,screen("Alınan Ödüller","Elmas satın al","Tamam"),args))
         assertFalse(RewardReceiptDismissal.unchanged(before,screen("Alınan Ödüller","Cam Kılıç","İptal"),args))
     }
+    @Test fun mlbbOnaylaAcknowledgesAReceivedItemOnlyInItsReceiptLayout() {
+        val receipt=screen("Tebrikler! Bu Ödülü Kazandın", "Elit Kostüm Seçim Sandığı", "Onayla")
+            .put("package","com.mobile.legends").put("width",1000).put("height",500)
+        val nodes=receipt.getJSONArray("nodes")
+        nodes.getJSONObject(0).put("bounds",JSONArray(listOf(370,55,630,75)))
+        nodes.getJSONObject(1).put("bounds",JSONArray(listOf(425,240,575,260)))
+        nodes.getJSONObject(2).put("bounds",JSONArray(listOf(470,440,530,460)))
+        val args=RewardReceiptDismissal.candidate(receipt)!!
+        assertEquals("n2",args.getString("id"))
+        assertTrue(RewardReceiptDismissal.unchanged(receipt,JSONObject(receipt.toString()),args))
+        val purchase=JSONObject(receipt.toString())
+        purchase.getJSONArray("nodes").put(JSONObject().put("text","Satın alma onayı"))
+        assertNull(RewardReceiptDismissal.candidate(purchase))
+        val wrongApp=JSONObject(receipt.toString()).put("package","another.game")
+        assertNull(RewardReceiptDismissal.candidate(wrongApp))
+        nodes.getJSONObject(2).put("bounds",JSONArray(listOf(470,340,530,360)))
+        assertNull(RewardReceiptDismissal.candidate(receipt))
+    }
 }

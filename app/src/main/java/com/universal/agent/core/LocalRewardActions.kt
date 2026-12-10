@@ -10,7 +10,8 @@ class LocalRewardActions {
     private val promotionAttempts=mutableListOf<Pair<String,String>>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
-        if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen)) return null
+        if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen) ||
+            GameInterruptionDismissal.foregroundInvitation(screen)) return null
         RewardReceiptDismissal.candidate(screen)?.let {return it}
         PromotionDismissal.candidate(screen)?.let {target->
             val window=screen.optString("package")+"/"+screen.optInt("windowId")
@@ -28,7 +29,7 @@ class LocalRewardActions {
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val labels=nodes.map {label(it)}
-        if(labels.any {blocking.containsMatchIn(it)}) return null
+        if(labels.any {blocking.containsMatchIn(it) || it in setOf("davet", "invitation", "invite")}) return null
         // An explicit collect-all caption in a task panel authorizes ONE attempt,
         // not an enabled/claimed inference. The stable panel key prevents OCR jitter
         // from re-arming a disabled button; receipts/progress must still be observed.
@@ -88,6 +89,6 @@ class LocalRewardActions {
     companion object {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
         private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks)")
-        private val blocking=Regex("davet|invitation|invite|emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
+        private val blocking=Regex("emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
     }
 }

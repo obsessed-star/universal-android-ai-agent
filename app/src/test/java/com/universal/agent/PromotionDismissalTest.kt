@@ -34,6 +34,27 @@ class PromotionDismissalTest {
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","store"),page))
         assertNull(LocalRewardNavigation().candidate(goal,page,JSONObject()))
     }
+    @Test fun eventArtWithoutNowInGameCaptionUsesTheObservedLobbyAndCloseLayout() {
+        val nodes = rows()
+        nodes.remove(2)
+        nodes.getJSONObject(1).put("text", "Etkinliker")
+        nodes.put(row("headline", "Büyük etkinlik başlığı", 253, 373, 650, 420))
+        nodes.put(row("go", "GO", 745, 370, 809, 403))
+        nodes.put(row("OCR-close", "X", 812, 28, 829, 45))
+        assertTrue(PromotionDismissal.announcement(nodes, 1000, 500))
+        assertNotNull(FreeRewardGuard.rejection(goal, "tap", JSONObject().put("id", "go"), screen(nodes)))
+        nodes.put(row("shape.promotion-close", "X", 811, 27, 830, 46)
+            .put("source", "local-shape").put("shapeScore", .95))
+        assertEquals("shape.promotion-close", PromotionDismissal.candidate(screen(nodes))?.optString("id"))
+        nodes.remove(4)
+        assertEquals("shape.promotion-close", PromotionDismissal.candidate(screen(nodes))?.optString("id"))
+        nodes.remove(nodes.length() - 1)
+        assertTrue(PromotionDismissal.announcement(nodes, 1000, 500))
+        assertNull(PromotionDismissal.candidate(screen(nodes)))
+        nodes.remove(nodes.length() - 1)
+        assertFalse(PromotionDismissal.announcement(nodes, 1000, 500))
+        assertNull(PromotionDismissal.candidate(screen(nodes)))
+    }
     @Test fun successiveAnnouncementsEachGetOneLocalCloseWithoutRearmingTheSameHeadline() {
         val nodes=rows().put(row("headline","A completely new collection",250,280,720,330))
         PromotionClosePixels.annotate(1000,500,actualPixels(),nodes)
@@ -47,6 +68,17 @@ class PromotionDismissalTest {
         assertNotNull(local.candidate(goal,page))
         local.recordResult("tap",first,page,JSONObject().put("ok",true).put("accepted",true))
         assertNull(local.candidate(goal,page))
+    }
+    @Test fun centeredHeadingAndFollowCaptionIdentifyAnAnnouncementWhenOneLobbyLabelIsUnreadable() {
+        val nodes = rows()
+        nodes.getJSONObject(1).put("text", "Unreadable")
+        nodes.getJSONObject(2).put("text", "Large artwork title").put("bounds", JSONArray(listOf(300, 320, 710, 380)))
+        nodes.put(row("cta", "TAKİP", 768, 411, 830, 430))
+        assertFalse(PromotionDismissal.announcement(nodes, 1000, 500))
+        nodes.put(row("heading", "Watch the latest tournament!", 350, 25, 650, 45))
+        PromotionClosePixels.annotate(1000, 500, actualPixels(), nodes)
+        assertNotNull(LocalRewardActions().candidate(goal, screen(nodes)))
+        assertNotNull(FreeRewardGuard.rejection(goal, "tap", JSONObject().put("id", "cta"), screen(nodes)))
     }
     private val goal="MLBB günlük ödüllerini topla"
     private fun rows()=JSONArray().put(row("store","Mağaza",30,200,100,230))

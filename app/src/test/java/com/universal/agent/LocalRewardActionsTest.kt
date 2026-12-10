@@ -38,6 +38,19 @@ class LocalRewardActionsTest {
         assertNull(LocalRewardActions().candidate("Günlük ödülleri topla; Hepsini Al düğmesine basma.",s))
         assertEquals("row2",LocalRewardActions().candidate(goal,s)?.getString("id"))
     }
+    @Test fun alreadyEarnedLoginTaskCanBeCollectedNextToInstructionsAboutInviting() {
+        fun row(id:String,text:String,bounds:List<Int>)=JSONObject().put("id",id).put("text",text)
+            .put("source","ocr").put("bounds",JSONArray(bounds))
+        val rows=JSONArray().put(row("login","Oyuna giriş yap. (1/1)",listOf(580,200,720,225)))
+            .put(row("help","Başkalarına yardım et. (0/1)",listOf(580,390,790,420)))
+            .put(row("description","Daha iyi bir indirim için arkadaşlarını davet edebilirsin.",listOf(585,700,940,750)))
+            .put(row("bulk","Hepsini Al",listOf(835,860,937,905)).put("rewardButtonTone","gold"))
+        val page=JSONObject().put("package","com.mobile.legends").put("windowId",4)
+            .put("width",1000).put("height",1000).put("nodes",rows)
+        assertEquals("bulk",LocalRewardActions().candidate(goal,page)?.getString("id"))
+        rows.getJSONObject(2).put("text","Satın alma onayı")
+        assertNull(LocalRewardActions().candidate(goal,page))
+    }
 
     @Test fun actualHeaderlessTaskDrawerAllowsOneGoldBulkAttemptAndRequiresAnEarnedCounter() {
         val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())

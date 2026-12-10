@@ -10,6 +10,7 @@ object RewardReceiptDismissal {
     private val acknowledgements=setOf("tamam", "ok", "okay")
     private val useActions=setOf("kullan","şimdi kullan","use","use now")
     private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm",RegexOption.IGNORE_CASE)
+    private const val wonReward = "tebrikler! bu ödülü kazandın"
     private fun heading(value:String):Boolean {
         if(value in headings) return true
         val folded=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").replace('ı','i')
@@ -21,15 +22,29 @@ object RewardReceiptDismissal {
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
-        val labels=nodes.map {normalized(it.optString("text").ifBlank {it.optString("description")})}
-        if(labels.none {heading(it)} || labels.any {unsafe.containsMatchIn(it)}) return null
-        if(nodes.none {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
-                it !in acknowledgements && it !in useActions && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}) return null
-        val buttons=nodes.filter {normalized(it.optString("text").ifBlank {it.optString("description")}) in acknowledgements}
+        fun label(node: JSONObject) = normalized(node.optString("text").ifBlank { node.optString("description") })
+        if(nodes.none {heading(label(it))}) return null
+        val buttons=nodes.filter {label(it) in acknowledgements || label(it) == "onayla"}
         val button=buttons.singleOrNull() ?: return null
+        val items=nodes.filter {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
+            it !in acknowledgements && it !in useActions && it != "onayla" && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}
+        if(items.isEmpty() || nodes.any {it !== button && unsafe.containsMatchIn(label(it))}) return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(button.optString("id").isBlank() || !button.optBoolean("enabled",true)) return null
+        if(label(button) == "onayla") {
+            val width=screen.optInt("width"); val height=screen.optInt("height")
+            if(screen.optString("package")!="com.mobile.legends" || width<=0 || height<=0 ||
+                (bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
+                bounds.optInt(1)<height*.85 ||
+                com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
+            if(nodes.none { node -> label(node)==wonReward && node.optJSONArray("bounds")?.let {
+                it.optInt(0)>width*.2 && it.optInt(2)<width*.8 && it.optInt(1) in (height*.07).toInt()..(height*.24).toInt()
+            }==true }) return null
+            if(items.none { node -> node.optString("text").count(Char::isLetter)>=5 && node.optJSONArray("bounds")?.let {
+                it.optInt(0)>width*.2 && it.optInt(2)<width*.8 && it.optInt(1) in (height*.26).toInt()..(height*.78).toInt()
+            }==true }) return null
+        }
         return JSONObject().put("id",button.getString("id"))
     }
 

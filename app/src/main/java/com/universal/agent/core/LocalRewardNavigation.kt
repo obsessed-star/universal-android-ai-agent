@@ -47,8 +47,15 @@ class LocalRewardNavigation {
         val lists=coverage.optJSONArray("menuLists") ?: return null
         if((0 until lists.length()).any {lists.getJSONObject(it).optString("id")==group && lists.getJSONObject(it).optBoolean("endObserved")}) return null
         val areas=coverage.optJSONArray("areas") ?: return null
-        if(menu.any {n->(0 until areas.length()).map {areas.getJSONArray(it)}.singleOrNull {
-            fold(it.getString(1))==fold(catalogCaption(n))}?.optString(2).let {it==null || it=="pending"}}) return null
+        if(menu.any {n->
+            val pending=(0 until areas.length()).map {areas.getJSONArray(it)}.singleOrNull {
+                fold(it.getString(1))==fold(catalogCaption(n))}?.optString(2).let {it==null || it=="pending"}
+            pending && (!screen.optBoolean("rewardTextOnly") ||
+                (identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
+                    fold(catalogCaption(n))!=fold(coverage.optString("lastSelectedArea")) &&
+                    !n.optBoolean("excludedFromRewardScope") &&
+                    FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null))
+        }) return null
         val left=menu.minOf {it.getJSONArray("bounds").getInt(0)};val right=menu.maxOf {it.getJSONArray("bounds").getInt(2)}
         val h=screen.optInt("height");val top=menu.minOf {it.getJSONArray("bounds").getInt(1)}
         val bottom=menu.maxOf {it.getJSONArray("bounds").getInt(3)}
@@ -86,7 +93,11 @@ class LocalRewardNavigation {
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
         val caption=taskCaption(catalogCaption(node))
         val route=if(listOf("gorevler","tasks","quests","missions").any {oneOcrError(caption,it)}) "@tasks" else caption
-        val area=if(caption in rootMenus) "@root" else fold(coverage.optString("lastSelectedArea"))
+        val area=when {
+            caption in rootMenus -> "@root"
+            node.has("rewardCatalogArea") -> "@catalog"
+            else -> fold(coverage.optString("lastSelectedArea"))
+        }
         return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+area+"/"+route
     }
     private fun oneOcrError(a:String,b:String):Boolean {
@@ -133,6 +144,10 @@ class LocalRewardNavigation {
                 selected.isNotBlank() || RewardPanelLayout.bounds(screen)!=null)) {
             return JSONObject().put("id",routes.single().getString("id"))
         }
+        if(routes.size>1 && RewardPanelLayout.bounds(screen)!=null && screen.optBoolean("rewardTextOnly") &&
+            nodes.any {it.optString("rewardTabState")=="selected" && taskCaption(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}) {
+            routes.firstOrNull {it.optString("rewardTabState")=="other"}?.let {return JSONObject().put("id",it.getString("id"))}
+        }
         if(routes.size>1 && (menu.isNotEmpty() || RewardPanelLayout.bounds(screen)!=null)) return null
         if(RewardPanelLayout.bounds(screen)!=null) return null
         val areas=coverage.optJSONArray("areas") ?: JSONArray()
@@ -150,8 +165,9 @@ class LocalRewardNavigation {
         }
         val current=menu.firstOrNull {fold(catalogCaption(it))==fold(selected)}
         if(menu.isNotEmpty()) {
-            if(current!=null && status(selected)=="pending") return null
-            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
+            if(current!=null && status(selected)=="pending" && !screen.optBoolean("rewardTextOnly")) return null
+            val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->n!==current && !n.optBoolean("excludedFromRewardScope") &&
+                status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }

@@ -175,6 +175,14 @@ class LocalRewardNavigationTest {
             .put(JSONArray(listOf("example.game","Event 1 rewards","pending"))).put(JSONArray(listOf("example.game","Event 2 rewards","pending")))
         val coverage=JSONObject().put("lastSelectedArea","Anniversary special costume rewards").put("areas",areas)
         val router=LocalRewardNavigation();assertNull(router.candidate(goal,s,coverage))
+        s.put("rewardTextOnly",true)
+        val next=router.candidate(goal,s,coverage)!!
+        assertEquals("menu.1",next.getString("id"))
+        assertEquals("pending",areas.getJSONArray(0).getString(2))
+        nodes.getJSONObject(1).put("excludedFromRewardScope",true).put("attentionBadge",true)
+        assertEquals("menu.2",router.candidate(goal,s,coverage)!!.getString("id"))
+        nodes.getJSONObject(1).remove("excludedFromRewardScope")
+        s.remove("rewardTextOnly")
         areas.getJSONArray(0).put(2,"conditional")
         assertEquals("menu.1",router.candidate(goal,s,coverage)!!.getString("id"))
     }

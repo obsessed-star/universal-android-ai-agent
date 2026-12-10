@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 /** Close only a locally observed MLBB announcement, not its Go or dimmed background menus. */
 object PromotionDismissal {
+    private val promotionalActions=setOf("go", "git", "enter", "takip", "takip et", "follow", "learn more", "daha fazla")
     private val promotionalCaption=Regex(
         """\b(?:sinematik\s+tanitimi|resmi\s+fragman|canli\s+yayin\s+zamani|canli\s+yayini\s+program\s+listesi|cinematic\s+(?:trailer|teaser)|official\s+trailer|livestream\s+schedule)\b"""
     )
@@ -20,14 +21,43 @@ object PromotionDismissal {
     fun announcement(nodes:JSONArray,width:Int,height:Int):Boolean {
         val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
         if(width<=0 || height<=0 || rows.any {it.optBoolean("password") || it.optBoolean("editable")}) return false
-        val roots=setOf("mağaza","etkinlikler")
-        if(rows.count {n->n.optString("text").trim().lowercase(java.util.Locale.ROOT) in roots &&
-            n.optJSONArray("bounds")?.optInt(0, width)?.let {it<width*.2}==true}<2) return false
-        return rows.any {n->val b=n.optJSONArray("bounds")
+        val roots = listOf("Mağaza", "Etkinlikler")
+        val rootsSeen = roots.count { root -> rows.any { node ->
+            OcrCaptionIdentity.similar(node.optString("text"), root) &&
+                node.optJSONArray("bounds")?.optInt(0, width)?.let { it < width * .2 } == true
+        } }
+        if (rootsSeen == 0) return false
+        if (rootsSeen == roots.size && rows.any {n->val b=n.optJSONArray("bounds")
             isPromotionCaption(n.optString("text")) && b!=null &&
                 b.getInt(0)>width*.2 && b.getInt(2)<width*.9 &&
                 b.getInt(1)>height*.08 && b.getInt(3)-b.getInt(1)>height*.02
+        }) return true
+        // Full-bleed event art can omit "Now in game". The large title and
+        // low, isolated CTA identify the overlay over both lobby roots.
+        // OCR may miss an icon, so the close target still needs pixel evidence.
+        val richTitle = rows.any { node ->
+            val bounds = node.optJSONArray("bounds") ?: return@any false
+            bounds.optInt(0) > width * .2 && bounds.optInt(2) < width * .86 &&
+                bounds.optInt(1) in (height * .10).toInt()..(height * .79).toInt() &&
+                bounds.optInt(2) - bounds.optInt(0) >= width * .23 &&
+                bounds.optInt(3) - bounds.optInt(1) >= height * .055 &&
+                node.optString("text").count(Char::isLetter) >= 8
         }
+        val lowerAction = rows.any { node ->
+            val bounds = node.optJSONArray("bounds") ?: return@any false
+            node.optString("text").trim().lowercase(Locale.ROOT).replace("\u0307", "").trimEnd('!', '.') in promotionalActions &&
+                bounds.optInt(0) > width * .65 && bounds.optInt(1) > height * .64
+        }
+        // Some pop-ups obscure a lobby caption. Their separate centered
+        // heading above the artwork provides the missing structural cue.
+        val centeredHeader = rows.any { node ->
+            val bounds = node.optJSONArray("bounds") ?: return@any false
+            (bounds.optInt(0) + bounds.optInt(2)) / 2 in (width * .43).toInt()..(width * .57).toInt() &&
+                bounds.optInt(2) - bounds.optInt(0) >= width * .18 &&
+                bounds.optInt(3) < height * .12 &&
+                node.optString("text").count(Char::isLetter) >= 12
+        }
+        return richTitle && lowerAction && (rootsSeen == roots.size || centeredHeader)
     }
     fun headline(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: return ""

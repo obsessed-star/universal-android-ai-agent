@@ -86,7 +86,7 @@ object AgentController {
         start(
             context, "$goal Ücretsiz elmaslar dahil kazanılmış ödülleri al. Elmas harcama veya gerçek parayla satın alma.",
             cloud = cloudFallback, targetPackage = targetPackage, allowLocalRewards = true,
-            preferTextObservation = !SecureSettings(context).automaticTaskImages
+            preferTextObservation = !cloudFallback || !SecureSettings(context).automaticTaskImages
         )
     }
 
@@ -232,6 +232,7 @@ object AgentController {
                     var needsVisualRecovery=false
                     var navigationCorner:String?=null
                     val panelStabilityWaits=mutableMapOf<String,Int>()
+                    var consecutiveLocalMisses=0
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
@@ -293,6 +294,11 @@ object AgentController {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                                if (consecutiveLocalMisses < 3) {
+                                    consecutiveLocalMisses++
+                                    delay(300)
+                                    return@repeat
+                                }
                                 stopBeforeCloud(needsProvider)
                                 return@withTimeout
                             }
@@ -345,6 +351,7 @@ object AgentController {
                             item.optJSONObject("screenGeometry")?.has("cropWidth")==true && parts!=null &&
                                 (0 until parts.length()).any {parts.getJSONObject(it).optString("type")=="input_image"}
                         }
+                        consecutiveLocalMisses=0
                         val observedState=DeviceObservation.capture(service)
                         screen.put("ineffectiveTapIds",ineffective.blockedTapIds(screen,observedState))
                         FreeRewardGuard.annotate(command,screen)
@@ -364,6 +371,7 @@ object AgentController {
                         val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
                         val localScroll=if(localReward==null && localRoute==null && !catalogReturn) localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
+                        val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val declineInterruption=interruptions.declineCandidate(command,screen)
                         val choosingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
@@ -529,6 +537,9 @@ object AgentController {
                             currentScreen.put("rewardAreaIdentity",screen.optString("rewardAreaIdentity"))
                         }
                         rejectRestrictedScreen(executor,currentScreen,command)
+                        if(acknowledgeReceipt && !RewardReceiptDismissal.unchanged(screen,currentScreen,localReward!!)) {
+                            return@repeat
+                        }
                         if(cancelExit && ExitConfirmationDismissal.candidate(currentScreen)?.optString("id")!=args.optString("id")) {
                             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                                 .put("output","{\"ok\":false,\"error\":\"Exit confirmation changed or another overlay appeared; no Cancel action executed. Reobserve the foreground dialog.\"}"))
