@@ -26,6 +26,7 @@ class RewardCoverage {
     private var outerCatalogRequired=false
     private var outerCatalogObserved=false
     private val outerTabs=linkedMapOf<String,JSONObject>()
+    private val openedMailFolders=linkedSetOf<String>()
     fun needsOuterCatalog()=outerCatalogRequired && !outerCatalogObserved
     private fun tabKey(screen:JSONObject,x:Int,y:Int):String {
         val gx=x*50/screen.getInt("width");val gy=y*50/screen.getInt("height")
@@ -233,14 +234,16 @@ class RewardCoverage {
             n.put("rewardCatalogArea",areas[key(pkg,label)]?.getString("area") ?: label)
         }
         val emptyMailbox=RewardMailTabs.emptyMessage(screen)
-        val selectedMailbox=mailTabs.singleOrNull {it.optString("rewardTabState")=="selected" || it.optBoolean("selected")}
+        val selectedMailbox=mailTabs.singleOrNull(RewardMailTabs::isSelected)
         mailTabs.forEach { node ->
             val label=node.optString("text").ifBlank {node.optString("description")}
             add(pkg,label)
             val area=areas[key(pkg,label)]
             node.put("rewardCatalogArea",area?.optString("area") ?: label)
-            if(area!=null && emptyMailbox!=null && node===selectedMailbox) {
-                area.put("status","exhausted").put("observedEvidence",JSONArray().put(emptyMailbox))
+            if(area!=null && node===selectedMailbox) {
+                openedMailFolders.add(key(pkg,label))
+                lastSelectedArea=area.getString("area")
+                if(emptyMailbox!=null) area.put("status","exhausted").put("observedEvidence",JSONArray().put(emptyMailbox))
             }
         }
         // Root categories can have badges too, even outside an event sidebar.
@@ -372,6 +375,9 @@ class RewardCoverage {
         })).put("catalogAudited",catalogPackage.isNotBlank())
         .put("assessmentSource","model; observed labels only").put("overflow",overflow)
         .put("lastSelectedArea",lastSelectedArea).put("lastSelectedAreaIsCompletionProof",false)
+        .put("openedMailFolders",JSONArray(openedMailFolders.mapNotNull { id ->
+            areas[id]?.let { JSONArray(listOf(it.getString("package"),it.getString("area"))) }
+        }))
         .put("visuallyInspectedAreas",JSONArray(areas.filterKeys {it in inspectedOverviews}.values.map {it.getString("area")}))
         .put("outerCategoryCatalogRequired",outerCatalogRequired).put("outerCategoryCatalogObserved",outerCatalogObserved)
         .put("outerCategories",JSONArray(outerTabs.values.map {JSONObject(it.toString())}))

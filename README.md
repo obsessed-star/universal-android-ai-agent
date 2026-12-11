@@ -13,7 +13,7 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 Open Orbit, choose **Collect daily rewards**, then choose **Start locally** to check Mobile Legends. These labels are English translations of the controls in the Turkish interface. Orbit runs on the phone using on-device OCR and current screen visuals. The local reward path requires no cloud model or API key and makes no Groq requests. A connected computer is only needed for developer installation and diagnostics.
 
-- Orbit reads the currently displayed menus, tries each detected outer event category, checks task tabs and mailbox sections, and scrolls event lists to look for further entries. The behavior demonstrated in the training videos is expressed as screen recognition rules. Event routes and tap targets come from the live UI.
+- Orbit reads the currently displayed menus, tries each detected outer event category, checks task tabs and mailbox sections, and scrolls event lists to look for further entries. It recognizes a visibly selected mailbox folder without opening it again and records an empty-folder result only when the screen shows the empty message. The behavior demonstrated in the training videos is expressed as screen recognition rules. Event routes and tap targets come from the live UI.
 - On eligible task panels, Orbit prefers an enabled **Claim All** button. It skips a gray button, can read verified counter changes, and looks for newly available rewards after a claim. A red badge helps prioritize navigation. Eligibility comes from the current control and the surrounding screen.
 - Orbit can claim a clearly free daily shop offer and make a free reward draw when the current draw control shows a price of zero. It distinguishes free controls from neighboring paid options and records the resulting item receipt before dismissing it.
 - Spending diamonds, using real-money checkout, paid draws, and exchanges that consume other in-game resources are blocked. Receiving an explicitly free diamond reward is allowed. The reward flow also excludes joining matches, sending gifts or messages, and making uncertain item selections.
@@ -22,7 +22,7 @@ Open Orbit, choose **Collect daily rewards**, then choose **Start locally** to c
 
 On a physical Android phone, the local flow claimed the daily shop box containing the one-day **Light and Darkness** item, **6 Celestial Fragments** from a free draw, and **5 Magic Dust** from the Lucky Wheel. Other live receipts included **4 Season 42 Star Protection Card Fragments** and **3 Magic Dust** after an emblem fragment was converted by the game. The verified local runs made zero Groq requests, with no diamonds or real money spent.
 
-The latest `0.2.15-dev.67` coverage run visited all three observed outer event categories and discovered 48 menu records. The inbox was confirmed exhausted. The run reported partial success. Some individual event panels and mailbox sections still lack enough evidence to confirm complete coverage. Orbit reports individual verified claims separately from the overall result.
+The `0.2.15-dev.67` coverage run visited all three observed outer event categories, discovered 48 menu records, and reported partial success. In a follow-up `0.2.15-dev.68` run, Orbit recognized the open System mailbox, then verified that Inbox and Gifts were empty. That run confirmed no new claim and left System and some event panels unresolved. Orbit reports individual verified claims separately from the overall result.
 
 ## Permissions and providers
 

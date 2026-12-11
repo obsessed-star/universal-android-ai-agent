@@ -64,7 +64,14 @@ class LocalRewardNavigation {
         val areas=coverage.optJSONArray("areas") ?: return false
         val checked=(0 until areas.length()).map(areas::getJSONArray).filter {it.optString(2)=="exhausted"}
         return folders.isNotEmpty() && folders.all {folder ->
-            identity(folder,screen,coverage) in attempted || checked.any {it.optString(1)==catalogCaption(folder)}
+            wasOpenInMailbox(folder,screen,coverage) || identity(folder,screen,coverage) in attempted ||
+                checked.any {it.optString(0)==screen.optString("package") && it.optString(1)==catalogCaption(folder)}
+        }
+    }
+    private fun wasOpenInMailbox(folder:JSONObject,screen:JSONObject,coverage:JSONObject):Boolean {
+        val opened=coverage.optJSONArray("openedMailFolders") ?: return false
+        return (0 until opened.length()).map(opened::getJSONArray).any { row ->
+            row.optString(0)==screen.optString("package") && row.optString(1)==catalogCaption(folder)
         }
     }
     fun markLeftMailbox() { returnedFromMailbox=true }
@@ -247,7 +254,8 @@ class LocalRewardNavigation {
                 mailTabs.any {fold(catalogCaption(it))==fold(selected) && status(catalogCaption(it))=="pending"}) return null
             return mailTabs.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
                 val label=catalogCaption(node)
-                node.optBoolean("enabled",true) && !node.optBoolean("selected") && !node.optBoolean("checked") &&
+                node.optBoolean("enabled",true) && !RewardMailTabs.isSelected(node) && !node.optBoolean("checked") &&
+                    !wasOpenInMailbox(node,screen,coverage) &&
                     status(label)=="pending" && identity(node,screen,coverage) !in attempted && identity(node,screen,coverage) !in deferred &&
                     FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)==null
             }?.let {JSONObject().put("id",it.getString("id"))}

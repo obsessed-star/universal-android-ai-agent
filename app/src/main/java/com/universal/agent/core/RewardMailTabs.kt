@@ -12,6 +12,9 @@ object RewardMailTabs {
     private val emptyCaptions=setOf("şu anda hiçbir posta yok.","şu anda hiçbir posta yok",
         "şu anda hiç posta yok.","şu anda hiç posta yok","no mail at the moment.","there is no mail.")
 
+    fun isSelected(folder: JSONObject): Boolean =
+        folder.optString("rewardTabState") == "selected" || folder.optBoolean("selected")
+
     fun emptyMessage(screen:JSONObject):String? {
         if(entries(screen).isEmpty()) return null
         val nodes=screen.getJSONArray("nodes")
