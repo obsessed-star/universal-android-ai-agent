@@ -9,6 +9,20 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class RewardPixelsTest {
+    @Test fun aDarkAlignedTaskTabCanBeRecognizedDespiteAnOcrError() {
+        val w=1000;val h=500;val pixels=IntArray(w*h)
+        fun tab(id:String,label:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",label).put("source","ocr")
+            .put("bounds",JSONArray(listOf(x,y,x+120,y+20)))
+        val daily=tab("daily","Günlük Görevler",545,80)
+        val weekly=tab("weekly","Haftalıik Görevler",770,82)
+        val unrelated=tab("unrelated","Mücadele Görevleri",760,220)
+        for(y in 71..111) for(x in 520..690) pixels[y*w+x]=0xff03caef.toInt()
+        RewardPixels.annotate(w,h,pixels,JSONArray().put(daily).put(weekly).put(unrelated))
+        assertEquals("selected",daily.optString("rewardTabState"))
+        assertEquals("other",weekly.optString("rewardTabState"))
+        assertEquals("haftalik gorevler",weekly.optString("rewardTaskTab"))
+        assertFalse(unrelated.has("rewardTabState"))
+    }
     @Test fun detectsNearbyRedDotOnRightSideOfScreenWithoutFlaggingDistantTab() {
         val w=1000;val h=500
         val p=IntArray(w*h)

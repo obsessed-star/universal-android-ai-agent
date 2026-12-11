@@ -20,6 +20,14 @@ class ExitConfirmationDismissalTest {
         actions.markAttempt(page);assertNull(actions.candidate(goal,page))
         assertNotNull(ExitConfirmationDismissal.candidate(screen("Quit","Are you sure you want to quit?","Cancel","Quit")))
     }
+    @Test fun abbreviatedExitTitleStillBlocksTheLobbyBehindIt() {
+        val page=screen("Çık","Oyundan çıkmak istediğine emin misin?","İptal","Çık","Etkinlikler")
+        val goal="Günlük ödülleri topla"
+        assertEquals("row2",ExitConfirmationDismissal.candidate(page)?.getString("id"))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","row2"),page))
+        for(id in listOf("row3","row4"))
+            assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),page))
+    }
     @Test fun BackgroundCancelBehindReplyOrInvitationCannotBeSelected() {
         for(overlay in listOf("Ret Nedeni","Sıralı Maçına katılmaya davet edildin.","Gönder"))
             assertNull(ExitConfirmationDismissal.candidate(screen("Çıkış","Oyundan çıkmak istediğine emin misin?","İptal",overlay)))

@@ -19,6 +19,14 @@ object ExitConfirmationDismissal {
             } && labels.any {it in setOf("tamam","ok","continue")}
     }
 
+    fun exitPrompt(screen:JSONObject):Boolean {
+        val rows=screen.optJSONArray("nodes") ?: return false
+        val labels=(0 until rows.length()).map {label(rows.getJSONObject(it))}
+        return labels.any {it in setOf("çıkış","çık","cik","exit","quit")} &&
+            labels.any {Regex("oyundan [çc][ıi]kmak istedi[ğg]ine emin misin|are you sure.{0,30}(?:exit|quit)|(?:exit|quit).{0,30}are you sure")
+                .containsMatchIn(it)}
+    }
+
     fun candidate(screen:JSONObject):JSONObject? {
         val rows=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until rows.length()).map {rows.getJSONObject(it)}
@@ -28,8 +36,7 @@ object ExitConfirmationDismissal {
         // then a background control and must remain unavailable.
         if(labels.any {Regex("ret nedeni|decline reason|rejection reason|davet edildin|invited you|invitation|gönder|\\bsend\\b").containsMatchIn(it)}) return null
         val mobileData=mobileDataPrompt(screen)
-        if(!mobileData && (labels.none {it in setOf("çıkış","exit","quit")} ||
-            labels.none {Regex("oyundan çıkmak istediğine emin misin|are you sure.{0,30}(?:exit|quit)|(?:exit|quit).{0,30}are you sure").containsMatchIn(it)})) return null
+        if(!mobileData && !exitPrompt(screen)) return null
         val cancel=nodes.singleOrNull {label(it) in setOf("iptal","cancel") && it.optBoolean("enabled",true)} ?: return null
         if(cancel.optString("id").isBlank()) return null
         val bounds=cancel.optJSONArray("bounds") ?: return null

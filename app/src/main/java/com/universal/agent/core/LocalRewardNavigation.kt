@@ -131,7 +131,7 @@ class LocalRewardNavigation {
                 FreeRewardGuard.bulkClaimCaption(it.optString("text")) && it.optString("rewardButtonTone")=="gold"
             })) return true
         val gray=nodes.singleOrNull {it.optString("rewardButtonTone")=="gray" && FreeRewardGuard.bulkClaimCaption(it.optString("text"))}
-        val tabs=nodes.filter {fold(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}
+        val tabs=nodes.filter {routeCaption(it) in com.universal.agent.control.RewardPixels.taskTabs}
         if(gray!=null && tabs.isEmpty() && (coverage.optBoolean("currentAreaAlreadyAudited") ||
                 (screen.optBoolean("rewardTextOnly") && RewardTaskRows.inlineProgress(screen,gray).isNotEmpty()))) return true
         // Return once after visiting observed task tabs. This is navigation only:
@@ -143,8 +143,9 @@ class LocalRewardNavigation {
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
     private fun taskCaption(s:String)=fold(s).replace(Regex("^[a-z0-9]\\s+(?=(?:gorevler|tasks|quests|missions)$)"),"")
+    private fun routeCaption(node:JSONObject)=node.optString("rewardTaskTab").ifBlank {taskCaption(catalogCaption(node))}
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
-        val caption=taskCaption(catalogCaption(node))
+        val caption=routeCaption(node)
         val route=if(listOf("gorevler","tasks","quests","missions").any {oneOcrError(caption,it)}) "@tasks" else caption
         val area=when {
             caption in rootMenus -> "@root"
@@ -177,7 +178,7 @@ class LocalRewardNavigation {
         val edge=menu.maxOfOrNull {it.getJSONArray("bounds").getInt(2)}
         val selected=coverage.optString("lastSelectedArea")
         val routes=nodes.filter {n->
-            val text=taskCaption(n.optString("text"));val b=n.optJSONArray("bounds")
+            val text=routeCaption(n);val b=n.optJSONArray("bounds")
             val tasks=text in setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks") || text in com.universal.agent.control.RewardPixels.taskTabs ||
                 (menu.size>=3 && text.length>=5 && listOf("gorevler","tasks","quests","missions").any {oneOcrError(text,it)})
             val enter=text in setOf("git","go","enter") && selected.isNotBlank() &&
@@ -198,7 +199,7 @@ class LocalRewardNavigation {
             return JSONObject().put("id",routes.single().getString("id"))
         }
         if(routes.size>1 && RewardPanelLayout.bounds(screen)!=null && screen.optBoolean("rewardTextOnly") &&
-            nodes.any {it.optString("rewardTabState")=="selected" && taskCaption(it.optString("text")) in com.universal.agent.control.RewardPixels.taskTabs}) {
+            nodes.any {it.optString("rewardTabState")=="selected" && routeCaption(it) in com.universal.agent.control.RewardPixels.taskTabs}) {
             routes.firstOrNull {it.optString("rewardTabState")=="other"}?.let {return JSONObject().put("id",it.getString("id"))}
         }
         if(routes.size>1 && (menu.isNotEmpty() || RewardPanelLayout.bounds(screen)!=null)) return null

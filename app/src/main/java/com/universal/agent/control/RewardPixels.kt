@@ -3,6 +3,7 @@ package com.universal.agent.control
 import com.universal.agent.core.RewardMenuCatalog
 import com.universal.agent.core.RewardMailTabs
 import com.universal.agent.core.RewardTaskRows
+import com.universal.agent.core.OcrCaptionIdentity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,11 +32,35 @@ object RewardPixels {
                 n.put("rewardTabTone",tone).put("rewardTabState",if(tone=="purple") "other" else "selected")
             }
         }
+        annotatePairedTab(width,height,nodes)
         annotateEarnedFraction(width,height,pixels,nodes)
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
         for(n in RewardMenuCatalog.entries(screen)+RewardMailTabs.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
+        }
+    }
+    private fun annotatePairedTab(width:Int,height:Int,nodes:JSONArray) {
+        val headers=(0 until nodes.length()).map(nodes::getJSONObject).filter {row ->
+            val b=row.optJSONArray("bounds")
+            row.optString("source")=="ocr" && !row.optBoolean("focusedLocalText") && b!=null &&
+                b.optInt(0)>width*.50 && b.optInt(1)<height*.32 && b.optInt(3)>height*.07
+        }
+        val selected=headers.singleOrNull {it.optString("rewardTabState")=="selected"} ?: return
+        val selectedBounds=selected.getJSONArray("bounds")
+        val role=fold(selected.optString("text"))
+        val alternatives=headers.mapNotNull {row ->
+            if(row===selected || row.optString("rewardTabState")=="selected") return@mapNotNull null
+            val bounds=row.getJSONArray("bounds")
+            if(kotlin.math.abs(bounds.optInt(1)-selectedBounds.optInt(1))>height*.035 ||
+                (bounds.optInt(0)<selectedBounds.optInt(2) && selectedBounds.optInt(0)<bounds.optInt(2))) return@mapNotNull null
+            val label=fold(row.optString("text"))
+            val match=taskTabs.singleOrNull {it!=role && OcrCaptionIdentity.similar(label,it)} ?: return@mapNotNull null
+            row to match
+        }
+        alternatives.singleOrNull()?.let {(row,canonical)->
+            selected.put("rewardTaskTab",role)
+            row.put("rewardTaskTab",canonical).put("rewardTabState","other")
         }
     }
     private fun annotateEarnedFraction(w:Int,h:Int,pixels:IntArray,nodes:JSONArray) {

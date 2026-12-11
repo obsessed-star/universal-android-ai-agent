@@ -150,6 +150,7 @@ class RewardCoverage {
     fun observe(screen:JSONObject) {
         val nodes=screen.getJSONArray("nodes")
         if(GameInterruptionDismissal.foregroundInvitation(screen) || ExitConfirmationDismissal.mobileDataPrompt(screen) ||
+            ExitConfirmationDismissal.exitPrompt(screen) ||
             PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height")) ||
             RewardReceiptDismissal.candidate(screen)!=null) return
         pendingMenuEnd?.let { if(group(screen)!=it.first || !RewardMenuCatalog.sameViewport(it.second,screen)) pendingMenuEnd=null }
