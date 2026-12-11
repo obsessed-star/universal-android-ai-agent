@@ -52,7 +52,7 @@ object RewardMenuCatalog {
         val aligned=candidates.maxByOrNull {a->candidates.count {b->abs(a.getJSONArray("bounds").getInt(0)-b.getJSONArray("bounds").getInt(0))<w*.008}} ?: return emptyList()
         val left=aligned.getJSONArray("bounds").getInt(0)
         val column=candidates.filter {abs(it.getJSONArray("bounds").getInt(0)-left)<w*.008}.sortedBy {it.getJSONArray("bounds").getInt(1)}
-        if(column.size<3 || column.last().getJSONArray("bounds").getInt(1)-column.first().getJSONArray("bounds").getInt(1)<h*.3) return emptyList()
+        if(column.size<2) return emptyList()
         val single=rows.filter {n->
             val b=n.optJSONArray("bounds")
             n.optString("source")=="ocr" && !n.optBoolean("focusedLocalText") &&
@@ -64,8 +64,13 @@ object RewardMenuCatalog {
                     val q=other.getJSONArray("bounds");b.getInt(1)>=q.getInt(1)-h*.035 && b.getInt(3)<=q.getInt(3)+h*.035
                 }
         }
-        val entries=column+single
+        val entries=(column+single).sortedBy {it.getJSONArray("bounds").getInt(1)}
+        fun spansMenu(items:List<JSONObject>):Boolean =
+            items.last().getJSONArray("bounds").getInt(1)-items.first().getJSONArray("bounds").getInt(1)>=h*.3
+        val mixedMlbbSidebar=screen.optString("package")=="com.mobile.legends" && left in (w*.07).toInt()..(w*.20).toInt() &&
+            entries.size>=4 && spansMenu(entries)
+        if(!mixedMlbbSidebar && (column.size<3 || !spansMenu(column))) return emptyList()
         if(entries.count {!it.optBoolean("excludedFromRewardScope")}<2) return emptyList()
-        return entries.sortedBy {it.getJSONArray("bounds").getInt(1)}
+        return entries
     }
 }

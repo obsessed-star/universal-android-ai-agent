@@ -22,7 +22,7 @@ class LocalRewardNavigation {
         val candidate=(0 until rows.length()).map(rows::getJSONObject).firstOrNull {node ->
             val id=node.optString("id")
             node.optBoolean("rewardCategoryControl") && node.optString("source")=="local-shape" &&
-                id !in attemptedCategories && !node.optBoolean("excludedFromRewardScope") &&
+                id !in attemptedCategories && !node.optBoolean("rewardCategorySelected") && !node.optBoolean("excludedFromRewardScope") &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),screen)==null
         } ?: return null
         return JSONObject().put("id",candidate.getString("id"))
@@ -36,7 +36,7 @@ class LocalRewardNavigation {
         val nodes=screen.getJSONArray("nodes")
         val categories=(0 until nodes.length()).map(nodes::getJSONObject)
             .filter {it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"}
-        if(categories.size<2 || categories.any {it.optString("id") !in attemptedCategories}) return false
+        if(categories.size<2 || categories.any {it.optString("id") !in attemptedCategories && !it.optBoolean("rewardCategorySelected")}) return false
         val group=coverage.optString("currentMenuGroup")
         val menus=coverage.optJSONArray("menuLists") ?: return false
         return group.isNotBlank() && (0 until menus.length()).map(menus::getJSONObject)

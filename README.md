@@ -31,6 +31,8 @@ In `0.2.15-dev.70`, Orbit opened Adventure Point tasks and collected the earned 
 
 In `0.2.15-dev.71`, Orbit scrolled the Friend Token Bonus task list to its end and confirmed that **Claim All** was disabled. That evidence applies to the observed free task list. The local flow also received 6 more Celestial Fragments from a free draw. Orbit can now read the full-screen quantity receipt and dismiss it while blocking the repeat draw.
 
+In `0.2.15-dev.72`, Orbit continued through a scrolled event selector containing both single-line and multiline labels. The live run reached all three categories, discovered 54 menu records, and verified two event-list ends with zero Groq requests. OCR recorded two spellings of the same Friend Token Bonus entry. No new reward was confirmed during that run, and the full catalog remains unresolved.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.

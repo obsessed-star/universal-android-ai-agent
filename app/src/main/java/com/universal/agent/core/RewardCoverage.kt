@@ -76,10 +76,23 @@ class RewardCoverage {
         exploredFreeTaskLists.add(lastSelectedArea to header)
     }
     private fun group(screen:JSONObject):String? {
+        val pkg=screen.optString("package")
+        val prefix=pkg+"/"+screen.optInt("windowId")+"/"
+        if(outerCategory.isNotBlank() && RewardMenuCatalog.entries(screen).isNotEmpty()) {
+            val categoryGroup=menuLists.keys.singleOrNull {it.startsWith(prefix) && it.endsWith("/category:$outerCategory")}
+            if(categoryGroup!=null) {
+                val nodes=screen.getJSONArray("nodes")
+                val selected=(0 until nodes.length()).map(nodes::getJSONObject).singleOrNull {
+                    it.optBoolean("rewardCategoryControl") && it.optBoolean("rewardCategorySelected")
+                }
+                val b=selected?.optJSONArray("bounds")
+                if(b!=null && tabKey(screen,(b.optInt(0)+b.optInt(2))/2,(b.optInt(1)+b.optInt(3))/2)==outerCategory)
+                    return categoryGroup
+            }
+        }
         val base=RewardMenuCatalog.groupKey(screen) ?: return null
         val raw=if(outerCategory.isBlank()) base else "$base/category:$outerCategory"
         if(raw in menuLists) return raw
-        val prefix=screen.optString("package")+"/"+screen.optInt("windowId")+"/"
         if(previousMenuGroup.startsWith(prefix) && previousMenuGroup.substringAfter("/category:","")==outerCategory &&
             RewardMenuCatalog.entries(screen).count { entry ->
                 val label=entry.optString("text")
