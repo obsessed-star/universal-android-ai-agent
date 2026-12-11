@@ -1,22 +1,14 @@
 # Orbit: A screen-aware AI agent for Android
 
-Orbit is an early-stage AI agent designed to handle repetitive, multi-step tasks across Android apps. It reads the current screen, acts within the task you requested, and checks the result before continuing.
+Orbit is an early-stage Android AI agent built around typed requests. The goal is to let you find hard-to-find phone settings and control mobile apps by typing what you want done, without navigating the menus yourself.
 
-## First use case: one-tap daily reward collection
+## First use case: mobile game rewards
 
-Orbit is starting with players who want to spend their time playing, not repeating daily chores or navigating menus to claim rewards. The first workflow focuses on one specific step: collecting eligible, already-earned daily rewards at no cost from supported screens. Mobile Legends: Bang Bang is the initial test case; Genshin Impact is a target for future validation.
-
-The prototype does not play matches, complete gameplay objectives, or spend money or premium currency.
-
-## Why start here?
-
-Daily reward collection is repetitive and has a visible outcome. It gives us a concrete way to test whether Orbit can recognize the right screen, take the intended action, and verify the reward before expanding to other Android workflows.
+Orbit is designed to collect available event rewards and free daily rewards in mobile games. It focuses on rewards players are already eligible to claim, without spending money or premium currency. It does not play matches or complete gameplay objectives.
 
 ## Prototype status
 
-- **Mobile Legends: Bang Bang:** A limited live reward claim was observed. A complete unattended sweep has not been verified.
-- **Genshin Impact:** Planned for validation; support has not been verified.
-- **Other Android apps:** Part of the broader product direction, not supported as a general capability today.
+A limited reward claim was observed in a live test. Collecting all rewards automatically and working across multiple games have not yet been verified. Finding settings and handling tasks across Android apps is the broader goal, not a generally available capability today.
 
 ## Turkish engineering notes and release history
 
