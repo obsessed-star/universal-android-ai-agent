@@ -50,17 +50,41 @@ object RewardTaskRows {
 
     private fun centerY(node: JSONObject): Int = node.getJSONArray("bounds").let { (it.optInt(1) + it.optInt(3)) / 2 }
 
+    private fun boundedRows(screen:JSONObject):List<JSONObject> {
+        val nodes=screen.optJSONArray("nodes") ?: return emptyList()
+        return (0 until nodes.length()).mapNotNull(nodes::optJSONObject)
+            .filter {it.optJSONArray("bounds")?.length()==4 && !it.optBoolean("editable") && !it.optBoolean("password")}
+    }
+
+    private data class MilestoneStrip(val anchor:JSONObject,val count:Int,val tiers:List<Int>)
+    private fun milestoneStrip(screen:JSONObject,bulk:JSONObject,rows:List<JSONObject>):MilestoneStrip? {
+        val width=screen.optInt("width"); val height=screen.optInt("height")
+        val bulkLeft=bulk.optJSONArray("bounds")?.optInt(0) ?: return null
+        val counters=rows.mapNotNull {node->
+            val bounds=node.getJSONArray("bounds")
+            if(bounds.optInt(0)<width*.13 || bounds.optInt(2)>width*.64 || bounds.optInt(1)<height*.80) return@mapNotNull null
+            val count=milestoneProgress.matchEntire(node.optString("text").trim())?.groupValues?.get(1)?.toInt() ?: return@mapNotNull null
+            node to count
+        }
+        val (anchor,count)=counters.singleOrNull() ?: return null
+        val tiers=rows.filter {node ->
+            val b=node.getJSONArray("bounds")
+            b.optInt(0)>anchor.getJSONArray("bounds").optInt(2) && b.optInt(2)<bulkLeft &&
+                kotlin.math.abs(centerY(node)-centerY(anchor))<=height*.035
+        }.sortedBy {it.getJSONArray("bounds").optInt(0)}.mapNotNull {it.optString("text").trim().toIntOrNull()}
+        if(tiers.size<3 || !tiers.zipWithNext().all {(a,b)->b>a}) return null
+        return MilestoneStrip(anchor,count,tiers)
+    }
+
+    fun hasMilestoneStrip(screen:JSONObject,bulk:JSONObject):Boolean =
+        milestoneStrip(screen,bulk,boundedRows(screen))!=null
+
     /** Some task rewards add an earned use to a visible named balance instead of showing a receipt. */
     fun earnedUseIncreased(before: JSONObject, after: JSONObject, bulk: JSONObject): Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId") ||
             bulk.optString("rewardButtonTone")!="gold" || inlineProgress(before,bulk).none {it.complete}) return false
         val width=before.optInt("width"); val height=before.optInt("height")
         if(width<=0 || height<=0 || width!=after.optInt("width") || height!=after.optInt("height")) return false
-        fun rows(screen: JSONObject): List<JSONObject> {
-            val nodes=screen.optJSONArray("nodes") ?: return emptyList()
-            return (0 until nodes.length()).mapNotNull(nodes::optJSONObject)
-                .filter {it.optJSONArray("bounds")?.length()==4 && !it.optBoolean("editable") && !it.optBoolean("password")}
-        }
         fun samePosition(a:JSONObject,b:JSONObject):Boolean {
             val x=a.getJSONArray("bounds");val y=b.getJSONArray("bounds")
             return kotlin.math.abs(x.optInt(0)-y.optInt(0))<=width*.025 &&
@@ -71,10 +95,10 @@ object RewardTaskRows {
                 .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
             return remaining.matchEntire(text)
         }
-        val current=rows(after)
+        val current=boundedRows(after)
         if(current.count {FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
                 it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk)}!=1) return false
-        val previous=rows(before)
+        val previous=boundedRows(before)
         val matchingUseCounts=previous.count { node ->
             val prior=namedCount(node) ?: return@count false
             val fresh=current.filter {samePosition(node,it)}.mapNotNull(::namedCount)
@@ -84,21 +108,8 @@ object RewardTaskRows {
         if(matchingUseCounts==1) return true
         if(matchingUseCounts!=0) return false
         // A milestone strip identifies its progress counter by unchanged, ordered tiers to its right.
-        val bulkLeft=bulk.getJSONArray("bounds").optInt(0)
-        fun counter(node:JSONObject):Int? {
-            val bounds=node.getJSONArray("bounds")
-            if(bounds.optInt(0)<width*.13 || bounds.optInt(2)>width*.64 || bounds.optInt(1)<height*.80) return null
-            return milestoneProgress.matchEntire(node.optString("text").trim())?.groupValues?.get(1)?.toInt()
-        }
-        val oldCount=previous.singleOrNull {counter(it)!=null} ?: return false
-        val newCount=current.singleOrNull {counter(it)!=null && samePosition(it,oldCount)} ?: return false
-        if(counter(newCount)!!<=counter(oldCount)!!) return false
-        fun tiers(nodes:List<JSONObject>, anchor:JSONObject):List<Int> = nodes.filter {node ->
-            val b=node.getJSONArray("bounds")
-            b.optInt(0)>anchor.getJSONArray("bounds").optInt(2) && b.optInt(2)<bulkLeft &&
-                kotlin.math.abs(centerY(node)-centerY(anchor))<=height*.035
-        }.sortedBy {it.getJSONArray("bounds").optInt(0)}.mapNotNull {it.optString("text").trim().toIntOrNull()}
-        val oldTiers=tiers(previous,oldCount)
-        return oldTiers.size>=3 && oldTiers.zipWithNext().all {(a,b)->b>a} && oldTiers==tiers(current,newCount)
+        val oldStrip=milestoneStrip(before,bulk,previous) ?: return false
+        val newStrip=milestoneStrip(after,bulk,current) ?: return false
+        return samePosition(oldStrip.anchor,newStrip.anchor) && newStrip.count>oldStrip.count && oldStrip.tiers==newStrip.tiers
     }
 }

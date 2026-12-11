@@ -26,6 +26,13 @@ class LocalRewardActions {
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         if(TaskMemory.bulkRewardExcluded(goal)) return null
+        if(RewardMailTabs.entries(screen).isNotEmpty()) {
+            val mailButton=RewardMailTabs.collectButton(screen) ?: return null
+            val id=mailButton.optString("id")
+            if(id.isBlank()) return null
+            val target=JSONObject().put("id",id)
+            return target.takeIf {FreeRewardGuard.rejection(goal,"tap",target,screen)==null}
+        }
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null

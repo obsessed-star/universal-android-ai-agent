@@ -211,10 +211,16 @@ class RewardCoverage {
             add(pkg,label)
             n.put("rewardCatalogArea",areas[key(pkg,label)]?.getString("area") ?: label)
         }
+        val emptyMailbox=RewardMailTabs.emptyMessage(screen)
+        val selectedMailbox=mailTabs.singleOrNull {it.optString("rewardTabState")=="selected" || it.optBoolean("selected")}
         mailTabs.forEach { node ->
             val label=node.optString("text").ifBlank {node.optString("description")}
             add(pkg,label)
-            node.put("rewardCatalogArea",areas[key(pkg,label)]?.optString("area") ?: label)
+            val area=areas[key(pkg,label)]
+            node.put("rewardCatalogArea",area?.optString("area") ?: label)
+            if(area!=null && emptyMailbox!=null && node===selectedMailbox) {
+                area.put("status","exhausted").put("observedEvidence",JSONArray().put(emptyMailbox))
+            }
         }
         // Root categories can have badges too, even outside an event sidebar.
         for(i in 0 until nodes.length()) {

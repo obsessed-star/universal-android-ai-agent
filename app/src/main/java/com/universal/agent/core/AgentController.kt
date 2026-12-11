@@ -298,7 +298,7 @@ object AgentController {
                                 return@repeat
                             }
                         }
-                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
+                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context()) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
@@ -381,7 +381,9 @@ object AgentController {
                             localNavigation.outerCandidate(command,screen) else null
                         val exploreOtherRoots=localReward==null && localRoute==null && localScroll==null && localCategory==null && !catalogReturn
                         val shopReturn=exploreOtherRoots && localNavigation.canLeaveShop(command,screen)
+                        val mailboxReturn=exploreOtherRoots && localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context())
                         val lobbyReturn=exploreOtherRoots && localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context())
+                        val returnToLobby=lobbyReturn || shopReturn || mailboxReturn
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
@@ -391,20 +393,20 @@ object AgentController {
                         val sendingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReplyAuthorized(command) && GameInterruptionDismissal.sendReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
                         val closingReply=declineInterruption!=null && GameInterruptionDismissal.replyCloseTarget(screen)?.optString("id")==declineInterruption.optString("id")
                         val dismissInterruption=declineInterruption==null && interruptions.candidate(command,screen)
-                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || localCategory!=null || lobbyReturn || shopReturn || catalogReturn || dismissInterruption || declineInterruption!=null) {
+                        val response = if(localReward!=null || localRoute!=null || localScroll!=null || localCategory!=null || returnToLobby || catalogReturn || dismissInterruption || declineInterruption!=null) {
                             consecutiveLocalMisses=0
                             if(dismissInterruption) interruptions.markAttempt(screen) else if(resolvedReturn) localNavigation.markResolvedAreaReturned(screen,memory.rewardCoverage.context()) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
-                            val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn || lobbyReturn || shopReturn) JSONObject() else localReward ?: localRoute ?: localCategory ?: localScroll!!
+                            val localArgs=declineInterruption ?: if(dismissInterruption || catalogReturn || returnToLobby) JSONObject() else localReward ?: localRoute ?: localCategory ?: localScroll!!
                             localArgs.put("task_step",if(choosingReason) "İzin verilen çıkmak üzereyim ret nedenini işaretle" else if(closingReply) "Ret nedeni penceresini gözlenen X ile kapat" else if(declineInterruption!=null) "Güncel maç davetini Reddet ile geri çevir" else if(dismissInterruption) "Ret nedeni ekranından mesaj göndermeden geri çık" else if(resolvedReturn) "Denetlenen etkinlikten ana etkinlik listesine bir kez dön" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
                                 memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
                                     ?: JSONArray().put(if(singleReward) "Yalnız istenen ödülü doğrula" else "Diğer ödül bölümlerini keşfet ve doğrula"))
                             if(sendingReason) localArgs.put("task_step","İzin verilen çıkmak üzereyim hazır yanıtını gönder")
                             if(closePromotion) localArgs.put("task_step","Tanıtımı gözlenen X ile kapat")
                             if(localCategory!=null) localArgs.put("task_step","Gözlenen dış etkinlik kategorisini aç")
-                            if(lobbyReturn || shopReturn) localArgs.put("task_step","Diğer ödül menülerini kontrol etmek için lobiye dön")
+                            if(returnToLobby) localArgs.put("task_step","Diğer ödül menülerini kontrol etmek için lobiye dön")
                             AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localCategory!=null) "Gözlenen dış etkinlik kategorisi yerel açılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
-                                .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || lobbyReturn || shopReturn) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
+                                .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || returnToLobby) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
                         } else {
                             val grok = providerForDecision()
                             if (grok == null) {
@@ -567,6 +569,10 @@ object AgentController {
                             if(!localNavigation.shopView(currentScreen)) return@repeat
                             localNavigation.markLeftShop()
                         }
+                        if(mailboxReturn) {
+                            if(RewardMailTabs.entries(currentScreen).isEmpty()) return@repeat
+                            localNavigation.markLeftMailbox()
+                        }
                         if(claimShopReward && !localRewards.isFreeShopClaim(command,currentScreen,args)) return@repeat
                         if(localCategory!=null && !ScreenConsistency.canExecute("tap",screen,currentScreen,localCategory)) {
                             localNavigation.markOuterAttempt(localCategory)
@@ -637,6 +643,7 @@ object AgentController {
                                 // This target remains blocked; other independently checked routes
                                 // may proceed. Session-wide request, step and time limits still apply.
                                 if(visualTarget==null && name=="tap") localNavigation.defer(args,currentScreen,memory.rewardCoverage.context())
+                                if(localScroll!=null && name=="swipe") localNavigation.deferSwipe(args,memory.rewardCoverage.context())
                             } else {
                                 check(replans++ < 2) { "Ödül işlemi art arda engellendi; görev tamamlanmadı. Son engel: $trace" }
                             }

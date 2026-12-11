@@ -10,19 +10,19 @@ object RewardPanelLayout {
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}.filterNot {it.optBoolean("focusedLocalText") || it.optBoolean("password") || it.optBoolean("editable")}
         fun text(n:JSONObject)=java.text.Normalizer.normalize(n.optString("text").lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"),"").replace('ı','i').trim()
-        if(nodes.none {text(it) in setOf("hepsini al","hepsini ai","tumunu al","claim all","collect all")}) return null
+        val bulkNode=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(text(it))} ?: return null
         // Login/match tabs can be an inline event pane; they do not establish a modal drawer.
         val drawerTabs=com.universal.agent.control.RewardPixels.taskTabs-setOf("giris gorevleri","mac gorevleri","login tasks","match tasks")
         val headers=nodes.filter {text(it) in drawerTabs && it.optJSONArray("bounds")!=null}
         val width=screen.optInt("width");val height=screen.optInt("height")
         if(width<=0 || height<=0) return null
-        if(headers.any {it.optString("rewardTabTone")=="cyan"} &&
-            headers.none {it.optString("rewardTabTone") in setOf("gold","purple")} &&
+        val cyanInline=headers.any {it.optString("rewardTabTone")=="cyan"} &&
+            headers.none {it.optString("rewardTabTone") in setOf("gold","purple")}
+        if(headers.isNotEmpty() && (cyanInline || RewardTaskRows.hasMilestoneStrip(screen,bulkNode)) &&
             RewardMenuCatalog.sidebarEntries(screen).size>=3) return null
         if(headers.isEmpty()) {
             // Some task drawers have no heading: require multiple separate right-side
             // requirement counters AND a lower-right bulk control. Counters are never claims.
-            val bulkNode=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(text(it))} ?: return null
             val bulk=bulkNode.optJSONArray("bounds") ?: return null
             if(bulk.getInt(0)<width*.65 || bulk.getInt(1)<height*.75) return null
             val counters=nodes.filter {n->val b=n.optJSONArray("bounds")

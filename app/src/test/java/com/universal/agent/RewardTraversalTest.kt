@@ -83,6 +83,10 @@ class RewardTraversalTest {
         assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit(area,"catalog"),s)}
         val router=LocalRewardNavigation();val swipe=router.scrollCandidate(goal,s,ledger.context())!!
         assertTrue(swipe.getInt("x")<s.getInt("width")*.32)
+        router.deferSwipe(swipe,ledger.context())
+        val alternative=router.scrollCandidate(goal,s,ledger.context())!!
+        assertNotEquals(swipe.toString(),alternative.toString())
+        assertNull(FreeRewardGuard.rejection(goal,"swipe",alternative,s))
         val wrong=JSONObject(swipe.toString()).put("x",2200).put("endX",2200)
         ledger.recordMenuScroll(wrong,s,s)
         assertFalse(ledger.context().getJSONArray("menuLists").getJSONObject(0).getBoolean("endObserved"))

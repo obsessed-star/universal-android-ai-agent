@@ -1,6 +1,7 @@
 package com.universal.agent
 
 import com.universal.agent.control.RewardPixels
+import com.universal.agent.control.RewardMailboxPixels
 import com.universal.agent.core.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,6 +10,19 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class RewardPixelsTest {
+    @Test fun onlyEnvelopeStrokesInAnObservedLobbyExposeTheMailboxRoute() {
+        val w=1000;val h=500;val pixels=IntArray(w*h)
+        fun row(label:String,y:Int)=JSONObject().put("text",label)
+            .put("bounds",JSONArray(listOf(42,y,128,y+14)))
+        val lobby=JSONArray().put(row("Mağaza",195)).put(row("Etkinlikler",254))
+        for(y in 22..39) for(x in 835..857) pixels[y*w+x]=0xffa0d4ec.toInt()
+        for(y in 30..31) for(x in 839..854) pixels[y*w+x]=0
+        RewardMailboxPixels.annotate(w,h,pixels,lobby)
+        assertEquals("shape.reward-mailbox",lobby.getJSONObject(2).optString("id"))
+        val other=JSONArray().put(row("Mağaza",195))
+        RewardMailboxPixels.annotate(w,h,pixels,other)
+        assertEquals(1,other.length())
+    }
     @Test fun aDarkAlignedTaskTabCanBeRecognizedDespiteAnOcrError() {
         val w=1000;val h=500;val pixels=IntArray(w*h)
         fun tab(id:String,label:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",label).put("source","ocr")
@@ -22,6 +36,17 @@ class RewardPixelsTest {
         assertEquals("other",weekly.optString("rewardTabState"))
         assertEquals("haftalik gorevler",weekly.optString("rewardTaskTab"))
         assertFalse(unrelated.has("rewardTabState"))
+    }
+    @Test fun mailboxHighlightMarksOnlyTheObservedFolder() {
+        val w=1000;val h=500;val pixels=IntArray(w*h) {0xff364d74.toInt()}
+        fun row(label:String,y:Int)=JSONObject().put("id",label).put("text",label).put("source","ocr")
+            .put("bounds",JSONArray(listOf(65,y,170,y+18)))
+        val system=row("Sistem",125)
+        val gifts=row("Hediyeler",320)
+        for(y in 115..152) for(x in 40..192) pixels[y*w+x]=0xff73c6f0.toInt()
+        RewardPixels.annotate(w,h,pixels,JSONArray().put(row("POSTA",14)).put(system).put(gifts))
+        assertEquals("selected", system.optString("rewardTabState"))
+        assertFalse(gifts.has("rewardTabState"))
     }
     @Test fun detectsNearbyRedDotOnRightSideOfScreenWithoutFlaggingDistantTab() {
         val w=1000;val h=500

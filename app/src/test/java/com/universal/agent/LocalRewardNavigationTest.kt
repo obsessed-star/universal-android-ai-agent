@@ -48,6 +48,22 @@ class LocalRewardNavigationTest {
         rows.getJSONObject(0).put("text","Gift shop")
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",args,page))
     }
+    @Test fun emptyInboxOnlyResolvesTheVisuallySelectedReceivingFolder() {
+        val page=screen("POSTA","Sistem","Gelen Kutusu","Hediyeler","Şu anda hiçbir posta yok.")
+        val rows=page.getJSONArray("nodes")
+        rows.getJSONObject(0).put("bounds",JSONArray(listOf(220,40,365,100)))
+        rows.getJSONObject(1).put("bounds",JSONArray(listOf(55,210,200,270)))
+        rows.getJSONObject(2).put("bounds",JSONArray(listOf(55,325,235,380))).put("rewardTabState","selected")
+        rows.getJSONObject(3).put("bounds",JSONArray(listOf(60,365,205,425)))
+        rows.getJSONObject(4).put("bounds",JSONArray(listOf(710,550,1100,610)))
+        val ledger=RewardCoverage()
+        ledger.observe(page)
+        val areas=ledger.context().getJSONArray("areas")
+        val states=(0 until areas.length()).map(areas::getJSONArray).associate {it.getString(1) to it.getString(2)}
+        assertEquals("exhausted",states["Gelen Kutusu"])
+        assertEquals("pending",states["Hediyeler"])
+        assertFalse(ledger.context().getBoolean("catalogAudited"))
+    }
     @Test fun rejectedLocalRouteIsDeferredWithoutTreatingItsTaskTabAsVisited() {
         val router=LocalRewardNavigation();val page=screen("Tasks");val coverage=JSONObject().put("lastSelectedArea","Free event")
         val action=router.candidate(goal,page,coverage)!!

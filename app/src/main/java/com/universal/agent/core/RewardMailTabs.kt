@@ -9,6 +9,19 @@ object RewardMailTabs {
     private val folders = setOf(
         "sistem", "system", "gelen kutusu", "inbox", "hediyeler", "gifts"
     )
+    private val emptyCaptions=setOf("şu anda hiçbir posta yok.","şu anda hiçbir posta yok",
+        "şu anda hiç posta yok.","şu anda hiç posta yok","no mail at the moment.","there is no mail.")
+
+    fun emptyMessage(screen:JSONObject):String? {
+        if(entries(screen).isEmpty()) return null
+        val nodes=screen.getJSONArray("nodes")
+        val w=screen.optInt("width"); val h=screen.optInt("height")
+        return (0 until nodes.length()).map(nodes::getJSONObject).singleOrNull {node ->
+            val bounds=node.optJSONArray("bounds")
+            caption(node) in emptyCaptions && bounds!=null &&
+                bounds.optInt(0)>w*.32 && bounds.optInt(2)<w*.85 && bounds.optInt(1)>h*.39
+        }?.optString("text")
+    }
 
     fun entries(screen: JSONObject): List<JSONObject> {
         val nodes = screen.optJSONArray("nodes") ?: return emptyList()
@@ -27,6 +40,25 @@ object RewardMailTabs {
                 bounds.optInt(0) >= 0 && bounds.optInt(2) <= width / 4 && bounds.optInt(1) > height / 8
         }
         return if (tabs.map(::caption).distinct().size >= 2) tabs else emptyList()
+    }
+
+    fun collectButton(screen:JSONObject):JSONObject? {
+        if(entries(screen).isEmpty() || emptyMessage(screen)!=null) return null
+        val nodes=screen.getJSONArray("nodes")
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val width=screen.optInt("width"); val height=screen.optInt("height")
+        val attachmentLabels=setOf("ekli ödül","ekli ödüller","alınabilir ödül","alınabilir ödüller","unclaimed rewards","reward attachment")
+        if(rows.none {row->
+            val bounds=row.optJSONArray("bounds")
+            caption(row) in attachmentLabels && bounds!=null && bounds.optInt(0)>width*.25 &&
+                bounds.optInt(1) in (height*.12).toInt()..(height*.79).toInt()
+        }) return null
+        return rows.singleOrNull {row->
+            val bounds=row.optJSONArray("bounds")
+            FreeRewardGuard.bulkClaimCaption(caption(row)) && bounds!=null && bounds.optInt(1)>height*.75 &&
+                bounds.optInt(0)>width*.65 && row.optBoolean("enabled",true) && !row.optBoolean("checked") &&
+                if(row.optString("source")=="ocr") row.optString("rewardButtonTone") in setOf("gold","cyan") else row.optBoolean("clickable")
+        }
     }
 
     private fun caption(node: JSONObject) =

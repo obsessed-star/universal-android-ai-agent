@@ -49,6 +49,13 @@ class RewardPanelLayoutTest {
         header.put("rewardTabTone","gold")
         assertNotNull(RewardPanelLayout.bounds(s))
         assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+        val rows=s.getJSONArray("nodes")
+        rows.put(node("counter","X5",790,1110))
+        listOf(30,100,200,300).forEachIndexed {index,threshold->
+            rows.put(node("milestone$index",threshold.toString(),1000+index*180,1115))
+        }
+        assertNull(RewardPanelLayout.bounds(s))
+        assertTrue(RewardMenuCatalog.entries(s).size>=3)
     }
     private fun node(id:String,text:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",text).put("source","ocr")
         .put("bounds",JSONArray(listOf(x,y,x+140,y+30)))

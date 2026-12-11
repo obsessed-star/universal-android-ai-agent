@@ -35,9 +35,25 @@ object RewardPixels {
         annotatePairedTab(width,height,nodes)
         annotateEarnedFraction(width,height,pixels,nodes)
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
-        for(n in RewardMenuCatalog.entries(screen)+RewardMailTabs.entries(screen)) {
+        for(n in RewardMenuCatalog.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
+        }
+        for(n in RewardMailTabs.entries(screen)) {
+            val b=n.getJSONArray("bounds")
+            n.put("attentionBadge",redBadge(width,height,pixels,b))
+            val left=(b.optInt(0)-width*.028).toInt().coerceAtLeast(0)
+            val right=(b.optInt(2)+width*.026).toInt().coerceAtMost(width)
+            val top=(b.optInt(1)-height*.019).toInt().coerceAtLeast(0)
+            val bottom=(b.optInt(3)+height*.018).toInt().coerceAtMost(height)
+            var samples=0; var highlight=0
+            for (y in top until bottom step 2) for(x in left until right step 2) {
+                val pixel=pixels[y*width+x]
+                val r=pixel shr 16 and 255; val g=pixel shr 8 and 255; val blue=pixel and 255
+                samples++
+                if(g>152 && blue>177 && blue-r>40 && g-r>23) highlight++
+            }
+            if(samples>0 && highlight>samples*.25) n.put("rewardTabState","selected")
         }
     }
     private fun annotatePairedTab(width:Int,height:Int,nodes:JSONArray) {

@@ -11,6 +11,7 @@ class LocalRewardNavigation {
     private val attemptedCategories=linkedSetOf<String>()
     private var returnedFromEventCatalog=false
     private var returnedFromShop=false
+    private var returnedFromMailbox=false
     fun outerCandidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
             screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
@@ -57,6 +58,18 @@ class LocalRewardNavigation {
             rows.any {fold(it.optString("text")) in setOf("kahramanlar","heroes")}
     }
     fun markLeftShop() { returnedFromShop=true }
+    fun canLeaveMailbox(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
+        if(returnedFromMailbox || !TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
+            GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null ||
+            ExitConfirmationDismissal.exitPrompt(screen)) return false
+        val folders=RewardMailTabs.entries(screen)
+        val areas=coverage.optJSONArray("areas") ?: return false
+        val checked=(0 until areas.length()).map(areas::getJSONArray).filter {it.optString(2)=="exhausted"}
+        return folders.isNotEmpty() && folders.all {folder ->
+            identity(folder,screen,coverage) in attempted || checked.any {it.optString(1)==catalogCaption(folder)}
+        }
+    }
+    fun markLeftMailbox() { returnedFromMailbox=true }
     fun defer(args:JSONObject,screen:JSONObject,coverage:JSONObject) {
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
@@ -84,6 +97,12 @@ class LocalRewardNavigation {
     }
     fun markResolvedAreaReturned(screen:JSONObject,coverage:JSONObject) {resolvedReturns.add(returnKey(screen,coverage))}
     private var scrollAttempts=0
+    private val rejectedSwipes=linkedSetOf<String>()
+    private fun swipeIdentity(args:JSONObject,group:String):String =
+        group + listOf("x","y","endX","endY").joinToString("/") {(args.optInt(it)/18).toString()}
+    fun deferSwipe(args:JSONObject,coverage:JSONObject) {
+        rejectedSwipes.add(swipeIdentity(args,coverage.optString("currentMenuGroup")))
+    }
     fun scrollCandidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || scrollAttempts>=24 || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
             GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null) return null
@@ -109,8 +128,16 @@ class LocalRewardNavigation {
         val h=screen.optInt("height");val top=menu.minOf {it.getJSONArray("bounds").getInt(1)}
         val bottom=menu.maxOf {it.getJSONArray("bounds").getInt(3)}
         val start=minOf(bottom+(h*.02).toInt(),(h*.92).toInt());val end=maxOf(top,(h*.13).toInt())
-        if(start-end<h*.2) return null
-        return JSONObject().put("x",(left+right)/2).put("endX",(left+right)/2).put("y",start).put("endY",end).put("milliseconds",350)
+        val inset=(h*.08).toInt()
+        for ((from,to) in listOf(start to end, (start-inset) to end, start to (end+inset), (start-inset) to (end+inset))) {
+            if(from-to<h*.2) continue
+            for(x in listOf((left+right)/2,left+(right-left)/5,right-(right-left)/5)) {
+                val args=JSONObject().put("x",x).put("endX",x).put("y",from).put("endY",to).put("milliseconds",350)
+                if(swipeIdentity(args,group) !in rejectedSwipes && FreeRewardGuard.rejection(goal,"swipe",args,screen)==null)
+                    return args
+            }
+        }
+        return null
     }
     private fun window(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
     private fun returnKey(screen:JSONObject,coverage:JSONObject)=window(screen)+"/"+fold(coverage.optString("lastSelectedArea"))+
@@ -209,7 +236,8 @@ class LocalRewardNavigation {
             .singleOrNull {fold(it.getString(1))==fold(label)}?.optString(2) ?: "pending"
         val mailTabs=RewardMailTabs.entries(screen)
         if(mailTabs.isNotEmpty()) {
-            if(mailTabs.any {fold(catalogCaption(it))==fold(selected) && status(catalogCaption(it))=="pending"}) return null
+            if(!screen.optBoolean("rewardTextOnly") &&
+                mailTabs.any {fold(catalogCaption(it))==fold(selected) && status(catalogCaption(it))=="pending"}) return null
             return mailTabs.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
                 val label=catalogCaption(node)
                 node.optBoolean("enabled",true) && !node.optBoolean("selected") && !node.optBoolean("checked") &&
@@ -227,6 +255,7 @@ class LocalRewardNavigation {
         }
         val rootCandidates=rootMenus.mapNotNull {caption->
             if(caption in shopLabels && returnedFromShop) return@mapNotNull null
+            if(caption in setOf("posta","mail") && returnedFromMailbox) return@mapNotNull null
             val candidates=nodes.filter {n->fold(n.optString("text"))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(n.getString("text"))=="pending" &&
@@ -235,7 +264,9 @@ class LocalRewardNavigation {
         }
         val localShop=rootCandidates.firstOrNull {fold(it.optString("text")) in shopLabels}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
-        val nextRoot=localShop ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
+        val localMailbox=rootCandidates.firstOrNull {it.optString("id")=="shape.reward-mailbox"}
+            .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
+        val nextRoot=localShop ?: localMailbox ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
             ?: rootCandidates.firstOrNull() else rootCandidates.firstOrNull()
         return nextRoot?.let {JSONObject().put("id",it.getString("id"))}
     }
