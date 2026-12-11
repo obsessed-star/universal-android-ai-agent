@@ -69,19 +69,32 @@ class LocalRewardActions {
 
     private fun freeShopOffer(goal:String,screen:JSONObject):Pair<String,String>? {
         if(!TaskMemory.requiresRewardCoverage(goal) || screen.optString("package")!="com.mobile.legends" ||
-            screen.optString("observationMode")!="on-device OCR" || shopAttempts.size>=12 ||
+            !RewardShopLayout.storefront(screen) || shopAttempts.size>=12 ||
             com.universal.agent.security.CheckoutGuard.isCheckout(screen)) return null
         val array=screen.optJSONArray("nodes") ?: return null
         val rows=(0 until array.length()).map(array::getJSONObject)
         if(rows.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val w=screen.optInt("width"); val h=screen.optInt("height")
-        if(w<=0 || h<=0 || rows.none {node ->
-            label(node) in setOf("mağaza","shop") && node.optJSONArray("bounds")?.optInt(3,h)?.let {it<h*.09}==true
-        }) return null
+        if(w<=0 || h<=0) return null
+        val drawOpen=RewardShopLayout.openDraws(screen)
+        val selectedDraw=screen.optString("rewardAreaIdentity").takeIf {area->
+            RewardShopLayout.drawNavigation(screen).any {OcrCaptionIdentity.similar(it.optString("text"),area)}
+        }
+        RewardShopLayout.zeroPriceDraw(screen)?.let {node->
+            val id=node.getString("id")
+            val key=selectedDraw ?: "zero price draw"
+            if(shopAttempts.none {OcrCaptionIdentity.similar(it,key)} &&
+                FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),screen)==null) return id to key
+        }
+        val luckyShop=rows.any {row ->
+            listOf("sansli magaza","lucky shop").any {OcrCaptionIdentity.similar(RewardShopLayout.label(row),it)} &&
+                row.optJSONArray("bounds")?.optInt(3,h)?.let {it<h*.12}==true
+        } || (RewardShopLayout.drawNavigation(screen).any {RewardShopLayout.label(it)=="sansli cark"} &&
+            rows.any {RewardShopLayout.label(it).startsWith("odullerin yenilenmesi:")})
         fun center(b:JSONArray)=(b.optInt(0)+b.optInt(2))/2
         val candidates=rows.mapNotNull {node ->
             val bounds=node.optJSONArray("bounds") ?: return@mapNotNull null
-            if(label(node) !in setOf("ücretsiz","ücretsiz al","free","claim free") ||
+            if(label(node) !in setOf("ücretsiz","ücretsiz al","ücretsiz çek","free","claim free","free spin") ||
                 center(bounds)<w*.25 || bounds.optInt(1)<h*.3 ||
                 !node.optBoolean("enabled",true) || node.optBoolean("checked") || node.optString("id").isBlank()) return@mapNotNull null
             val tile=rows.filter {row ->
@@ -89,16 +102,23 @@ class LocalRewardActions {
                 kotlin.math.abs(center(b)-center(bounds))<w*.055 && b.optInt(3)<bounds.optInt(1) &&
                     b.optInt(1)>bounds.optInt(1)-h*.23
             }
-            if(tile.count {Regex("^(?:günlük limit|daily limit)\\s*:\\s*1\\s*/\\s*1$").matches(label(it))}!=1) return@mapNotNull null
-            val title=tile.filter {row ->
-                val b=row.getJSONArray("bounds")
-                b.optInt(3)>bounds.optInt(1)-h*.075 && label(row).count(Char::isLetter)>=6
-            }.singleOrNull()?.let(::label) ?: return@mapNotNull null
+            val title=if(drawOpen) {
+                if(center(bounds)<w*.59 || bounds.optInt(1)>h*.87 ||
+                    label(node) !in setOf("ücretsiz","free","ücretsiz çek","free spin")) return@mapNotNull null
+                if(label(node) in setOf("ücretsiz","free") && !luckyShop) return@mapNotNull null
+                selectedDraw ?: "free draw"
+            } else {
+                if(tile.count {Regex("^(?:günlük limit|daily limit)\\s*:\\s*1\\s*/\\s*1$").matches(label(it))}!=1) return@mapNotNull null
+                tile.filter {row ->
+                    val b=row.getJSONArray("bounds")
+                    b.optInt(3)>bounds.optInt(1)-h*.075 && label(row).count(Char::isLetter)>=6
+                }.singleOrNull()?.let(::label) ?: return@mapNotNull null
+            }
             if(shopAttempts.any {OcrCaptionIdentity.similar(it,title)} ||
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)!=null) return@mapNotNull null
             node.getString("id") to title
         }
-        return candidates.firstOrNull()
+        return if(drawOpen) candidates.singleOrNull() else candidates.firstOrNull()
     }
     fun freshBulkTarget(goal:String,args:JSONObject,before:JSONObject,after:JSONObject):JSONObject? {
         if(!isBulkTarget("tap",args,before) || before.optString("observationMode")!="on-device OCR" ||

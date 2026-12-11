@@ -21,6 +21,7 @@ object PromotionDismissal {
     fun announcement(nodes:JSONArray,width:Int,height:Int):Boolean {
         val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
         if(width<=0 || height<=0 || rows.any {it.optBoolean("password") || it.optBoolean("editable")}) return false
+        if(membershipOffer(nodes,width,height)!=null) return true
         val roots = listOf("Mağaza", "Etkinlikler")
         val rootsSeen = roots.count { root -> rows.any { node ->
             OcrCaptionIdentity.similar(node.optString("text"), root) &&
@@ -58,6 +59,26 @@ object PromotionDismissal {
                 node.optString("text").count(Char::isLetter) >= 12
         }
         return richTitle && lowerAction && (rootsSeen == roots.size || centeredHeader)
+    }
+
+    internal fun membershipOffer(nodes:JSONArray,width:Int,height:Int):String? {
+        if(width<=0 || height<=0) return null
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val shop=JSONObject().put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",width).put("height",height).put("nodes",nodes)
+        if(!RewardShopLayout.storefront(shop)) return null
+        val action=rows.singleOrNull {row->
+            val b=row.optJSONArray("bounds")
+            RewardShopLayout.label(row) in setOf("satin almaya git","go to purchase","purchase now") &&
+                b!=null && b.optInt(0)>width*.30 && b.optInt(2)<width*.72 && b.optInt(1)>height*.62
+        } ?: return null
+        if(action.optString("id").isBlank()) return null
+        return rows.firstOrNull {row->
+            val b=row.optJSONArray("bounds")
+            val caption=RewardShopLayout.label(row)
+            (caption.contains("yildiz uyeligi etkinlestir") || caption.contains("activate starlight membership")) &&
+                b!=null && b.optInt(0)>width*.22 && b.optInt(2)<width*.82 && b.optInt(3)<height*.23
+        }?.optString("text")
     }
     fun headline(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: return ""

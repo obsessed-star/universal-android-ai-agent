@@ -744,7 +744,8 @@ object AgentController {
                             if(priorReceipts!=null && result.optBoolean("accepted")) {
                                 var receipt=memory.rewardReceiptIdentities().any {it !in priorReceipts}
                                 var earnedUse=!receipt && RewardTaskRows.earnedUseIncreased(screen,after,claimTarget)
-                                val receiptDeadline=SystemClock.elapsedRealtime()+5_000
+                                val receiptDeadline=SystemClock.elapsedRealtime()+
+                                    if(claimShopReward && RewardShopLayout.openDraws(screen)) 12_000 else 5_000
                                 while(!receipt && !earnedUse && SystemClock.elapsedRealtime()<receiptDeadline &&
                                     after.optString("package")==screen.optString("package") &&
                                     after.optInt("windowId")==screen.optInt("windowId")) {

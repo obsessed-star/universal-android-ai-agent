@@ -8,6 +8,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun zeroPriceSingleDrawIsSeparateFromThePaidMultiDraw() {
+        fun row(id:String,text:String,x:Int,y:Int,w:Int)=JSONObject().put("id",id).put("text",text)
+            .put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+w,y+26)))
+        val rows=JSONArray().put(row("store","Mağaza ?",385,25,195)).put(row("draws","Çekiliş A",215,420,160))
+            .put(row("zodiac","Zodyak Çağrısı",120,793,205)).put(row("stars","Yıldız Çağrısı",145,673,181))
+            .put(row("notice","1 ücretsiz hakkın var. Hemen dene!",1198,1006,297))
+            .put(row("price","0 29",1281,1059,56)).put(row("single","1X",1389,1062,44))
+            .put(row("paid","10X",1934,1057,64))
+        val page=JSONObject().put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",2688).put("height",1216).put("nodes",rows)
+        assertEquals("single",LocalRewardActions().candidate(goal,page)?.getString("id"))
+        assertNotNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id","paid"),page))
+        rows.getJSONObject(5).put("text","20")
+        assertNull(LocalRewardActions().candidate(goal,page))
+        assertNotNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id","single"),page))
+    }
+    @Test fun luckyWheelRequiresItsObservedStoreAndExplicitFreeControl() {
+        fun row(id:String,text:String,x:Int,y:Int,w:Int)=JSONObject().put("id",id).put("text",text)
+            .put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+w,y+26)))
+        val rows=JSONArray().put(row("store","Mağaza",385,25,195)).put(row("draws","Çekiliş A",215,420,160))
+            .put(row("wheel","Şanslı Çark",187,1027,145)).put(row("zodiac","Zodyak Çağrısı",120,793,205))
+            .put(row("lucky-shop","Şanslı Mağaza",975,32,195)).put(row("action","Ücretsiz",1976,559,135))
+        val page=JSONObject().put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",2688).put("height",1216).put("nodes",rows)
+        assertEquals("action",LocalRewardActions().candidate(goal,page)?.getString("id"))
+        rows.getJSONObject(4).put("text","Yeni Teklif")
+        assertNull(LocalRewardActions().candidate(goal,page))
+        rows.getJSONObject(4).put("text","Şanslı Mağaza")
+        rows.getJSONObject(5).put("text","20")
+        assertNull(LocalRewardActions().candidate(goal,page))
+    }
     @Test fun onlyTheTileWithItsOwnFreePriceAndDailyStockCanBeClaimed() {
         fun row(id:String,text:String,x:Int,y:Int,width:Int,height:Int)=JSONObject().put("id",id)
             .put("text",text).put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+width,y+height)))

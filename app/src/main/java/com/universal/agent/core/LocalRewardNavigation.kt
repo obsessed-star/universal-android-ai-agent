@@ -12,6 +12,7 @@ class LocalRewardNavigation {
     private var returnedFromEventCatalog=false
     private var returnedFromShop=false
     private var returnedFromMailbox=false
+    private val visitedDrawMenu=linkedSetOf<String>()
     fun outerCandidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
             screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
@@ -48,14 +49,11 @@ class LocalRewardNavigation {
             RewardReceiptDismissal.candidate(screen)==null && FreeRewardGuard.restrictedScene(goal,screen)==null
 
     fun shopView(screen:JSONObject):Boolean {
-        if(screen.optString("package")!="com.mobile.legends" || screen.optString("observationMode")!="on-device OCR") return false
-        val height=screen.optInt("height")
+        if(!RewardShopLayout.storefront(screen)) return false
         val nodes=screen.optJSONArray("nodes") ?: return false
         val rows=(0 until nodes.length()).map(nodes::getJSONObject)
-        val header=rows.any {row -> fold(row.optString("text")) in shopLabels &&
-            row.optJSONArray("bounds")?.optInt(3,height)?.let {it<height*.09}==true}
-        return header && rows.any {fold(it.optString("text")) in setOf("one cikanlar","featured")} &&
-            rows.any {fold(it.optString("text")) in setOf("kahramanlar","heroes")}
+        return RewardShopLayout.openDraws(screen) || (rows.any {fold(it.optString("text")) in setOf("one cikanlar","featured")} &&
+            rows.any {fold(it.optString("text")) in setOf("kahramanlar","heroes")})
     }
     fun markLeftShop() { returnedFromShop=true }
     fun canLeaveMailbox(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
@@ -190,13 +188,22 @@ class LocalRewardNavigation {
     fun candidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal) || TaskMemory.singleRewardRequested(goal) || attempted.size>=64 ||
             RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
-            GameInterruptionDismissal.foregroundInvitation(screen) || shopView(screen)) return null
+            GameInterruptionDismissal.foregroundInvitation(screen)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(PromotionDismissal.announcement(array,screen.optInt("width"),screen.optInt("height"))) return null
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        if(shopView(screen)) {
+            if(!screen.optBoolean("rewardTextOnly") || RewardReceiptDismissal.candidate(screen)!=null ||
+                ExitConfirmationDismissal.exitPrompt(screen)) return null
+            val next=RewardShopLayout.drawNavigation(screen).firstOrNull {node->
+                RewardShopLayout.label(node) !in visitedDrawMenu && identity(node,screen,coverage) !in deferred &&
+                    FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)==null
+            }
+            return next?.let {JSONObject().put("id",it.getString("id"))}
+        }
         if(nodes.any {Regex("emin misiniz|onayla|confirm|satın al|purchase|tebrikler",RegexOption.IGNORE_CASE).containsMatchIn(it.optString("text"))}) return null
         val menu=RewardMenuCatalog.entries(screen)
         if(menu.size>=3 && coverage.optBoolean("outerCategoryCatalogRequired") && !coverage.optBoolean("outerCategoryCatalogObserved") &&
@@ -275,6 +282,7 @@ class LocalRewardNavigation {
         if(name!="tap") return
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
+        if(RewardShopLayout.drawNavigation(screen).any {it===node}) visitedDrawMenu.add(RewardShopLayout.label(node))
         attempted.add(identity(node,screen,coverage))
         while(attempted.size>64) attempted.remove(attempted.first())
     }

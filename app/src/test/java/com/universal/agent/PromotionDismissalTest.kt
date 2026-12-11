@@ -9,6 +9,20 @@ import org.junit.Test
 import javax.imageio.ImageIO
 
 class PromotionDismissalTest {
+    @Test fun membershipOfferAllowsOnlyTheObservedCloseControl() {
+        val nodes=JSONArray().put(row("store","MAĞAZA 2",143,10,250,32))
+            .put(row("notice","Yildız Üyeliği etkinleştir ve anında kristal kazan",280,40,735,75))
+            .put(row("purchase","Satın Almaya Git",445,399,557,419))
+            .put(row("background","Zodyak Çağrısı",55,165,165,190))
+            .put(row("shape.promotion-close","X",832,49,854,72)
+                .put("source","local-shape").put("shapeScore",.96))
+        val offer=screen(nodes)
+        val close=PromotionDismissal.candidate(offer)!!
+        assertEquals("shape.promotion-close",close.getString("id"))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",close,offer))
+        for(id in listOf("purchase","background"))
+            assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),offer))
+    }
     @Test fun aNewCinematicAnnouncementIsRecognizedWithoutItsEventName() {
         val nodes=rows()
         nodes.getJSONObject(2).put("text","YENİ KAHRAMANIN SİNEMATİK TANITIMI")

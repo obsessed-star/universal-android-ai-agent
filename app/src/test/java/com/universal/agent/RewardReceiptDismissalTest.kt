@@ -7,6 +7,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardReceiptDismissalTest {
+    @Test fun wheelReceiptCanCloseItsObservedIcon() {
+        val page=screen("G Tebrikler! Bu Ödülü Kazandın","Göksel Parça","X").put("package","com.mobile.legends")
+            .put("width",1000).put("height",500)
+        val nodes=page.getJSONArray("nodes")
+        nodes.getJSONObject(0).put("bounds",JSONArray(listOf(350,47,630,78)))
+        nodes.getJSONObject(1).put("bounds",JSONArray(listOf(415,290,595,325)))
+        nodes.getJSONObject(2).put("bounds",JSONArray(listOf(866,58,890,80)))
+        assertEquals("n2",RewardReceiptDismissal.candidate(page)?.getString("id"))
+        nodes.put(JSONObject().put("text","Satın Almaya Git"))
+        assertNull(RewardReceiptDismissal.candidate(page))
+    }
     @Test fun ocrSpellingOfStoreReceiptAllowsOnlyAcknowledgement() {
         val page=screen("Alinan Ödüller","Aydınlık ve Karanlık (1 Günlük)","Tamam","Şimdi Etkinleştir")
         val close=RewardReceiptDismissal.candidate(page)!!.put("task_step","Makbuzu kapat")

@@ -1,6 +1,7 @@
 package com.universal.agent.security
 
 import com.universal.agent.control.UiElements
+import com.universal.agent.core.RewardShopLayout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
@@ -14,7 +15,7 @@ object CheckoutGuard {
     private val exits = setOf("press_back", "press_home", "stop_task", "finish_task", "get_device_info", "get_task_status")
     private val touches = setOf("tap", "tap_sequence", "long_press", "swipe", "type_text")
     private val money = Regex("""[₺$€£¥₹₽]\s*\d|\b(?:tl|try|usd|eur|gbp)\s+\d|\d[\d.,]*\s*(?:tl|try|usd|eur|gbp)\b""")
-    private val purchase = Regex("""\b(?:satin\s+al(?:mayi onayla|imi onayla)?|odeme yap|siparisi ver|abone ol|confirm purchase|in-app purchase|buy(?: now)?|purchase(?: now)?|checkout|pay(?: now)?|subscribe(?: now)?|top[ -]?up|recharge)\b""")
+    private val purchase = Regex("""\b(?:satin\s+al(?:maya git|mayi onayla|imi onayla)?|odeme yap|siparisi ver|abone ol|confirm purchase|in-app purchase|buy(?: now)?|purchase(?: now)?|checkout|pay(?: now)?|subscribe(?: now)?|top[ -]?up|recharge)\b""")
     private val currency = """\b(?:elmas(?:lar)?(?:i|in|la|tan)?|diamonds?)\b"""
     private val spend = """\b(?:harca(?:yip|mak|yin)?|harcama|spend|spent|use|kullan|dusulecek|deducted|karsiligi|cost|costs)\b"""
     private val spendCurrency = Regex("""(?:$currency.{0,38}$spend|$spend.{0,38}$currency|\b(?:elmasla|with diamonds)\b)""")
@@ -51,9 +52,12 @@ object CheckoutGuard {
         val nodes = screen.optJSONArray("nodes") ?: return null
         val visible = rows(screen)
         val shop = visible.any { fold(it.optString("text")) in setOf("magaza", "shop", "store") }
+        val draws = RewardShopLayout.openDraws(screen)
+        val zeroPriceAction = RewardShopLayout.zeroPriceDraw(screen)
         val paid = visible.filter {
             spendingLabel(it.optString("text")) || spendingLabel(it.optString("description")) ||
                 (shop && listOf(it.optString("text"), it.optString("description")).any { label -> diamondPrice.matches(fold(label)) }) ||
+                (draws && RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id")) ||
                 paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT))
         }
         if (paid.isEmpty()) return null

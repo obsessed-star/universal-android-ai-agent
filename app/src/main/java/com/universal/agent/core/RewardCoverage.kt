@@ -149,6 +149,16 @@ class RewardCoverage {
     }
     fun observe(screen:JSONObject) {
         val nodes=screen.getJSONArray("nodes")
+        if(screen.optString("package")=="com.mobile.legends") {
+            val offer=PromotionDismissal.membershipOffer(nodes,screen.optInt("width"),screen.optInt("height"))
+            if(offer!=null) {
+                val selectedDraw=RewardShopLayout.drawNavigation(screen)
+                    .any {OcrCaptionIdentity.similar(it.optString("text"),lastSelectedArea)}
+                if(selectedDraw) areas[key(screen.getString("package"),lastSelectedArea)]?.put("status","conditional")
+                    ?.put("observedEvidence",JSONArray().put(offer))
+                return
+            }
+        }
         if(GameInterruptionDismissal.foregroundInvitation(screen) || ExitConfirmationDismissal.mobileDataPrompt(screen) ||
             ExitConfirmationDismissal.exitPrompt(screen) ||
             PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height")) ||
@@ -250,6 +260,10 @@ class RewardCoverage {
         val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
         target?.let { node ->
             val label=node.optString("text").ifBlank {node.optString("description")}
+            if(RewardShopLayout.openDraws(before) && RewardShopLayout.drawNavigation(before).any {it===node}) {
+                add(before.getString("package"),label)
+                lastSelectedArea=label
+            }
             if(node in RewardMailTabs.entries(before) || (category.matches(label) && (lastSelectedArea.isBlank() || !taskCategory.matches(label))))
                 areas[key(before.getString("package"),label)]?.let {lastSelectedArea=it.getString("area")}
         }

@@ -32,20 +32,27 @@ object RewardReceiptDismissal {
         fun label(node: JSONObject) = normalized(node.optString("text").ifBlank { node.optString("description") })
         if(nodes.none {heading(label(it))}) return null
         val buttons=nodes.filter {label(it) in acknowledgements || label(it) == "onayla"}
-        val button=buttons.singleOrNull() ?: return null
+        val width=screen.optInt("width"); val height=screen.optInt("height")
+        val closeIcon=if(buttons.isEmpty() && screen.optString("package")=="com.mobile.legends" && width>0 && height>0)
+            nodes.singleOrNull {node->
+                val b=node.optJSONArray("bounds")
+                label(node) in setOf("x","×") && b!=null && b.optInt(0)>width*.78 &&
+                    b.optInt(1) in (height*.06).toInt()..(height*.26).toInt() &&
+                    b.optInt(2)-b.optInt(0)<width*.05 && b.optInt(3)-b.optInt(1)<height*.08
+            } else null
+        val button=buttons.singleOrNull() ?: closeIcon ?: return null
         val items=nodes.filter {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
             it !in acknowledgements && it !in useActions && it != "onayla" && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}
         if(items.isEmpty() || nodes.any {it !== button && unsafe.containsMatchIn(label(it))}) return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(button.optString("id").isBlank() || !button.optBoolean("enabled",true)) return null
-        if(label(button) == "onayla") {
-            val width=screen.optInt("width"); val height=screen.optInt("height")
+        if(label(button) == "onayla" || closeIcon!=null) {
             if(screen.optString("package")!="com.mobile.legends" || width<=0 || height<=0 ||
-                (bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
-                bounds.optInt(1)<height*.85 ||
+                (closeIcon==null && ((bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
+                    bounds.optInt(1)<height*.85)) ||
                 com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
-            if(nodes.none { node -> label(node)==wonReward && node.optJSONArray("bounds")?.let {
+            if(nodes.none { node -> (label(node)==wonReward || closeIcon!=null && heading(label(node))) && node.optJSONArray("bounds")?.let {
                 it.optInt(0)>width*.2 && it.optInt(2)<width*.8 && it.optInt(1) in (height*.07).toInt()..(height*.24).toInt()
             }==true }) return null
             if(items.none { node -> node.optString("text").count(Char::isLetter)>=5 && node.optJSONArray("bounds")?.let {
