@@ -2,6 +2,7 @@ package com.universal.agent.security
 
 import com.universal.agent.control.UiElements
 import com.universal.agent.core.RewardShopLayout
+import com.universal.agent.core.RewardReceiptDismissal
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
@@ -53,12 +54,13 @@ object CheckoutGuard {
         val visible = rows(screen)
         val shop = visible.any { fold(it.optString("text")) in setOf("magaza", "shop", "store") }
         val draws = RewardShopLayout.openDraws(screen)
+        val fullDrawReceipt = RewardReceiptDismissal.fullDrawReceipt(screen) != null
         val zeroPriceAction = RewardShopLayout.zeroPriceDraw(screen)
         val paid = visible.filter {
             spendingLabel(it.optString("text")) || spendingLabel(it.optString("description")) ||
                 (shop && listOf(it.optString("text"), it.optString("description")).any { label -> diamondPrice.matches(fold(label)) }) ||
-                (draws && (RewardShopLayout.isRepeatDraw(it) ||
-                    (RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id")))) ||
+                ((draws || fullDrawReceipt) && RewardShopLayout.isRepeatDraw(it)) ||
+                (draws && RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id")) ||
                 paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT))
         }
         if (paid.isEmpty()) return null

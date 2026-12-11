@@ -27,6 +27,7 @@ class RewardCoverage {
     private var outerCatalogObserved=false
     private val outerTabs=linkedMapOf<String,JSONObject>()
     private val openedMailFolders=linkedSetOf<String>()
+    private val exploredFreeTaskLists=linkedSetOf<Pair<String,String>>()
     fun needsOuterCatalog()=outerCatalogRequired && !outerCatalogObserved
     private fun tabKey(screen:JSONObject,x:Int,y:Int):String {
         val gx=x*50/screen.getInt("width");val gy=y*50/screen.getInt("height")
@@ -70,6 +71,9 @@ class RewardCoverage {
         inspectedOverviews.remove(id)
         areas[id]?.remove("taskPanelAssessment")
         if(areas[id]?.optString("status") in setOf("exhausted","conditional")) areas[id]?.put("status","pending")
+    }
+    fun recordFreeTaskListEnd(header:String) {
+        exploredFreeTaskLists.add(lastSelectedArea to header)
     }
     private fun group(screen:JSONObject):String? {
         val base=RewardMenuCatalog.groupKey(screen) ?: return null
@@ -379,6 +383,7 @@ class RewardCoverage {
         .put("openedMailFolders",JSONArray(openedMailFolders.mapNotNull { id ->
             areas[id]?.let { JSONArray(listOf(it.getString("package"),it.getString("area"))) }
         }))
+        .put("observedFreeTaskListEnds",JSONArray(exploredFreeTaskLists.map { (area, header) -> JSONArray(listOf(area,header)) }))
         .put("visuallyInspectedAreas",JSONArray(areas.filterKeys {it in inspectedOverviews}.values.map {it.getString("area")}))
         .put("outerCategoryCatalogRequired",outerCatalogRequired).put("outerCategoryCatalogObserved",outerCatalogObserved)
         .put("outerCategories",JSONArray(outerTabs.values.map {JSONObject(it.toString())}))

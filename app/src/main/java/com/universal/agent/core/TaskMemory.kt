@@ -37,17 +37,19 @@ class TaskMemory {
         // A shared "Congratulations" heading is not the identity of a reward.
         // Retain bounded observed item labels/counts with it, never a model summary.
         val centerReceipt=pkg=="com.mobile.legends" && screen.optString("observationMode")=="on-device OCR"
+        val fullDrawReceipt=RewardReceiptDismissal.fullDrawReceipt(screen)
+        val observedDrawReceipt=fullDrawReceipt?.title ?: RewardReceiptDismissal.drawReceiptHeading(screen)
         fun insideReceipt(node:JSONObject):Boolean {
             if(node.optBoolean("editable")) return false
             if(!centerReceipt) return true
             val b=node.optJSONArray("bounds") ?: return false
             val w=screen.optInt("width");val h=screen.optInt("height")
-            return b.optInt(0)>w*.2 && b.optInt(2)<w*.8 && b.optInt(1)>h*.07 && b.optInt(3)<h*.85
+            return b.optInt(0)>w*.2 && b.optInt(2)<w*.8 &&
+                (b.optInt(1)>h*.07 || node.optString("text")==observedDrawReceipt) && b.optInt(3)<h*.85
         }
         val receiptRows=visible.filter(::insideReceipt)
         val receiptTexts=receiptRows.flatMap {listOf(it.optString("text"),it.optString("description"))}
             .filter {it.isNotBlank() && it!="[gizli alan]"}.distinct()
-        val observedDrawReceipt=RewardReceiptDismissal.drawReceiptHeading(screen)
         val receiptHeading=receiptTexts.indexOfFirst {it==observedDrawReceipt || RewardReceiptDismissal.observedHeading(it)}
         if(receiptHeading>=0) {
             rewardReceipts.add(receiptTexts[receiptHeading].take(160))
@@ -58,7 +60,8 @@ class TaskMemory {
                 if(detail.length()>=16 || receiptSize+value.length>600) break
                 detail.put(value);receiptSize+=value.length
             }
-            val identity=pkg+detail.toString()
+            val identity=if(fullDrawReceipt==null) pkg+detail.toString()
+                else "$pkg/full-draw/${fullDrawReceipt.quantity}/${fullDrawReceipt.drawProgress}"
             rewardDetails.remove(identity)
             rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",detail)
             while(rewardDetails.size>4) rewardDetails.remove(rewardDetails.keys.first())

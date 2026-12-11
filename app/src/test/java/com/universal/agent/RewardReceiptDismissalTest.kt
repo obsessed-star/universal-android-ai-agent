@@ -7,6 +7,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardReceiptDismissalTest {
+    @Test fun fullScreenDrawRecordsTheQuantityAndBlocksTheRepeatButton() {
+        val page=screen("O Tebrikler! Bu Ödülü Kazandın","12/300","6","Onayla","1 Daha")
+            .put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",2688).put("height",1216)
+        val nodes=page.getJSONArray("nodes")
+        listOf(
+            listOf(830,68,1734,126),listOf(2355,96,2502,122),listOf(1336,665,1354,692),
+            listOf(891,1032,1032,1077),listOf(1656,1035,1799,1069)
+        ).forEachIndexed {i,b->nodes.getJSONObject(i).put("bounds",JSONArray(b))}
+        val dismiss=RewardReceiptDismissal.candidate(page)!!
+        assertEquals("n3",dismiss.getString("id"))
+        assertNotNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id","n4"),page))
+        assertNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",dismiss,page))
+        val memory=com.universal.agent.core.TaskMemory()
+        memory.observe(page)
+        assertTrue(memory.hasRewardReceipt())
+        assertEquals("6",memory.context().getJSONArray("observedRewardDetails").getJSONObject(0)
+            .getJSONArray("observedText").getString(1))
+        nodes.getJSONObject(0).put("text","G Tebrikler! Bu Ödülů Kazandın")
+        memory.observe(page)
+        assertEquals(1,memory.rewardReceiptIdentities().size)
+        nodes.getJSONObject(1).put("text","18/300")
+        memory.observe(page)
+        assertEquals(2,memory.rewardReceiptIdentities().size)
+        nodes.getJSONObject(4).put("text","Satın Al")
+        assertNull(RewardReceiptDismissal.candidate(page))
+    }
     @Test fun drawRewardAndRepeatDrawShareTheDialogButHaveDifferentPermissions() {
         val page=screen("Mağaza","Çekiliş","Şanslı Çark","Ödüller","Sihir Tozu","Tamam","1 Daha")
             .put("package","com.mobile.legends").put("observationMode","on-device OCR")

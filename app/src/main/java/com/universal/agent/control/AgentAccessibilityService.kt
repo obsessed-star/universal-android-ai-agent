@@ -16,6 +16,7 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.security.ApprovalGate
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -211,18 +212,19 @@ class AgentAccessibilityService : AccessibilityService() {
                 kotlinx.coroutines.delay(50)
             }
         }
-        return suspendCancellableCoroutine { cont ->
+        val strokeDuration = duration.coerceIn(50, 1500)
+        return withTimeoutOrNull(strokeDuration + 2500) { suspendCancellableCoroutine { cont ->
             applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
             val dm = resources.displayMetrics
             require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
             require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
-            val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
+            val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, strokeDuration)).build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
                 override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
             }, null)
             if (!accepted && cont.isActive) cont.resume(false)
-        }
+        } } ?: false
     }
     private val captureLock=kotlinx.coroutines.sync.Mutex()
     private var lastCaptureAttempt=0L

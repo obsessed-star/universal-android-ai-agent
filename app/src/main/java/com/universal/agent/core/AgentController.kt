@@ -316,7 +316,7 @@ object AgentController {
                                 return@repeat
                             }
                         }
-                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context()) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
+                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.taskListSwipe(command,screen,memory.rewardCoverage.context())==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context()) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
@@ -393,8 +393,10 @@ object AgentController {
                         val resolvedReturn=localRewards.candidate(command,screen)==null && localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context())
                         val catalogReturn=resolvedReturn || (localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()))
                         val localReward=if(catalogReturn) null else localRewards.candidate(command,screen)
-                        val localRoute=if(localReward==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
-                        val localScroll=if(localReward==null && localRoute==null && !catalogReturn) localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
+                        val taskListScroll=if(localReward==null && !catalogReturn) localNavigation.taskListSwipe(command,screen,memory.rewardCoverage.context()) else null
+                        val localRoute=if(localReward==null && taskListScroll==null && !catalogReturn) localNavigation.candidate(command,screen,memory.rewardCoverage.context()) else null
+                        val localScroll=taskListScroll ?: if(localReward==null && localRoute==null && !catalogReturn)
+                            localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context()) else null
                         val localCategory=if(localReward==null && localRoute==null && localScroll==null && !catalogReturn)
                             localNavigation.outerCandidate(command,screen) else null
                         val exploreOtherRoots=localReward==null && localRoute==null && localScroll==null && localCategory==null && !catalogReturn
@@ -622,6 +624,17 @@ object AgentController {
                             return@repeat
                         }
                         val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
+                        if(taskListScroll!=null && name=="swipe") {
+                            val freshList=RewardTaskList.read(currentScreen)
+                            if(freshList==null || !RewardMenuCatalog.sameViewport(screen,currentScreen) ||
+                                kotlin.math.abs(args.optInt("x")-freshList.x)>20 ||
+                                kotlin.math.abs(args.optInt("y")-freshList.bottom)>20 ||
+                                kotlin.math.abs(args.optInt("endY")-freshList.top)>20) {
+                                localNavigation.recordTaskListSwipe(screen,currentScreen,memory.rewardCoverage.context(),false)
+                                return@repeat
+                            }
+                            AgentState.log("Ücretsiz görev listesi yerel kaydırılıyor • Groq isteği: 0")
+                        }
                         val freshBulk=localReward?.let {localRewards.freshBulkTarget(command,it,screen,currentScreen)}
                         val pointTaskRoute=localRoute!=null && observedTarget?.optString("rewardTaskEntry")=="adventure-points"
                         val freshRoute=if(pointTaskRoute)
@@ -690,7 +703,7 @@ object AgentController {
                             previousScreen?.let {ScreenConsistency.sameProgressContext(name,args,it,screen)}==true
                         repeats = if (fingerprint == previousAction || sameVisualContext) repeats+1 else 0; previousAction = fingerprint
                         previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
-                        val confirmsMenuEnd=name=="swipe" && memory.rewardCoverage.needsMenuEndConfirmation(args,screen)
+                        val confirmsMenuEnd=name=="swipe" && (taskListScroll!=null || memory.rewardCoverage.needsMenuEndConfirmation(args,screen))
                         if(!confirmsMenuEnd && ((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState))) {
                             needsVisualRecovery=true;executor.recoveryCellGuides=true
                             if(name=="press_back") navigationCorner="top_left"
@@ -722,6 +735,8 @@ object AgentController {
                             (claimShopReward || FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")}))}
                         val priorReceipts = claimTarget?.let {memory.rewardReceiptIdentities()}
                         val result = executor.execute(name, args)
+                        if(taskListScroll!=null && name=="swipe" && !result.optBoolean("ok"))
+                            localNavigation.recordTaskListSwipe(screen,screen,memory.rewardCoverage.context(),false)
                         run.event(name, SystemClock.elapsedRealtime(), if (result.optBoolean("ok")) "accepted" else "failed")
                         if(visualTarget!=null) result.put("visualTarget",visualTarget).put("targetLabel","[inferred visual] "+visualTarget.getString("label").take(100))
                         result.put("sourcePackage", screen.getString("package"))
@@ -749,7 +764,7 @@ object AgentController {
                             if(localCategory!=null) localNavigation.markOuterAttempt(localCategory)
                             if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,recordedArgs,screen,result,command)
                             memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
-                            localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
+                            if(taskListScroll==null || name!="swipe") localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
                             val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
                             var after=awaitTaskScreen(service,if(changesScreen) screen else null)
                             if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role") in setOf("navigate","unknown"))
@@ -761,7 +776,12 @@ object AgentController {
                             if(declineInterruption!=null && !GameInterruptionDismissal.foregroundInvitation(after)) {
                                 repeats=0;previousAction="";previousSelection="";previousScreen=null;previousStateSignature=""
                             }
-                            if(name=="swipe") memory.rewardCoverage.recordMenuScroll(args,screen,after)
+                            if(name=="swipe" && taskListScroll!=null) {
+                                localNavigation.recordTaskListSwipe(screen,after,memory.rewardCoverage.context(),true)?.let { header ->
+                                    memory.rewardCoverage.recordFreeTaskListEnd(header)
+                                    AgentState.log("Ücretsiz görev listesi sonu ve kapalı toplu alım doğrulandı")
+                                }
+                            } else if(name=="swipe") memory.rewardCoverage.recordMenuScroll(args,screen,after)
                             var stateAfter=DeviceObservation.capture(service)
                             ineffective.record(name,args,screen,after,observedState,stateAfter)
                             memory.observe(after)

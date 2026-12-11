@@ -103,6 +103,33 @@ class LocalRewardNavigation {
     fun markResolvedAreaReturned(screen:JSONObject,coverage:JSONObject) {resolvedReturns.add(returnKey(screen,coverage))}
     private var scrollAttempts=0
     private val rejectedSwipes=linkedSetOf<String>()
+    private val taskListScrolls=mutableMapOf<String,Int>()
+    private val stationaryTaskLists=mutableMapOf<String,Int>()
+    private fun taskListKey(screen:JSONObject,coverage:JSONObject,view:RewardTaskList.Viewport) =
+        window(screen)+"/"+coverage.optString("lastSelectedArea").ifBlank {view.header}+"/"+view.header
+
+    fun taskListSwipe(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
+        if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly")) return null
+        val view=RewardTaskList.read(screen) ?: return null
+        val key=taskListKey(screen,coverage,view)
+        if((stationaryTaskLists[key] ?: 0)>=2 || (taskListScrolls[key] ?: 0)>=6) return null
+        return view.swipe().takeIf {
+            swipeIdentity(it,coverage.optString("currentMenuGroup")) !in rejectedSwipes &&
+                FreeRewardGuard.rejection(goal,"swipe",it,screen)==null
+        }
+    }
+
+    fun recordTaskListSwipe(before:JSONObject,after:JSONObject,coverage:JSONObject,accepted:Boolean):String? {
+        val old=RewardTaskList.read(before) ?: return null
+        val key=taskListKey(before,coverage,old)
+        taskListScrolls[key]=(taskListScrolls[key] ?: 0)+1
+        val fresh=RewardTaskList.read(after)
+        val stationary=accepted && fresh!=null && old.header==fresh.header &&
+            RewardMenuCatalog.sameViewport(before,after) && old.sameRows(fresh)
+        val repeats=if(stationary) (stationaryTaskLists[key] ?: 0)+1 else 0
+        stationaryTaskLists[key]=repeats
+        return old.header.takeIf {repeats==2 && fresh?.tone=="gray"}
+    }
     private fun swipeIdentity(args:JSONObject,group:String):String =
         group + listOf("x","y","endX","endY").joinToString("/") {(args.optInt(it)/18).toString()}
     fun deferSwipe(args:JSONObject,coverage:JSONObject) {

@@ -29,6 +29,8 @@ The `0.2.15-dev.69` run reached all three observed event categories from the lob
 
 In `0.2.15-dev.70`, Orbit opened Adventure Point tasks and collected the earned daily login point. A separate live screen check confirmed the total increased from 0 to 1 and the login reward left the task list. The collector now recognizes both Standard and Cumulative task tabs and can use that balance change as proof when the game skips an item receipt.
 
+In `0.2.15-dev.71`, Orbit scrolled the Friend Token Bonus task list to its end and confirmed that **Claim All** was disabled. That evidence applies to the observed free task list. The local flow also received 6 more Celestial Fragments from a free draw. Orbit can now read the full-screen quantity receipt and dismiss it while blocking the repeat draw.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.

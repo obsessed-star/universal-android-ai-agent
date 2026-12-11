@@ -24,7 +24,40 @@ object RewardReceiptDismissal {
             "tebrikler","congratulations","reward obtained","rewards obtained","reward claimed")
     }
 
+    internal data class FullDrawReceipt(val title:String,val acknowledge:JSONObject,val quantity:Int,val drawProgress:String)
+
+    /** Full-screen draw results lack the shop menus and may show only the item's quantity. */
+    internal fun fullDrawReceipt(screen:JSONObject):FullDrawReceipt? {
+        if(screen.optString("package")!="com.mobile.legends") return null
+        val array=screen.optJSONArray("nodes") ?: return null
+        val rows=(0 until array.length()).map(array::getJSONObject)
+        val w=screen.optInt("width"); val h=screen.optInt("height")
+        if(w<=0 || h<=0 || rows.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        fun center(n:JSONObject,xMin:Double,xMax:Double,yMin:Double,yMax:Double):Boolean {
+            val b=n.optJSONArray("bounds") ?: return false
+            return (b.optInt(0)+b.optInt(2))/2 in (w*xMin).toInt()..(w*xMax).toInt() &&
+                b.optInt(1) in (h*yMin).toInt()..(h*yMax).toInt()
+        }
+        val title=rows.singleOrNull {
+            heading(normalized(it.optString("text"))) && center(it,.40,.60,.03,.15)
+        } ?: return null
+        val close=rows.singleOrNull {
+            normalized(it.optString("text"))=="onayla" && center(it,.28,.44,.80,.94) &&
+                it.optBoolean("enabled",true) && it.optString("id").isNotBlank()
+        } ?: return null
+        if(rows.count {RewardShopLayout.isRepeatDraw(it) && center(it,.56,.73,.80,.94)}!=1 ||
+            rows.any {it!==close && unsafe.containsMatchIn(it.optString("text"))}) return null
+        val quantity=rows.filter {center(it,.44,.56,.44,.69)}.mapNotNull {
+            it.optString("text").trim().toIntOrNull()?.takeIf {q->q in 1..9999}
+        }.singleOrNull() ?: return null
+        val progress=rows.filter {center(it,.80,.985,.03,.15)}.flatMap {
+            RewardTaskRows.progress(it.optString("text"))
+        }.singleOrNull()?.let {"${it.current}/${it.required}"}.orEmpty()
+        return FullDrawReceipt(title.getString("text"),close,quantity,progress)
+    }
+
     internal fun drawReceiptHeading(screen:JSONObject):String? {
+        fullDrawReceipt(screen)?.let {return it.title}
         if(!RewardShopLayout.openDraws(screen)) return null
         val array=screen.getJSONArray("nodes")
         val nodes=(0 until array.length()).map(array::getJSONObject)
@@ -61,6 +94,10 @@ object RewardReceiptDismissal {
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        fullDrawReceipt(screen)?.let { receipt ->
+            val target=JSONObject().put("id",receipt.acknowledge.getString("id"))
+            return target.takeIf {com.universal.agent.security.CheckoutGuard.actionRejection("tap",it,screen)==null}
+        }
         fun label(node: JSONObject) = normalized(node.optString("text").ifBlank { node.optString("description") })
         if(nodes.none {heading(label(it))} && drawReceiptHeading(screen)==null) return null
         val buttons=nodes.filter {label(it) in acknowledgements || label(it) == "onayla"}

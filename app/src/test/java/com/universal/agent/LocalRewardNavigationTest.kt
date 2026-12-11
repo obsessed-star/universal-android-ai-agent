@@ -11,6 +11,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun freeTaskListNeedsTwoStationarySwipesInsideTheTaskBody() {
+        val page=screen("Annual festival","Spring activity","Family challenge","Ücretsiz Ödüller",
+            "(Tek Sefer) Toplamda 2 gün boyunca giriş yap.","(Tek Sefer) Toplamda 3 gün boyunca giriş yap.","Hepsini Al")
+            .put("package","com.mobile.legends").put("rewardTextOnly",true)
+        val rows=page.getJSONArray("nodes")
+        repeat(3) { i ->
+            val y=200+i*160
+            rows.getJSONObject(i).put("ocrLineCount",2).put("bounds",JSONArray(listOf(170,y,330,y+40)))
+        }
+        rows.getJSONObject(3).put("bounds",JSONArray(listOf(1190,141,1380,172)))
+        rows.getJSONObject(4).put("bounds",JSONArray(listOf(1170,254,1570,279)))
+        rows.getJSONObject(5).put("bounds",JSONArray(listOf(1170,464,1570,489)))
+        rows.getJSONObject(6).put("bounds",JSONArray(listOf(1560,895,1700,928))).put("rewardButtonTone","gray")
+        val router=LocalRewardNavigation()
+        val ledger=RewardCoverage()
+        ledger.observe(page)
+        val coverage=ledger.context()
+        val swipe=router.taskListSwipe(goal,page,coverage)!!
+        assertTrue(swipe.getInt("x")>900 && swipe.getInt("y")<895)
+        val end=JSONObject(page.toString())
+        end.getJSONArray("nodes").getJSONObject(4).put("text","(Tek Sefer) Toplamda 7 gün boyunca giriş yap.")
+        assertNull(router.recordTaskListSwipe(page,end,coverage,true))
+        assertNull(router.recordTaskListSwipe(end,end,coverage,true))
+        val header=router.recordTaskListSwipe(end,end,coverage,true)!!
+        ledger.recordFreeTaskListEnd(header)
+        assertNull(router.taskListSwipe(goal,end,ledger.context()))
+        assertEquals(1,ledger.context().getJSONArray("observedFreeTaskListEnds").length())
+        assertFalse(ledger.context().getBoolean("catalogAudited"))
+    }
     @Test fun splitPointCaptionBesideOrderedTiersOpensItsTaskRouteOnce() {
         val page=screen("Annual festival","Spring activity","Family challenge","50","150","250","Macera","Puanı topla")
             .put("package","com.mobile.legends")
