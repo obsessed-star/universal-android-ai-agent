@@ -28,6 +28,8 @@ import java.security.MessageDigest
 class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
+    private var inspectionAnchor:com.universal.agent.control.InspectionAnchor?=null
+    fun bindInspection(screen:JSONObject,id:String) {inspectionAnchor=com.universal.agent.control.InspectionAnchor.bind(screen,id)}
     var recoveryCellGuides = false
     var lastImageFrame:com.universal.agent.control.VisualTargetFrame?=null
         private set
@@ -42,6 +44,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     }
     private fun launch(intent: Intent) { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+        val inspection=if(name=="inspect_target") inspectionAnchor.also {inspectionAnchor=null} else null
         try {
             ToolCatalog.validate(name, args)
             check(service.unlocked()) { "Telefon kilitli" }
@@ -85,7 +88,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "get_screen", "inspect_target", "inspect_navigation" -> {
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
-                    val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target"
+                    val categoryStrip=name=="inspect_navigation" && args.optString("corner")=="left_edge"
+                    val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target" || categoryStrip
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
                     var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
                     var nodes = screen.getJSONArray("nodes")
@@ -121,7 +125,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     if(navigation!=null) result.put("navigationCorner",args.getString("corner"))
                     if(requestedFocus.isNotBlank() || navigation!=null) {
                         val rectangle=if(navigation!=null) navigation else {
-                        val anchor=com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus) ?: error("Yakın inceleme için benzersiz güncel etiket gerekli")
+                        val anchor=(if(inspection!=null) inspection.resolve(screen) else com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus))
+                            ?: error("Yakın inceleme için benzersiz güncel etiket ve konum gerekli")
                         check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
                         val b=anchor.getJSONArray("bounds")
                         val radius=maxOf(256,(b.getInt(3)-b.getInt(1))*8).coerceAtMost(512)
@@ -161,7 +166,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         }
                     }
                     if(useGuides) {
-                        val columns=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
+                        val columns=if(categoryStrip) 6 else if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 24 else 12
                         val rows=if(requestedFocus.isNotBlank()) 8 else if(small.width>=small.height) 12 else 24
                         val guideCanvas=Canvas(small)
                         val line=Paint().apply {color=Color.argb(70,255,255,255);strokeWidth=0.5f}
@@ -191,7 +196,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
                         check(target.optBoolean("enabled",true)) {"Hedef devre dışı; dokunma uygulanmadı"}
                         val canonicalId=target.getString("id")
-                        if(target.optString("source")=="ocr") {
+                        if(target.optString("source") in setOf("ocr","local-shape")) {
                             val b=target.getJSONArray("bounds")
                             service.gesture((b.getInt(0)+b.getInt(2))/2f,(b.getInt(1)+b.getInt(3))/2f)
                         } else {

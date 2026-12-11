@@ -7,6 +7,47 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun rejectedLocalRouteIsDeferredWithoutTreatingItsTaskTabAsVisited() {
+        val router=LocalRewardNavigation();val page=screen("Tasks");val coverage=JSONObject().put("lastSelectedArea","Free event")
+        val action=router.candidate(goal,page,coverage)!!
+        router.defer(action,page,coverage)
+        assertNull(router.candidate(goal,page,coverage))
+        assertNotNull(router.candidate(goal,page,JSONObject().put("lastSelectedArea","Another free event")))
+        val drawer=screen("Düzenli Görevler","Mücadele Görevleri","Hepsini Al")
+        drawer.getJSONArray("nodes").getJSONObject(0).put("rewardTabState","selected")
+        drawer.getJSONArray("nodes").getJSONObject(2).put("rewardButtonTone","gray")
+        val known=JSONObject().put("lastSelectedArea","Free event")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Free event","pending"))))
+        router.defer(JSONObject().put("id","ocr.1"),drawer,known)
+        assertFalse(router.needsCatalogReturn(goal,drawer,known))
+    }
+    @Test fun auditedFullPageReturnsToItsKnownSidebarOnceWithoutAnotherCloudDecision() {
+        val router=LocalRewardNavigation();val page=screen("Kayan Yıldız Tırmanışı","En Yüksek Puan")
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yıldız Tırmanışı")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Kayan Yıldız Tırmanışı","conditional"))))
+            .put("menuLists",JSONArray().put(JSONObject().put("id","example.game/3/Anniversary")))
+        assertTrue(router.needsResolvedAreaReturn(goal,page,coverage))
+        router.markResolvedAreaReturned(page,coverage)
+        assertFalse(router.needsResolvedAreaReturn(goal,page,coverage))
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn("Sesi aç",page,coverage))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"pending")
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"blocked")
+        assertTrue(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+        coverage.remove("menuLists")
+        assertFalse(LocalRewardNavigation().needsResolvedAreaReturn(goal,page,coverage))
+    }
+    @Test fun resolvedReturnRequiresActualEventHeadingAndCannotLeaveAnInvitationOrPrivateForm() {
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yıldız Tırmanışı")
+            .put("areas",JSONArray().put(JSONArray(listOf("example.game","Kayan Yıldız Tırmanışı","conditional"))))
+            .put("menuLists",JSONArray().put(JSONObject().put("id","example.game/3/Anniversary")))
+        val router=LocalRewardNavigation()
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Game view"),coverage))
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Kayan Yıldız Tırmanışı","Onayla"),coverage))
+        assertFalse(router.needsResolvedAreaReturn(goal,screen("Kayan Yıldız Tırmanışı","Davet edildin","Kabul Et","Reddet"),coverage))
+        val privatePage=screen("Kayan Yıldız Tırmanışı");privatePage.getJSONArray("nodes").getJSONObject(0).put("editable",true)
+        assertFalse(router.needsResolvedAreaReturn(goal,privatePage,coverage))
+    }
     private val goal="Oyundaki günlük ödülleri topla"
     private fun screen(vararg labels:String)=JSONObject().put("package","example.game").put("windowId",3)
         .put("width",1800).put("height",1000).put("observationMode","on-device OCR")
@@ -19,6 +60,23 @@ class LocalRewardNavigationTest {
         assertNull(router.candidate(goal,s,c))
         assertNotNull(router.candidate(goal,s,JSONObject().put("lastSelectedArea","Free event B")))
         assertNull(router.candidate(goal,screen("Claim"),c))
+    }
+    @Test fun iconGlyphJoinedToTasksCaptionDoesNotCreateAnotherRoute() {
+        val router=LocalRewardNavigation();val s=screen("F Görevler");val coverage=JSONObject().put("lastSelectedArea","Event")
+        val action=router.candidate(goal,s,coverage)!!;router.record("tap",action,s,coverage)
+        s.getJSONArray("nodes").getJSONObject(0).put("text","Görevler")
+        assertNull(router.candidate(goal,s,coverage))
+    }
+    @Test fun observedMlbbEventCatalogPreviewCanEnterItsKnownNonSpendingOverview() {
+        val s=screen("Git","Ödül Ön İzlemesi")
+        repeat(3) {i->s.getJSONArray("nodes").put(JSONObject().put("id","menu.$i").put("source","ocr").put("ocrLineCount",2)
+            .put("text","Event $i rewards").put("bounds",JSONArray(listOf(100,150+i*240,300,210+i*240))))}
+        val coverage=JSONObject().put("lastSelectedArea","Kayan Yildız Tırmanışı")
+        assertNotEquals("ocr.0",LocalRewardNavigation().candidate(goal,s,coverage)?.optString("id"))
+        s.put("package","com.mobile.legends")
+        assertEquals("ocr.0",LocalRewardNavigation().candidate(goal,s,coverage)!!.getString("id"))
+        s.getJSONArray("nodes").put(JSONObject().put("id","paid").put("text","Yükleme Yap"))
+        assertNull(LocalRewardNavigation().candidate(goal,s,coverage))
     }
     @Test fun ambiguousOrPaidOrInvitationRoutesAreNotAutomatic() {
         val c=JSONObject().put("lastSelectedArea","Free event")
@@ -65,5 +123,25 @@ class LocalRewardNavigationTest {
         assertEquals("ocr.1",shop.getString("id"))
         router.record("tap",shop,s,c)
         assertNull(router.candidate(goal,s,c))
+    }
+    @Test fun aliasedSelectedCaptionCannotReopenTheSamePendingRoom() {
+        val s=screen();val nodes=s.getJSONArray("nodes")
+        repeat(3) {i->nodes.put(JSONObject().put("id","menu.$i").put("source","ocr").put("ocrLineCount",2)
+            .put("text",if(i==0) "Anniversary speclal costume rewards" else "Event $i rewards")
+            .put("bounds",JSONArray(listOf(100,150+i*240,300,210+i*240))))}
+        nodes.getJSONObject(0).put("rewardCatalogArea","Anniversary special costume rewards")
+        val areas=JSONArray().put(JSONArray(listOf("example.game","Anniversary special costume rewards","pending")))
+            .put(JSONArray(listOf("example.game","Event 1 rewards","pending"))).put(JSONArray(listOf("example.game","Event 2 rewards","pending")))
+        val coverage=JSONObject().put("lastSelectedArea","Anniversary special costume rewards").put("areas",areas)
+        val router=LocalRewardNavigation();assertNull(router.candidate(goal,s,coverage))
+        areas.getJSONArray(0).put(2,"conditional")
+        assertEquals("menu.1",router.candidate(goal,s,coverage)!!.getString("id"))
+    }
+    @Test fun drawerOpenedByGoDoesNotReopenViaItsOverviewTasksEntry() {
+        val drawer=screen("Düzenli Görevler","Mücadele Görevleri","Hepsini Al")
+        val coverage=JSONObject().put("lastSelectedArea","Named Event").put("areas",JSONArray().put(JSONArray(listOf("example.game","Named Event","pending"))))
+        val router=LocalRewardNavigation();router.needsCatalogReturn(goal,drawer,coverage)
+        assertNull(router.candidate(goal,screen("Görevler"),coverage))
+        assertNotNull(router.candidate(goal,screen("Görevler"),JSONObject().put("lastSelectedArea","Another Event")))
     }
 }

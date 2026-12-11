@@ -138,7 +138,7 @@ class AgentAccessibilityService : AccessibilityService() {
     suspend fun observe(forceVisual:Boolean=false):JSONObject {
         val initial=snapshot()
         val nodes=initial.getJSONArray("nodes")
-        val native=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filter { it.optString("source")!="ocr" }
+        val native=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filter { it.optString("source") !in setOf("ocr","local-shape") }
         val sparse=native.size<5 && native.none { it.optBoolean("password") || it.optBoolean("editable") }
         if(!sparse) return initial
         if(!forceVisual && initial.optString("observationMode")=="on-device OCR") return initial

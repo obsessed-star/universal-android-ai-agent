@@ -11,6 +11,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqVisionRoutingTest {
+    @Test fun quotaInterruptionReusesOnlyTheExactValidatedImageBeforePlanning()=runBlocking {
+        for(changed in listOf(false,true)) {
+            val server=MockWebServer();server.start()
+            fun reply(content:String)=MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","stop")
+                .put("message",JSONObject().put("content",content)))).toString())
+            val observation=JSONObject().put("description","Event").put("blockingOverlay",false)
+                .put("foregroundBounds",JSONObject().put("left",0).put("top",0).put("right",1000).put("bottom",500)).put("controls",JSONArray())
+            server.enqueue(reply(observation.toString()))
+            if(changed) server.enqueue(reply(observation.toString()))
+            val args=JSONObject().put("task_step","Return").put("remaining_steps",JSONArray())
+            server.enqueue(MockResponse().setBody(JSONObject().put("choices",JSONArray().put(JSONObject().put("finish_reason","tool_calls")
+                .put("message",JSONObject().put("tool_calls",JSONArray().put(JSONObject().put("id","call").put("type","function")
+                    .put("function",JSONObject().put("name","press_back").put("arguments",args.toString()))))))).toString()))
+            try {
+                var admitted=0
+                val provider=GroqProvider("test","openai/gpt-oss-20b",beforeRequest={if(++admitted==2) throw QuotaWaitInterrupted()},
+                    baseUrl=server.url("/v1").toString().trimEnd('/'),visionModel="qwen/qwen3.8-27b")
+                val input=image();val tools=JSONArray(ToolCatalog.agentTools(true,false,rewardAudit=true).map {it.agentFunction()})
+                assertThrows(QuotaWaitInterrupted::class.java) {runBlocking {provider.respond(input,tools,"Collect free rewards","required")}}
+                if(changed) input.getJSONObject(1).getJSONArray("content").getJSONObject(0).put("image_url","data:image/png;base64,changed-frame")
+                val result=provider.respond(input,tools,"Collect free rewards","required")
+                assertEquals("press_back",result.getJSONArray("output").getJSONObject(0).getString("name"))
+                assertEquals(if(changed) 3 else 2,server.requestCount)
+                val first=JSONObject(server.takeRequest().body.readUtf8());assertEquals("qwen/qwen3.8-27b",first.getString("model"))
+                if(changed) assertEquals("qwen/qwen3.8-27b",JSONObject(server.takeRequest().body.readUtf8()).getString("model"))
+                assertEquals("openai/gpt-oss-20b",JSONObject(server.takeRequest().body.readUtf8()).getString("model"))
+            } finally {server.shutdown()}
+        }
+    }
     @Test fun historicalVisionBeforeANewScreenDoesNotKeepMediumReasoningEnabled()=runBlocking {
         val server=MockWebServer();server.start()
         val reply=JSONObject().put("name","press_back").put("arguments","{}").put("task_step","Navigate").put("remaining_steps",JSONArray())

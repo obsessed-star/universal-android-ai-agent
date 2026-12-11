@@ -93,10 +93,12 @@ object GroqProtocol {
         val nodes = screen.getJSONArray("nodes"); val rows = JSONArray()
         for(i in 0 until minOf(nodes.length(), 50)) {
             val n = nodes.getJSONObject(i)
-            val flags = buildString { if(n.optBoolean("clickable")) append('c');if(n.optBoolean("editable")) append('e');if(n.optBoolean("scrollable")) append('s');if(n.optBoolean("checked")) append('k');if(n.optBoolean("password")) append('p');if(n.optString("source")=="ocr") append('o')
+            val flags = buildString { if(n.optBoolean("clickable")) append('c');if(n.optBoolean("editable")) append('e');if(n.optBoolean("scrollable")) append('s');if(n.optBoolean("checked")) append('k');if(n.optBoolean("password")) append('p');if(n.optString("source") in setOf("ocr","local-shape")) append('o')
                 if(n.optBoolean("checkable")) append('t');if(n.has("enabled") && !n.getBoolean("enabled")) append('d');if(n.optBoolean("selected")) append('a');if(n.optBoolean("excludedFromRewardScope")) append('x') }
             val row=JSONArray().put(n.getString("id")).put(n.optString("text").take(100)).put(n.getJSONArray("bounds")).put(flags)
             val extras=JSONObject()
+            if(n.optString("source")=="local-shape") extras.put("visualSource","local-shape")
+            for(key in listOf("rewardButtonTone","rewardTabState","attentionBadge")) if(n.has(key)) extras.put(key,n.get(key))
             if(n.optBoolean("focusedLocalText")) extras.put("focusedLocalText",true)
             if(!n.optBoolean("password") && !n.optBoolean("editable")) n.optString("stateDescription").take(100).takeIf {it.isNotBlank()}?.let {extras.put("state",it)}
             n.optString("description").take(80).takeIf {it.isNotBlank()}?.let {extras.put("d",it)}

@@ -30,6 +30,56 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultData("enabled=$enabled; connected=${com.universal.agent.control.AgentAccessibilityService.instance!=null}; running=${AgentState.running.value}")
             return
         }
+        if(intent.action=="com.universal.agent.debug.CHECK_REWARD_PANEL_DISMISSAL") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val goal="Bütün ücretsiz günlük ödülleri topla"
+                    val before=service.observe(true);val frame=service.targetFrame
+                    val point=com.universal.agent.core.RewardPanelDismissal.candidate(goal,before)
+                    val after=service.observe(true)
+                    val difference=point?.let {p->service.targetFrame?.let {frame?.difference(it,p.x,p.y)}}
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0)
+                        .put("panel",com.universal.agent.core.RewardPanelLayout.bounds(before))
+                        .put("candidate",point?.let {JSONObject().put("x",it.x).put("y",it.y)})
+                        .put("sameCandidate",point?.let {com.universal.agent.core.RewardPanelDismissal.sameCandidate(goal,before,after,it)})
+                        .put("pixelMeanDelta",difference?.meanDelta).put("pixelChangedFraction",difference?.changedFraction)
+                        .put("pixelSamples",difference?.samples)
+                        .put("stableCandidates",com.universal.agent.core.RewardPanelDismissal.candidates(goal,before).count {p->
+                            com.universal.agent.core.RewardPanelDismissal.sameCandidate(goal,before,after,p) &&
+                                service.targetFrame?.let {frame?.matchesTarget(it,p.x,p.y)}==true}).toString())
+                } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only panel diagnostic unavailable")}
+                finally {pending.finish()}
+            }
+            return
+        }
+        if(intent.action=="com.universal.agent.debug.CHECK_INVITATION_TARGETS") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val screen=service.observe(true)
+                    val helper=com.universal.agent.core.GameInterruptionDismissal
+                    val nodes=screen.getJSONArray("nodes")
+                    val reasonBox=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optBoolean("replyReasonCheckbox")}
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData(JSONObject().put("readOnly",true).put("cloudRequests",0)
+                        .put("foregroundInvitation",helper.foregroundInvitation(screen))
+                        .put("declineId",helper.declineTarget(screen)?.optString("id"))
+                        .put("closeId",helper.replyCloseTarget(screen)?.optString("id"))
+                        .put("reasonId",helper.leavingReasonTarget(screen)?.optString("id"))
+                        .put("reasonCheckboxTone",reasonBox?.optString("replyReasonTone"))
+                        .put("reasonCheckboxBounds",reasonBox?.optJSONArray("bounds"))
+                        .put("width",screen.optInt("width")).put("height",screen.optInt("height")).toString())
+                } catch(_:Exception) {pending.setResultCode(Activity.RESULT_CANCELED);pending.setResultData("Read-only invitation check unavailable")}
+                finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action=="com.universal.agent.debug.CHECK_FREE_REWARD_GUARD") {
             if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);return}
             val pending=goAsync()
@@ -103,6 +153,25 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 setResultData(com.universal.agent.control.AgentAccessibilityService.instance?.snapshot()?.toString() ?: "Service not connected")
                 setResultCode(Activity.RESULT_OK)
             } catch(e:Exception) { setResultData(e.message);setResultCode(Activity.RESULT_CANCELED) }
+            return
+        }
+        if(intent.action=="com.universal.agent.debug.CHECK_REWARD_POINT_POLICY") {
+            if(AgentState.running.value) {setResultCode(Activity.RESULT_CANCELED);setResultData("Idle agent required");return}
+            val pending=goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val service=com.universal.agent.control.AgentAccessibilityService.instance ?: error("Service not connected")
+                    val screen=withTimeout(8000) {service.observe(true)}
+                    val x=intent.getIntExtra("x",-1);val y=intent.getIntExtra("y",-1)
+                    require(x in 0 until screen.getInt("width") && y in 0 until screen.getInt("height"))
+                    val rejection=com.universal.agent.core.FreeRewardGuard.rejection("MLBB günlük ödüllerini topla; kaynak harcama",
+                        "tap",JSONObject().put("x",x).put("y",y),screen)
+                    pending.setResultData(JSONObject().put("package",screen.getString("package")).put("x",x).put("y",y)
+                        .put("blocked",rejection!=null).put("reason",rejection ?: "").put("executedActions",0).put("cloudRequests",0).toString())
+                    pending.setResultCode(Activity.RESULT_OK)
+                } catch(e:Exception) {pending.setResultData(e.message);pending.setResultCode(Activity.RESULT_CANCELED)}
+                finally {pending.finish()}
+            }
             return
         }
         if(intent.action=="com.universal.agent.debug.INSPECT_VISION") {
@@ -192,7 +261,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
                 SecureSettings(context).model=testModel
             }
             com.universal.agent.core.AgentController.start(context,goal,true,taskImagesApproved=intent.getBooleanExtra("task_images_approved",false),
-                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(1,com.universal.agent.core.AgentLimits.MAX_STEPS*2),
+                requestLimit=intent.getIntExtra("max_requests",12).coerceIn(0,com.universal.agent.core.AgentLimits.MAX_STEPS*2),
                 timeoutMillis=intent.getLongExtra("timeout_ms",180000L).coerceIn(1000L,com.universal.agent.core.AgentLimits.TIMEOUT_MS),
                 preferTextObservation=intent.getBooleanExtra("prefer_text_observation",false))
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)

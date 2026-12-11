@@ -7,6 +7,52 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FreeRewardGuardTest {
+    @Test fun singleRewardScopeRejectsBulkThroughObservedAndVisualTargets() {
+        val single="Giriş Görevleri sekmesinde yalnızca tamamlanmış bir ücretsiz ödülü al."
+        val page=screen("Hepsini AI")
+        val id=JSONObject().put("id","target")
+        val point=JSONObject().put("x",100).put("y",75).put("label","Ödül Al").put("role","claim")
+        page.getJSONArray("nodes").getJSONObject(0).put("bounds",JSONArray(listOf(95,65,120,85)))
+        assertNotNull(FreeRewardGuard.rejection(single,"tap",id,page))
+        assertNotNull(FreeRewardGuard.rejectionForVisualTarget(single,point,page))
+        assertNotNull(FreeRewardGuard.rejection(single,"tap_sequence",JSONObject().put("ids",JSONArray().put("target")),page))
+        assertNull(FreeRewardGuard.rejection(single,"tap",id,screen("Ücretsiz Al")))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",id,page))
+    }
+
+    @Test fun bareOcrProgressFractionsCannotBeClaimButtonsButNamedTabsRemainAvailable() {
+        for(label in listOf("0/25","O/25","1 / 1","18")) {
+            val s=screen(label);s.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
+            assertNotNull(label,FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),s))
+            assertNull(FreeRewardGuard.rejection(goal,"inspect_target",JSONObject().put("id","target"),s))
+        }
+        val tab=screen("Hepsi (0/20)");tab.getJSONArray("nodes").getJSONObject(0).put("source","ocr")
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),tab))
+    }
+    @Test fun realMlbbChallengeButtonIsBlockedOutsideItsOcrGlyphBoxEvenWhenInferredAsBack() {
+        val page=JSONObject(javaClass.getResource("/reward-policy/mlbb-star-challenge-overview.json")!!.readText())
+        val nodes=page.getJSONArray("nodes")
+        val challenge=(0 until nodes.length()).map {nodes.getJSONObject(it)}.single {it.optString("text").contains("Mücadele")}
+        val b=challenge.getJSONArray("bounds")
+        val point=JSONObject().put("x",b.getInt(2)+40).put("y",b.getInt(1)-20)
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",point,page))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",180).put("y",50),page))
+        assertNotNull(FreeRewardGuard.rejection(goal,"swipe",JSONObject(point.toString()).put("endX",1200).put("endY",500),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
+        for(role in listOf("navigate","claim","close")) {
+            assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,JSONObject(point.toString())
+                .put("label","Geri").put("role",role),page))
+            for(label in listOf("Mücadele","1 Mücadele","O1 Mücadele","O 1 Mücadele"))
+                assertNotNull(FreeRewardGuard.rejectionForVisualTarget(goal,JSONObject().put("x",180).put("y",50)
+                    .put("label",label).put("role",role),page))
+        }
+    }
+    @Test fun activeGameplayCannotBeAuditedOrPlayedAsAFreeRewardPage() {
+        val page=screen("Mevcut Puan: 1520");page.getJSONArray("nodes").put(JSONObject().put("id","life").put("text","Dirilmek için Paylaş"))
+        assertNotNull(FreeRewardGuard.restrictedScene(goal,page))
+        assertNotNull(FreeRewardGuard.rejection(goal,"swipe",JSONObject().put("x",100).put("y",100).put("endX",200).put("endY",200),page))
+        assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),page))
+    }
     @Test fun rechargeRejectionOffersActualFreeCaptionForInspectionWithoutTappingIt() {
         val page=screen("Git")
         page.getJSONArray("nodes").put(JSONObject().put("id","title").put("text","İlk Yükleme Hediyesi"))
@@ -18,11 +64,12 @@ class FreeRewardGuardTest {
         page.getJSONArray("nodes").getJSONObject(2).put("password",true)
         assertEquals(0,FreeRewardGuard.inspectionCandidates(goal,page).length())
     }
-    @Test fun incomingInvitationBlocksRepliesAndBackgroundTapsButKeepsBackAvailable() {
+    @Test fun incomingInvitationAllowsOnlyExplicitDeclineAndBack() {
         val invite=screen("Reddet")
         invite.getJSONArray("nodes").put(JSONObject().put("id","accept").put("text","Kabul Et"))
             .put(JSONObject().put("id","invite").put("text","Seni KULÜP oynamaya davet ediyor."))
-        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),invite))
+        assertNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","target"),invite))
+        assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","accept"),invite))
         assertNotNull(FreeRewardGuard.rejection(goal,"tap",JSONObject().put("x",500).put("y",20),invite))
         assertNull(FreeRewardGuard.rejection(goal,"press_back",JSONObject(),invite))
     }

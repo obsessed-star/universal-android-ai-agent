@@ -17,6 +17,8 @@ object GroqSchemaFailure {
         if(missing.isNotEmpty()) parts.add("missing required fields="+missing.joinToString(","))
         if(Regex("`/id`: value must be one of").containsMatchIn(detail))
             parts.add("id is not an offered current target; select a fresh allowed id from this turn, never reuse historical IDs or a selected sidebar title")
+        if(schema=="reward_choice" && Regex("/evidence_ids/[0-9]+.*(?:enum|one of)",RegexOption.IGNORE_CASE).containsMatchIn(detail))
+            parts.add("evidence_ids contains an unoffered row: copy only current inner-content evidence IDs from the offered evidence enum; do not use captions, sidebar IDs, or prior-turn aliases")
         if(raw.isBlank()) return parts.joinToString("; ")+"; rejected generation unavailable"
         parts.add("rejectedChars=${raw.length}")
         if(Regex("max[_ ]?(?:completion[_ ]?)?tokens|(?:token|completion).{0,40}(?:limit|reach)|maximum.{0,30}(?:token|output)",RegexOption.IGNORE_CASE).containsMatchIn(raw))
@@ -50,6 +52,36 @@ object GroqSchemaFailure {
                 val value=bounds?.opt(key)
                 key+":"+if(value is Number) value.toString().take(16) else "missing/wrong type"
             })
+        } else if(schema=="reward_choice") {
+            fun kind(value:Any?)=when(value) {is String->"string";is JSONObject->"object";is org.json.JSONArray->"array";is Boolean->"boolean";null,JSONObject.NULL->"missing/null";else->"other"}
+            val action=data.optJSONObject("action")
+            if(action!=null) {
+                parts.add("action.name="+(action.optString("name").takeIf {name->com.universal.agent.tools.ToolCatalog.all.any {it.name==name}} ?: kind(action.opt("name"))))
+                parts.add("action.arguments="+kind(action.opt("arguments")))
+                val args=action.optJSONObject("arguments")
+                if(args?.has("id")==true) {
+                    val id=args.optString("id")
+                    parts.add("id="+when {
+                        id.matches(Regex("r[0-9]{1,3}"))->id
+                        id.startsWith("ocr.")->"original-row"
+                        id.startsWith("visual.")->"original-visual"
+                        else->"other"
+                    })
+                }
+                args?.optJSONArray("evidence_ids")?.let {ids->
+                    fun selector(value:String)=when {
+                        value in setOf("current_content","current-content","currentContent","content")->value
+                        value.matches(Regex("[ra][0-9]{1,3}"))->value
+                        value.startsWith("ocr.")->"original-row"
+                        else->"other"
+                    }
+                    parts.add("evidence="+(0 until minOf(ids.length(),8)).joinToString(",") {selector(ids.optString(it))})
+                }
+                parts.add("copy target/evidence IDs exactly from the current offered enums; action not executed")
+            } else {
+                for(key in listOf("decision","arguments","task_step","remaining_steps")) parts.add(key+"="+kind(data.opt(key)))
+                parts.add("arguments must be a JSON object encoded as a string; decision must exactly match an offered code; action not executed")
+            }
         } else parts.add("rejected JSON object present; action not executed")
         return parts.joinToString("; ").take(500)
     }

@@ -1,0 +1,171 @@
+{
+  "package": "fixture.game",
+  "windowId": 7,
+  "width": 2688,
+  "height": 1216,
+  "observationMode": "on-device OCR",
+  "nodes": [
+    {
+      "id": "ocr.873aec42.0",
+      "actionId": "ocr.873aec42.0",
+      "text": "Günlük",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        427,
+        32,
+        604,
+        74
+      ]
+    },
+    {
+      "id": "ocr.dd3c432e.0",
+      "actionId": "ocr.dd3c432e.0",
+      "text": "Aspirantlar Birleşiyor Premium Tedarik",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 3,
+      "bounds": [
+        268,
+        184,
+        498,
+        282
+      ]
+    },
+    {
+      "id": "ocr.63e.0",
+      "actionId": "ocr.63e.0",
+      "text": "1O",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        134,
+        201,
+        204,
+        250
+      ]
+    },
+    {
+      "id": "ocr.4e7df4bf.0",
+      "actionId": "ocr.4e7df4bf.0",
+      "text": "Promosyon Karnavalı Takibi",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 2,
+      "bounds": [
+        270,
+        384,
+        486,
+        442
+      ]
+    },
+    {
+      "id": "ocr.75089b04.0",
+      "actionId": "ocr.75089b04.0",
+      "text": "Lig Kapışması",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        270,
+        583,
+        460,
+        611
+      ]
+    },
+    {
+      "id": "ocr.2482d3.0",
+      "actionId": "ocr.2482d3.0",
+      "text": "NEWS",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        138,
+        606,
+        189,
+        624
+      ]
+    },
+    {
+      "id": "ocr.753e671d.0",
+      "actionId": "ocr.753e671d.0",
+      "text": "Yildız Tozu Kasası",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 2,
+      "bounds": [
+        268,
+        746,
+        418,
+        803
+      ]
+    },
+    {
+      "id": "ocr.2e99144b.0",
+      "actionId": "ocr.2e99144b.0",
+      "text": "MLBB Rising Open'a katıl!",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 2,
+      "bounds": [
+        269,
+        930,
+        442,
+        991
+      ]
+    },
+    {
+      "id": "ocr.2570295f.0",
+      "actionId": "ocr.2570295f.0",
+      "text": "Özel Savaş Emojisi,",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        268,
+        1106,
+        503,
+        1136
+      ]
+    }
+  ]
+}

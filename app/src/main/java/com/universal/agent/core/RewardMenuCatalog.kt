@@ -6,9 +6,32 @@ import kotlin.math.abs
 
 /** Conservative observed sidebar paragraphs, not inferred claim controls or eligibility. */
 object RewardMenuCatalog {
+    fun groupKey(screen:JSONObject):String? {
+        if(entries(screen).isEmpty()) return null
+        val nodes=screen.getJSONArray("nodes");val w=screen.optInt("width");val h=screen.optInt("height")
+        val titles=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {n->
+            val b=n.optJSONArray("bounds")
+            n.optString("source")=="ocr" && n.optString("text").any(Char::isLetter) && b!=null &&
+                b.getInt(0) in (w*.1).toInt()..(w*.4).toInt() && b.getInt(1)<h*.075 && n.optString("text").length in 4..80
+        }
+        val title=titles.minByOrNull {it.getJSONArray("bounds").getInt(0)}?.optString("text") ?: return null
+        val folded=java.text.Normalizer.normalize(title.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("[^a-z0-9]"),"")
+        val heading=if(folded in setOf("10yildonumu","1oyildonumu")) "10yildonumu" else title.lowercase(java.util.Locale.ROOT)
+        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+heading
+    }
+    fun sameViewport(before:JSONObject,after:JSONObject):Boolean {
+        if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId")) return false
+        val a=entries(before);val b=entries(after)
+        if(a.size<3 || a.size!=b.size) return false
+        return a.count {old->b.any {fresh->
+            OcrCaptionIdentity.similar(old.optString("text"),fresh.optString("text")) &&
+                kotlin.math.abs(old.getJSONArray("bounds").getInt(1)-fresh.getJSONArray("bounds").getInt(1))<=12
+        }}>=kotlin.math.ceil(a.size*.8).toInt()
+    }
     fun entries(screen:JSONObject):List<JSONObject> {
         if(screen.optString("observationMode")!="on-device OCR") return emptyList()
-        if(RewardPanelLayout.bounds(screen)!=null) return emptyList()
+        if(RewardPanelLayout.bounds(screen)!=null || RewardMemoryCard.foreground(screen)) return emptyList()
         val w=screen.optInt("width");val h=screen.optInt("height")
         if(w<=0 || h<=0) return emptyList()
         val nodes=screen.getJSONArray("nodes")

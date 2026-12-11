@@ -1,0 +1,47 @@
+package com.universal.agent
+
+import com.universal.agent.control.RewardPixels
+import com.universal.agent.core.*
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import javax.imageio.ImageIO
+
+class RewardPixelsTest {
+    private fun pixels(file:String,x:Int,y:Int):IntArray {
+        val crop=ImageIO.read(javaClass.getResource("/reward-pixels/$file"))
+        val out=IntArray(2688*1216)
+        for(row in 0 until crop.height) crop.getRGB(0,row,crop.width,1,out,(y+row)*2688+x,2688)
+        return out
+    }
+    private fun menu()=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText().removePrefix("\uFEFF"))
+    @Test fun actualDeviceGoldAndGrayClaimButtonsStaySeparateFromNativeEnabledState() {
+        val b=JSONArray(listOf(2321,1094,2487,1134))
+        assertEquals("gold",RewardPixels.tone(2688,1216,pixels("gold.png",2000,1000),b))
+        assertEquals("gray",RewardPixels.tone(2688,1216,pixels("gray.png",2000,1000),b))
+        val n=JSONObject().put("id","claim").put("source","ocr").put("text","Hepsini Al").put("bounds",b)
+        RewardPixels.annotate(2688,1216,pixels("gray.png",2000,1000),JSONArray().put(n))
+        assertEquals("gray",n.getString("rewardButtonTone"));assertFalse(n.has("enabled"));assertFalse(n.has("checked"))
+        val page=JSONObject().put("package","game").put("nodes",JSONArray().put(n))
+        assertNotNull(FreeRewardGuard.rejection("Günlük ödülleri topla","tap",JSONObject().put("id","claim"),page))
+    }
+    @Test fun actualDeviceRedMenuBadgesAreAttentionOnlyAndSurviveThePlannerWire() {
+        val s=menu();RewardPixels.annotate(2688,1216,pixels("menu.png",0,0),s.getJSONArray("nodes"))
+        val entries=RewardMenuCatalog.entries(s)
+        assertTrue(entries.size>=3)
+        assertTrue(entries.count {it.optBoolean("attentionBadge")}>=3)
+        val wire=com.universal.agent.grok.GroqProtocol.compactScreen(s).toString()
+        assertTrue(wire.contains("attentionBadge"))
+        for(n in entries) {assertFalse(n.has("enabled"));assertFalse(n.has("claimed"))}
+    }
+    @Test fun colorfulArtworkAndAnUnknownButtonDoNotAuthorizeAClaim() {
+        val p=IntArray(1000*500) {0xff3428b0.toInt()}
+        assertEquals("purple",RewardPixels.tone(1000,500,p,JSONArray(listOf(500,350,650,400))))
+        val s=JSONObject().put("package","game").put("nodes",JSONArray()
+            .put(JSONObject().put("id","header").put("text","Giriş Görevleri"))
+            .put(JSONObject().put("id","counter").put("text","1/1"))
+            .put(JSONObject().put("id","claim").put("text","Hepsini Al").put("source","ocr").put("bounds",JSONArray(listOf(500,350,650,400)))))
+        assertNull(LocalRewardActions().candidate("Günlük ödülleri topla",s))
+    }
+}

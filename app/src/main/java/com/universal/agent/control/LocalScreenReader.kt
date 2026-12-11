@@ -20,6 +20,12 @@ class LocalScreenReader {
             val rows=OcrTextBlocks.rows(result.textBlocks.map { block -> block.lines.mapNotNull {line ->
                 line.boundingBox?.let {b->OcrTextBlocks.Line(line.text,b.left,b.top,b.right,b.bottom)}
             }})
+            val pixels=IntArray(bitmap.width*bitmap.height)
+            bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+            RewardPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            ReplyClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            ReplyReasonPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if(continuation.isActive) continuation.resume(rows)
         }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }
             .addOnCompleteListener { bitmap.recycle() }

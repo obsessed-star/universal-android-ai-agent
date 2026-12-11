@@ -86,6 +86,7 @@ object VisualObservation {
             val point=Pair(left+local.first,top+local.second)
             val target=JSONObject().put("id","visual.$hash.$i").put("label",label).put("role",role).put("state",state)
                 .put("x",point.first).put("y",point.second).put("width",width).put("height",height).put("focused",geometry.has("cropWidth"))
+            if(geometry.has("navigationCorner")) target.put("navigationCorner",geometry.getString("navigationCorner"))
             if(guided) target.put("cell",c.getString("cell"))
             if(constraint!=null && !allows(constraint,"tap",JSONObject().put("x",target.getInt("x")).put("y",target.getInt("y")),geometry!!)) continue
             targets.put(target)

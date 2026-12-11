@@ -9,6 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun explicitSingleRewardDoesNotTriggerFullDailyTraversal() {
+        val goals=listOf("Günlük görevlerden yalnızca tamamlanmış bir ücretsiz ödül al; Hepsini Al yok.",
+            "Günlük görevlerden tek bir giriş ödülü al", "Claim exactly one free daily reward")
+        for(goal in goals) {
+            assertTrue(goal,TaskMemory.requiresRewardReceipt(goal))
+            assertTrue(goal,TaskMemory.singleRewardRequested(goal))
+            assertFalse(goal,TaskMemory.requiresRewardCoverage(goal))
+        }
+        val all="Günlük ödülleri topla; Hepsini Al düğmesine basma."
+        assertTrue(TaskMemory.requiresRewardCoverage(all))
+        assertTrue(TaskMemory.bulkRewardExcluded(all))
+    }
+
     @Test fun genericDailyTaskCollectionEnablesDiscoveryAcrossGameNames() {
         listOf("Git MLBB'deki günlük görevleri topla", "Wild Rift günlük görevlerini topla",
             "Brawl Stars günlük ödüllerimi al", "Collect daily quests in another game").forEach { goal ->

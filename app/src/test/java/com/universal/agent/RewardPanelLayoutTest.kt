@@ -9,6 +9,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardPanelLayoutTest {
+    @Test fun inlineLoginAndMatchTabsDoNotHideTheEventCatalogOrInventADrawer() {
+        for(title in listOf("Giriş Görevleri","Maç Görevleri","Login Tasks","Match Tasks")) {
+            val s=JSONObject(javaClass.getResource("/reward-pixels/menu.json")!!.readText())
+            s.getJSONArray("nodes").put(node("header",title,2000,100)).put(node("bulk","Hepsini Al",2300,1100))
+            assertNull(title,RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).size>=3)
+        }
+    }
+    @Test fun actualHeaderlessDrawerExcludesItsVisibleBackgroundWithoutAuthorizingRewards() {
+        val s=JSONObject(javaClass.getResource("/reward-policy/mlbb-headerless-drawer.json")!!.readText())
+        assertNotNull(RewardPanelLayout.bounds(s));assertTrue(RewardMenuCatalog.entries(s).isEmpty())
+        val coverage=RewardCoverage();coverage.observe(s)
+        assertEquals(0,coverage.context().getJSONArray("areas").length())
+        val tools=JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()})
+        val offered=RewardDecisionTools.prepare(tools,JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
+        val choices=RewardChoiceProtocol.choices(offered).map {it.code}
+        val background=(0 until s.getJSONArray("nodes").length()).map {s.getJSONArray("nodes").getJSONObject(it)}
+            .single {it.getString("text").startsWith("Layla")}
+        assertFalse(choices.contains("tap|"+background.getString("id")))
+        val bulk=(0 until s.getJSONArray("nodes").length()).map {s.getJSONArray("nodes").getJSONObject(it)}.single {it.getString("text")=="Hepsini AI"}
+        bulk.put("rewardButtonTone","gray")
+        val selected=JSONObject().put("lastSelectedArea","Event").put("areas",JSONArray().put(JSONArray(listOf(s.getString("package"),"Event","pending"))))
+        val router=LocalRewardNavigation();val goal="MLBB tüm ücretsiz günlük ödülleri topla"
+        assertFalse(router.needsCatalogReturn(goal,s,selected))
+        selected.put("currentAreaAlreadyAudited",true)
+        assertTrue(router.needsCatalogReturn(goal,s,selected))
+        router.markCatalogReturned(s,selected);assertFalse(router.needsCatalogReturn(goal,s,selected))
+        val counters=s.getJSONArray("nodes")
+        for(i in counters.length()-1 downTo 0) if(counters.getJSONObject(i).getString("text").contains("/1")) counters.remove(i)
+        assertNull(RewardPanelLayout.bounds(s))
+    }
     private fun node(id:String,text:String,x:Int,y:Int)=JSONObject().put("id",id).put("text",text).put("source","ocr")
         .put("bounds",JSONArray(listOf(x,y,x+140,y+30)))
     private fun screen()=JSONObject().put("package","game").put("width",1800).put("height",1000).put("observationMode","on-device OCR")
@@ -23,13 +53,14 @@ class RewardPanelLayoutTest {
         assertTrue(choices.contains("tap|bulk"));assertTrue(choices.contains("press_back"))
     }
     @Test fun catalogAreaEnumsStayNullableInFlatStrictSchema() {
-        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Observed full event title","pending"))))))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",JSONObject().put("lastSelectedArea","Observed full event title")
+            .put("areas",JSONArray().put(JSONArray(listOf("game","Observed full event title","pending"))))))
         val tools=JSONArray(ToolCatalog.agentTools(true,rewardAudit=true).map {it.agentFunction()})
         val prepared=RewardDecisionTools.prepare(tools,JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s")))
-        val area=RewardChoiceProtocol.format(prepared).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("area")
+        val area=RewardChoiceProtocol.argumentFields(prepared).getJSONObject("area")
         assertEquals("[\"Observed full event title\",null]",area.getJSONArray("enum").toString())
         assertTrue(area.getJSONArray("type").toString().contains("null"))
-        val status=RewardChoiceProtocol.format(prepared).getJSONObject("json_schema").getJSONObject("schema").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString()
+        val status=RewardChoiceProtocol.argumentFields(prepared).getJSONObject("status").getJSONArray("enum").toString()
         assertFalse(status.contains("pending"));assertTrue(status.contains("conditional"))
     }
     @Test fun unknownCatalogReturnsFromTaskDrawerOnlyOnceAndNeverFromOrdinaryPages() {

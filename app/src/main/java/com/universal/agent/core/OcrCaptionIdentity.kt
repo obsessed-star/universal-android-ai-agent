@@ -7,8 +7,11 @@ object OcrCaptionIdentity {
     fun similar(a:String,b:String):Boolean {
         val x=text(a);val y=text(b)
         if(x==y) return true
-        if(minOf(x.length,y.length)<18 || Regex("\\d+").findAll(x).map {it.value}.toList()!=Regex("\\d+").findAll(y).map {it.value}.toList()) return false
-        val limit=maxOf(1,minOf(x.length,y.length)/8)
+        if(minOf(x.length,y.length)<8 || Regex("\\d+").findAll(x).map {it.value}.toList()!=Regex("\\d+").findAll(y).map {it.value}.toList()) return false
+        // Roman-numbered menus are genuinely distinct even when one glyph apart.
+        val roman=Regex("(?:^|\\s)([ivxlcdm]+)$",RegexOption.IGNORE_CASE)
+        if(roman.find(a.trim())?.groupValues?.get(1)?.lowercase()!=roman.find(b.trim())?.groupValues?.get(1)?.lowercase()) return false
+        val limit=maxOf(1,minOf(x.length,y.length)/5)
         if(kotlin.math.abs(x.length-y.length)>limit) return false
         var previous=IntArray(y.length+1) {it}
         for(i in x.indices) {

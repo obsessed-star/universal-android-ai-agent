@@ -9,6 +9,84 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun explicitZeroBadgeGoalCannotSucceedWithAConditionalRedBadge() {
+        val ledger=RewardCoverage()
+        val page=screen("Etkinlikler","Next free reward tomorrow 0/1")
+        page.getJSONArray("nodes").getJSONObject(0).put("attentionBadge",true)
+        ledger.observe(page)
+        ledger.audit(audit("Etkinlikler","conditional").put("evidence_ids",JSONArray().put("row1")),page)
+        ledger.audit(audit("Etkinlikler","catalog").put("evidence_ids",JSONArray().put("row1")),page)
+        assertNull(ledger.completionIssue())
+        assertTrue(ledger.completionIssue(true)!!.contains("Red attention badges remain"))
+        page.getJSONArray("nodes").getJSONObject(0).put("attentionBadge",false)
+        ledger.observe(page)
+        assertNull(ledger.completionIssue(true))
+        assertTrue(TaskMemory.requiresClearedRewardBadges("Tüm kırmızı noktaları gider ve ödülleri topla"))
+        assertTrue(TaskMemory.requiresClearedRewardBadges("Collect rewards and clear all red badges"))
+        assertFalse(TaskMemory.requiresClearedRewardBadges("Collect daily rewards"))
+    }
+    @Test fun overviewInspectionIsCachedUntilAnActualReceiptReopensTheArea() {
+        val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler")
+        ledger.observe(root);assertFalse(ledger.needsOverview(root))
+        ledger.recordNavigation("tap",JSONObject().put("id","row0"),root)
+        assertTrue(ledger.needsOverview(root));ledger.recordOverview(root)
+        assertFalse(ledger.needsOverview(root))
+        ledger.observedReceipt("another.game");assertFalse(ledger.needsOverview(root))
+        ledger.observedReceipt("game");assertTrue(ledger.needsOverview(root))
+    }
+    @Test fun gameSurfaceAndPunctuationCannotProveEligibilityOrCompletion() {
+        val ledger=RewardCoverage();val page=screen("Görevler","Game view",")")
+        ledger.observe(page)
+        for(id in listOf("row1","row2")) assertThrows(IllegalArgumentException::class.java) {
+            ledger.audit(audit("Görevler","conditional").put("evidence_ids",JSONArray().put(id)),page)
+        }
+        assertEquals("pending",ledger.context().getJSONArray("areas").getJSONArray(0).getString(2))
+    }
+    @Test fun taskDrawerAssessmentCannotResolveItsParentMilestoneTrack() {
+        val ledger=RewardCoverage();val root=screen("Etkinlikler","Named Event")
+        ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Named Event"),root)
+        root.put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("row1","Named Event","pending",false))))
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),root)
+        fun row(id:String,text:String,y:Int)=JSONObject().put("id",id).put("source","ocr").put("text",text)
+            .put("bounds",JSONArray(listOf(650,y,850,y+30)))
+        val drawer=JSONObject().put("package","game").put("width",1000).put("height",600).put("nodes",JSONArray()
+            .put(row("header","Düzenli Görevler",30)).put(row("other","Mücadele Görevleri",70))
+            .put(row("task","Log in tomorrow 0/1",150)).put(row("bulk","Hepsini Al",540)))
+        ledger.observe(drawer)
+        val result=ledger.audit(audit("Named Event","conditional").put("evidence_ids",JSONArray().put("task")),drawer)
+        assertEquals("pending",result.getString("status"));assertEquals("conditional",result.getString("panelAssessment"))
+        assertEquals(1,ledger.context().getJSONArray("taskPanelAssessments").length())
+        assertNotNull(ledger.completionIssue())
+        val overview=screen("Named Event","Next tier needs level34")
+        ledger.observe(overview)
+        ledger.audit(audit("Named Event","conditional").put("evidence_ids",JSONArray().put("row1")),overview)
+        assertEquals(0,ledger.context().getJSONArray("taskPanelAssessments").length())
+        assertEquals("conditional",ledger.context().getJSONArray("areas").getJSONArray(1).getString(2))
+    }
+    @Test fun innerTaskButtonRetainsItsNamedParentInsteadOfCreatingAGlobalTasksRoom() {
+        val ledger=RewardCoverage();val root=screen("Etkinlikler","Free Event")
+        ledger.observe(root);ledger.audit(audit("Etkinlikler","pending","Free Event"),root)
+        root.put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("row1","Free Event","pending",false))))
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),root)
+        val inner=screen("Free Event","Görevler");ledger.observe(inner)
+        ledger.recordNavigation("tap",JSONObject().put("id","row1"),inner)
+        assertEquals("Free Event",ledger.context().getString("lastSelectedArea"))
+        assertEquals(2,ledger.context().getJSONArray("areas").length())
+        ledger.observe(screen("Mağaza","Etkinlikler"))
+        assertEquals("",ledger.context().getString("lastSelectedArea"))
+    }
+    @Test fun observedRootCategoryTapSetsTheCurrentAreaWithoutInventingAnAudit() {
+        val ledger=RewardCoverage();val root=screen("Mağaza","Etkinlikler");ledger.observe(root)
+        ledger.recordNavigation("tap",JSONObject().put("id","row0"),root)
+        assertEquals("Mağaza",ledger.context().getString("lastSelectedArea"))
+        assertEquals("pending",ledger.context().getJSONArray("areas").getJSONArray(0).getString(2))
+        ledger.audit(audit("Mağaza","blocked").put("evidence_ids",JSONArray().put("row1")),root)
+        assertTrue(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+        ledger.recordNavigation("wait",JSONObject(),root)
+        assertTrue(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+        ledger.recordNavigation("press_back",JSONObject(),root)
+        assertFalse(ledger.context().getBoolean("currentAreaAlreadyAudited"))
+    }
     @Test fun readOnlyAssessmentCanRetainTheActualDecisionSnapshotAfterAnimatedTextDisappears() {
         val ledger=RewardCoverage();val decision=screen("Mağaza","Sınırlı etkinlik başlığı")
         ledger.observe(decision)
@@ -81,16 +159,35 @@ class RewardCoverageTest {
         ledger.observe(root)
         ledger.audit(audit("Etkinlikler","exhausted","Yıldönümü").put("evidence_ids",JSONArray().put("row3")),root)
         ledger.audit(audit("Günlük","conditional").put("evidence_ids",JSONArray().put("row4")),root)
-        ledger.audit(audit("Etkinlikler","catalog"),root)
-        assertTrue(ledger.completionIssue()!!.contains("Yıldönümü"))
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Etkinlikler","catalog"),root)}
+        assertFalse(ledger.context().getBoolean("catalogAudited"))
         val event=screen("Yıldönümü","47/50");ledger.observe(event)
         ledger.audit(audit("Yıldönümü","blocked"),event)
         assertNotNull(ledger.completionIssue())
         ledger.audit(audit("Yıldönümü","conditional").put("evidence_ids",JSONArray().put("row1")),event)
+        ledger.audit(audit("Yıldönümü","catalog").put("evidence_ids",JSONArray().put("row1")),event)
         assertNull(ledger.completionIssue())
         ledger.observe(screen("Mağaza"))
         assertNotNull(ledger.completionIssue())
         assertFalse(ledger.context().getBoolean("catalogAudited"))
+    }
+    @Test fun backgroundRootMenuLabelsCannotCloseUnvisitedRewardCatalog() {
+        val ledger=RewardCoverage();val ad=screen("Mağaza","Etkinlikler","ŞİMDİ OYUNDA")
+        ledger.observe(ad)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Etkinlikler","catalog"),ad)}
+        assertFalse(ledger.context().getBoolean("catalogAudited"))
+        assertNotNull(ledger.completionIssue())
+    }
+    @Test fun completedAreasStillNeedContentEvidenceAndReopeningInvalidatesCatalog() {
+        val ledger=RewardCoverage();val page=screen("Etkinlikler","Alınabilir ödül yok")
+        ledger.observe(page)
+        ledger.audit(audit("Etkinlikler","exhausted").put("evidence_ids",JSONArray().put("row1")),page)
+        assertThrows(IllegalArgumentException::class.java) {ledger.audit(audit("Etkinlikler","catalog"),page)}
+        ledger.audit(audit("Etkinlikler","catalog").put("evidence_ids",JSONArray().put("row1")),page)
+        assertNull(ledger.completionIssue())
+        ledger.audit(audit("Etkinlikler","blocked"),page)
+        assertFalse(ledger.context().getBoolean("catalogAudited"))
+        assertNotNull(ledger.completionIssue())
     }
     @Test fun inventedAreasStaleEvidenceAndPrivateFieldsCannotCloseWork() {
         val ledger=RewardCoverage();val root=screen("Etkinlikler")

@@ -12,6 +12,50 @@ A limited reward claim was observed in a live test. Collecting all rewards autom
 
 ## Turkish engineering notes and release history
 
+## 0.2.15-dev.49 — Gösterimlerden öğrenen ödül kararları (1 Kasım 2026)
+
+Elle doğrulanan 14 durum örneği artık ajanın karar akışında kullanılıyor. Güncel ekran için en fazla iki örnek yerel olarak seçilir; ek öğretim metni 2600 karakterle sınırlıdır. Etkinlik isimleri, eski hedef kimlikleri ve kayıtlı koordinatlar rota olarak kullanılmaz. Kırmızı noktaları sıfırlama istenmişse bilinen noktalar kaldığında doğrulanmış başarı engellenir. Farklı yazı boyutundaki tanıtımların arkasına basılmasına yol açan algılama eşiği düzeltildi.
+
+398 JVM testi, APK derlemesi ve lint geçti; sürüm telefona kuruldu. **Tüm ödülleri ve kırmızı noktaları tek komutla bitirme canlı olarak henüz doğrulanmadı.** [Öğretim ve canlı sınırlar](docs/REWARD_MANUAL_DEMONSTRATION_OCT30.md).
+
+## 0.2.15-dev.46 — Mücadele düğmesi koruması ve kota beklemesinde yerel kontrol (29 Ekim 2026)
+
+20B canlı denemesi kabul testini geçemedi: Kayan Yıldız mini oyunu açıldı ve bilet18→17 düştü. Deneme durdurulup oyundan çıkıldı. Gerçek OCR kaydındaki `O 1 Mücadele` biçimi, görsel etiket/rol ayrımı ve yasak düğmenin metin dışındaki kenarları için koruma düzeltildi. Telefonda aynı kenar noktasının **dokunmadan engellendiği**, geri alanının serbest kaldığı doğrulandı; bu kontrol0 API isteği ve0 eylem kullandı.
+
+Kota beklerken yerel davet kontrolü, yeniden başlatmalarda kota süresini koruma ve denetlenen tam sayfa etkinlikten gözlenen üst listeye tek seferlik dönüş eklendi. **363 JVM testi, derleme ve lint geçti. Tüm ödülleri tek komutla toplama henüz doğrulanmadı; diğer oyunlara geçilmedi.** [Canlı kayıt ve sınırlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
+## 0.2.15-dev.45 — İzinli davet yanıtı ve denetim döngüsü düzeltmesi (29 Ekim 2026)
+
+Gelen daveti reddetme, izin verilen “Üzgünüm, çıkmak üzereyim.” kutusunu seçme ve Gönder ile kapatma zinciri telefonda **0 bulut isteğiyle doğrulandı**. Gönder yalnızca görevde bu hazır yanıta açık izin varsa ve kutu güncel görüntüde seçiliyse kullanılabilir.
+
+Etkinlik adı görev çekmecesinde korunur; gri toplu alma panelinde gereksiz ödül simgesi incelemeleri sınırlandırılır. Güncel araçlarda sunulmayan kimlikler model girdisinden çıkarılır. Denetlenmiş alanın aynı ekranda tekrar denetlenmesi ve boş oyun yüzeyinin kanıt sayılması engellenir. **353 JVM testi, derleme ve lint geçti. Tüm ödülleri tek komutla toplama henüz doğrulanmadı; diğer oyun testleri başlamadı.** [Canlı sonuçlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
+## 0.2.15-dev.44 — Gözlenen ret kutusu ve daha dar ödül denetimleri (29 Ekim 2026)
+
+Kullanıcının izin verdiği “Üzgünüm, çıkmak üzereyim.” seçeneğinde metne değil, güncel görüntüde bulunan kutuya dokunur; yanan işareti tekrar kapatmaz. **Telefonda 0 bulut isteğiyle kutunun seçildiği doğrulandı.** Sonraki deneysel derlemede, kullanıcı açıkça izin verirse yalnızca bu hazır yanıtın Gönder adımı da desteklenir; 29 Ekim 11:54 canlı testinde tüm ret zinciri 0 bulut isteğiyle tamamlandı. Bu ekleme aşağıdaki ilk dev.44 APK dosyasında bulunmaz.
+
+Güncel alan/kanıt bağlama, OCR kimliği değişen dokunuşların gezinme hafızası ve aynı alanda tekrarlanan salt okunur denetimleri sınırlama eklendi. 333 JVM testi, derleme ve lint geçti. Bir otomatik çalışmada 3 Kayan Yıldız Mücadele Bileti alındı. **Bütün ödülleri tek komutla toplama kabul testi tamamlanmadı; diğer oyunlara henüz geçilmedi.** [Canlı sonuçlar ve sınırlar](REWARD_COVERAGE_LIVE_OCT29.md).
+
+## 0.2.15-dev.43 — Maç davetinde Reddet (28 Ekim 2026)
+
+Tanınan maç davetlerini güncel Reddet/Decline düğmesiyle yerel reddeder; isteğe bağlı ret nedeni formundan mesaj göndermeden çıkar. Diğer davet kontrolleri ve arka plan dokunuşları engelli kalır. **318 test, derleme ve lint geçti. APK hazır; USB/ADB bağlantısı kesildiği için kurulum ve gerçek davetle canlı doğrulama bekliyor.** [Ayrıntılar](MATCH_INVITE_DEV43.md).
+
+## 0.2.15-dev.42 — Yerel görev paneli kapatma (28 Ekim 2026)
+
+Görev çekmecesini Android Geri yerine, güncel geometri ve piksellerle doğrulanan boş dış alandan kapatır. Kapandığını ayrı gözlemle kontrol eder; bu adım model isteği kullanmaz. Kök menü başlıkları ödül kanıtı olarak sunulmaz. **315 test, derleme ve lint geçti; cihazda bir otomatik panel kapanışı doğrulandı. Bütün ödülleri toplama kabul testi hâlâ geçmedi.** [Canlı kanıt ve sınırlar](REWARD_PANEL_DEV42.md).
+
+## 0.2.15-dev.41 — Canlı testte bulunan ödül döngüsü hataları (27 Ekim 2026)
+
+Model için hedef ve kanıt satırları isteğe özel kısa kodlarla sunulur; yürütmeden önce gerçek güncel kimliklere çevrilip tekrar doğrulanır. Eyleme özel tipli şema, boş keşif listesi desteği, panel içi kanıt seçimi ve görev sekmelerinden ana etkinliğe tek seferlik dönüş eklendi.
+
+**310 JVM testi, debug derlemesi ve lint geçti. APK telefona kuruldu. Tam otomatik tüm-ödüller kabul testi geçmedi.** Canlı denemeler model/kanıt şeması hataları, kapsam kayıtları ve Android Geri ile kapanmayan davet penceresinde takıldı. Net token veya hız kazancı ölçülmedi. Son iki gerçek alım geliştiricinin doğrudan cihaz kontrolüyle yapıldı: 3 Kayan Yıldız Mücadele Bileti ve 800 puanlık ücretsiz emoji (+30 koleksiyon puanı). [Canlı sonuçlar ve sınırlar](REWARD_LIVE_DEV41.md).
+
+## 0.2.15-dev.40 — Daha az token, yerel ödül taraması (27 Ekim 2026)
+
+Ödül kararları daha kısa talimatlar ve dört alanlı şemayla istenir. Gri/altın toplu alma düğmeleri ve kırmızı menü işaretleri cihazdaki güncel piksellerden okunur; uygun sekme geçişleri ve menü kaydırmaları model çağrısı olmadan yapılır. Etkinlik/sekme kimliği korunur, başarısız öneri alınmış işlem sayılmaz ve menü sonları görülmeden katalog kapatılamaz. Kırmızı nokta ödül uygunluğu değildir; harcama ve gönderim sınırları sürer.
+
+**302 JVM testi, debug derlemesi ve lint geçti. dev.40 daha sonra telefona kuruldu; canlı tarama geçersiz model komutlarında durdu. Güncel sonuçlar dev.41 raporundadır.** Talimat metni %54,5 küçüldü; bu canlı token veya hız ölçümü değildir. [Değişiklikler, gerçek alımlar ve sınırlar](REWARD_SPEED_DEV40.md).
+
 ## 0.2.15-dev.38 — OCR blokları ve gözlenen ödül kataloğu (26 Ekim 2026)
 
 Çok satırlı tanıtım metinlerinin tek başına `Kazan!` düğmesi gibi sunulması azaltıldı; gözlenen etkinlik başlıkları cihazdaki keşif listesine kaydediliyor. Görev panelinin arkasındaki hedefler seçilmez, panel durumları görselle kontrol edilir ve açık görev girişleri için oyun adına/sabit koordinata bağlı olmayan yerel gezinme kullanılır. Groq çıktıları yürütmeden önce taze hedef ve eylem şemasıyla doğrulanır.
@@ -264,3 +308,4 @@ Bu APK debug imzalıdır. Üretim için Android Studio **Generate Signed Bundle 
 - [Görüntü girdisi](https://docs.x.ai/developers/model-capabilities/images/understanding)
 - [Android AccessibilityService](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
 - Kabul testlerinin gerçek sonuçları: [TEST_RESULTS.md](TEST_RESULTS.md).
+

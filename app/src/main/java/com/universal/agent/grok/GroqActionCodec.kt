@@ -60,7 +60,7 @@ object GroqActionCodec {
             }
         }
     }
-    fun normalizeJson(response:JSONObject,definitions:JSONArray,typedArguments:Boolean=false):JSONObject {
+    fun normalizeJson(response:JSONObject,definitions:JSONArray,typedArguments:Boolean=false,boundAuditArea:String?=null):JSONObject {
         val choice=response.getJSONArray("choices").getJSONObject(0)
         check(choice.optString("finish_reason") !in setOf("length","content_filter")) {"Groq yanıtı tamamlanmadı; işlem durdu"}
         val envelope=JSONObject(choice.getJSONObject("message").getString("content"))
@@ -77,6 +77,7 @@ object GroqActionCodec {
         val (name,args)=unwrap(envelope)
         require((0 until definitions.length()).any {definitions.getJSONObject(it).getString("name")==name}) {"Model sunulmayan eylem istedi"}
         val localArgs=JSONObject(args.toString());localArgs.remove("task_step");localArgs.remove("remaining_steps")
+        if(name=="audit_reward_area" && boundAuditArea!=null && !localArgs.has("area")) localArgs.put("area",boundAuditArea)
         com.universal.agent.tools.ToolCatalog.validate(name,localArgs)
         RewardDecisionTools.validateSelection(definitions,name,args)
         return JSONObject().put("status","completed").put("finish_reason",choice.optString("finish_reason"))

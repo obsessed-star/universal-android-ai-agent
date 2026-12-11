@@ -7,12 +7,21 @@ import java.util.Locale
 /** Bounded task-local shortcuts for explicit task collect-all captions; never icon guessing. */
 class LocalRewardActions {
     private val attempted=linkedSetOf<String>()
+    private val promotionAttempts=mutableListOf<Pair<String,String>>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
-        if(FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
+        if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen)) return null
+        RewardReceiptDismissal.candidate(screen)?.let {return it}
+        PromotionDismissal.candidate(screen)?.let {target->
+            val window=screen.optString("package")+"/"+screen.optInt("windowId")
+            val headline=PromotionDismissal.headline(screen)
+            if(promotionAttempts.size>=8 || promotionAttempts.any {it.first==window &&
+                (it.second==headline || OcrCaptionIdentity.similar(it.second,headline))}) return null
+            return target
+        }
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
-        RewardReceiptDismissal.candidate(screen)?.let {return it}
+        if(TaskMemory.bulkRewardExcluded(goal)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null
@@ -20,7 +29,7 @@ class LocalRewardActions {
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         val labels=nodes.map {label(it)}
         if(labels.any {blocking.containsMatchIn(it)}) return null
-        if(labels.none {taskPanel.matches(it)}) return null
+        if(labels.none {taskPanel.matches(it)} && RewardPanelLayout.bounds(screen)==null) return null
         if(labels.none {value->fraction.findAll(value).any {m->
             val current=m.groupValues[1].toLongOrNull();val total=m.groupValues[2].toLongOrNull()
             current!=null && total!=null && total>0 && current==total
@@ -28,8 +37,8 @@ class LocalRewardActions {
         // An explicit collect-all caption in a task panel authorizes ONE attempt,
         // not an enabled/claimed inference. The stable panel key prevents OCR jitter
         // from re-arming a disabled button; receipts/progress must still be observed.
-        val button=nodes.singleOrNull {label(it) in bulk &&
-            (it.optString("source")=="ocr" || it.optBoolean("clickable")) &&
+        val button=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(label(it)) &&
+            (if(it.optString("source")=="ocr") it.optString("rewardButtonTone")=="gold" else it.optBoolean("clickable")) &&
             it.optBoolean("enabled",true) && !it.optBoolean("checked")} ?: return null
         val bounds=button.optJSONArray("bounds") ?: return null
         if(button.optString("id").isBlank() || bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
@@ -41,26 +50,39 @@ class LocalRewardActions {
         if(name!="tap") return false
         val nodes=screen.optJSONArray("nodes") ?: return false
         return (0 until nodes.length()).map {nodes.getJSONObject(it)}.any {
-            it.optString("id")==args.optString("id") && label(it) in bulk
+            it.optString("id")==args.optString("id") && FreeRewardGuard.bulkClaimCaption(label(it))
         }
     }
     fun repeatedBulk(name:String,args:JSONObject,screen:JSONObject)=
         identity(screen) in attempted && isBulkTarget(name,args,screen)
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
+    fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject) {
+        if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&
+            PromotionDismissal.candidate(screen)?.optString("id")==args.optString("id")) {
+            promotionAttempts.add(Pair(screen.optString("package")+"/"+screen.optInt("windowId"),PromotionDismissal.headline(screen)))
+            return
+        }
+        if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&
+            (isBulkTarget(name,args,screen) || PromotionDismissal.candidate(screen)?.optString("id")==args.optString("id") ||
+                ExitConfirmationDismissal.candidate(screen)?.optString("id")==args.optString("id"))) markAttempt(screen)
+    }
     private fun identity(screen:JSONObject):String {
         val nodes=screen.optJSONArray("nodes") ?: JSONArray()
         val labels=(0 until nodes.length()).map {label(nodes.getJSONObject(it))}
         // OCR jitter in artwork, timers and task descriptions must not re-arm a bulk tap.
         // One shortcut per app/window/panel caption is deliberately conservative: another
         // event with the same caption goes back to the planner with its current image.
-        val panel=labels.filter {taskPanel.matches(it)}.sorted().joinToString("|")
-        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+
+        val selected=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
+            it.optBoolean("selected") || it.optString("rewardTabState")=="selected"
+        }.map {label(it)}.filter {taskPanel.matches(it)}
+        val panel=(selected.ifEmpty {labels.filter {taskPanel.matches(it)}}).sorted().joinToString("|")
+            .ifBlank {if(RewardPanelLayout.bounds(screen)!=null) "@headerless-tasks" else ""}
+        return screen.optString("package")+"/"+screen.optInt("windowId")+"/"+screen.optString("rewardAreaIdentity")+"/"+
             if(panel.isNotBlank()) "bulk/$panel" else "receipt"
     }
     companion object {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
-        private val bulk=setOf("hepsini al","hepsini ai","tümünü al","collect all","claim all")
-        private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks)")
+        private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks)")
         private val blocking=Regex("davet|invitation|invite|emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
         private val fraction=Regex("(?<![0-9])([0-9]{1,7})\\s*/\\s*([0-9]{1,7})(?![0-9])")
     }
