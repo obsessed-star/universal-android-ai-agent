@@ -1,6 +1,7 @@
 package com.universal.agent.control
 
 import android.graphics.Bitmap
+import com.universal.agent.core.RewardLobbyRoutes
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -27,6 +28,7 @@ class LocalScreenReader {
             ReplyReasonPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if (readRewardCategories) {
+                RewardLobbyRoutes.annotate(bitmap.width,bitmap.height,rows)
                 RewardCategoryPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardMailboxPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             }

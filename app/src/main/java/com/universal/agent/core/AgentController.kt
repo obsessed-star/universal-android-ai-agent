@@ -241,6 +241,7 @@ object AgentController {
                     var navigationCorner:String?=null
                     val panelStabilityWaits=mutableMapOf<String,Int>()
                     var consecutiveLocalMisses=0
+                    var invitationWaitUntil=0L
                     repeat(AgentLimits.MAX_STEPS) { step ->
                         ensureActive()
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
@@ -252,6 +253,23 @@ object AgentController {
                             throw TaskFailure(TaskResult.UNSAFE_STATE, "Hassas ekran bulut sağlayıcısına gönderilmedi")
                         }
                         verifiedScreen=null
+                        if(localRewardRun && visionDegraded && targetPackage==MLBB_PACKAGE &&
+                            !GameInterruptionDismissal.leavingReplyAuthorized(command) &&
+                            GameInterruptionDismissal.declineTarget(screen)!=null) {
+                            val now=android.os.SystemClock.elapsedRealtime()
+                            if(invitationWaitUntil==0L) {
+                                invitationWaitUntil=now+18_000
+                                AgentState.log("Davetin kendiliğinden kapanması bekleniyor • Groq isteği: 0")
+                            }
+                            while(android.os.SystemClock.elapsedRealtime()<invitationWaitUntil &&
+                                GameInterruptionDismissal.declineTarget(screen)!=null) {
+                                delay(850)
+                                screen=awaitTaskScreen(service)
+                                requireTargetPackage(screen,targetPackage)
+                            }
+                        } else {
+                            invitationWaitUntil=0L
+                        }
                         screen.put("rewardTextOnly",visionDegraded)
                         memory.observe(screen)
                         if(navigationCorner=="left_edge" && RewardMenuCatalog.entries(screen).size<3) navigationCorner=null

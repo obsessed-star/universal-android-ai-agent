@@ -3,12 +3,34 @@ package com.universal.agent
 import com.universal.agent.core.LocalRewardNavigation
 import com.universal.agent.core.FreeRewardGuard
 import com.universal.agent.core.RewardCoverage
+import com.universal.agent.core.RewardLobbyRoutes
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun lobbyRoutesRecognizeOcrDriftOnlyWithBothEntriesOnTheLeftRail() {
+        val page=screen("Mağaza,","Etkinliker").put("package","com.mobile.legends").put("rewardTextOnly",true)
+        val nodes=page.getJSONArray("nodes")
+        val shop=nodes.getJSONObject(0)
+        val events=nodes.getJSONObject(1)
+        shop.put("bounds",JSONArray(listOf(70,400,140,433)))
+        events.put("bounds",JSONArray(listOf(470,513,540,543)))
+        RewardLobbyRoutes.annotate(1800,1000,nodes)
+        val ledger=RewardCoverage()
+        val router=LocalRewardNavigation()
+        assertNull(router.candidate(goal,page,ledger.context()))
+        events.put("bounds",JSONArray(listOf(70,513,140,543)))
+        RewardLobbyRoutes.annotate(1800,1000,nodes)
+        ledger.observe(page)
+        val shopTap=router.candidate(goal,page,ledger.context())!!
+        assertEquals("ocr.0",shopTap.getString("id"))
+        ledger.recordNavigation("tap",shopTap,page)
+        assertEquals("Mağaza",ledger.context().getString("lastSelectedArea"))
+        router.markLeftShop()
+        assertEquals("ocr.1",router.candidate(goal,page,ledger.context())?.getString("id"))
+    }
     @Test fun markedMlbbLobbyMenuTakesPriorityAndDeferredMenuIsSkipped() {
         val router=LocalRewardNavigation()
         val page=screen("Etkinlikler","Mağaza").put("package","com.mobile.legends")

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** One-shot visible task navigation, never a claim, combat action, coordinate or recorded route. */
 class LocalRewardNavigation {
-    private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {node.optString("text")}
+    private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {RewardLobbyRoutes.caption(node)}
     private val attempted=linkedSetOf<String>()
     private val deferred=linkedSetOf<String>()
     private val attemptedCategories=linkedSetOf<String>()
@@ -271,13 +271,13 @@ class LocalRewardNavigation {
         val rootCandidates=rootMenus.mapNotNull {caption->
             if(caption in shopLabels && returnedFromShop) return@mapNotNull null
             if(caption in setOf("posta","mail") && returnedFromMailbox) return@mapNotNull null
-            val candidates=nodes.filter {n->fold(n.optString("text"))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
+            val candidates=nodes.filter {n->fold(RewardLobbyRoutes.caption(n))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
-                n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(n.getString("text"))=="pending" &&
+                n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(RewardLobbyRoutes.caption(n))=="pending" &&
                 identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             candidates.singleOrNull()
         }
-        val localShop=rootCandidates.firstOrNull {fold(it.optString("text")) in shopLabels}
+        val localShop=rootCandidates.firstOrNull {fold(RewardLobbyRoutes.caption(it)) in shopLabels}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
         val localMailbox=rootCandidates.firstOrNull {it.optString("id")=="shape.reward-mailbox"}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}

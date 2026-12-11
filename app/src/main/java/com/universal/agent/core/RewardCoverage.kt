@@ -196,7 +196,7 @@ class RewardCoverage {
             }
         }
         val rootSurface=entries.isEmpty() && mailTabs.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
-            (0 until nodes.length()).map {nodes.getJSONObject(it).optString("text")}.filter {category.matches(it) && !taskCategory.matches(it)}.distinct().size>=2
+            (0 until nodes.length()).map {RewardLobbyRoutes.caption(nodes.getJSONObject(it))}.filter {category.matches(it) && !taskCategory.matches(it)}.distinct().size>=2
         if(rootSurface) lastSelectedArea=""
         for(i in 0 until nodes.length()) {
             val node=nodes.getJSONObject(i)
@@ -208,8 +208,9 @@ class RewardCoverage {
                 if(node.optString("id").isNotBlank()) observedRows[pkg+"/"+node.getString("id")]=label
                 while(observedRows.size>600) observedRows.remove(observedRows.keys.first())
                 // Only navigation/category captions, never arbitrary reward receipt text.
-                if(category.matches(label) && entries.isEmpty() && RewardPanelLayout.bounds(screen)==null &&
-                    (rootSurface || lastSelectedArea.isBlank() || category.matches(lastSelectedArea))) add(pkg,label)
+                val route=node.optString("rewardLobbyRoute").ifBlank {label}
+                if(category.matches(route) && entries.isEmpty() && RewardPanelLayout.bounds(screen)==null &&
+                    (rootSurface || lastSelectedArea.isBlank() || category.matches(lastSelectedArea))) add(pkg,route)
             }
         }
         while(labels.size>600) labels.remove(labels.first())
@@ -273,7 +274,7 @@ class RewardCoverage {
         val nodes=before.optJSONArray("nodes") ?: JSONArray()
         val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
         target?.let { node ->
-            val label=node.optString("text").ifBlank {node.optString("description")}
+            val label=RewardLobbyRoutes.caption(node).ifBlank {node.optString("description")}
             if(RewardShopLayout.openDraws(before) && RewardShopLayout.drawNavigation(before).any {it===node}) {
                 add(before.getString("package"),label)
                 lastSelectedArea=label
