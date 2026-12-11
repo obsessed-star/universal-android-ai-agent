@@ -27,6 +27,8 @@ The `0.2.15-dev.67` coverage run visited all three observed outer event categori
 
 The `0.2.15-dev.69` run reached all three observed event categories from the lobby and discovered 52 menu records with zero Groq requests. It confirmed no new claim, and full catalog verification remains open. No invitation appeared during that run to exercise the expiry wait.
 
+In `0.2.15-dev.70`, Orbit opened Adventure Point tasks and collected the earned daily login point. A separate live screen check confirmed the total increased from 0 to 1 and the login reward left the task list. The collector now recognizes both Standard and Cumulative task tabs and can use that balance change as proof when the game skips an item receipt.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.

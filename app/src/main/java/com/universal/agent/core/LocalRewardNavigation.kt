@@ -168,14 +168,26 @@ class LocalRewardNavigation {
                 (screen.optBoolean("rewardTextOnly") && RewardTaskRows.inlineProgress(screen,gray).isNotEmpty()))) return true
         // Return once after visiting observed task tabs. This is navigation only:
         // unseen rows and milestones remain pending, never auto-audited as complete.
-        return gray!=null && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
+        val pointPanelWithoutBulk=RewardPanelLayout.selectedPointTab(screen)!=null &&
+            nodes.none {FreeRewardGuard.bulkClaimCaption(it.optString("text"))}
+        return (gray!=null || pointPanelWithoutBulk) && tabs.size>=2 && tabs.all {it.optString("rewardTabState")=="selected" ||
             it.optBoolean("selected") || identity(it,screen,coverage) in attempted}
     }
     fun markCatalogReturned(screen:JSONObject,coverage:JSONObject=JSONObject()) {catalogReturns.add(returnKey(screen,coverage))}
+    fun freshPointTaskRoute(goal:String,before:JSONObject,after:JSONObject,coverage:JSONObject):JSONObject? {
+        if(!RewardMenuCatalog.sameViewport(before,after)) return null
+        val next=candidate(goal,after,coverage) ?: return null
+        val rows=after.getJSONArray("nodes")
+        return next.takeIf { (0 until rows.length()).map(rows::getJSONObject).any {
+            it.optString("id")==next.optString("id") && it.optString("rewardTaskEntry")=="adventure-points"
+        } }
+    }
     private fun fold(s:String)=java.text.Normalizer.normalize(s.lowercase(java.util.Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trim()
     private fun taskCaption(s:String)=fold(s).replace(Regex("^[a-z0-9]\\s+(?=(?:gorevler|tasks|quests|missions)$)"),"")
-    private fun routeCaption(node:JSONObject)=node.optString("rewardTaskTab").ifBlank {taskCaption(catalogCaption(node))}
+    private fun routeCaption(node:JSONObject)=node.optString("rewardTaskEntry").ifBlank {
+        node.optString("rewardTaskTab").ifBlank {taskCaption(catalogCaption(node))}
+    }
     private fun identity(node:JSONObject,screen:JSONObject,coverage:JSONObject):String {
         val caption=routeCaption(node)
         val route=if(listOf("gorevler","tasks","quests","missions").any {oneOcrError(caption,it)}) "@tasks" else caption
@@ -225,7 +237,8 @@ class LocalRewardNavigation {
             val enter=text in setOf("git","go","enter") && selected.isNotBlank() &&
                 (fold(selected).contains("ucretsiz") || fold(selected).contains("free") ||
                     (pkg=="com.mobile.legends" && menu.size>=3 && OcrCaptionIdentity.similar(selected,"Kayan Yıldız Tırmanışı")))
-            (tasks || enter) && b!=null && (edge==null || b.getInt(0)>edge+screen.optInt("width")*.02) &&
+            val pointTasks=pkg=="com.mobile.legends" && menu.size>=3 && text=="adventure-points"
+            (tasks || enter || pointTasks) && b!=null && (edge==null || b.getInt(0)>edge+screen.optInt("width")*.02) &&
                 n.optBoolean("enabled",true) && !n.optBoolean("selected") && !n.optBoolean("checked") && n.optString("rewardTabState")!="selected" &&
                 !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optString("id").isNotBlank() && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&

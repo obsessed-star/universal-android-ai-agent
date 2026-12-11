@@ -8,6 +8,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun standardPointTasksPairTheDailyCounterWithItsCaptionAbove() {
+        fun row(id:String,text:String,x:Int,y:Int,w:Int)=JSONObject().put("id",id).put("text",text)
+            .put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+w,y+27)))
+        val bulk=row("all","Hepsini Al",2220,1075,165).put("rewardButtonTone","gold")
+        val rows=JSONArray()
+            .put(row("standard","Standart Görevler",1673,123,265).put("rewardTabTone","gold").put("rewardTabState","selected"))
+            .put(row("cumulative","Birikmeli Görevler",2152,123,265).put("rewardTabTone","purple").put("rewardTabState","other"))
+            .put(row("login","(Günlük) Oyuna giriş yap.",1731,242,342))
+            .put(row("earned","1/1",1730,326,43))
+            .put(row("team","(Haftalık) Takım üyeleriyle 1 maç at.",1730,625,480))
+            .put(row("unearned","0/1",1731,713,43))
+            .put(bulk)
+        rows.put(row("total", "Toplam", 822, 1089, 78))
+        rows.put(row("points", "(0", 825, 1000, 80).put("bounds",JSONArray(listOf(825,1000,905,1079))))
+        repeat(3) { i -> rows.put(row("event.$i","Observed event ${i + 1}",268,210+i*218,185).put("ocrLineCount",2)) }
+        val page=screen().put("package","com.mobile.legends").put("width",2688).put("height",1216)
+            .put("observationMode","on-device OCR").put("nodes",rows)
+        assertEquals(listOf(true,false),RewardTaskRows.inlineProgress(page,bulk).map {it.complete})
+        assertEquals("all",LocalRewardActions().candidate(goal,page)?.optString("id"))
+        val after=JSONObject(page.toString())
+        val updated=after.getJSONArray("nodes")
+        updated.getJSONObject(8).put("text","1")
+        updated.remove(6)
+        assertTrue(RewardTaskRows.earnedUseIncreased(page,after,bulk))
+        updated.getJSONObject(0).put("rewardTabState","other")
+        updated.getJSONObject(1).put("rewardTabState","selected")
+        assertFalse(RewardTaskRows.earnedUseIncreased(page,after,bulk))
+        rows.getJSONObject(3).put("text","0/1")
+        assertNull(LocalRewardActions().candidate(goal,page))
+    }
     @Test fun zeroPriceSingleDrawIsSeparateFromThePaidMultiDraw() {
         fun row(id:String,text:String,x:Int,y:Int,w:Int)=JSONObject().put("id",id).put("text",text)
             .put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+w,y+26)))

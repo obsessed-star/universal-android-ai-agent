@@ -169,7 +169,7 @@ class LocalRewardActions {
     }
     companion object {
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
-        private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks)")
+        private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|standart görevler|birikmeli görevler|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks|standard tasks|cumulative tasks)")
         private val blocking=Regex("emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)
     }
 }

@@ -15,6 +15,7 @@ object RewardPixels {
     private val lobbyLabels=setOf("etkinlikler","events","gunluk oduller","daily rewards","gorevler","tasks",
         "gelen kutusu","inbox","posta","mail","magaza","shop")
     val taskTabs=setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","giris gorevleri","mac gorevleri",
+        "standart gorevler","birikmeli gorevler","standard tasks","cumulative tasks",
         "regular tasks","challenge tasks","daily tasks","weekly tasks","login tasks","match tasks")
     fun annotate(width:Int,height:Int,pixels:IntArray,nodes:JSONArray) {
         require(width>0 && height>0 && pixels.size==width*height)

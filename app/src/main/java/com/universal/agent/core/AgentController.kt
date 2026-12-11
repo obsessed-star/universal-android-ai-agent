@@ -623,10 +623,16 @@ object AgentController {
                         }
                         val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
                         val freshBulk=localReward?.let {localRewards.freshBulkTarget(command,it,screen,currentScreen)}
-                        if(freshBulk!=null && freshBulk.getString("id")!=args.optString("id")) {
-                            args.put("id",freshBulk.getString("id"))
+                        val pointTaskRoute=localRoute!=null && observedTarget?.optString("rewardTaskEntry")=="adventure-points"
+                        val freshRoute=if(pointTaskRoute)
+                            localNavigation.freshPointTaskRoute(command,screen,currentScreen,memory.rewardCoverage.context()) else null
+                        if(pointTaskRoute && freshRoute==null) return@repeat
+                        val freshId=freshBulk?.optString("id") ?: freshRoute?.optString("id")
+                        if(freshId!=null && freshId!=args.optString("id")) {
+                            args.put("id",freshId)
                             action.put("arguments",args.toString())
                         }
+                        if(freshRoute!=null) AgentState.log("Macera puanı görevleri gözlenen girişten açılıyor • Groq isteği: 0")
                         val visualPoint=if(name=="tap" && observedTarget!=null && observedTarget.optString("source") in setOf("ocr","local-shape")) observedTarget.getJSONArray("bounds").let {
                             Pair((it.getInt(0)+it.getInt(2))/2,(it.getInt(1)+it.getInt(3))/2)
                         } else if(name=="tap" && args.optString("id").isBlank() && args.has("x") && args.has("y")) Pair(args.getInt("x"),args.getInt("y")) else null
@@ -634,7 +640,7 @@ object AgentController {
                             screen.optString("observationMode")=="on-device OCR" && currentScreen.optString("observationMode")=="on-device OCR" &&
                             decisionFrame?.pkg==screen.optString("package") && decisionFrame.window==screen.optInt("windowId") &&
                             service.targetFrame?.let {decisionFrame.matchesTarget(it,visualPoint.first,visualPoint.second)}==true
-                        val consistent=freshBulk!=null || ScreenConsistency.canExecute(name,screen,currentScreen,args)
+                        val consistent=freshId!=null || ScreenConsistency.canExecute(name,screen,currentScreen,args)
                         if(!consistent && visualCoordinate && observedTarget!=null) {
                             // OCR label spelling/hash can jitter while the actual pixels remain stationary.
                             args.remove("id");args.put("x",visualPoint!!.first).put("y",visualPoint.second)

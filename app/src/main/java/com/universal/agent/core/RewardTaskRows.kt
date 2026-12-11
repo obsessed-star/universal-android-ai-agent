@@ -1,6 +1,7 @@
 package com.universal.agent.core
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.text.Normalizer
 import java.util.Locale
 
@@ -9,6 +10,8 @@ object RewardTaskRows {
     private val fraction = Regex("""(?<![0-9])([0-9]{1,7})\s*/\s*([0-9]{1,7})(?![0-9])""")
     private val remaining = Regex("""^(.{5,75}?)\s+(?:kalan hak|remaining (?:attempts|chances|uses))\s*[:：]\s*(\d{1,4})$""")
     private val milestoneProgress = Regex("""^[x×]\s*(\d{1,5})$""",RegexOption.IGNORE_CASE)
+    private val recurringTask = Regex("""^\((?:günlük|haftalık|daily|weekly)\)\s+\S""",RegexOption.IGNORE_CASE)
+    val pointTaskTabs = setOf("standart gorevler", "birikmeli gorevler", "standard tasks", "cumulative tasks")
 
     data class Progress(val current: Long, val required: Long) {
         val complete get() = required > 0 && current == required
@@ -17,6 +20,30 @@ object RewardTaskRows {
     fun progress(caption: String): List<Progress> = fraction.findAll(caption).map {
         Progress(it.groupValues[1].toLong(), it.groupValues[2].toLong())
     }.toList()
+
+    /** Point tasks sit beside the tier track, with a caption that OCR can split across lines. */
+    fun annotatePointCollectionRoute(width: Int, height: Int, nodes: JSONArray) {
+        val footer = (0 until nodes.length()).map(nodes::getJSONObject).filter { row ->
+            val b = row.optJSONArray("bounds") ?: return@filter false
+            row.optString("source") == "ocr" && !row.optBoolean("focusedLocalText") && b.optInt(1) > height * .84
+        }
+        fun text(row: JSONObject) = row.optString("text").trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        val tiers = footer.filter { row ->
+            val x = row.getJSONArray("bounds").optInt(0)
+            x > width * .33 && x < width * .73 && text(row).toIntOrNull()?.let { it > 0 } == true
+        }.sortedBy { it.getJSONArray("bounds").optInt(0) }.map { text(it).toInt() }
+        if (tiers.size < 3 || !tiers.zipWithNext().all { (a, b) -> a < b }) return
+        val targets = footer.filter { it.getJSONArray("bounds").optInt(0) > width * .75 }
+        val candidate = targets.singleOrNull { text(it) in setOf("macera puanı topla", "collect adventure points") }
+            ?: targets.singleOrNull { text(it) == "puanı topla" }?.takeIf { lower ->
+                val upper = targets.singleOrNull { text(it) == "macera" } ?: return@takeIf false
+                val a = upper.getJSONArray("bounds")
+                val b = lower.getJSONArray("bounds")
+                val gap = b.optInt(1) - a.optInt(3)
+                a.optInt(0) < b.optInt(2) && b.optInt(0) < a.optInt(2) && gap in 0..(height * .025).toInt()
+            }
+        candidate?.put("rewardTaskEntry", "adventure-points")
+    }
 
     fun inlineProgress(screen: JSONObject, bulkButton: JSONObject): List<Progress> {
         val width = screen.optInt("width")
@@ -36,7 +63,13 @@ object RewardTaskRows {
             val counters = progress(node.optString("rewardProgressCounter").ifBlank { caption })
             if (counters.size != 1) return@mapNotNull null
             val y = centerY(node)
-            val hasTaskCaption = caption.count(Char::isLetter) >= 5 || (bounds.optInt(2) >= bulk.optInt(0) && content.any { neighbor ->
+            val hasCaptionAbove = content.any { neighbor ->
+                val title = neighbor.getJSONArray("bounds")
+                val gap = bounds.optInt(1) - title.optInt(3)
+                kotlin.math.abs(title.optInt(0) - bounds.optInt(0)) <= width * .015 &&
+                    gap in 0..(height * .065).toInt() && recurringTask.containsMatchIn(neighbor.optString("text"))
+            }
+            val hasTaskCaption = hasCaptionAbove || caption.count(Char::isLetter) >= 5 || (bounds.optInt(2) >= bulk.optInt(0) && content.any { neighbor ->
                 neighbor.getJSONArray("bounds").optInt(2) <= bounds.optInt(0) &&
                     kotlin.math.abs(centerY(neighbor) - y) <= height * .045 &&
                     neighbor.optString("text").count(Char::isLetter) >= 5
@@ -79,6 +112,22 @@ object RewardTaskRows {
     fun hasMilestoneStrip(screen:JSONObject,bulk:JSONObject):Boolean =
         milestoneStrip(screen,bulk,boundedRows(screen))!=null
 
+    private fun pointTaskTotal(rows:List<JSONObject>,width:Int,height:Int):Pair<JSONObject,Int>? {
+        val total=rows.singleOrNull { node ->
+            val b=node.getJSONArray("bounds")
+            node.optString("text").trim().lowercase(Locale.ROOT) in setOf("toplam","total") &&
+                b.optInt(0) in (width * .24).toInt()..(width * .38).toInt() && b.optInt(1)>height*.86
+        } ?: return null
+        val label=total.getJSONArray("bounds")
+        val count=rows.mapNotNull { node ->
+            val b=node.getJSONArray("bounds")
+            if(b.optInt(0)>=label.optInt(2) || b.optInt(2)<=label.optInt(0) ||
+                label.optInt(1)-b.optInt(3) !in 0..(height*.032).toInt() || b.optInt(3)-b.optInt(1)<height*.04) return@mapNotNull null
+            node.optString("text").trim().removePrefix("(").trim().toIntOrNull()?.takeIf {it in 0..9999}
+        }.singleOrNull() ?: return null
+        return total to count
+    }
+
     /** Some task rewards add an earned use to a visible named balance instead of showing a receipt. */
     fun earnedUseIncreased(before: JSONObject, after: JSONObject, bulk: JSONObject): Boolean {
         if(before.optString("package")!=after.optString("package") || before.optInt("windowId")!=after.optInt("windowId") ||
@@ -96,9 +145,20 @@ object RewardTaskRows {
             return remaining.matchEntire(text)
         }
         val current=boundedRows(after)
+        val previous=boundedRows(before)
+        val oldPointTab=RewardPanelLayout.selectedPointTab(before)
+        if(oldPointTab!=null && oldPointTab==RewardPanelLayout.selectedPointTab(after) && current.none {
+            FreeRewardGuard.bulkClaimCaption(it.optString("text")) && it.optString("rewardButtonTone")!="gray"
+        }) {
+            val oldTotal=pointTaskTotal(previous,width,height)
+            val freshTotal=pointTaskTotal(current,width,height)
+            if(oldTotal!=null && freshTotal!=null && samePosition(oldTotal.first,freshTotal.first) && freshTotal.second>oldTotal.second &&
+                RewardMenuCatalog.sidebarEntries(before).zip(RewardMenuCatalog.sidebarEntries(after)).count { (a,b) ->
+                    samePosition(a,b) && OcrCaptionIdentity.similar(a.optString("text"),b.optString("text"))
+                }>=3) return true
+        }
         if(current.count {FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
                 it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk)}!=1) return false
-        val previous=boundedRows(before)
         val matchingUseCounts=previous.count { node ->
             val prior=namedCount(node) ?: return@count false
             val fresh=current.filter {samePosition(node,it)}.mapNotNull(::namedCount)

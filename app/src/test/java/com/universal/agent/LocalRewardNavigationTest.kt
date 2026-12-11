@@ -4,12 +4,40 @@ import com.universal.agent.core.LocalRewardNavigation
 import com.universal.agent.core.FreeRewardGuard
 import com.universal.agent.core.RewardCoverage
 import com.universal.agent.core.RewardLobbyRoutes
+import com.universal.agent.core.RewardTaskRows
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardNavigationTest {
+    @Test fun splitPointCaptionBesideOrderedTiersOpensItsTaskRouteOnce() {
+        val page=screen("Annual festival","Spring activity","Family challenge","50","150","250","Macera","Puanı topla")
+            .put("package","com.mobile.legends")
+        val nodes=page.getJSONArray("nodes")
+        repeat(3) { i ->
+            val y=200+i*160
+            nodes.getJSONObject(i).put("ocrLineCount",2).put("bounds",JSONArray(listOf(170,y,330,y+40)))
+            val x=700+i*150
+            nodes.getJSONObject(3+i).put("bounds",JSONArray(listOf(x,921,x+30,943)))
+        }
+        nodes.getJSONObject(6).put("bounds",JSONArray(listOf(1480,895,1555,915)))
+        nodes.getJSONObject(7).put("bounds",JSONArray(listOf(1470,918,1565,939)))
+        val context=JSONObject().put("lastSelectedArea","Annual festival")
+        assertNotEquals("ocr.7",LocalRewardNavigation().candidate(goal,page,context)?.optString("id"))
+        RewardTaskRows.annotatePointCollectionRoute(1800,1000,nodes)
+        val router=LocalRewardNavigation()
+        val selected=router.candidate(goal,page,context)!!
+        assertEquals("ocr.7",selected.getString("id"))
+        val merged=JSONObject(page.toString())
+        merged.getJSONArray("nodes").getJSONObject(7).put("id","merged").put("text","Macera Puanı topla")
+        RewardTaskRows.annotatePointCollectionRoute(1800,1000,merged.getJSONArray("nodes"))
+        assertEquals("merged",router.freshPointTaskRoute(goal,page,merged,context)?.optString("id"))
+        merged.getJSONArray("nodes").getJSONObject(0).put("text","A different category")
+        assertNull(router.freshPointTaskRoute(goal,page,merged,context))
+        router.record("tap",selected,page,context)
+        assertNotEquals("ocr.7",router.candidate(goal,page,context)?.optString("id"))
+    }
     @Test fun lobbyRoutesRecognizeOcrDriftOnlyWithBothEntriesOnTheLeftRail() {
         val page=screen("Mağaza,","Etkinliker").put("package","com.mobile.legends").put("rewardTextOnly",true)
         val nodes=page.getJSONArray("nodes")
