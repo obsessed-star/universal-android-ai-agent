@@ -72,10 +72,25 @@ object RewardCategoryPixels {
             if (distinct.none { abs(it.y - ring.y) < height * .07 }) distinct.add(ring)
         }
         if (distinct.size !in 2..6 || distinct.maxOf(Ring::x) - distinct.minOf(Ring::x) > width * .016) return
+        val selected=distinct.singleOrNull {ring ->
+            val x=(ring.x+ring.radius*1.8).roundToInt()
+            val dx=(ring.radius*.36).roundToInt().coerceAtLeast(2)
+            val dy=(ring.radius*.23).roundToInt().coerceAtLeast(2)
+            if(x+dx>=railWidth || x-dx<0) return@singleOrNull false
+            var bright=0; var sampled=0
+            for(py in ring.y-dy..ring.y+dy step 2) for(px in x-dx..x+dx step 2) {
+                val pixel=pixels[py*width+px]
+                val r=pixel shr 16 and 255; val g=pixel shr 8 and 255; val b=pixel and 255
+                sampled++
+                if(minOf(r,g,b)>212 && maxOf(r,g,b)-minOf(r,g,b)<42) bright++
+            }
+            sampled>0 && bright>sampled*.20
+        }
         distinct.sortedBy(Ring::y).forEachIndexed { index, ring ->
             val extent = ring.radius / 3
             nodes.put(JSONObject().put("id", "shape.reward-category.$index").put("source", "local-shape")
                 .put("description", "Observed event category").put("rewardCategoryControl", true)
+                .put("rewardCategorySelected",ring===selected)
                 .put("bounds", JSONArray(listOf(ring.x - extent, ring.y - extent, ring.x + extent, ring.y + extent))))
         }
     }

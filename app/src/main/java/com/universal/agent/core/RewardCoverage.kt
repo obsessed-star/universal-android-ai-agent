@@ -172,15 +172,26 @@ class RewardCoverage {
         if(pkg=="com.mobile.legends" && entries.size>=3) {
             outerCatalogRequired=true
             if(needsOuterCatalog() && screen.optBoolean("rewardTextOnly")) {
-                val localTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
+                val observedTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
                     it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"
-                }.map {node ->
+                }
+                val localTabs=observedTabs.map {node ->
                     val b=node.getJSONArray("bounds")
                     JSONObject().put("navigationCorner","left_edge").put("role","navigate")
                         .put("x",(b.getInt(0)+b.getInt(2))/2).put("y",(b.getInt(1)+b.getInt(3))/2)
                         .put("label",node.optString("description"))
                 }
                 recordOuterCatalog(screen,JSONArray(localTabs))
+                val selected=observedTabs.indexOfFirst {it.optBoolean("rewardCategorySelected")}
+                if(outerCatalogObserved && selected>=0 && observedTabs.count {it.optBoolean("rewardCategorySelected")}==1) {
+                    val point=localTabs[selected]
+                    val key=tabKey(screen,point.getInt("x"),point.getInt("y"))
+                    val tab=outerTabs[key]
+                    if(tab!=null) {
+                        tab.put("visited",true)
+                        outerCategory=key
+                    }
+                }
             }
         }
         val rootSurface=entries.isEmpty() && mailTabs.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
