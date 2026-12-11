@@ -81,7 +81,8 @@ object AgentController {
         startRewardCollection(context, MLBB_PACKAGE, cloudFallback)
 
     internal fun startRewardCollection(context: Context, targetPackage: String, cloudFallback: Boolean) {
-        val goal = if (targetPackage == MLBB_PACKAGE) "Mobile Legends'ta tüm günlük görev ödüllerini topla."
+        val goal = if (targetPackage == MLBB_PACKAGE)
+            "Mobile Legends'ta tüm günlük görev ödüllerini topla. Kırmızı nokta kalırsa sonucu eksik bildir."
             else "Tüm günlük görev ödüllerini topla."
         start(
             context, "$goal Ücretsiz elmaslar dahil kazanılmış ödülleri al. Elmas harcama veya gerçek parayla satın alma.",
@@ -211,9 +212,12 @@ object AgentController {
                         val evidence = run.verifiedSteps > 0
                         outcome = if (evidence) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
                         AgentState.debugTaskEvidence.value = memory.context().toString()
-                        AgentState.log(if (evidence)
+                        val badges=if(TaskMemory.requiresClearedRewardBadges(command)) memory.rewardCoverage.remainingAttentionAreas()
+                            else emptyList()
+                        val result=if (evidence)
                             "Ücretsiz ödül alımı gözlendi. Tüm ödül alanları doğrulanamadı • $reason"
-                        else "Ödül alımı doğrulanamadı • $reason")
+                            else "Ödül alımı doğrulanamadı • $reason"
+                        AgentState.log(if(badges.isEmpty()) result else "$result • Kırmızı nokta kalan bölüm: ${badges.size} (${badges.take(3).joinToString()})")
                     }
 
                     val needsProvider = if(usesCloud) "Sonraki adım için kullanılabilir model bağlantısı gerekli"

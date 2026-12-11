@@ -207,7 +207,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
         title = { Text("Günlük ödülleri topla") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Orbit açıkça gördüğü ücretsiz ödülleri kontrol eder. Ücretsiz elmas alınabilir. Elmas harcama ve para ödemesi engellenir. Belirsiz alanlar eksik bildirilir.")
+                Text("Orbit ücretsiz ödülleri kontrol eder ve ücretsiz elmasları alabilir. Elmas harcama ve para ödemesi engellenir. Kırmızı nokta veya doğrulanmamış alan kalırsa sonuç eksik bildirilir.")
                 if (settings.cloudConsent && settings.billingConfirmed) TextButton(onClick = {
                     rewardDialog = false
                     onCollectDailyRewards(true)

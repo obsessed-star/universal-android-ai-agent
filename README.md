@@ -15,7 +15,7 @@ Open Orbit, choose **Collect daily rewards**, then choose **Start locally** to c
 
 - Orbit reads the currently displayed menus, tries each detected outer event category, checks task tabs and mailbox sections, and scrolls event lists to look for further entries. It recognizes a visibly selected mailbox folder without opening it again and records an empty-folder result only when the screen shows the empty message. The behavior demonstrated in the training videos is expressed as screen recognition rules. Event routes and tap targets come from the live UI.
 - The MLBB lobby scan uses the two neighboring shop and event labels to handle small OCR errors. During a local reward run, Orbit gives an incoming match invitation time to expire before trying the dismissal controls.
-- On eligible task panels, Orbit prefers an enabled **Claim All** button. It skips a gray button, can read verified counter changes, and looks for newly available rewards after a claim. A red badge helps prioritize navigation. Eligibility comes from the current control and the surrounding screen.
+- On eligible task panels, Orbit prefers an enabled **Claim All** button. It skips a gray button, can read verified counter changes, and looks for newly available rewards after a claim. Red badges prioritize navigation. A remaining red badge keeps the daily reward result incomplete. Eligibility comes from the current control and the surrounding screen.
 - Orbit can claim a clearly free daily shop offer and make a free reward draw when the current draw control shows a price of zero. It distinguishes free controls from neighboring paid options and records the resulting item receipt before dismissing it.
 - Spending diamonds, using real-money checkout, paid draws, and exchanges that consume other in-game resources are blocked. Receiving an explicitly free diamond reward is allowed. The reward flow also excludes joining matches, sending gifts or messages, and making uncertain item selections.
 
@@ -32,6 +32,8 @@ In `0.2.15-dev.70`, Orbit opened Adventure Point tasks and collected the earned 
 In `0.2.15-dev.71`, Orbit scrolled the Friend Token Bonus task list to its end and confirmed that **Claim All** was disabled. That evidence applies to the observed free task list. The local flow also received 6 more Celestial Fragments from a free draw. Orbit can now read the full-screen quantity receipt and dismiss it while blocking the repeat draw.
 
 In `0.2.15-dev.72`, Orbit continued through a scrolled event selector containing both single-line and multiline labels. The live run reached all three categories, discovered 54 menu records, and verified two event-list ends with zero Groq requests. OCR recorded two spellings of the same Friend Token Bonus entry. No new reward was confirmed during that run, and the full catalog remains unresolved.
+
+In `0.2.15-dev.73`, Orbit uses neighboring list entries to recognize a title that OCR has merged with its description. It keeps the mailbox out of event-list coverage and requires a clear red-badge check before reporting a complete MLBB daily reward run.
 
 ## Permissions and providers
 

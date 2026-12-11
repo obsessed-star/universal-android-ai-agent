@@ -9,6 +9,49 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardCoverageTest {
+    @Test fun scrolledSidebarKeepsOneEntryWhenOcrAppendsItsDescription() {
+        fun row(text:String,y:Int,lines:Int)=JSONObject().put("source","ocr").put("text",text).put("id",text)
+            .put("ocrLineCount",lines).put("bounds",JSONArray(listOf(100,y,248,y+25)))
+        val first=JSONObject().put("package","com.mobile.legends").put("windowId",5).put("width",1000).put("height",600)
+            .put("observationMode","on-device OCR").put("nodes",JSONArray()
+                .put(row("Festival",15,1).put("bounds",JSONArray(listOf(150,15,240,32))))
+                .put(row("Special login event",110,2)).put(row("Toplam 200",220,1))
+                .put(row("Weekly challenge",335,2)).put(row("Milestone rewards",460,1)))
+        val moved=JSONObject(first.toString())
+        val nodes=moved.getJSONArray("nodes")
+        for(i in 1 until nodes.length()) {
+            val b=nodes.getJSONObject(i).getJSONArray("bounds")
+            b.put(1,b.getInt(1)-35).put(3,b.getInt(3)-35)
+        }
+        nodes.getJSONObject(2).put("text","Toplam 200 Arkadaş Jetonu almak için giriş yap.")
+            .put("ocrLineCount",3).put("ocrFirstLine","Toplam 200")
+        val ledger=RewardCoverage()
+        ledger.observe(first)
+        val between=JSONObject(first.toString())
+        val betweenRows=between.getJSONArray("nodes")
+        listOf("Another festival event","Daily card calendar","Weekly card tasks","Extra gift previews").forEachIndexed {i,name->
+            betweenRows.getJSONObject(i+1).put("text",name).put("id",name)
+        }
+        ledger.observe(between)
+        ledger.observe(moved)
+        assertEquals("Toplam 200",nodes.getJSONObject(2).getString("rewardCatalogArea"))
+        assertEquals(8,ledger.context().getJSONArray("areas").length())
+    }
+
+    @Test fun confirmedMailboxFoldersDoNotCreateAnEventListToScroll() {
+        val page=JSONObject().put("package","com.mobile.legends").put("width",1000).put("height",600)
+            .put("observationMode","on-device OCR").put("nodes",JSONArray())
+        val rows=page.getJSONArray("nodes")
+        listOf("Posta","Sistem","Gelen Kutusu","Hediyeler","İndirme Hatırlatıcısı","Önemli Duyuru").forEachIndexed {i,text->
+            val y=if(i==0) 20 else 64+i*74
+            rows.put(JSONObject().put("source","ocr").put("text",text).put("id","row.$i")
+                .put("bounds",JSONArray(listOf(90,y,210,y+30))).put("ocrLineCount",if(i>=3) 2 else 1))
+        }
+        val ledger=RewardCoverage()
+        ledger.observe(page)
+        assertEquals(0,ledger.context().getJSONArray("menuLists").length())
+        assertTrue(ledger.context().getJSONArray("areas").toString().contains("Gelen Kutusu"))
+    }
     @Test fun menuEndNeedsTwoStationarySwipesAndResetsOnMovement() {
         fun menu(title:String,shift:Int=0):JSONObject {
             fun row(text:String,x:Int,y:Int,lines:Int)=JSONObject().put("source","ocr").put("text",text).put("id",text)

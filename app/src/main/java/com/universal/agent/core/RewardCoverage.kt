@@ -13,7 +13,9 @@ class RewardCoverage {
     private var overflow=false
     private var lastSelectedArea=""
     private val aliases=linkedMapOf<String,String>()
-    private var previousMenu=emptyList<Pair<String,Int>>()
+    private data class MenuEntry(val label:String,val y:Int,val firstLine:String)
+    private var previousMenu=emptyList<MenuEntry>()
+    private val seenMenuCaptions=linkedMapOf<String,LinkedHashMap<String,MenuEntry>>()
     private var previousMenuPackage=""
     private var previousMenuGroup=""
     private val attention=linkedMapOf<String,Boolean>()
@@ -147,6 +149,12 @@ class RewardCoverage {
     private fun key(pkg:String,label:String)=aliases[rawKey(pkg,label)] ?: rawKey(pkg,label)
     private fun caption(value:String)=java.text.Normalizer.normalize(value.trim().lowercase(Locale.ROOT),java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"),"").replace('ı','i').replace(Regex("\\s+")," ").trimEnd(' ','?','!','.')
+    private fun MenuEntry.matchesParagraph(other:MenuEntry):Boolean {
+        val (short,long)=if(label.length<=other.label.length) this to other else other to this
+        return short.label.length>=6 && caption(short.label)==caption(short.firstLine) &&
+            caption(short.label)==caption(long.firstLine) && long.label.endsWith('.') &&
+            caption(long.label)!=caption(long.firstLine)
+    }
     private fun observedLabel(pkg:String,value:String,screen:JSONObject):String {
         if(observed[pkg]?.contains(value)==true) return value
         val nodes=screen.getJSONArray("nodes")
@@ -206,8 +214,19 @@ class RewardCoverage {
                     val key=tabKey(screen,point.getInt("x"),point.getInt("y"))
                     val tab=outerTabs[key]
                     if(tab!=null) {
+                        val provisional=group(screen)?.takeIf {id ->
+                            outerCategory.isBlank() && id==previousMenuGroup && id in menuLists &&
+                                entries.count {n-> previousMenu.any {(label,y)->
+                                    key(pkg,label)==key(pkg,n.getString("text")) &&
+                                        kotlin.math.abs(y-n.getJSONArray("bounds").getInt(1))<screen.optInt("height")*.025
+                                }}>=2
+                        }
                         tab.put("visited",true)
                         outerCategory=key
+                        if(provisional!=null) group(screen)?.takeIf {it!=provisional}?.let {resolved ->
+                            menuLists[resolved]=menuLists.remove(provisional)==true
+                            seenMenuCaptions.remove(provisional)?.let {seenMenuCaptions[resolved]=it}
+                        }
                     }
                 }
             }
@@ -236,15 +255,28 @@ class RewardCoverage {
             if(currentMenuGroup !in menuLists && menuLists.size>=24) overflow=true else menuLists.putIfAbsent(currentMenuGroup,false)
         }
         val height=screen.optInt("height")
-        val sameLayout=previousMenuPackage==pkg && entries.count {n-> previousMenu.any {(known,y)->
-            key(pkg,known)==key(pkg,n.getString("text")) && kotlin.math.abs(y-n.getJSONArray("bounds").getInt(1))<height*.025
-        }}>=2
-        if(sameLayout) for(n in entries) {
-            val label=n.getString("text");val y=n.getJSONArray("bounds").getInt(1)
-            if(key(pkg,label) in areas) continue
-            val candidates=previousMenu.filter {(known,oldY)-> kotlin.math.abs(y-oldY)<height*.025 && OcrCaptionIdentity.similar(known,label)}
-            if(candidates.size==1 && entries.none {it!==n && key(pkg,it.getString("text"))==key(pkg,candidates.single().first)})
-                aliases[rawKey(pkg,label)]=key(pkg,candidates.single().first)
+        val offsets=if(previousMenuPackage==pkg) entries.mapNotNull {n->
+            val old=previousMenu.singleOrNull {key(pkg,it.label)==key(pkg,n.getString("text"))} ?: return@mapNotNull null
+            n.getJSONArray("bounds").getInt(1)-old.y
+        } else emptyList()
+        val tolerance=height*.025
+        val stationary=offsets.count {kotlin.math.abs(it)<tolerance}>=2
+        val agreed=offsets.filter {delta->offsets.count {kotlin.math.abs(it-delta)<tolerance}>=2}.sorted()
+        val shift=agreed.getOrNull(agreed.size/2)?.takeIf {
+            agreed.last()-agreed.first()<tolerance && currentMenuGroup.isNotBlank() && currentMenuGroup==previousMenuGroup
+        }
+        val freshMenu=entries.map {MenuEntry(it.getString("text"),it.getJSONArray("bounds").getInt(1),it.optString("ocrFirstLine").ifBlank {it.getString("text")})}
+        val remembered=seenMenuCaptions[currentMenuGroup]?.values.orEmpty()
+        for(fresh in freshMenu) {
+            if(key(pkg,fresh.label) in areas) continue
+            val anchored=previousMenu.filter {old->
+                (stationary && kotlin.math.abs(fresh.y-old.y)<tolerance && OcrCaptionIdentity.similar(old.label,fresh.label)) ||
+                    (shift!=null && kotlin.math.abs(fresh.y-old.y-shift)<tolerance && old.matchesParagraph(fresh))
+            }
+            val abbreviated=remembered.filter {it.matchesParagraph(fresh)}
+            val previous=(anchored+abbreviated).distinctBy {key(pkg,it.label)}.singleOrNull() ?: continue
+            if(freshMenu.none {it!==fresh && key(pkg,it.label)==key(pkg,previous.label)})
+                aliases[rawKey(pkg,fresh.label)]=key(pkg,previous.label)
         }
         entries.forEach {n-> val label=n.getString("text");labels.add(label)
             if(key(pkg,label) !in areas && currentMenuGroup.isNotBlank()) menuLists[currentMenuGroup]=false
@@ -281,8 +313,13 @@ class RewardCoverage {
                 .put(lastSelectedArea.isNotBlank() && key(pkg,label)==key(pkg,lastSelectedArea))
         }))
         if(entries.isNotEmpty()) {
-            previousMenu=entries.map {Pair(it.getString("text"),it.getJSONArray("bounds").getInt(1))};previousMenuPackage=pkg
-            if(currentMenuGroup.isNotBlank()) previousMenuGroup=currentMenuGroup
+            previousMenu=freshMenu
+            previousMenuPackage=pkg
+            if(currentMenuGroup in menuLists && currentMenuGroup.isNotBlank()) {
+                previousMenuGroup=currentMenuGroup
+                val captions=seenMenuCaptions.getOrPut(currentMenuGroup) {linkedMapOf()}
+                for(entry in freshMenu) if(captions.size<96) captions.putIfAbsent(rawKey(pkg,entry.label),entry)
+            }
         }
     }
     fun recordNavigation(name:String,args:JSONObject,before:JSONObject) {
@@ -371,10 +408,13 @@ class RewardCoverage {
             .put("panelAssessment",areas[key(pkg,area)]?.optString("taskPanelAssessment").orEmpty())
             .put("discoveredCount",discovered.length())
     }
+    fun remainingAttentionAreas():List<String> =
+        areas.filterKeys {attention[it]==true}.values.map {it.getString("area")}
+
     fun completionIssue(requireNoAttention:Boolean=false):String? {
         if(requireNoAttention) {
-            val remaining=areas.filter {attention[it.key]==true}.values
-            if(remaining.isNotEmpty()) return "Red attention badges remain: "+remaining.joinToString {it.getString("area")}+
+            val remaining=remainingAttentionAreas()
+            if(remaining.isNotEmpty()) return "Red attention badges remain: "+remaining.joinToString()+
                 ". Explain unmet requirements, but report verified=false for the requested zero-badge outcome."
         }
         if(overflow) return "Discovery exceeded the coverage ledger capacity; report incomplete."
@@ -403,7 +443,7 @@ class RewardCoverage {
         .put("currentAreaAlreadyAudited",lastSelectedArea.isNotBlank() && lastAssessmentArea==lastSelectedArea && lastAssessmentNavigation==navigationVersion)
         .put("taskPanelAssessments",JSONArray(areas.values.filter {it.has("taskPanelAssessment")}.map {
             JSONArray(listOf(it.getString("package"),it.getString("area"),it.getString("taskPanelAssessment"))) }))
-        .put("attentionAreas",JSONArray(areas.filter {attention[it.key]==true}.values.map {it.getString("area")}))
+        .put("attentionAreas",JSONArray(remainingAttentionAreas()))
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
         fun contentEvidence(node:JSONObject):Boolean {

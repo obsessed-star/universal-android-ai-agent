@@ -7,6 +7,7 @@ import kotlin.math.abs
 /** Preserve dense OCR paragraphs; a text block is not proof of a clickable button. */
 object OcrTextBlocks {
     data class Line(val text:String,val left:Int,val top:Int,val right:Int,val bottom:Int)
+    private data class Row(val line:Line,val count:Int,val firstLine:String)
     fun rows(blocks:List<List<Line>>):JSONArray {
         val standalone=Regex("(?:al|alın|topla|hepsini a[lil]|tümünü al|claim(?: all)?|collect(?: all)?|git|go|enter|görevler|tasks|tamam|ok|\\d[\\d /.,%:]*)",RegexOption.IGNORE_CASE)
         fun dense(lines:List<Line>):Boolean {
@@ -39,14 +40,14 @@ object OcrTextBlocks {
         }
         val observed=paragraphs.flatMap { lines ->
             val valid=lines.filter {it.text.isNotBlank() && it.right>it.left && it.bottom>it.top}.sortedBy {it.top}
-            if(dense(valid)) listOf(Pair(Line(valid.joinToString(" ") {it.text.trim()},valid.minOf {it.left},valid.minOf {it.top},valid.maxOf {it.right},valid.maxOf {it.bottom}),valid.size))
-            else valid.map {Pair(it,1)}
-        }.sortedWith(compareBy({it.first.top},{it.first.left})).toMutableList()
+            if(dense(valid)) listOf(Row(Line(valid.joinToString(" ") {it.text.trim()},valid.minOf {it.left},valid.minOf {it.top},valid.maxOf {it.right},valid.maxOf {it.bottom}),valid.size,valid.first().text.trim()))
+            else valid.map {Row(it,1,it.text.trim())}
+        }.sortedWith(compareBy({it.line.top},{it.line.left})).toMutableList()
         // ML Kit sometimes splits one paragraph into several blocks. Rejoin only
         // uniquely adjacent, aligned text; retain isolated action captions/counters.
         var index=0
         while(index<observed.size) {
-            val (a,count)=observed[index];val lineHeight=(a.bottom-a.top).toDouble()/count
+            val (a,count,firstLine)=observed[index];val lineHeight=(a.bottom-a.top).toDouble()/count
             val candidates=observed.indices.filter {j->
                 if(j==index) false else {
                     val (b,n)=observed[j];val otherHeight=(b.bottom-b.top).toDouble()/n
@@ -60,19 +61,20 @@ object OcrTextBlocks {
             }
             if(candidates.size==1) {
                 val j=candidates.single();val (b,n)=observed[j]
-                observed[index]=Pair(Line(a.text+" "+b.text,minOf(a.left,b.left),a.top,maxOf(a.right,b.right),b.bottom),count+n)
+                observed[index]=Row(Line(a.text+" "+b.text,minOf(a.left,b.left),a.top,maxOf(a.right,b.right),b.bottom),count+n,firstLine)
                 observed.removeAt(j)
             } else index++
         }
         val occurrences=mutableMapOf<String,Int>()
-        return JSONArray().also {rows -> observed.take(80).forEach {(line,count)->
+        return JSONArray().also {rows -> observed.take(80).forEach {(line,count,firstLine)->
             val text=line.text.trim().take(200)
             val hash=Integer.toUnsignedString(text.hashCode(),16)
             val occurrence=occurrences.getOrDefault(hash,0);occurrences[hash]=occurrence+1
             val id="ocr.$hash.$occurrence"
             rows.put(JSONObject().put("id",id).put("actionId",id).put("text",text).put("description","")
                 .put("source","ocr").put("viewId","").put("clickable",false).put("editable",false).put("password",false)
-                .put("ocrLineCount",count).put("bounds",JSONArray(listOf(line.left,line.top,line.right,line.bottom))))
+                .put("ocrLineCount",count).put("ocrFirstLine",firstLine.take(200))
+                .put("bounds",JSONArray(listOf(line.left,line.top,line.right,line.bottom))))
         }}
     }
 }

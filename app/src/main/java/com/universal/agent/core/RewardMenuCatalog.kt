@@ -34,7 +34,7 @@ object RewardMenuCatalog {
         return sidebarEntries(screen)
     }
     internal fun sidebarEntries(screen:JSONObject):List<JSONObject> {
-        if(screen.optString("observationMode")!="on-device OCR") return emptyList()
+        if(screen.optString("observationMode")!="on-device OCR" || RewardMailTabs.entries(screen).isNotEmpty()) return emptyList()
         val w=screen.optInt("width");val h=screen.optInt("height")
         if(w<=0 || h<=0) return emptyList()
         val nodes=screen.getJSONArray("nodes")
