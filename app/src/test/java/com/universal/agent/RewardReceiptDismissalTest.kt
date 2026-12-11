@@ -7,6 +7,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardReceiptDismissalTest {
+    @Test fun drawRewardAndRepeatDrawShareTheDialogButHaveDifferentPermissions() {
+        val page=screen("Mağaza","Çekiliş","Şanslı Çark","Ödüller","Sihir Tozu","Tamam","1 Daha")
+            .put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",1000).put("height",500)
+        val nodes=page.getJSONArray("nodes")
+        listOf(
+            listOf(140,10,220,32),listOf(75,160,130,185),listOf(70,320,150,342),
+            listOf(465,45,535,65),listOf(462,289,540,317),listOf(360,445,425,466),listOf(565,446,640,466)
+        ).forEachIndexed {index,bounds->nodes.getJSONObject(index).put("bounds",JSONArray(bounds))}
+        val dismiss=RewardReceiptDismissal.candidate(page)!!
+        assertEquals("n5",dismiss.getString("id"))
+        assertEquals("Ödüller",RewardReceiptDismissal.drawReceiptHeading(page))
+        assertNotNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id","n6"),page))
+        assertNull(com.universal.agent.security.CheckoutGuard.actionRejection("tap",dismiss,page))
+        nodes.getJSONObject(6).put("text","Yardım")
+        assertNull(RewardReceiptDismissal.drawReceiptHeading(page))
+        assertNull(RewardReceiptDismissal.candidate(page))
+    }
     @Test fun wheelReceiptCanCloseItsObservedIcon() {
         val page=screen("G Tebrikler! Bu Ödülü Kazandın","Göksel Parça","X").put("package","com.mobile.legends")
             .put("width",1000).put("height",500)

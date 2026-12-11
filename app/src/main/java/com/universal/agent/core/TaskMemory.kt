@@ -47,7 +47,8 @@ class TaskMemory {
         val receiptRows=visible.filter(::insideReceipt)
         val receiptTexts=receiptRows.flatMap {listOf(it.optString("text"),it.optString("description"))}
             .filter {it.isNotBlank() && it!="[gizli alan]"}.distinct()
-        val receiptHeading=receiptTexts.indexOfFirst(RewardReceiptDismissal::observedHeading)
+        val observedDrawReceipt=RewardReceiptDismissal.drawReceiptHeading(screen)
+        val receiptHeading=receiptTexts.indexOfFirst {it==observedDrawReceipt || RewardReceiptDismissal.observedHeading(it)}
         if(receiptHeading>=0) {
             rewardReceipts.add(receiptTexts[receiptHeading].take(160))
             rewardCoverage.observedReceipt(pkg)

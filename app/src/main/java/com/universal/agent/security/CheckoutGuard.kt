@@ -57,7 +57,8 @@ object CheckoutGuard {
         val paid = visible.filter {
             spendingLabel(it.optString("text")) || spendingLabel(it.optString("description")) ||
                 (shop && listOf(it.optString("text"), it.optString("description")).any { label -> diamondPrice.matches(fold(label)) }) ||
-                (draws && RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id")) ||
+                (draws && (RewardShopLayout.isRepeatDraw(it) ||
+                    (RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id")))) ||
                 paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT))
         }
         if (paid.isEmpty()) return null

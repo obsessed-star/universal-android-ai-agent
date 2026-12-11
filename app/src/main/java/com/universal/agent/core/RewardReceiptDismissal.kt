@@ -24,13 +24,45 @@ object RewardReceiptDismissal {
             "tebrikler","congratulations","reward obtained","rewards obtained","reward claimed")
     }
 
+    internal fun drawReceiptHeading(screen:JSONObject):String? {
+        if(!RewardShopLayout.openDraws(screen)) return null
+        val array=screen.getJSONArray("nodes")
+        val nodes=(0 until array.length()).map(array::getJSONObject)
+        val w=screen.optInt("width"); val h=screen.optInt("height")
+        fun center(b:org.json.JSONArray)=(b.optInt(0)+b.optInt(2))/2
+        val heading=nodes.singleOrNull {node->
+            val b=node.optJSONArray("bounds")
+            RewardShopLayout.label(node) in setOf("oduller","rewards") && b!=null &&
+                center(b) in (w*.40).toInt()..(w*.60).toInt() &&
+                b.optInt(1) in (h*.06).toInt()..(h*.21).toInt()
+        } ?: return null
+        val close=nodes.singleOrNull {node->
+            val b=node.optJSONArray("bounds")
+            RewardShopLayout.label(node) in acknowledgements && b!=null && b.optInt(1)>h*.78 &&
+                center(b) in (w*.30).toInt()..(w*.57).toInt()
+        } ?: return null
+        val repeat=nodes.singleOrNull {node->
+            val b=node.optJSONArray("bounds")
+            RewardShopLayout.isRepeatDraw(node) && b!=null &&
+                b.optInt(0)>close.getJSONArray("bounds").optInt(2) &&
+                kotlin.math.abs(b.optInt(1)-close.getJSONArray("bounds").optInt(1))<h*.04
+        } ?: return null
+        if(repeat.optString("id").isBlank() || nodes.none {node->
+            val b=node.optJSONArray("bounds")
+            b!=null && center(b) in (w*.40).toInt()..(w*.60).toInt() &&
+                b.optInt(1) in (h*.37).toInt()..(h*.74).toInt() &&
+                node.optString("text").count(Char::isLetter)>=5
+        }) return null
+        return heading.optString("text").takeIf(String::isNotBlank)
+    }
+
     fun candidate(screen:JSONObject):JSONObject? {
         if(screen.optString("package").isBlank() || screen.optString("package")=="com.universal.agent") return null
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
         fun label(node: JSONObject) = normalized(node.optString("text").ifBlank { node.optString("description") })
-        if(nodes.none {heading(label(it))}) return null
+        if(nodes.none {heading(label(it))} && drawReceiptHeading(screen)==null) return null
         val buttons=nodes.filter {label(it) in acknowledgements || label(it) == "onayla"}
         val width=screen.optInt("width"); val height=screen.optInt("height")
         val closeIcon=if(buttons.isEmpty() && screen.optString("package")=="com.mobile.legends" && width>0 && height>0)

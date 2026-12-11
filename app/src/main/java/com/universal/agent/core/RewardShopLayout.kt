@@ -45,6 +45,7 @@ internal object RewardShopLayout {
     fun openDraws(screen:JSONObject):Boolean=drawNavigation(screen).any {label(it) in drawLabels}
 
     fun isDrawControl(node:JSONObject):Boolean = singleDraw.matches(label(node)) || multiDraw.matches(label(node))
+    fun isRepeatDraw(node:JSONObject):Boolean = label(node) in setOf("1 daha","one more","draw again")
 
     fun zeroPriceDraw(screen:JSONObject):JSONObject? {
         if(!openDraws(screen)) return null
