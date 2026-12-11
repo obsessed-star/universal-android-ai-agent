@@ -7,6 +7,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardReceiptDismissalTest {
+    @Test fun ocrSpellingOfStoreReceiptAllowsOnlyAcknowledgement() {
+        val page=screen("Alinan Ödüller","Aydınlık ve Karanlık (1 Günlük)","Tamam","Şimdi Etkinleştir")
+        val close=RewardReceiptDismissal.candidate(page)!!.put("task_step","Makbuzu kapat")
+        assertEquals("n2",close.getString("id"))
+        assertTrue(RewardReceiptDismissal.unchanged(page,JSONObject(page.toString()),close))
+        val goal="Günlük ödülleri topla"
+        assertNotNull(com.universal.agent.core.FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","n3"),page))
+    }
     private fun screen(vararg labels:String)=JSONObject().put("package","game.example").put("windowId",2)
         .put("nodes",JSONArray(labels.mapIndexed {i,label->JSONObject().put("id","n$i").put("text",label)
             .put("bounds",JSONArray(listOf(10,100+i*50,200,140+i*50)))}))

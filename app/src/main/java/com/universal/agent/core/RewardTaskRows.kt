@@ -8,6 +8,7 @@ import java.util.Locale
 object RewardTaskRows {
     private val fraction = Regex("""(?<![0-9])([0-9]{1,7})\s*/\s*([0-9]{1,7})(?![0-9])""")
     private val remaining = Regex("""^(.{5,75}?)\s+(?:kalan hak|remaining (?:attempts|chances|uses))\s*[:：]\s*(\d{1,4})$""")
+    private val milestoneProgress = Regex("""^[x×]\s*(\d{1,5})$""",RegexOption.IGNORE_CASE)
 
     data class Progress(val current: Long, val required: Long) {
         val complete get() = required > 0 && current == required
@@ -73,11 +74,31 @@ object RewardTaskRows {
         val current=rows(after)
         if(current.count {FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
                 it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk)}!=1) return false
-        return rows(before).count { node ->
+        val previous=rows(before)
+        val matchingUseCounts=previous.count { node ->
             val prior=namedCount(node) ?: return@count false
             val fresh=current.filter {samePosition(node,it)}.mapNotNull(::namedCount)
                 .singleOrNull {it.groupValues[1]==prior.groupValues[1]} ?: return@count false
             fresh.groupValues[2].toInt()>prior.groupValues[2].toInt()
-        }==1
+        }
+        if(matchingUseCounts==1) return true
+        if(matchingUseCounts!=0) return false
+        // A milestone strip identifies its progress counter by unchanged, ordered tiers to its right.
+        val bulkLeft=bulk.getJSONArray("bounds").optInt(0)
+        fun counter(node:JSONObject):Int? {
+            val bounds=node.getJSONArray("bounds")
+            if(bounds.optInt(0)<width*.13 || bounds.optInt(2)>width*.64 || bounds.optInt(1)<height*.80) return null
+            return milestoneProgress.matchEntire(node.optString("text").trim())?.groupValues?.get(1)?.toInt()
+        }
+        val oldCount=previous.singleOrNull {counter(it)!=null} ?: return false
+        val newCount=current.singleOrNull {counter(it)!=null && samePosition(it,oldCount)} ?: return false
+        if(counter(newCount)!!<=counter(oldCount)!!) return false
+        fun tiers(nodes:List<JSONObject>, anchor:JSONObject):List<Int> = nodes.filter {node ->
+            val b=node.getJSONArray("bounds")
+            b.optInt(0)>anchor.getJSONArray("bounds").optInt(2) && b.optInt(2)<bulkLeft &&
+                kotlin.math.abs(centerY(node)-centerY(anchor))<=height*.035
+        }.sortedBy {it.getJSONArray("bounds").optInt(0)}.mapNotNull {it.optString("text").trim().toIntOrNull()}
+        val oldTiers=tiers(previous,oldCount)
+        return oldTiers.size>=3 && oldTiers.zipWithNext().all {(a,b)->b>a} && oldTiers==tiers(current,newCount)
     }
 }

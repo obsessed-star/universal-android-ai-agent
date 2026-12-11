@@ -40,7 +40,7 @@ object FreeRewardGuard {
     fun bulkClaimCaption(label:String):Boolean = canonical(label).trimEnd('.', '!', ':') in bulkCaptions
     private val spending=Regex("satin\\s*al|takas|\\b(?:purchase|buy|exchange|redeem|spend|recharge|subscribe)\\b|\\btop[ -]?up\\b|\\byukle(?:me)?\\b|abone ol|buy diamonds")
     private val modifying=Regex(
-        """^(?:kullan|simdi kullan|hepsini sil|tumunu sil|tumunu okundu(?: olarak)? isaretle|sec|hemen al|use|use now|buy now|delete all|mark all (?:as )?read|choose|select)[.!]?$"""
+        """^(?:kullan|simdi kullan|etkinlestir|simdi etkinlestir|hepsini sil|tumunu sil|tumunu okundu(?: olarak)? isaretle|sec|hemen al|use|use now|activate|activate now|buy now|delete all|mark all (?:as )?read|choose|select)[.!]?$"""
     )
     private val money=Regex("[₺$€£¥₹₽]\\s*[0-9]|[0-9][0-9.,]*\\s*(?:tl|try|usd|eur|gbp)\\b",RegexOption.IGNORE_CASE)
     private val rechargePage=Regex("^(?:yukleme(?: yap)?|recharge|top[ -]?up|elmas satin al|buy diamonds|diamond shop|odeme|payment|checkout)$")

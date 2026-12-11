@@ -8,6 +8,7 @@ import java.util.Locale
 class LocalRewardActions {
     private val attempted=linkedSetOf<String>()
     private val promotionAttempts=mutableListOf<Pair<String,String>>()
+    private val shopAttempts=mutableListOf<String>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen) ||
@@ -21,6 +22,7 @@ class LocalRewardActions {
             return target
         }
         if(ExitConfirmationDismissal.mobileDataPrompt(screen)) return ExitConfirmationDismissal.candidate(screen)
+        freeShopOffer(goal,screen)?.let {return JSONObject().put("id",it.first)}
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         if(TaskMemory.bulkRewardExcluded(goal)) return null
@@ -55,6 +57,42 @@ class LocalRewardActions {
             it.optString("id")==args.optString("id") && FreeRewardGuard.bulkClaimCaption(label(it))
         }
     }
+    fun isFreeShopClaim(goal:String,screen:JSONObject,args:JSONObject):Boolean =
+        freeShopOffer(goal,screen)?.first==args.optString("id")
+
+    private fun freeShopOffer(goal:String,screen:JSONObject):Pair<String,String>? {
+        if(!TaskMemory.requiresRewardCoverage(goal) || screen.optString("package")!="com.mobile.legends" ||
+            screen.optString("observationMode")!="on-device OCR" || shopAttempts.size>=12 ||
+            com.universal.agent.security.CheckoutGuard.isCheckout(screen)) return null
+        val array=screen.optJSONArray("nodes") ?: return null
+        val rows=(0 until array.length()).map(array::getJSONObject)
+        if(rows.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        val w=screen.optInt("width"); val h=screen.optInt("height")
+        if(w<=0 || h<=0 || rows.none {node ->
+            label(node) in setOf("mağaza","shop") && node.optJSONArray("bounds")?.optInt(3,h)?.let {it<h*.09}==true
+        }) return null
+        fun center(b:JSONArray)=(b.optInt(0)+b.optInt(2))/2
+        val candidates=rows.mapNotNull {node ->
+            val bounds=node.optJSONArray("bounds") ?: return@mapNotNull null
+            if(label(node) !in setOf("ücretsiz","ücretsiz al","free","claim free") ||
+                center(bounds)<w*.25 || bounds.optInt(1)<h*.3 ||
+                !node.optBoolean("enabled",true) || node.optBoolean("checked") || node.optString("id").isBlank()) return@mapNotNull null
+            val tile=rows.filter {row ->
+                val b=row.optJSONArray("bounds") ?: return@filter false
+                kotlin.math.abs(center(b)-center(bounds))<w*.055 && b.optInt(3)<bounds.optInt(1) &&
+                    b.optInt(1)>bounds.optInt(1)-h*.23
+            }
+            if(tile.count {Regex("^(?:günlük limit|daily limit)\\s*:\\s*1\\s*/\\s*1$").matches(label(it))}!=1) return@mapNotNull null
+            val title=tile.filter {row ->
+                val b=row.getJSONArray("bounds")
+                b.optInt(3)>bounds.optInt(1)-h*.075 && label(row).count(Char::isLetter)>=6
+            }.singleOrNull()?.let(::label) ?: return@mapNotNull null
+            if(shopAttempts.any {OcrCaptionIdentity.similar(it,title)} ||
+                FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)!=null) return@mapNotNull null
+            node.getString("id") to title
+        }
+        return candidates.firstOrNull()
+    }
     fun freshBulkTarget(goal:String,args:JSONObject,before:JSONObject,after:JSONObject):JSONObject? {
         if(!isBulkTarget("tap",args,before) || before.optString("observationMode")!="on-device OCR" ||
             after.optString("observationMode")!="on-device OCR" || identity(before)!=identity(after) ||
@@ -70,7 +108,10 @@ class LocalRewardActions {
     fun repeatedBulk(name:String,args:JSONObject,screen:JSONObject)=
         identity(screen) in attempted && isBulkTarget(name,args,screen)
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
-    fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject) {
+    fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject,goal:String="") {
+        if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted")) {
+            freeShopOffer(goal,screen)?.takeIf {it.first==args.optString("id")}?.let {shopAttempts.add(it.second);return}
+        }
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&
             PromotionDismissal.candidate(screen)?.optString("id")==args.optString("id")) {
             promotionAttempts.add(Pair(screen.optString("package")+"/"+screen.optInt("windowId"),PromotionDismissal.headline(screen)))

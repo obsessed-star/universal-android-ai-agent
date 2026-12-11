@@ -28,26 +28,38 @@ class TaskMemory {
         rewardCoverage.observe(screen)
         val pkg=screen.getString("package")
         val nodes=screen.getJSONArray("nodes")
-        val texts=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filterNot { it.optBoolean("password") }
-            .flatMap { listOf(it.optString("text"),it.optString("description")) }
+        val visible=(0 until nodes.length()).map(nodes::getJSONObject).filterNot {it.optBoolean("password")}
+        val texts=visible.flatMap { listOf(it.optString("text"),it.optString("description")) }
             .filter { it.isNotBlank() && it!="[gizli alan]" }.distinct()
         val remembered=JSONArray();var size=0
-        texts.filter { text->Regex("alındı|toplandı|alınan ödül|ödülleri? kazand|elde etti|tebrikler|reward.{0,20}(claimed|received|obtained)|congratulations",RegexOption.IGNORE_CASE).containsMatchIn(text) }
+        texts.filter { it.trim().trimEnd('!','.').matches(receiptMessage) }
             .forEach { rewardReceipts.add(it.take(160)) }
         // A shared "Congratulations" heading is not the identity of a reward.
         // Retain bounded observed item labels/counts with it, never a model summary.
-        val receiptHeading=texts.indexOfFirst { text->Regex("alınan ödül|tebrikler|congratulations|rewards? (claimed|received|obtained)",RegexOption.IGNORE_CASE).containsMatchIn(text) }
+        val centerReceipt=pkg=="com.mobile.legends" && screen.optString("observationMode")=="on-device OCR"
+        fun insideReceipt(node:JSONObject):Boolean {
+            if(node.optBoolean("editable")) return false
+            if(!centerReceipt) return true
+            val b=node.optJSONArray("bounds") ?: return false
+            val w=screen.optInt("width");val h=screen.optInt("height")
+            return b.optInt(0)>w*.2 && b.optInt(2)<w*.8 && b.optInt(1)>h*.07 && b.optInt(3)<h*.85
+        }
+        val receiptRows=visible.filter(::insideReceipt)
+        val receiptTexts=receiptRows.flatMap {listOf(it.optString("text"),it.optString("description"))}
+            .filter {it.isNotBlank() && it!="[gizli alan]"}.distinct()
+        val receiptHeading=receiptTexts.indexOfFirst(RewardReceiptDismissal::observedHeading)
         if(receiptHeading>=0) {
+            rewardReceipts.add(receiptTexts[receiptHeading].take(160))
             rewardCoverage.observedReceipt(pkg)
-            val receiptTexts=JSONArray();var receiptSize=0
-            for(text in texts.drop(receiptHeading)) {
+            val detail=JSONArray();var receiptSize=0
+            for(text in receiptTexts.drop(receiptHeading)) {
                 val value=text.take(120)
-                if(receiptTexts.length()>=16 || receiptSize+value.length>600) break
-                receiptTexts.put(value);receiptSize+=value.length
+                if(detail.length()>=16 || receiptSize+value.length>600) break
+                detail.put(value);receiptSize+=value.length
             }
-            val identity=pkg+receiptTexts.toString()
+            val identity=pkg+detail.toString()
             rewardDetails.remove(identity)
-            rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",receiptTexts)
+            rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",detail)
             while(rewardDetails.size>4) rewardDetails.remove(rewardDetails.keys.first())
         }
         while(rewardReceipts.size>12) rewardReceipts.remove(rewardReceipts.first())
@@ -92,6 +104,10 @@ class TaskMemory {
         }}))
     }
     companion object {
+        private val receiptMessage=Regex(
+            "(?:ödül(?:ler)? (?:alındı|toplandı)|reward(?:s)? (?:claimed|received|obtained))",
+            RegexOption.IGNORE_CASE
+        )
         fun requiresClearedRewardBadges(goal:String):Boolean =
             Regex("k[ıi]rm[ıi]z[ıi].{0,40}nokta|red.{0,30}(?:dot|badge)",RegexOption.IGNORE_CASE).containsMatchIn(goal)
         private val singleReward = Regex(

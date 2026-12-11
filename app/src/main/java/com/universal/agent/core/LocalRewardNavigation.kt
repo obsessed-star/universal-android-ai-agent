@@ -9,6 +9,8 @@ class LocalRewardNavigation {
     private val attempted=linkedSetOf<String>()
     private val deferred=linkedSetOf<String>()
     private val attemptedCategories=linkedSetOf<String>()
+    private var returnedFromEventCatalog=false
+    private var returnedFromShop=false
     fun outerCandidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
             screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
@@ -24,6 +26,37 @@ class LocalRewardNavigation {
         return JSONObject().put("id",candidate.getString("id"))
     }
     fun markOuterAttempt(args:JSONObject) { attemptedCategories.add(args.getString("id")) }
+    fun canReturnToLobby(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
+        if(returnedFromEventCatalog || !TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
+            screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
+            GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null ||
+            ExitConfirmationDismissal.mobileDataPrompt(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null) return false
+        val nodes=screen.getJSONArray("nodes")
+        val categories=(0 until nodes.length()).map(nodes::getJSONObject)
+            .filter {it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"}
+        if(categories.size<2 || categories.any {it.optString("id") !in attemptedCategories}) return false
+        val group=coverage.optString("currentMenuGroup")
+        val menus=coverage.optJSONArray("menuLists") ?: return false
+        return group.isNotBlank() && (0 until menus.length()).map(menus::getJSONObject)
+            .any {it.optString("id")==group && it.optBoolean("endObserved")}
+    }
+    fun markReturnedToLobby() { returnedFromEventCatalog=true }
+    fun canLeaveShop(goal:String,screen:JSONObject):Boolean =
+        !returnedFromShop && TaskMemory.requiresRewardCoverage(goal) && screen.optBoolean("rewardTextOnly") &&
+            shopView(screen) && !GameInterruptionDismissal.foregroundInvitation(screen) &&
+            RewardReceiptDismissal.candidate(screen)==null && FreeRewardGuard.restrictedScene(goal,screen)==null
+
+    fun shopView(screen:JSONObject):Boolean {
+        if(screen.optString("package")!="com.mobile.legends" || screen.optString("observationMode")!="on-device OCR") return false
+        val height=screen.optInt("height")
+        val nodes=screen.optJSONArray("nodes") ?: return false
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val header=rows.any {row -> fold(row.optString("text")) in shopLabels &&
+            row.optJSONArray("bounds")?.optInt(3,height)?.let {it<height*.09}==true}
+        return header && rows.any {fold(it.optString("text")) in setOf("one cikanlar","featured")} &&
+            rows.any {fold(it.optString("text")) in setOf("kahramanlar","heroes")}
+    }
+    fun markLeftShop() { returnedFromShop=true }
     fun defer(args:JSONObject,screen:JSONObject,coverage:JSONObject) {
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
@@ -129,7 +162,7 @@ class LocalRewardNavigation {
     fun candidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal) || TaskMemory.singleRewardRequested(goal) || attempted.size>=64 ||
             RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
-            GameInterruptionDismissal.foregroundInvitation(screen)) return null
+            GameInterruptionDismissal.foregroundInvitation(screen) || shopView(screen)) return null
         val pkg=screen.optString("package")
         if(pkg.isBlank() || pkg=="com.universal.agent" || pkg.startsWith("com.android.")) return null
         val array=screen.optJSONArray("nodes") ?: return null
@@ -192,13 +225,16 @@ class LocalRewardNavigation {
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
         val rootCandidates=rootMenus.mapNotNull {caption->
+            if(caption in shopLabels && returnedFromShop) return@mapNotNull null
             val candidates=nodes.filter {n->fold(n.optString("text"))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
                 n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(n.getString("text"))=="pending" &&
                 identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             candidates.singleOrNull()
         }
-        val nextRoot=if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
+        val localShop=rootCandidates.firstOrNull {fold(it.optString("text")) in shopLabels}
+            .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
+        val nextRoot=localShop ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
             ?: rootCandidates.firstOrNull() else rootCandidates.firstOrNull()
         return nextRoot?.let {JSONObject().put("id",it.getString("id"))}
     }
@@ -211,6 +247,7 @@ class LocalRewardNavigation {
         while(attempted.size>64) attempted.remove(attempted.first())
     }
     companion object {
+        private val shopLabels=setOf("magaza","shop")
         private val rootMenus=listOf("etkinlikler","events","gunluk oduller","daily rewards","gunluk gorevler","daily tasks",
             "gelen kutusu","inbox","posta","mail","magaza","shop","yildiz uyelik","uyelik","starlight")
     }

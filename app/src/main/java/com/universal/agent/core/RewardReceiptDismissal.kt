@@ -8,13 +8,20 @@ object RewardReceiptDismissal {
     private fun normalized(value:String)=value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
     private val headings=setOf("alınan ödüller", "alınan ödül", "rewards received", "reward received", "rewards claimed", "tebrikler! bu ödülü kazandın")
     private val acknowledgements=setOf("tamam", "ok", "okay")
-    private val useActions=setOf("kullan","şimdi kullan","use","use now")
+    private val useActions=setOf("kullan","şimdi kullan","şimdi etkinleştir","use","use now","activate now")
     private val unsafe=Regex("satın|takas|harca|onayla|emin misiniz|purchase|exchange|spend|confirm",RegexOption.IGNORE_CASE)
     private const val wonReward = "tebrikler! bu ödülü kazandın"
     private fun heading(value:String):Boolean {
         if(value in headings) return true
         val folded=java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").replace('ı','i')
-        return Regex("(?<![a-z])tebrikler[!.,\\s]+bu odulu kazandin(?![a-z])").containsMatchIn(folded)
+        return folded in setOf("alinan oduller","alinan odul") ||
+            Regex("(?<![a-z])tebrikler[!.,\\s]+bu odulu kazandin(?![a-z])").containsMatchIn(folded)
+    }
+
+    internal fun observedHeading(text:String):Boolean {
+        val value=normalized(text)
+        return heading(value) || value.trimEnd('!','.',' ') in setOf(
+            "tebrikler","congratulations","reward obtained","rewards obtained","reward claimed")
     }
 
     fun candidate(screen:JSONObject):JSONObject? {
@@ -49,7 +56,8 @@ object RewardReceiptDismissal {
     }
 
     fun unchanged(before:JSONObject,after:JSONObject,args:JSONObject):Boolean =
-        candidate(after)?.toString()==args.toString() &&
-            candidate(before)!=null &&
+        args.optString("id").isNotBlank() &&
+            candidate(after)?.optString("id")==args.optString("id") &&
+            candidate(before)?.optString("id")==args.optString("id") &&
             ScreenConsistency.canExecute("tap",before,after,args)
 }

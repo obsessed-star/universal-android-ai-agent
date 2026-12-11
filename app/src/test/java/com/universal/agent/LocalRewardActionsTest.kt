@@ -8,6 +8,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalRewardActionsTest {
+    @Test fun onlyTheTileWithItsOwnFreePriceAndDailyStockCanBeClaimed() {
+        fun row(id:String,text:String,x:Int,y:Int,width:Int,height:Int)=JSONObject().put("id",id)
+            .put("text",text).put("source","ocr").put("bounds",JSONArray(listOf(x,y,x+width,y+height)))
+        val rows=JSONArray()
+            .put(row("shop","MAĞAZA",382,24,202,45)).put(row("limit","Günlük Limit: 1/1",1733,474,198,20))
+            .put(row("name","Günlük Kaynaklar",1766,652,242,29)).put(row("free","Ücretsiz",1827,713,115,30))
+            .put(row("paid","15 Elmas",2175,713,90,30)).put(row("top-up","İlk Yükleme Hediyesi",970,180,405,48))
+        val shop=JSONObject().put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("width",2688).put("height",1216).put("nodes",rows)
+        val rewards=LocalRewardActions()
+        val claim=rewards.candidate(goal,shop)!!
+        assertEquals("free",claim.getString("id"))
+        assertNotNull(com.universal.agent.core.FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id","paid"),shop))
+        rows.getJSONObject(1).put("text","Günlük Limit: 0/1")
+        assertNull(rewards.candidate(goal,shop))
+        rows.getJSONObject(1).put("text","Günlük Limit: 1/1")
+        rewards.recordResult("tap",claim,shop,JSONObject().put("ok",true).put("accepted",true),goal)
+        assertNull(rewards.candidate(goal,shop))
+    }
     @Test fun anUnseenInlineTaskPaneIsDetectedFromAlignedRowsAndTheCurrentGoldBulkControl() {
         fun row(id:String,text:String,left:Int,top:Int,right:Int) = JSONObject().put("id",id).put("text",text).put("source","ocr")
             .put("bounds",JSONArray(listOf(left,top,right,top+30)))
@@ -57,6 +76,16 @@ class LocalRewardActionsTest {
         assertTrue(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
         after.getJSONArray("nodes").getJSONObject(3).put("rewardButtonTone","gold")
         assertFalse(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
+        rows.getJSONObject(4).put("text","X35")
+        after.getJSONArray("nodes").getJSONObject(3).put("rewardButtonTone","gray")
+        after.getJSONArray("nodes").getJSONObject(4).put("text","X36")
+        assertFalse(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
+        listOf(60,100,135).forEachIndexed {index,tier ->
+            val x=555+index*65
+            val marker=row("tier$index",tier.toString(),listOf(x,870,x+25,900))
+            rows.put(marker); after.getJSONArray("nodes").put(JSONObject(marker.toString()))
+        }
+        assertTrue(RewardTaskRows.earnedUseIncreased(page,after,rows.getJSONObject(3)))
         rows.getJSONObject(2).put("text","Satın alma onayı")
         assertNull(LocalRewardActions().candidate(goal,page))
     }

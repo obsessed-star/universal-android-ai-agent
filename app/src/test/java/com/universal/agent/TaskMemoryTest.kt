@@ -66,6 +66,13 @@ class TaskMemoryTest {
         memory.observe(screen("game","Tebrikler! Bu Ödülü Kazandın","Görev Atlama Kuponu","15"))
         assertTrue(memory.hasRewardReceipt())
     }
+    @Test fun otherPlayersRewardAnnouncementsAreNeverCurrentAccountReceipts() {
+        val memory=TaskMemory()
+        memory.observe(screen("com.mobile.legends","Tebrikler! Başka Bir Oyuncu Yıldız Üyelik Kartı kazandı.",
+            "Yıldız Tozu Kasası","Congratulations! Another player received a prize.","Kupayı elde etti"))
+        assertFalse(memory.hasRewardReceipt())
+        assertEquals(0,memory.context().getJSONArray("observedRewardDetails").length())
+    }
     @Test fun differentItemsWithSameReceiptHeadingSurviveNavigationAndCompaction() {
         val memory=TaskMemory()
         val coupon=screen("game","Tebrikler!","Görev Atlama Kuponu","15")

@@ -38,7 +38,7 @@ object PromotionDismissal {
         val richTitle = rows.any { node ->
             val bounds = node.optJSONArray("bounds") ?: return@any false
             bounds.optInt(0) > width * .2 && bounds.optInt(2) < width * .86 &&
-                bounds.optInt(1) in (height * .10).toInt()..(height * .79).toInt() &&
+                bounds.optInt(1) in (height * .10).toInt()..(height * .87).toInt() &&
                 bounds.optInt(2) - bounds.optInt(0) >= width * .23 &&
                 bounds.optInt(3) - bounds.optInt(1) >= height * .055 &&
                 node.optString("text").count(Char::isLetter) >= 8

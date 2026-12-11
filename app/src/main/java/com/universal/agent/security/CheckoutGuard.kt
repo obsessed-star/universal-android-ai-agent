@@ -18,6 +18,7 @@ object CheckoutGuard {
     private val currency = """\b(?:elmas(?:lar)?(?:i|in|la|tan)?|diamonds?)\b"""
     private val spend = """\b(?:harca(?:yip|mak|yin)?|harcama|spend|spent|use|kullan|dusulecek|deducted|karsiligi|cost|costs)\b"""
     private val spendCurrency = Regex("""(?:$currency.{0,38}$spend|$spend.{0,38}$currency|\b(?:elmasla|with diamonds)\b)""")
+    private val diamondPrice = Regex("""^(?:[1-9][\d.,]*\s*$currency|$currency\s*[:：]?\s*[1-9][\d.,]*)$""")
     private val confirmation = Regex("""^(?:satin almayi onayla|satin alma onayi|confirm purchase|purchase confirmation|confirm payment|odeme onayi|odeme yapmayi onayla|elmas harcama onayi|confirm diamond spending|order summary)$""")
     private val paymentField = Regex("""\b(?:payment method|card number|card details|billing address|credit card|odeme yontemi|kart numarasi|kart bilgileri|fatura adresi|guvenlik kodu|cvv)\b""")
     private val affirmative = Regex("""^(?:onayla|confirm|devam et|continue|satin al|buy|odeme yap|pay)$""")
@@ -49,8 +50,10 @@ object CheckoutGuard {
         if (name !in touches) return null
         val nodes = screen.optJSONArray("nodes") ?: return null
         val visible = rows(screen)
+        val shop = visible.any { fold(it.optString("text")) in setOf("magaza", "shop", "store") }
         val paid = visible.filter {
             spendingLabel(it.optString("text")) || spendingLabel(it.optString("description")) ||
+                (shop && listOf(it.optString("text"), it.optString("description")).any { label -> diamondPrice.matches(fold(label)) }) ||
                 paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT))
         }
         if (paid.isEmpty()) return null
