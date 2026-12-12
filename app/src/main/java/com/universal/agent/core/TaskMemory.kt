@@ -10,6 +10,9 @@ class TaskMemory {
     private val changes=ArrayDeque<JSONObject>()
     private val rewardReceipts=linkedSetOf<String>()
     private val rewardDetails=linkedMapOf<String,JSONObject>()
+    private data class OpenReceipt(val window:Int,val heading:String,val item:String,val wrapped:String,val amount:String,val id:String)
+    private var openReceipt:OpenReceipt?=null
+    private var receiptSequence=0
     private var proposedPlan=JSONObject()
 
     fun acceptPlan(name:String,args:JSONObject) {
@@ -51,6 +54,8 @@ class TaskMemory {
         val receiptTexts=receiptRows.flatMap {listOf(it.optString("text"),it.optString("description"))}
             .filter {it.isNotBlank() && it!="[gizli alan]"}.distinct()
         val receiptHeading=receiptTexts.indexOfFirst {it==observedDrawReceipt || RewardReceiptDismissal.observedHeading(it)}
+        val last=openReceipt
+        openReceipt=null
         if(receiptHeading>=0) {
             rewardReceipts.add(receiptTexts[receiptHeading].take(160))
             rewardCoverage.observedReceipt(pkg)
@@ -60,10 +65,33 @@ class TaskMemory {
                 if(detail.length()>=16 || receiptSize+value.length>600) break
                 detail.put(value);receiptSize+=value.length
             }
-            val identity=if(fullDrawReceipt==null) pkg+detail.toString()
-                else "$pkg/full-draw/${fullDrawReceipt.quantity}/${fullDrawReceipt.drawProgress}"
-            rewardDetails.remove(identity)
-            rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",detail)
+            // One result popup can be observed repeatedly while text wraps and the background animates.
+            // Only group consecutive OCR frames with the same heading, item and compatible quantity.
+            val identity=when {
+                fullDrawReceipt!=null -> "$pkg/full-draw/${fullDrawReceipt.quantity}/${fullDrawReceipt.drawProgress}"
+                centerReceipt && screen.has("windowId") -> {
+                    val window=screen.getInt("windowId")
+                    val heading=detail.getString(0)
+                    val amount=detail.optString(1).takeIf {it.isNotEmpty() && it.all(Char::isDigit)}.orEmpty()
+                    val first=if(amount.isEmpty()) 1 else 2
+                    val item=detail.optString(first)
+                    val wrapped=item+" "+detail.optString(first+1)
+                    val prior=last?.takeIf {
+                        window==it.window && item.length>=5 && OcrCaptionIdentity.similar(heading,it.heading) &&
+                            (amount.isEmpty() || it.amount.isEmpty() || amount==it.amount) &&
+                            (OcrCaptionIdentity.similar(item,it.item) || OcrCaptionIdentity.similar(wrapped,it.item) ||
+                                OcrCaptionIdentity.similar(item,it.wrapped))
+                    }
+                    val id=prior?.id ?: "$pkg/receipt/${++receiptSequence}"
+                    openReceipt=OpenReceipt(window,heading,item,wrapped,amount.ifBlank {prior?.amount.orEmpty()},id)
+                    id
+                }
+                else -> pkg+detail.toString()
+            }
+            val existing=rewardDetails[identity]
+            if(existing==null || openReceipt==null ||
+                (detail.optString(1).toIntOrNull()!=null && existing.getJSONArray("observedText").optString(1).toIntOrNull()==null))
+                rewardDetails[identity]=JSONObject().put("package",pkg).put("observedText",detail)
             while(rewardDetails.size>4) rewardDetails.remove(rewardDetails.keys.first())
         }
         while(rewardReceipts.size>12) rewardReceipts.remove(rewardReceipts.first())

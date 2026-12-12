@@ -94,6 +94,37 @@ class RewardPixelsTest {
             .put(JSONObject().put("id","claim").put("text","Hepsini Al").put("source","ocr").put("bounds",JSONArray(listOf(500,350,650,400)))))
         assertNull(LocalRewardActions().candidate("Günlük ödülleri topla",s))
     }
+    @Test fun weeklyGiftNeedsSequentialProgressAndItsOwnBadgeBeforeOfferingBulk() {
+        val goal="MLBB günlük ödüllerini topla"
+        fun panel(tier:String="214",badge:Boolean=true,middle:String="2/3",gray:Boolean=false,offset:Int=0):JSONObject {
+            val w=1000;val h=500;val pixels=IntArray(w*h)
+            fun row(id:String,label:String,x:Int,y:Int,end:Int)=JSONObject().put("source","ocr").put("id",id)
+                .put("text",label).put("bounds",JSONArray(listOf(x,y,end,y+14)))
+            val nodes=JSONArray().put(row("week","Haftalık Görevler",820,75,930))
+                .put(row("first","212",920,110,940)).put(row("second",middle,920,210,940))
+                .put(row("third",tier,920,310+offset,940)).put(row("bulk","Hepsini AI",861,450,924))
+            for(i in 0..2) nodes.put(row("task$i","Toplamda ${i+2} gün boyunca giriş yap.",630,110+100*i,880))
+            fun paint(xs:IntRange,ys:IntRange,rgb:Int) {for(y in ys) for(x in xs) pixels[y*w+x]=rgb}
+            paint(805..950,66..92,0xfff4d044.toInt())
+            paint(838..950,440..474,if(gray) 0xffcdcdcd.toInt() else 0xfff4d044.toInt())
+            paint(915..945,154..183,0xff8530f5.toInt())
+            paint(920..940,162..181,0xfffceb1c.toInt())
+            if(badge) paint(937..942,151..156,0xffec2954.toInt())
+            RewardPixels.annotate(w,h,pixels,nodes)
+            return JSONObject().put("package","com.mobile.legends").put("width",w).put("height",h).put("nodes",nodes)
+        }
+        val actions=LocalRewardActions()
+        val page=panel()
+        val first=page.getJSONArray("nodes").getJSONObject(1)
+        assertEquals("212",first.getString("text"))
+        assertEquals("2/2",first.optString("rewardProgressCounter"))
+        assertEquals("bulk",actions.candidate(goal,page)?.getString("id"))
+        for(other in listOf(panel("215"),panel(badge=false),panel(middle="213"),panel(gray=true),panel(offset=36))) {
+            assertFalse(other.getJSONArray("nodes").getJSONObject(1).has("rewardProgressCounter"))
+            assertNull(actions.candidate(goal,other))
+        }
+    }
+
     @Test fun blurredSlashRequiresMatchingFractionAlignmentAndAnAmberTaskIcon() {
         val w=1000;val h=500;val pixels=IntArray(w*h)
         fun row(id:String,label:String,left:Int,top:Int,right:Int)=JSONObject().put("id",id).put("source","ocr")

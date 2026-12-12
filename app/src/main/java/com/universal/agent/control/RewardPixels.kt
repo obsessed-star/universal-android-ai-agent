@@ -90,27 +90,49 @@ object RewardPixels {
                 b.optInt(1)>h*.13 && b.optInt(3)<bulkBounds.optInt(1)-h*.1
         }
         val counters=counterLane.filter {it.optString("text").trim().matches(Regex("[0-9]+\\s*/\\s*[0-9]+"))}
-        if(counters.size<2) return
+        if(counters.isEmpty()) return
         val blurredSlash=counterLane.singleOrNull {node->
             val value=node.optString("text").trim()
-            value.length==3 && value[0] in '1'..'9' && value[0]==value[2] && value[1]=='1' &&
-                counters.count {kotlin.math.abs(it.getJSONArray("bounds").optInt(2)-node.getJSONArray("bounds").optInt(2))<w*.015}>=2
+            value.length==3 && value[0] in '1'..'9' && value[0]==value[2] && value[1]=='1'
         } ?: return
         val b=blurredSlash.getJSONArray("bounds")
         val center=(b.optInt(0)+b.optInt(2))/2
         val y=(b.optInt(1)+b.optInt(3))/2
-        var samples=0; var amber=0
+        fun aligned(node:JSONObject)=kotlin.math.abs(node.getJSONArray("bounds").optInt(2)-b.optInt(2))<w*.015
+        val intact=counters.count(::aligned)
+        if(intact==0) return
+        var samples=0; var amber=0;var yellow=0;var purple=0
         for(py in (y+h*.075).toInt() until minOf(h,(y+h*.135).toInt()) step 2) {
             for(px in (center-w*.016).toInt() until minOf(w,(center+w*.016).toInt()) step 2) {
                 val p=pixels[py*w+px]
                 val r=p shr 16 and 255; val g=p shr 8 and 255; val blue=p and 255
                 samples++
                 if(r>=200 && g in 92..216 && blue<110 && r>g*1.12) amber++
+                if(r>190 && g>155 && blue<110) yellow++
+                if(blue>155 && blue>r*1.2 && blue>g*1.2) purple++
             }
         }
-        if(samples>0 && amber>samples*.27) {
-            val digit=blurredSlash.optString("text").trim().first()
+        if(samples==0) return
+        val digit=blurredSlash.optString("text").trim().first()
+        // Some task skins show a yellow gift on a purple tile. Two of three slashes
+        // may read as "1". Require an intact sibling, sequential tiers and the gift badge.
+        val markedGift=yellow>samples*.17 && purple>samples*.06 &&
+            rows.count {it.optString("rewardTabState")=="selected" && fold(it.optString("text")) in taskTabs}==1 &&
+            redBadge(w,h,pixels,JSONArray(listOf(b.optInt(0),y+(h*.095).toInt(),b.optInt(2),y+(h*.14).toInt())),sidebar=false) &&
+            sequentialTiers(counterLane.filter(::aligned),blurredSlash,digit,h)
+        if((intact>=2 && amber>samples*.27) || markedGift) {
             blurredSlash.put("rewardProgressCounter","$digit/$digit")
+        }
+    }
+    private fun sequentialTiers(lane:List<JSONObject>,first:JSONObject,digit:Char,h:Int):Boolean {
+        val rows=lane.sortedBy {it.getJSONArray("bounds").getInt(1)}.take(3)
+        if(rows.size!=3 || rows.first()!==first) return false
+        val gaps=rows.map {it.getJSONArray("bounds").getInt(1)}.zipWithNext {a,b->b-a}
+        if(gaps.first()<h*.12 || kotlin.math.abs(gaps.first()-gaps.last())>h*.025) return false
+        val labels=rows.map {it.optString("text").filterNot(Char::isWhitespace)}
+        return labels.any {'/' in it} && labels.withIndex().all { (index,value) ->
+            val tier=digit.digitToInt()+index
+            value=="$digit/$tier" || value=="${digit}1$tier"
         }
     }
     fun tone(w:Int,h:Int,pixels:IntArray,b:JSONArray):String {

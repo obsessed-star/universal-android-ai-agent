@@ -73,6 +73,25 @@ class TaskMemoryTest {
         assertFalse(memory.hasRewardReceipt())
         assertEquals(0,memory.context().getJSONArray("observedRewardDetails").length())
     }
+    @Test fun continuousGameReceiptSurvivesOcrReflowWithoutHidingLaterClaims() {
+        fun popup(vararg text:String)=screen("com.mobile.legends",*text).apply {
+            put("windowId",3).put("observationMode","on-device OCR")
+            val rows=getJSONArray("nodes")
+            for(i in 0 until rows.length()) rows.getJSONObject(i).put("bounds",JSONArray(listOf(27,20+i*20,72,32+i*20)))
+        }
+        val memory=TaskMemory()
+        val first=popup("Alınan Ödüller","4","Yıildız Koruma","Kartı Parçası","(S42)")
+        memory.observe(first)
+        memory.observe(popup("Alınan Ödüller","4","Yildız Koruma Karti Parçası","(S42)","Sezon Sonu"))
+        memory.observe(popup("Alınan Ödüller","Yildız Koruma","Kartı Parçası","(S42)"))
+        assertEquals(1,memory.rewardReceiptIdentities().size)
+        assertEquals("4",memory.context().getJSONArray("observedRewardDetails").getJSONObject(0).getJSONArray("observedText").getString(1))
+        memory.observe(popup("Alınan Ödüller","5","Yildız Koruma","Kartı Parçası"))
+        memory.observe(popup("Alınan Ödüller","5","Sihir Tozu"))
+        memory.observe(popup("Günlük Görevler"))
+        memory.observe(first)
+        assertEquals(4,memory.rewardReceiptIdentities().size)
+    }
     @Test fun differentItemsWithSameReceiptHeadingSurviveNavigationAndCompaction() {
         val memory=TaskMemory()
         val coupon=screen("game","Tebrikler!","Görev Atlama Kuponu","15")

@@ -35,6 +35,14 @@ In `0.2.15-dev.72`, Orbit continued through a scrolled event selector containing
 
 In `0.2.15-dev.73`, Orbit uses neighboring list entries to recognize a title that OCR has merged with its description. It keeps the mailbox out of event-list coverage and requires a clear red-badge check before reporting a complete MLBB daily reward run.
 
+### Weekly task recovery on a live device
+
+The local daily run in `0.2.15-dev.73` recorded five verified steps and zero API calls. The shop displayed a one-day Jade Path reward, the login milestone rose from 180 to 190, adventure points rose from 1 to 2, and the S42 fragment balance rose from 27 to 31. The S42 exchange still had a red badge. Orbit left the fragments untouched after collection.
+
+One weekly reward remained available. OCR read the three progress labels as `212`, `2/3`, and `214`. In `0.2.15-dev.74`, Orbit checks the selected task tab, evenly spaced tiers, a readable neighboring fraction, a marked gift icon, and the active gold **Collect All** control. It keeps the raw OCR text and attaches the recovered fraction separately. A three-digit number alone cannot trigger a claim.
+
+In the next local run, Orbit opened Events from the lobby and claimed that weekly reward. The visible count rose from **10 to 12**, the completed row disappeared, the button turned gray, and the event badge cleared. These observations verify that claim only. Orbit also groups consecutive OCR readings of the same receipt when item text wraps differently. A later claim can still produce a separate record.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.
