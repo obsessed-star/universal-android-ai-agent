@@ -79,6 +79,8 @@ Open the MCP session from Orbit's tools screen and authorize it. The session exp
 
 ## Development and evaluation
 
+The [local task study](docs/LOCAL_TASK_RESEARCH_2026-12-12.md) compares 34 Turkish phone requests across two builds, explains the Chrome and Settings results, and outlines the next implementation steps. The [command matrix](docs/local-task-replay-2026-12-12.csv) separates device results from an offline routing experiment.
+
 The app package is `com.universal.agent`. The debug APK is signed with a development key. Run this from the repository root to build it and verify the JVM tests and lint.
 
 ```powershell
