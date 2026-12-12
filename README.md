@@ -9,11 +9,26 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 3. Choose **Open display settings** or **Open Wi-Fi settings**. Orbit confirms which Settings page opened without requiring an API key.
 4. To record a reusable Settings workflow, open **Workflows**, choose **Start recording**, perform the supported steps, and save the sequence. The library supports replay, import, and export.
 
+## Lightweight mode on older phones
+
+`0.2.15-dev.79` adds **Hafif mod**. A small command parser handles common Turkish requests without downloading a language model. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
+
+| Type this in Orbit | Expected result |
+| --- | --- |
+| Wi-Fi açık mı, sonra boş alanı göster | Show the Wi-Fi state and available storage |
+| Ses ayarlarını aç sonra ana ekrana dön | Open sound settings, verify the page and return home |
+| Uygulama ayarlarını aç | Recognize the All apps heading, including the Turkish OEM title |
+| Erişilebilirlik ayarlarını aç | Open the accessibility page without changing permissions |
+
+On 12 December 2026 all four commands above passed through the task controller on an Android 16 NX799J with zero model requests. A separate AOSP emulator run submitted 24 typed requests. Orbit completed 17 actions or sequences, displayed four help responses and stopped on three cases involving an unknown second step, an app permission prompt and missing Chrome. These checks cover a different set from the earlier 34-command study. The Clock permission supports Android's alarm list intent. Orbit does not create alarms or grant app permissions.
+
+An optional [text-only server trial](docs/CLOUD_PLANNER.md) can suggest steps for unfamiliar wording. It is disabled until paired. Sending a command and applying the returned plan require separate approvals. The tests use simulated provider responses. No hosted service is included with the APK.
+
 ## Use Chrome in Orbit
 
 Starting with `0.2.15-dev.78`, **Chrome'u aç** opens Google Chrome from Orbit. Type **Tarayıcıyı aç** to use the same browser or **Chrome'da yeni sekme aç** to open a new tab. These commands run locally without a model. Orbit checks the foreground package and verifies a new tab using Chrome's own interface. The menu action supports Turkish and English labels. Chrome must be installed and enabled.
 
-For more complex web requests in cloud mode, Orbit suggests Chrome in the app picker. Check the selected app and approve the task before sending anything to a provider. You can switch apps or cancel. Orbit leaves the Android default browser unchanged. Local mode does not yet handle general web searches, page zoom, or filling out forms from a single command.
+Lightweight mode also recognizes explicit Chrome searches, HTTPS links, Find in page, scrolling and Back. Search, URL navigation, text entry and Back require confirmation. Searches use Chrome's search provider and need network access. Success depends on readable Chrome controls and visible outcome evidence. Page zoom and form filling are outside this mode. The separate general cloud mode suggests Chrome in the app picker. Orbit leaves the Android default browser unchanged.
 
 ## Collect free MLBB rewards
 

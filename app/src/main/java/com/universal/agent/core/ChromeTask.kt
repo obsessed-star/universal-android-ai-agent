@@ -10,7 +10,9 @@ import java.util.Locale
 /** Only whole, user-entered commands can trigger a local Chrome action. */
 internal object ChromeTask {
     const val PACKAGE = "com.android.chrome"
-    enum class Action { OPEN, NEW_TAB }
+    enum class Action { OPEN, NEW_TAB, SCROLL_DOWN, SCROLL_UP, BACK, FIND, SEARCH, URL }
+    data class Request(val action: Action, val value: String = "")
+    fun request(command: String): Request? = ChromeCommand.request(command)
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
     private val open = Regex("""(?:(?:google )?chrome(?:'?[ui])?|(?:(?:internet|web) )?taray[ıi]c[ıi](?:y[ıi]|s[ıi]n[ıi])?|browser) (?:aç|başlat)|open (?:google chrome|chrome|(?:the )?browser)""")
@@ -36,32 +38,17 @@ internal object ChromeTask {
     } && nodes.none(::isNewTabItem)
 
     suspend fun run(action: Action, executor: AndroidToolExecutor, service: AgentAccessibilityService) {
+        run(Request(action), executor, service)
+    }
+
+    suspend fun run(request: Request, executor: AndroidToolExecutor, service: AgentAccessibilityService): String {
+        require(ChromeCommand.valid(request)) { "Chrome komutunu ve metni kontrol et." }
         val launch = executor.execute("launch_app", JSONObject().put("package", PACKAGE))
         check(launch.optBoolean("ok")) { "Google Chrome başlatılamadı. Chrome'un yüklü ve etkin olduğunu kontrol et." }
         check(withTimeoutOrNull(10_000) {
             while (!service.unlocked() || service.foregroundPackage() != PACKAGE) delay(150)
             true
         } == true) { "Chrome'un açıldığı doğrulanamadı" }
-        if (action == Action.OPEN) return
-
-        suspend fun awaitNodes(condition: (List<JSONObject>) -> Boolean): List<JSONObject>? = withTimeoutOrNull(4_000) {
-            var nodes: List<JSONObject>
-            do {
-                delay(180)
-                val screen = executor.execute("get_ui_hierarchy", JSONObject()).optJSONObject("screen") ?: return@withTimeoutOrNull null
-                check(screen.optString("package") == PACKAGE)
-                val list = screen.getJSONArray("nodes")
-                nodes = (0 until list.length()).map { list.getJSONObject(it) }
-            } while (!condition(nodes))
-            nodes
-        }
-        suspend fun tap(missing: String, matches: (JSONObject) -> Boolean) {
-            val target = awaitNodes { it.any(matches) }?.singleOrNull(matches) ?: error(missing)
-            val result = executor.execute("tap", JSONObject().put("id", target.getString("id")))
-            check(result.optBoolean("ok")) { result.optString("error", missing) }
-        }
-        tap("Chrome menüsü bulunamadı") { it.optString("viewId") == "$PACKAGE:id/menu_button" && it.optBoolean("enabled") }
-        tap("Chrome'da Yeni sekme seçeneği bulunamadı", ::isNewTabItem)
-        check(awaitNodes(::newTabVisible) != null) { "Chrome'da yeni sekme açıldığı doğrulanamadı" }
+        return ChromeSteps(executor, service).perform(request)
     }
 }

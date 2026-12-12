@@ -70,6 +70,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             "wifi" -> Settings.ACTION_WIFI_SETTINGS
             "display" -> Settings.ACTION_DISPLAY_SETTINGS
             "sound" -> Settings.ACTION_SOUND_SETTINGS
+            "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
             "storage" -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
             "apps" -> Settings.ACTION_APPLICATION_SETTINGS
             else -> error("Desteklenmeyen ayarlar bölümü")
@@ -415,5 +416,16 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             }
             result
         } catch (e: CancellationException) { throw e } catch (e: TaskFailure) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "İşlem başarısız") }
+    }
+
+    /** Open the alarm list without reading alarms or changing any of them. */
+    internal suspend fun showAlarms(pkg: String) = withContext(Dispatchers.Main.immediate) {
+        val granted = authorization()
+        val args = JSONObject().put("package", pkg)
+        checkBoundary(granted, "launch_app", args)
+        if (AgentActionPolicy.requiresApproval(granted?.mode, "launch_app")) {
+            approve(granted, "launch_app", args, "Alarm listesi açılacak ($pkg)")
+        }
+        launch(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).setPackage(pkg))
     }
 }

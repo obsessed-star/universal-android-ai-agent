@@ -104,15 +104,17 @@ object AgentController {
         val service = AgentAccessibilityService.instance
         if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
         require(command.isNotBlank() && command.length <= 3000)
-        val localSections = workflow?.sections?.toList() ?: if (targetPackage == null) listOfNotNull(LocalTaskPlanner.section(command)) else emptyList()
-        val chrome = if (workflow == null && (targetPackage == null || targetPackage == ChromeTask.PACKAGE)) ChromeTask.parse(command) else null
         val localRewardRun = allowLocalRewards && !targetPackage.isNullOrBlank() && TaskMemory.requiresRewardReceipt(command)
-        if (!cloud && localSections.isEmpty() && chrome == null && !localRewardRun) {
-            AgentState.log("Bu görev yerel denemede desteklenmiyor. Genel görevler için Groq ajanını seç.")
-            return
+        val steps = when {
+            workflow != null -> workflow.sections.map { LightStep.Settings(it) }
+            targetPackage == null -> LightPlan.parse(command)
+            targetPackage == ChromeTask.PACKAGE -> ChromeTask.request(command)?.let { listOf(LightStep.Chrome(it)) }
+            else -> null
         }
         val settings = SecureSettings(context)
-        val usesCloud = cloud && chrome == null && localSections.isEmpty() && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
+        val usesCloud = cloud && steps == null && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
+        val askPlanner = !cloud && steps == null && targetPackage == null && workflow == null &&
+            settings.plannerSite.isNotBlank() && RemotePlan.eligible(command)
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
@@ -125,7 +127,7 @@ object AgentController {
         val taskGeneration = ++generation
         val authorization = accessSession.current.value
         val sessionId = authorization.sessionId
-        val run = TaskRun(sessionId, workflow?.id, settings.model.takeIf { usesCloud }, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+        val run = TaskRun(sessionId, workflow?.id, if (askPlanner) "text-planner" else settings.model.takeIf { usesCloud }, SystemClock.elapsedRealtime(), System.currentTimeMillis())
         run.event("accessMode", SystemClock.elapsedRealtime(), authorization.mode.name)
         activeRun = run to TaskRunStore(context.applicationContext)
         val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
@@ -141,26 +143,18 @@ object AgentController {
                     AgentState.log("Görev başlatıldı • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
                         service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
-                        rewardGoal = command, sessionId = sessionId, targetPackage = if (chrome != null) ChromeTask.PACKAGE else targetPackage
+                        rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
                     )
-                    if (chrome != null) {
-                        ChromeTask.run(chrome, executor, service)
-                        run.verifiedSteps++
-                        run.event("chrome", SystemClock.elapsedRealtime(), chrome.name)
-                        outcome = TaskResult.SUCCESS
-                        val label = if (chrome == ChromeTask.Action.NEW_TAB) "Chrome'da yeni sekme açık" else "Google Chrome açık"
-                        AgentState.log("Doğrulandı: $label • API isteği: 0")
-                        return@withTimeout
-                    }
-                    if (localSections.isNotEmpty()) {
-                        for (section in localSections) {
-                            local(section, executor, service, allowReuse = workflow != null)
-                            run.verifiedSteps++
-                            run.event("settings", SystemClock.elapsedRealtime(), section)
-                            if (workflow == null) WorkflowRecording.verified(section)
+                    if (steps != null || (!localRewardRun && !cloud)) {
+                        val plan = steps ?: if (askPlanner) {
+                            remoteSuggestion(command, settings, service, authorization, run)
+                        } else emptyList()
+                        if (plan.isEmpty()) {
+                            run.event("route", SystemClock.elapsedRealtime(), "unsupported")
+                            error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
                         }
+                        runLightPlan(plan, service, executor, authorization, run, workflow != null)
                         outcome = TaskResult.SUCCESS
-                        if (workflow != null) AgentState.log("Akış doğrulandı • ${localSections.size}/${localSections.size} adım • API isteği: 0")
                         return@withTimeout
                     }
                     if(targetPackage!=null) {
@@ -941,6 +935,74 @@ object AgentController {
             }
         }
     }
+    private suspend fun remoteSuggestion(
+        command: String, settings: SecureSettings, service: AgentAccessibilityService,
+        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun
+    ): List<LightStep> {
+        fun active() = check(service.unlocked() && accessSession.current.value == authorization &&
+            AgentAccessibilityService.instance === service && service.agentInForeground()) {
+            "Orbit ekranı veya oturum değişti. İstek durduruldu."
+        }
+        active()
+        val link = settings.plannerLink()
+        val disclosure = "Aşağıdaki komut ${link.url.host} üzerinden OpenCode ve DeepSeek’e gidecek.\n" +
+            "Kişisel veya gizli bilgi gönderme.\n\n$command"
+        if (!service.approval.confirm(disclosure)) throw ActionDeclined()
+        active()
+        check(settings.plannerLink() == link)
+        AgentState.log("Komut için adımlar isteniyor")
+        run.requests++
+        settings.requests++
+        val plan = RemotePlan().request(link, command)
+        if (plan.isEmpty()) return plan
+        active()
+        val summary = plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
+        if (!service.approval.confirm("Bu adımlar uygulansın mı?\n$summary")) throw ActionDeclined()
+        active()
+        return plan
+    }
+
+    private suspend fun runLightPlan(
+        plan: List<LightStep>, service: AgentAccessibilityService, executor: AndroidToolExecutor,
+        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun, workflow: Boolean
+    ) {
+        val results = mutableListOf<String>()
+        for ((index, step) in plan.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            if (!service.unlocked() || accessSession.current.value != authorization ||
+                AgentAccessibilityService.instance !== service) {
+                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti. Kalan adımlar durduruldu.")
+            }
+            if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Adım uygulanıyor")
+            val summary = when (step) {
+                is LightStep.Settings -> {
+                    local(step.section, executor, service, allowReuse = workflow)
+                    if (!workflow) WorkflowRecording.verified(step.section)
+                    run.event("settings", SystemClock.elapsedRealtime(), step.section)
+                    LocalTaskPlanner.label(step.section) + " ayarları açıldı"
+                }
+                is LightStep.Phone -> PhoneTask.run(step.action, executor, service).also {
+                    run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
+                }
+                is LightStep.Chrome -> {
+                    val scoped = AndroidToolExecutor(service, sessionId = authorization.sessionId, targetPackage = ChromeTask.PACKAGE)
+                    ChromeTask.run(step.request, scoped, service).also {
+                        run.event("chrome", SystemClock.elapsedRealtime(), step.request.action.name)
+                    }
+                }
+                is LightStep.Guide -> {
+                    run.event("guide", SystemClock.elapsedRealtime(), "instructions")
+                    AgentState.log(step.text)
+                    return
+                }
+            }
+            run.verifiedSteps++
+            results.add(summary)
+        }
+        val label = if (workflow) "Akış doğrulandı • ${plan.size}/${plan.size} adım" else results.joinToString(" • ")
+        AgentState.log("$label • API isteği: ${run.requests}")
+    }
+
     private fun requireTargetPackage(screen:JSONObject,targetPackage:String?) {
         if (targetPackage != null && screen.optString("package") != targetPackage) {
             throw TaskFailure(TaskResult.PERMISSION_REVOKED, "İzin verilen uygulama ön planda olmadığı için görev durduruldu")
@@ -993,7 +1055,6 @@ object AgentController {
             if (chosen != section) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
                 "${LocalTaskPlanner.label(chosen)} ayarları doğrulandı. Kullanıcı hedefi değiştirdiği için akış durdu.")
         }
-        AgentState.log("Doğrulandı: ${LocalTaskPlanner.label(section)} ayarlar ekranı açık • API isteği: 0")
     }
 
     private suspend fun verifyLocalSection(section: String, expectedPackage: String, service: AgentAccessibilityService) {

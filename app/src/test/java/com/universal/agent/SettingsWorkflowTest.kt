@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SettingsWorkflowTest {
+    @Test fun soundAndAccessibilityRoundTripAsSettingsNavigationOnly() {
+        val route = SettingsWorkflow.create("Ayarlar", listOf("sound", "accessibility", "apps"))
+        assertEquals(1, JSONObject(route.export()).getInt("version"))
+        assertEquals(route, SettingsWorkflow.read(route.export().toByteArray()))
+        assertTrue(runCatching { SettingsWorkflow.create("Yetki", listOf("enable_accessibility")) }.isFailure)
+    }
+
     @Test fun portableWorkflowRoundTripsOnlyIdNameAndSettingsSections() {
         val route = SettingsWorkflow.create("Kontrol", listOf("wifi", "display"))
         val decoded = SettingsWorkflow.read(route.export().toByteArray())

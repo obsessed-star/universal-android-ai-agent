@@ -5,14 +5,31 @@ import org.json.JSONObject
 
 /** Local actions require a whole-command match. Saved workflows still contain only Settings steps. */
 object LocalTaskPlanner {
-    fun supports(command: String): Boolean = section(command) != null || ChromeTask.parse(command) != null
+    fun supports(command: String): Boolean = LightPlan.parse(command) != null
+
+    private val turkish = Locale.forLanguageTag("tr")
+    private val spaces = Regex("""\s+""")
+    private val navigation = Regex(
+        """(?:(?:lütfen|bana) )?(?:(?:telefonun|telefon|telefonumun|telefonumdaki|sistem) )?""" +
+            """(.+) (?:aç|göster|bul|gir|git|(?:açar mısın|açabilir misin|gösterir misin|gösterebilir misin)\??)(?: lütfen)?"""
+    )
+    private val settingsPage = Regex("""(?:(.+) )?ayar(?:lar|ları|larını|lara|larına|larımı|larıma)?""")
 
     fun section(command: String): String? {
-        val text = command.lowercase(Locale.forLanguageTag("tr")).trim().trimEnd('.', '!').replace("wi-fi", "wifi")
-        val match = Regex("^(?:telefonun |telefon |sistem )?(?:(bluetooth|wifi|wi fi|ekran|görüntü|depolama|uygulama) )?ayar(?:lar|ları|larını|lara|larına|larımı|larını)? (?:aç|göster|bul|gir)$").matchEntire(text) ?: return null
-        return when(match.groupValues[1]) {
-            "bluetooth" -> "bluetooth"; "wifi", "wi fi" -> "wifi"; "ekran", "görüntü" -> "display"
-            "depolama" -> "storage"; "uygulama" -> "apps"; else -> "general"
+        val text = command.trim().trimEnd('.', '!').lowercase(turkish).replace(spaces, " ").replace('‑', '-')
+        val page = navigation.matchEntire(text)?.groupValues?.get(1) ?: return null
+        if (page in setOf("tüm uygulamaları", "yüklü uygulamaları", "uygulama listesini")) return "apps"
+        val subject = settingsPage.matchEntire(page)?.groupValues?.get(1) ?: return null
+        return when (subject) {
+            "" -> "general"
+            "bluetooth" -> "bluetooth"
+            "wifi", "wi-fi", "wi fi", "wıfı", "wı-fı", "wı fı", "kablosuz", "kablosuz ağ", "internet" -> "wifi"
+            "ekran", "görüntü" -> "display"
+            "ses", "ses ve titreşim", "sesler ve titreşim" -> "sound"
+            "erişilebilirlik" -> "accessibility"
+            "depolama", "depolama alanı" -> "storage"
+            "uygulama", "uygulamalar" -> "apps"
+            else -> null
         }
     }
     private val titles = mapOf(
@@ -20,8 +37,10 @@ object LocalTaskPlanner {
         "bluetooth" to setOf("bluetooth", "connected devices", "bağlı cihazlar"),
         "wifi" to setOf("wi-fi", "wi‑fi", "wifi", "wlan", "internet", "kablosuz"),
         "display" to setOf("display", "display & touch", "ekran", "ekran ve dokunma"),
+        "sound" to setOf("sound", "sound & vibration", "sound and vibration", "sounds and vibration", "ses", "ses ve titreşim", "sesler ve titreşim"),
+        "accessibility" to setOf("accessibility", "erişilebilirlik"),
         "storage" to setOf("storage", "depolama"),
-        "apps" to setOf("apps", "applications", "app management", "uygulamalar", "uygulama yönetimi")
+        "apps" to setOf("apps", "applications", "app management", "all apps", "uygulamalar", "uygulama yönetimi", "tüm uygulamalar")
     )
     val sections: Set<String> get() = titles.keys.toSet()
     private val headingIds = setOf("action_bar_title", "collapsing_toolbar", "toolbar", "settings_homepage_title", "base_sink_page_primary_title")
@@ -38,7 +57,7 @@ object LocalTaskPlanner {
             if (node.optBoolean("clickable")) return@any false
             val title = node.optString("text").ifBlank { node.optString("description") }.trim()
             val rootTitle = title.lowercase(Locale.ROOT)
-            val turkishTitle = title.lowercase(Locale.forLanguageTag("tr"))
+            val turkishTitle = title.lowercase(turkish)
             if (section == "apps" && resource.isEmpty() && (rootTitle == "all apps" || turkishTitle == "tüm uygulamalar")) {
                 // The AOSP Compose Settings list has no resource IDs in its top app bar.
                 val bar = node.optString("id").substringBeforeLast('.', "")
@@ -50,13 +69,20 @@ object LocalTaskPlanner {
                 return@any labels.any { it in setOf("Navigate up", "Yukarı git") } && labels.any { it in setOf("Search", "Ara") }
             }
             if (!resource.startsWith("${expectedPackage}:id/")) return@any false
-            val viewId = resource.substringAfterLast('/')
+            val viewId = resource.removePrefix("${expectedPackage}:id/")
             (viewId in headingIds && (rootTitle in headings || turkishTitle in headings)) ||
                 (section == "general" && viewId == "search_bar_title" && (rootTitle in homeSearchTitles || turkishTitle in homeSearchTitles))
         }
     }
 
     fun label(section: String) = when(section) {
-        "bluetooth" -> "Bluetooth"; "wifi" -> "Wi-Fi"; "display" -> "Ekran"; "storage" -> "Depolama"; "apps" -> "Uygulama"; else -> "Genel"
+        "bluetooth" -> "Bluetooth"
+        "wifi" -> "Wi-Fi"
+        "display" -> "Ekran"
+        "sound" -> "Ses"
+        "accessibility" -> "Erişilebilirlik"
+        "storage" -> "Depolama"
+        "apps" -> "Uygulama"
+        else -> "Genel"
     }
 }

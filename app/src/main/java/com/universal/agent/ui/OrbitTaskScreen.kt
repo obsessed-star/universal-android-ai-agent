@@ -50,6 +50,8 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
     var workflowLibrary by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
+    var plannerDialog by remember { mutableStateOf(false) }
+    var plannerPaired by remember { mutableStateOf(settings.plannerSite.isNotBlank()) }
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
     fun submit(start:()->Unit) {
@@ -108,12 +110,13 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                 if(goal.isBlank()) {
                     Spacer(Modifier.height(38.dp))
                     Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
-                    Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
+                    Text("Tek bir iş yaz veya en fazla üç işi “sonra” ile bağla.",fontSize=16.sp,color=Color(0xFFBBBBBB))
                     Spacer(Modifier.height(8.dp))
-                    listOf("Chrome'u aç", "Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
+                    listOf("Chrome'u aç", "Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç",
+                        "Ekran ayarlarını aç", "Wi-Fi ayarlarını aç", "Erişilebilirlik ayarlarını aç").forEach { title ->
                         Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
+                                Text(title,Modifier.weight(1f),fontSize=16.sp,color=Color(0xFFE4E4E4));Text("↗",color=Color(0xFFBBBBBB))
                             }
                         }
                     }
@@ -128,7 +131,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Text(if(running) "Çalışıyorum" else "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                             if(running) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFD4D4D4),trackColor=Color(0xFF343434))
-                            Text(status,fontSize=14.sp,lineHeight=22.sp,color=Color(0xFFBBBBBB))
+                            Text(status,fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
                             if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Göreve dön ↗",color=Color(0xFFD3D3D3))}
                             TextButton(onClick={details=!details},contentPadding=PaddingValues(0.dp)) {Text(if(details) "Ayrıntıları gizle ⌃" else "Çalışma ayrıntıları ⌄",fontSize=12.sp,color=Color(0xFF939393))}
                             if(details) history.take(40).forEach {Text(it,fontSize=11.sp,lineHeight=17.sp,color=Color(0xFF898989))}
@@ -156,11 +159,12 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                         TextButton(onClick=onTools,contentPadding=PaddingValues(0.dp),modifier=Modifier.size(28.dp)){Text("＋",fontSize=25.sp,color=Color(0xFFAAAAAA))}
                         Box(Modifier.weight(1f)) {
                             TextButton(onClick={modelMenu=true},enabled=!running,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) {
-                                Text(if(cloud) "${settings.providerLabel} · ${settings.model.substringAfter('/')} ⌄" else "Yerel deneme ⌄",fontSize=11.sp,color=Color(0xFFB0B0B0),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(if(cloud) "${settings.providerLabel} · ${settings.model.substringAfter('/')} ⌄" else if (plannerPaired) "Hafif + sunucu ⌄" else "Hafif mod ⌄",fontSize=14.sp,color=Color(0xFFDADADA),maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                             DropdownMenu(expanded=modelMenu,onDismissRequest={modelMenu=false}) {
                                 DropdownMenuItem(text={Text("${settings.providerLabel} ajanı")},onClick={cloud=true;settings.taskUsesCloud=true;modelMenu=false})
-                                DropdownMenuItem(text={Text("Yerel deneme")},onClick={cloud=false;settings.taskUsesCloud=false;modelMenu=false})
+                                DropdownMenuItem(text={Text("Hafif mod")},onClick={cloud=false;settings.taskUsesCloud=false;modelMenu=false})
+                                DropdownMenuItem(text={Text("Komut sunucusu")},onClick={modelMenu=false;plannerDialog=true})
                             }
                         }
                         Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
@@ -196,6 +200,12 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
         }) { Text("Bu oturumda izin ver") } },
         dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
     )
+    if (plannerDialog) PlannerPairingDialog(settings, dismiss = {plannerDialog=false}) {
+        plannerPaired=settings.plannerSite.isNotBlank()
+        cloud=false
+        settings.taskUsesCloud=false
+        plannerDialog=false
+    }
     pendingScopedCommand?.let { task ->
         CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScopedCommand = null }) { pkg ->
             pendingScopedCommand = null

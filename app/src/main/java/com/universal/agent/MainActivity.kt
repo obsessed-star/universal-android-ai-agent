@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
             LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
-                0 -> Text("Android 11 ve üzeri. Root, Termux veya bilgisayar bağlantısı gerekmez. Yerel denemeyle ayarları açabilir; Grok ile daha genel görevler deneyebilirsin.")
+                0 -> Text("Android 11 ve üzeri. Hafif modda telefona model kurmadan ayarları, uygulamaları ve Chrome’u açabilirsin. En fazla üç işi “sonra” ile bağla.")
                 1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır. Her görüntüde onay verebilir veya ayarlardan başlattığın görev boyunca görüntü kullanımına izin verebilirsin. Ana ekrandaki erişim modu, dokunma ve kaydırma gibi eylemlerin onay gereksinimini belirler. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ayrıca onaylanır. Her zaman durdurabilirsin.")
                 2 -> {
                     Text("Android ayarlarında Orbit servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                         FilterChip(selected=cloud, onClick={cloud=true;settings.taskUsesCloud=true}, label={Text("${settings.providerLabel} ajanı")})
                     }
                     OutlinedTextField(value=command, onValueChange={if(it.length<=3000) command=it}, label={Text("Telefonun için bir görev yaz")}, minLines=3, modifier=Modifier.fillMaxWidth(), enabled=!running)
-                    Text(if(cloud) "Genel görev • Ekranı okuyarak adım adım ilerler." else "Yerel deneme yalnızca ayar ekranlarını açar; ayar değiştirmez. Diğer görevler için Groq ajanını seç.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.secondary)
+                    Text(if(cloud) "Genel görev • Ekranı okuyarak adım adım ilerler." else "Hafif mod • Örneğin “Wi-Fi açık mı, sonra boş alanı göster” yaz.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.secondary)
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Button(onClick={
                             val ready = AgentAccessibilityService.instance != null

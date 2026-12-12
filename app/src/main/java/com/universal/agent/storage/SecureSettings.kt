@@ -32,6 +32,33 @@ class SecureSettings(context: Context) {
         prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
+    val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
+
+    fun clearPlanner() {
+        prefs.edit().remove("planner_site").remove("planner_iv").remove("planner_secret").apply()
+    }
+
+    fun savePlanner(site: String, token: String) {
+        val link = com.universal.agent.core.RemotePlan.link(site, token)
+        val origin = link.url.newBuilder().encodedPath("/").build().toString()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        cipher.updateAAD(origin.toByteArray())
+        prefs.edit().putString("planner_site", origin)
+            .putString("planner_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("planner_secret", Base64.encodeToString(cipher.doFinal(token.toByteArray()), Base64.NO_WRAP)).apply()
+    }
+
+    internal fun plannerLink(): com.universal.agent.core.RemotePlan.Link {
+        val site = plannerSite
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128,
+            Base64.decode(prefs.getString("planner_iv", ""), Base64.NO_WRAP)))
+        cipher.updateAAD(site.toByteArray())
+        val token = String(cipher.doFinal(Base64.decode(prefs.getString("planner_secret", ""), Base64.NO_WRAP)))
+        return com.universal.agent.core.RemotePlan.link(site, token)
+    }
+
     fun saveTaskRecord(value: String) {
         require(value.length<=64000)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }

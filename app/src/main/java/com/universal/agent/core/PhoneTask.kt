@@ -1,0 +1,124 @@
+package com.universal.agent.core
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.wifi.WifiManager
+import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.text.format.Formatter
+import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.tools.AndroidToolExecutor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.util.Locale
+
+/** Only explicit launches and read-only device facts. No app content is collected. */
+internal object PhoneTask {
+    enum class Action { HOME, WIFI_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+
+    private val tr = Locale.forLanguageTag("tr")
+    private val spaces = Regex("\\s+")
+    private val wifi = Regex("""(?:w[iı][ ‑-]?f[iı]|kablosuz ağ) (?:açık mı|kapalı mı|durumu(?:nu göster)?)""")
+    private val storage = Regex("""(?:(?:telefonumda|telefonda|cihazda) )?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)|boş (?:alan|yer) ne kadar|(?:boş (?:alanı|yeri)|kalan depolama alanını) göster)""")
+    private val launch = Regex("""(alarm listesi(?:ni)?|alarmlar(?:ımı|ı)?|kamera(?:yı)?|fotoğraflar(?:ımı|ı)?|galeri(?:yi)?|kişiler(?:imi|i)?|rehber(?:imi|i)?) (?:aç|göster|açar mısın)""")
+
+    fun parse(command: String): Action? {
+        val text = command.trim().trimEnd('.', '!', '?').lowercase(tr)
+            .replace(spaces, " ").removePrefix("lütfen ")
+        if (text in setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")) return Action.HOME
+        if (wifi.matches(text)) return Action.WIFI_STATUS
+        if (storage.matches(text)) return Action.STORAGE_FREE
+        val app = launch.matchEntire(text)?.groupValues?.get(1) ?: return null
+        return when {
+            app.startsWith("alarm") -> Action.ALARMS
+            app.startsWith("kamera") -> Action.CAMERA
+            app.startsWith("foto") || app.startsWith("galeri") -> Action.PHOTOS
+            app.startsWith("kişi") || app.startsWith("rehber") -> Action.CONTACTS
+            else -> null
+        }
+    }
+
+    private fun resolve(pm: PackageManager, action: Action): String {
+        val intent = when (action) {
+            Action.HOME -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            Action.CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            Action.ALARMS -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
+            Action.CONTACTS -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS)
+            Action.PHOTOS -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
+            else -> error("Bu görev bir uygulama açmaz")
+        }
+        // Resolve only the requested role. Never select a similarly named app.
+        val flags = if (action == Action.HOME) PackageManager.MATCH_DEFAULT_ONLY else PackageManager.MATCH_SYSTEM_ONLY
+        val resolved = pm.resolveActivity(intent, flags)?.activityInfo
+        check(resolved != null && resolved.exported && resolved.packageName != "android") {
+            "Bu görev için kullanılabilecek uygulama bulunamadı veya birden fazla seçenek var."
+        }
+        return resolved.packageName
+    }
+
+    suspend fun run(action: Action, executor: AndroidToolExecutor, service: AgentAccessibilityService): String {
+        currentCoroutineContext().ensureActive()
+        check(service.unlocked()) { "Telefon kilitli" }
+        if (action == Action.WIFI_STATUS) {
+            val wifiManager = service.applicationContext.getSystemService(WifiManager::class.java)
+            return when (wifiManager?.wifiState) {
+                WifiManager.WIFI_STATE_ENABLED -> "Wi-Fi açık"
+                WifiManager.WIFI_STATE_DISABLED -> "Wi-Fi kapalı"
+                WifiManager.WIFI_STATE_ENABLING -> "Wi-Fi açılıyor"
+                WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi kapanıyor"
+                else -> error("Wi-Fi durumu okunamadı")
+            }
+        }
+        if (action == Action.STORAGE_FREE) {
+            val info = executor.execute("get_device_info", JSONObject())
+            val bytes = info.optLong("appStorageFreeBytes", -1L)
+            check(info.optBoolean("ok") && bytes >= 0) { "Boş alan okunamadı" }
+            return "Dahili depolamada " + Formatter.formatShortFileSize(service, bytes) + " boş alan var"
+        }
+        val pkg = resolve(service.packageManager, action)
+        val summary = when (action) {
+            Action.HOME -> {
+                check(executor.execute("press_home", JSONObject()).optBoolean("ok")) { "Ana ekrana dönülemedi" }
+                "Ana ekran açık"
+            }
+            Action.ALARMS -> {
+                try {
+                    executor.showAlarms(pkg)
+                } catch (_: SecurityException) {
+                    error("Saat uygulaması alarm listesinin açılmasına izin vermedi.")
+                }
+                "Alarm listesi istendi, saat uygulaması açık"
+            }
+            else -> {
+                val launch = executor.execute("launch_app", JSONObject().put("package", pkg))
+                check(launch.optBoolean("ok")) { "Uygulama açılamadı" }
+                when (action) {
+                    Action.CAMERA -> "Kamera uygulaması açık"
+                    Action.PHOTOS -> "Fotoğraf uygulaması açık"
+                    Action.CONTACTS -> "Kişiler uygulaması açık"
+                    else -> error("Bilinmeyen uygulama")
+                }
+            }
+        }
+        check(withTimeoutOrNull(8_000) {
+            var stable = 0
+            while (stable < 7) {
+                check(service.unlocked()) { "Telefon kilitli" }
+                val current = service.foregroundPackage()
+                if (current in setOf("com.android.permissioncontroller","com.google.android.permissioncontroller",
+                        "com.android.packageinstaller","com.google.android.packageinstaller")) {
+                    throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        "Uygulama izin istiyor. İzin seçimini kendin yap. Kalan adımlar durduruldu.")
+                }
+                stable = if (current == pkg) stable + 1 else 0
+                if (stable == 7) break
+                delay(150)
+            }
+            service.unlocked()
+        } == true) { "İstenen ekranın açıldığı doğrulanamadı" }
+        return summary
+    }
+}
