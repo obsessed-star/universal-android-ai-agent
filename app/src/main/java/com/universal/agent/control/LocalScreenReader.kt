@@ -30,6 +30,7 @@ class LocalScreenReader {
             PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if (readRewardCategories) {
                 RewardLobbyRoutes.annotate(bitmap.width,bitmap.height,rows)
+                DailySurprisePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardTaskRows.annotatePointCollectionRoute(bitmap.width,bitmap.height,rows)
                 RewardCategoryPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardResourcePixels.annotate(bitmap.width,bitmap.height,pixels,rows)

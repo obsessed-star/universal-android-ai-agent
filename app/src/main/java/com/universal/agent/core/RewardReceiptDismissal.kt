@@ -119,9 +119,10 @@ object RewardReceiptDismissal {
         if(label(button) == "onayla" || closeIcon!=null) {
             if(screen.optString("package")!="com.mobile.legends" || width<=0 || height<=0 ||
                 (closeIcon==null && ((bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
-                    bounds.optInt(1)<height*.85)) ||
+                    (bounds.optInt(1)+bounds.optInt(3))/2<height*.85)) ||
                 com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
-            if(nodes.none { node -> (label(node)==wonReward || closeIcon!=null && heading(label(node))) && node.optJSONArray("bounds")?.let {
+            if(nodes.none { node -> (RewardShopLayout.label(label(node))==RewardShopLayout.label(wonReward) ||
+                    closeIcon!=null && heading(label(node))) && node.optJSONArray("bounds")?.let {
                 it.optInt(0)>width*.2 && it.optInt(2)<width*.8 && it.optInt(1) in (height*.07).toInt()..(height*.24).toInt()
             }==true }) return null
             if(items.none { node -> node.optString("text").count(Char::isLetter)>=5 && node.optJSONArray("bounds")?.let {

@@ -1,5 +1,7 @@
 package com.universal.agent.core
 
+import com.universal.agent.control.DailySurprisePixels
+import com.universal.agent.security.CheckoutGuard
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -10,6 +12,8 @@ class LocalRewardActions {
     private val promotionAttempts=mutableListOf<Pair<String,String>>()
     private val shopAttempts=mutableListOf<String>()
     private val resourceAttempts=mutableSetOf<String>()
+    private val surpriseAttempts=mutableSetOf<String>()
+    private var leftCollection=false
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen) ||
@@ -23,6 +27,7 @@ class LocalRewardActions {
             return target
         }
         if(ExitConfirmationDismissal.mobileDataPrompt(screen)) return ExitConfirmationDismissal.candidate(screen)
+        surpriseTarget(goal,screen)?.let {return it}
         freeShopOffer(goal,screen)?.let {return JSONObject().put("id",it.first)}
         resourceItem(goal,screen)?.let {return JSONObject().put("id",it)}
         if(identity(screen) in attempted || attempted.size>=48) return null
@@ -68,6 +73,51 @@ class LocalRewardActions {
     }
     fun isFreeShopClaim(goal:String,screen:JSONObject,args:JSONObject):Boolean =
         freeShopOffer(goal,screen)?.first==args.optString("id")
+
+    private fun surpriseRows(goal:String,screen:JSONObject):List<JSONObject>? {
+        if(!TaskMemory.requiresRewardCoverage(goal) || screen.optString("package")!="com.mobile.legends" ||
+            screen.optString("observationMode")!="on-device OCR") return null
+        val nodes=screen.optJSONArray("nodes") ?: return null
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        if(rows.none {it.has("upperBannerBadge") || it.has("dailySurpriseBadge")}) return null
+        if(CheckoutGuard.isCheckout(screen) || GameInterruptionDismissal.foregroundInvitation(screen) ||
+            PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height")) ||
+            ExitConfirmationDismissal.exitPrompt(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
+            rows.any {it.optBoolean("password") || it.optBoolean("editable") || blocking.containsMatchIn(label(it)) ||
+                RewardReceiptDismissal.observedHeading(label(it)) || RewardShopLayout.label(it) in setOf("tamam","ok","confirm")}) return null
+        return rows
+    }
+    private fun surpriseTarget(goal:String,screen:JSONObject):JSONObject? {
+        val rows=surpriseRows(goal,screen) ?: return null
+        val target=rows.singleOrNull {it.optString("source")=="local-shape" && it.optBoolean("attentionBadge") &&
+            it.optString("id") in setOf(DailySurprisePixels.BANNER,DailySurprisePixels.CHEST)} ?: return null
+        val id=target.getString("id")
+        if(id in surpriseAttempts || target.optBoolean("excludedFromRewardScope")) return null
+        val field=if(id==DailySurprisePixels.BANNER) "upperBannerBadge" else "dailySurpriseBadge"
+        if(rows.count {it.optString("source")=="ocr" && it.optBoolean(field)}!=1) return null
+        val b=target.getJSONArray("bounds")
+        val x=(b.getInt(0)+b.getInt(2))/2;val y=(b.getInt(1)+b.getInt(3))/2
+        val point=JSONObject().put("x",x).put("y",y)
+        val tap=JSONObject().put("id",id)
+        if(FreeRewardGuard.rejection(goal,"tap",tap,screen)!=null || FreeRewardGuard.rejection(goal,"tap",point,screen)!=null) return null
+        // No price or draw count is allowed beside the badge, even if the label is a bare number.
+        if(rows.any {row->
+            val box=row.optJSONArray("bounds") ?: return@any false
+            val risk=RewardShopLayout.label(row)
+            row.optString("source")=="ocr" && (resourceRisk.containsMatchIn(risk) || risk.any(Char::isDigit)) &&
+                x in box.getInt(0)-screen.getInt("width")/22..box.getInt(2)+screen.getInt("width")/22 &&
+                y in box.getInt(1)-screen.getInt("height")/15..box.getInt(3)+screen.getInt("height")/15
+        }) return null
+        return tap
+    }
+    fun freshSurprise(goal:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean =
+        ScreenConsistency.canExecute("tap",before,after,args) && surpriseTarget(goal,after)?.getString("id")==args.optString("id")
+
+    fun canLeaveCollection(goal:String,screen:JSONObject):Boolean =
+        !leftCollection && surpriseRows(goal,screen)?.any {it.has("dailySurpriseBadge") &&
+            !it.getBoolean("dailySurpriseBadge")}==true
+
+    fun markLeftCollection() {leftCollection=true}
 
     private fun resourceItem(goal:String,screen:JSONObject):String? {
         if(screen.optString("package")!="com.mobile.legends" || !TaskMemory.requiresRewardCoverage(goal) ||
@@ -161,6 +211,9 @@ class LocalRewardActions {
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
     fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject,goal:String="") {
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted")) {
+            if(args.optString("id") in setOf(DailySurprisePixels.BANNER,DailySurprisePixels.CHEST)) {
+                surpriseAttempts.add(args.getString("id"));return
+            }
             resourceItem(goal,screen)?.takeIf {it==args.optString("id")}?.let {resourceAttempts.add(it);return}
             freeShopOffer(goal,screen)?.takeIf {it.first==args.optString("id")}?.let {shopAttempts.add(it.second);return}
         }

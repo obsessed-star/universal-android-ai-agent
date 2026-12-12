@@ -19,6 +19,8 @@ class RewardCoverage {
     private var previousMenuPackage=""
     private var previousMenuGroup=""
     private val attention=linkedMapOf<String,Boolean>()
+    private var bannerMarked=false
+    private var dailySurpriseMarked=false
     private val menuLists=linkedMapOf<String,Boolean>()
     private var currentMenuGroup=""
     private var navigationVersion=0
@@ -305,6 +307,10 @@ class RewardCoverage {
         // Root categories can have badges too, even outside an event sidebar.
         for(i in 0 until nodes.length()) {
             val n=nodes.getJSONObject(i);val label=n.optString("text").trim()
+            if(pkg=="com.mobile.legends" && n.optString("source")=="ocr") {
+                if(n.has("upperBannerBadge")) bannerMarked=n.getBoolean("upperBannerBadge")
+                if(n.has("dailySurpriseBadge")) dailySurpriseMarked=n.getBoolean("dailySurpriseBadge")
+            }
             if(key(pkg,label) in areas && n.has("attentionBadge") && !n.optBoolean("password") && !n.optBoolean("editable")) {
                 val id=key(pkg,label);val badge=n.getBoolean("attentionBadge")
                 if(badge && attention[id]==false && areas[id]?.optString("status") in setOf("exhausted","conditional")) {
@@ -416,6 +422,7 @@ class RewardCoverage {
     }
     fun remainingAttentionAreas():List<String> =
         areas.filterKeys {attention[it]==true}.values.map {it.getString("area")} +
+            listOfNotNull("Üst etkinlik afişi".takeIf {bannerMarked},"Günlük Sürpriz".takeIf {dailySurpriseMarked}) +
             outerTabs.values.mapIndexedNotNull {index,tab->
                 if(tab.optBoolean("attentionBadge")) "Etkinlik kategorisi ${index+1}" else null
             }

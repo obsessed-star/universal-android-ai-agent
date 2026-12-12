@@ -11,6 +11,7 @@ import android.os.SystemClock
 import com.universal.agent.MainActivity
 import com.universal.agent.R
 import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.control.DailySurprisePixels
 import com.universal.agent.grok.AiProvider
 import com.universal.agent.grok.ProviderFactory
 import com.universal.agent.storage.SecureSettings
@@ -320,7 +321,7 @@ object AgentController {
                                 return@repeat
                             }
                         }
-                        if(!localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.taskListSwipe(command,screen,memory.rewardCoverage.context())==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context()) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
+                        if(!localRewards.canLeaveCollection(command,screen) && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.taskListSwipe(command,screen,memory.rewardCoverage.context())==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.outerCandidate(command,screen)==null && !localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context()) && !localNavigation.canLeaveShop(command,screen) && !localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context()) && !interruptions.candidate(command,screen) && interruptions.declineCandidate(command,screen)==null) {
                             val grok = providerForDecision()
                             if (grok == null) {
                                 if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
@@ -407,7 +408,8 @@ object AgentController {
                         val shopReturn=exploreOtherRoots && localNavigation.canLeaveShop(command,screen)
                         val mailboxReturn=exploreOtherRoots && localNavigation.canLeaveMailbox(command,screen,memory.rewardCoverage.context())
                         val lobbyReturn=exploreOtherRoots && localNavigation.canReturnToLobby(command,screen,memory.rewardCoverage.context())
-                        val returnToLobby=lobbyReturn || shopReturn || mailboxReturn
+                        val collectionReturn=exploreOtherRoots && localRewards.canLeaveCollection(command,screen)
+                        val returnToLobby=lobbyReturn || shopReturn || mailboxReturn || collectionReturn
                         val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
                         val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
@@ -427,6 +429,10 @@ object AgentController {
                             if(sendingReason) localArgs.put("task_step","İzin verilen çıkmak üzereyim hazır yanıtını gönder")
                             if(closePromotion) localArgs.put("task_step","Tanıtımı gözlenen X ile kapat")
                             if(localCategory!=null) localArgs.put("task_step","Gözlenen dış etkinlik kategorisini aç")
+                            when(localArgs.optString("id")) {
+                                DailySurprisePixels.BANNER -> localArgs.put("task_step","İşaretli üst etkinlik afişini aç")
+                                DailySurprisePixels.CHEST -> localArgs.put("task_step","İşaretli Günlük Sürpriz sandığını al")
+                            }
                             if(returnToLobby) localArgs.put("task_step","Diğer ödül menülerini kontrol etmek için lobiye dön")
                             AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localCategory!=null) "Gözlenen dış etkinlik kategorisi yerel açılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
                             JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
@@ -598,6 +604,13 @@ object AgentController {
                             localNavigation.markLeftMailbox()
                         }
                         if(claimShopReward && !localRewards.isFreeShopClaim(command,currentScreen,args)) return@repeat
+                        if(collectionReturn) {
+                            if(!localRewards.canLeaveCollection(command,currentScreen)) return@repeat
+                            localRewards.markLeftCollection()
+                        }
+                        val surpriseId=args.optString("id")
+                        if(name=="tap" && surpriseId in setOf(DailySurprisePixels.BANNER,DailySurprisePixels.CHEST) &&
+                            (localReward==null || !localRewards.freshSurprise(command,args,screen,currentScreen))) return@repeat
                         if(localCategory!=null && !ScreenConsistency.canExecute("tap",screen,currentScreen,localCategory)) {
                             localNavigation.markOuterAttempt(localCategory)
                             return@repeat
@@ -738,7 +751,8 @@ object AgentController {
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
                         if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
                         val claimTarget=observedTarget?.takeIf {localRewardRun && name=="tap" &&
-                            (claimShopReward || resourceClaim || FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")}))}
+                            (claimShopReward || resourceClaim || surpriseId==DailySurprisePixels.CHEST ||
+                                FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")}))}
                         val priorReceipts = claimTarget?.let {memory.rewardReceiptIdentities()}
                         val result = executor.execute(name, args)
                         if(taskListScroll!=null && name=="swipe" && !result.optBoolean("ok"))

@@ -53,6 +53,12 @@ On a resource update page, the download milestones can be ready while a separate
 
 On the live phone, Orbit claimed all three marked art resource tiers at **30%, 60%, and 100%**. The game showed three receipts and a check mark on every tile. The rewards included nine Magic Dust after automatic emblem conversion, a V.E.N.O.M. Komodo trial, and Lucky Tickets. The S42 exchange remained available with 31 fragments. No fragments were spent.
 
+### Upper lobby banner and Daily Surprise
+
+In `0.2.15-dev.77`, the daily run checks the two stacked banners above the lobby shop. A red badge on the upper card can open its event. On the collection page, Orbit locates the **Daily Surprise** chest between **Total Rewards** and **Premium Supply**. The chest needs its own badge. Orbit checks both targets again on a fresh screen, skips nearby prices, and attempts each target only once per run. The existing reward receipt check still determines whether a claim succeeded.
+
+The phone showed both badges clear after the manual claim on 12 December. A local replay with simulated badges selected the upper card and the chest and rejected stale targets. A new live claim with both badges present remains unverified.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.

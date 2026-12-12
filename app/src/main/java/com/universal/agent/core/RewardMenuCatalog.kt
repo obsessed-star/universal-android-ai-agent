@@ -39,6 +39,10 @@ object RewardMenuCatalog {
         if(w<=0 || h<=0) return emptyList()
         val nodes=screen.getJSONArray("nodes")
         val rows=(0 until nodes.length()).map {nodes.getJSONObject(it)}
+        // The vertical collection shortcuts include premium supply. Never browse them
+        // as an ordinary event sidebar, even when a frame misses the chest artwork.
+        if(screen.optString("package")=="com.mobile.legends" && rows.any {it.has("dailySurpriseBadge") ||
+                RewardShopLayout.label(it) in setOf("gunluk surpriz","daily surprise")}) return emptyList()
         if(rows.any {it.optBoolean("password") || it.optBoolean("editable")}) return emptyList()
         // A protected button still contributes to the visible list geometry.
         // The navigation guard applies separately to every proposed entry.
