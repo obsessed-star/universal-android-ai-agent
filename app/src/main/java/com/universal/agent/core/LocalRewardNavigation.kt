@@ -19,7 +19,7 @@ class LocalRewardNavigation {
             GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null ||
             FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
         val rows=screen.getJSONArray("nodes")
-        val candidate=(0 until rows.length()).map(rows::getJSONObject).firstOrNull {node ->
+        val candidate=(0 until rows.length()).map(rows::getJSONObject).sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
             val id=node.optString("id")
             node.optBoolean("rewardCategoryControl") && node.optString("source")=="local-shape" &&
                 id !in attemptedCategories && !node.optBoolean("rewardCategorySelected") && !node.optBoolean("excludedFromRewardScope") &&

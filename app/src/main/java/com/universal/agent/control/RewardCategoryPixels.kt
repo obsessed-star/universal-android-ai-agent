@@ -88,8 +88,10 @@ object RewardCategoryPixels {
         }
         distinct.sortedBy(Ring::y).forEachIndexed { index, ring ->
             val extent = ring.radius / 3
+            val icon = JSONArray(listOf(ring.x-ring.radius,ring.y,ring.x+ring.radius,ring.y+ring.radius))
             nodes.put(JSONObject().put("id", "shape.reward-category.$index").put("source", "local-shape")
                 .put("description", "Observed event category").put("rewardCategoryControl", true)
+                .put("attentionBadge",RewardPixels.redBadge(width,height,pixels,icon,sidebar=false))
                 .put("rewardCategorySelected",ring===selected)
                 .put("bounds", JSONArray(listOf(ring.x - extent, ring.y - extent, ring.x + extent, ring.y + extent))))
         }

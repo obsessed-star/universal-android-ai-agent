@@ -9,6 +9,7 @@ class LocalRewardActions {
     private val attempted=linkedSetOf<String>()
     private val promotionAttempts=mutableListOf<Pair<String,String>>()
     private val shopAttempts=mutableListOf<String>()
+    private val resourceAttempts=mutableSetOf<String>()
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen) ||
@@ -23,6 +24,7 @@ class LocalRewardActions {
         }
         if(ExitConfirmationDismissal.mobileDataPrompt(screen)) return ExitConfirmationDismissal.candidate(screen)
         freeShopOffer(goal,screen)?.let {return JSONObject().put("id",it.first)}
+        resourceItem(goal,screen)?.let {return JSONObject().put("id",it)}
         if(identity(screen) in attempted || attempted.size>=48) return null
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         if(TaskMemory.bulkRewardExcluded(goal)) return null
@@ -66,6 +68,28 @@ class LocalRewardActions {
     }
     fun isFreeShopClaim(goal:String,screen:JSONObject,args:JSONObject):Boolean =
         freeShopOffer(goal,screen)?.first==args.optString("id")
+
+    private fun resourceItem(goal:String,screen:JSONObject):String? {
+        if(screen.optString("package")!="com.mobile.legends" || !TaskMemory.requiresRewardCoverage(goal) ||
+            screen.optString("observationMode")!="on-device OCR" || resourceAttempts.size>=5) return null
+        val nodes=screen.optJSONArray("nodes") ?: return null
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val icons=rows.filter {it.has("rewardResourceTier") && it.optString("source")=="local-shape"}
+        if(icons.isEmpty() || RewardMenuCatalog.entries(screen).size<3 ||
+            com.universal.agent.security.CheckoutGuard.isCheckout(screen) ||
+            rows.any {it.optBoolean("editable") || it.optBoolean("password") || blocking.containsMatchIn(label(it)) ||
+                resourceRisk.containsMatchIn(RewardShopLayout.label(it)) || RewardReceiptDismissal.observedHeading(label(it))}) return null
+        val item=icons.firstOrNull {it.optString("id") !in resourceAttempts} ?: return null
+        val id=item.getString("id")
+        if(id!="shape.resource-tier.${item.optInt("rewardResourceTier")}") return null
+        val b=item.getJSONArray("bounds")
+        val point=JSONObject().put("x",(b.getInt(0)+b.getInt(2))/2).put("y",(b.getInt(1)+b.getInt(3))/2)
+        return id.takeIf {FreeRewardGuard.rejection(goal,"tap",point,screen)==null &&
+            FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),screen)==null}
+    }
+
+    fun freshResourceItem(goal:String,args:JSONObject,before:JSONObject,after:JSONObject):Boolean =
+        ScreenConsistency.canExecute("tap",before,after,args) && resourceItem(goal,after)==args.optString("id")
 
     private fun freeShopOffer(goal:String,screen:JSONObject):Pair<String,String>? {
         if(!TaskMemory.requiresRewardCoverage(goal) || screen.optString("package")!="com.mobile.legends" ||
@@ -137,6 +161,7 @@ class LocalRewardActions {
     fun markAttempt(screen:JSONObject) {attempted.add(identity(screen))}
     fun recordResult(name:String,args:JSONObject,screen:JSONObject,result:JSONObject,goal:String="") {
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted")) {
+            resourceItem(goal,screen)?.takeIf {it==args.optString("id")}?.let {resourceAttempts.add(it);return}
             freeShopOffer(goal,screen)?.takeIf {it.first==args.optString("id")}?.let {shopAttempts.add(it.second);return}
         }
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&
@@ -168,6 +193,7 @@ class LocalRewardActions {
             if(panel.isNotBlank()) "bulk/$panel" else "receipt"
     }
     companion object {
+        private val resourceRisk=Regex("""\b(?:elmas|diamonds?|fiyat|price|takas|exchange|spend|harca|recharge|premium|buy|pay|odeme|confirm|sec|choose)\b|[₺$€£]""")
         private fun label(node:JSONObject)=node.optString("text").ifBlank {node.optString("description")}.trim().lowercase(Locale.ROOT).replace(Regex("\\s+")," ")
         private val taskPanel=Regex("(?:düzenli görevler|mücadele görevleri|günlük görevler|haftalık görevler|giriş görevleri|maç görevleri|standart görevler|birikmeli görevler|görev ödülü|daily (?:tasks|quests|missions)|weekly (?:tasks|quests|missions)|regular tasks|challenge tasks|login tasks|match tasks|standard tasks|cumulative tasks)")
         private val blocking=Regex("emin misiniz|satın al|purchase|confirm purchase|ödül önizle|reward preview|reddet|decline|kabul et|accept invitation|onayla",RegexOption.IGNORE_CASE)

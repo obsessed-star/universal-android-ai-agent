@@ -197,10 +197,10 @@ class RewardCoverage {
         val mailTabs=RewardMailTabs.entries(screen)
         if(pkg=="com.mobile.legends" && entries.size>=3) {
             outerCatalogRequired=true
+            val observedTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
+                it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"
+            }
             if(needsOuterCatalog() && screen.optBoolean("rewardTextOnly")) {
-                val observedTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
-                    it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"
-                }
                 val localTabs=observedTabs.map {node ->
                     val b=node.getJSONArray("bounds")
                     JSONObject().put("navigationCorner","left_edge").put("role","navigate")
@@ -229,6 +229,12 @@ class RewardCoverage {
                         }
                     }
                 }
+            }
+            for(node in observedTabs) {
+                if(!node.has("attentionBadge")) continue
+                val b=node.optJSONArray("bounds") ?: continue
+                val id=tabKey(screen,(b.getInt(0)+b.getInt(2))/2,(b.getInt(1)+b.getInt(3))/2)
+                outerTabs[id]?.put("attentionBadge",node.getBoolean("attentionBadge"))
             }
         }
         val rootSurface=entries.isEmpty() && mailTabs.isEmpty() && RewardPanelLayout.bounds(screen)==null && !GameInterruptionDismissal.foregroundInvitation(screen) &&
@@ -409,7 +415,10 @@ class RewardCoverage {
             .put("discoveredCount",discovered.length())
     }
     fun remainingAttentionAreas():List<String> =
-        areas.filterKeys {attention[it]==true}.values.map {it.getString("area")}
+        areas.filterKeys {attention[it]==true}.values.map {it.getString("area")} +
+            outerTabs.values.mapIndexedNotNull {index,tab->
+                if(tab.optBoolean("attentionBadge")) "Etkinlik kategorisi ${index+1}" else null
+            }
 
     fun completionIssue(requireNoAttention:Boolean=false):String? {
         if(requireNoAttention) {

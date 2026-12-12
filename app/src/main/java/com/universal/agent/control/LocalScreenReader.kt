@@ -24,7 +24,7 @@ class LocalScreenReader {
             }})
             val pixels=IntArray(bitmap.width*bitmap.height)
             bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
-            RewardPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+            RewardPixels.annotate(bitmap.width,bitmap.height,pixels,rows,readRewardCategories)
             ReplyClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             ReplyReasonPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
@@ -32,6 +32,7 @@ class LocalScreenReader {
                 RewardLobbyRoutes.annotate(bitmap.width,bitmap.height,rows)
                 RewardTaskRows.annotatePointCollectionRoute(bitmap.width,bitmap.height,rows)
                 RewardCategoryPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+                RewardResourcePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardMailboxPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             }
             if(continuation.isActive) continuation.resume(rows)

@@ -43,6 +43,14 @@ One weekly reward remained available. OCR read the three progress labels as `212
 
 In the next local run, Orbit opened Events from the lobby and claimed that weekly reward. The visible count rose from **10 to 12**, the completed row disappeared, the button turned gray, and the event badge cleared. These observations verify that claim only. Orbit also groups consecutive OCR readings of the same receipt when item text wraps differently. A later claim can still produce a separate record.
 
+### Resource download rewards
+
+Versions `0.2.15-dev.75` and `0.2.15-dev.76` track red badges on outer event categories and mixed single-line and multiline sidebars. Orbit checks the current game frame again before choosing a reward. A red dot can also indicate an exchange, a tutorial, or a future event.
+
+On a resource update page, the download milestones can be ready while a separate login reward still requires a future update. Orbit looks for the two resource headings, a complete progress bar, increasing percentages, and a red marker on each item. It checks the same marked icon on a fresh frame and attempts each tier at most once per run. It skips purchase and exchange prompts.
+
+On the live phone, Orbit claimed all three marked art resource tiers at **30%, 60%, and 100%**. The game showed three receipts and a check mark on every tile. The rewards included nine Magic Dust after automatic emblem conversion, a V.E.N.O.M. Komodo trial, and Lucky Tickets. The S42 exchange remained available with 31 fragments. No fragments were spent.
+
 ## Permissions and providers
 
 **Default Access** runs routine actions within scope. **Human-in-the-loop** lets the user review planned actions and change a proposed Settings destination. **Full Access** skips optional confirmations for the current session. Ending the session or losing the Android service connection resets access.

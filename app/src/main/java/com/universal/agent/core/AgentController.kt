@@ -628,6 +628,8 @@ object AgentController {
                             return@repeat
                         }
                         val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
+                        val resourceClaim=name=="tap" && observedTarget?.has("rewardResourceTier")==true
+                        if(resourceClaim && (localReward==null || !localRewards.freshResourceItem(command,args,screen,currentScreen))) return@repeat
                         if(taskListScroll!=null && name=="swipe") {
                             val freshList=RewardTaskList.read(currentScreen)
                             if(freshList==null || !RewardMenuCatalog.sameViewport(screen,currentScreen) ||
@@ -736,7 +738,7 @@ object AgentController {
                         AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
                         if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
                         val claimTarget=observedTarget?.takeIf {localRewardRun && name=="tap" &&
-                            (claimShopReward || FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")}))}
+                            (claimShopReward || resourceClaim || FreeRewardGuard.bulkClaimCaption(it.optString("text").ifBlank {it.optString("description")}))}
                         val priorReceipts = claimTarget?.let {memory.rewardReceiptIdentities()}
                         val result = executor.execute(name, args)
                         if(taskListScroll!=null && name=="swipe" && !result.optBoolean("ok"))

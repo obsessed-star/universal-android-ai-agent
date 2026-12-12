@@ -1,6 +1,7 @@
 package com.universal.agent
 
 import com.universal.agent.control.RewardCategoryPixels
+import com.universal.agent.control.RewardPixels
 import com.universal.agent.core.RewardCoverage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,6 +21,7 @@ class RewardCategoryPixelsTest {
             }
         }
         for(y in 219..228) for(x in 116..133) pixels[y*width+x]=0xfff6f2d9.toInt()
+        for(y in 299..306) for(x in 100..107) pixels[y*width+x]=0xffea335c.toInt()
         val rows=JSONArray()
         rows.put(JSONObject().put("id","heading").put("source","ocr").put("text","Events")
             .put("bounds",JSONArray(listOf(145,24,245,49))))
@@ -33,6 +35,7 @@ class RewardCategoryPixelsTest {
             assertTrue(row.getBoolean("rewardCategoryControl"))
             assertTrue(center in bounds.getInt(1)..bounds.getInt(3))
             assertEquals(index==1,row.getBoolean("rewardCategorySelected"))
+            assertEquals(index==2,row.getBoolean("attentionBadge"))
         }
         val coverage=RewardCoverage()
         val screen=JSONObject().put("package","com.mobile.legends").put("windowId",1)
@@ -44,6 +47,11 @@ class RewardCategoryPixelsTest {
         coverage.observe(screen)
         val categories=coverage.context().getJSONArray("outerCategories")
         assertTrue(categories.getJSONObject(1).getBoolean("visited"))
+        assertEquals(listOf("Etkinlik kategorisi 3"),coverage.remainingAttentionAreas())
+        assertTrue(coverage.completionIssue(true)!!.contains("Red attention"))
+        rows.getJSONObject(7).put("attentionBadge",false)
+        coverage.observe(screen)
+        assertTrue(coverage.remainingAttentionAreas().isEmpty())
         assertTrue(coverage.completionIssue()!!.contains("unvisited"))
         val group=coverage.context().getString("currentMenuGroup")
         assertTrue(group.isNotBlank())
@@ -54,5 +62,21 @@ class RewardCategoryPixelsTest {
         val noList=JSONArray()
         RewardCategoryPixels.annotate(width,height,pixels,noList)
         assertEquals(0,noList.length())
+    }
+
+    @Test fun mixedSidebarRetainsAttentionAfterScrollingOnlyInFullGameFrames() {
+        val w=1000;val h=500
+        val pixels=IntArray(w*h)
+        val rows=JSONArray()
+        repeat(5) { i ->
+            val y=80+85*i
+            rows.put(JSONObject().put("id","row$i").put("text","Event number $i").put("source","ocr")
+                .put("ocrLineCount",if(i in 1..2) 2 else 1).put("bounds",JSONArray(listOf(102,y,180,y+18))))
+        }
+        for(y in 320..326) for(x in 183..189) pixels[y*w+x]=0xffe83553.toInt()
+        RewardPixels.annotate(w,h,pixels,rows)
+        assertTrue((0..4).none {rows.getJSONObject(it).has("attentionBadge")})
+        RewardPixels.annotate(w,h,pixels,rows,readRewardCategories=true)
+        for(i in 0..4) assertEquals(i==3,rows.getJSONObject(i).getBoolean("attentionBadge"))
     }
 }

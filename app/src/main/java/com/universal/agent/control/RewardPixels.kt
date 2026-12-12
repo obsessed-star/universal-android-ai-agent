@@ -17,7 +17,7 @@ object RewardPixels {
     val taskTabs=setOf("duzenli gorevler","mucadele gorevleri","gunluk gorevler","haftalik gorevler","giris gorevleri","mac gorevleri",
         "standart gorevler","birikmeli gorevler","standard tasks","cumulative tasks",
         "regular tasks","challenge tasks","daily tasks","weekly tasks","login tasks","match tasks")
-    fun annotate(width:Int,height:Int,pixels:IntArray,nodes:JSONArray) {
+    fun annotate(width:Int,height:Int,pixels:IntArray,nodes:JSONArray,readRewardCategories:Boolean=false) {
         require(width>0 && height>0 && pixels.size==width*height)
         for(i in 0 until nodes.length()) {
             val n=nodes.getJSONObject(i);val b=n.optJSONArray("bounds") ?: continue
@@ -36,6 +36,8 @@ object RewardPixels {
         annotatePairedTab(width,height,nodes)
         annotateEarnedFraction(width,height,pixels,nodes)
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
+        // Use the same mixed-line sidebar rules as navigation, only for full MLBB frames.
+        if(readRewardCategories) screen.put("package","com.mobile.legends")
         for(n in RewardMenuCatalog.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
@@ -148,7 +150,7 @@ object RewardPixels {
         }
         return when {gold>count*.25->"gold";gray>count*.35->"gray";purple>count*.25->"purple";cyan>count*.25->"cyan";else->"unknown"}
     }
-    private fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray,sidebar:Boolean=true):Boolean {
+    internal fun redBadge(w:Int,h:Int,pixels:IntArray,b:JSONArray,sidebar:Boolean=true):Boolean {
         // Sidebar badges are aligned alongside OCR text; lobby icons and inner tabs
         // can be anywhere. For those, use only a small region above the right edge.
         val left=(if(sidebar) b.getInt(0) else b.getInt(2)-(w*.025).toInt()).coerceIn(0,w-1)
