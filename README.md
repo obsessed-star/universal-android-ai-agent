@@ -11,6 +11,8 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 ## Collect free MLBB rewards
 
+**[Live test report · 12 December 2026](docs/MLBB_FREE_REWARDS_2026-12-12.md)** — The account owner confirmed that all available free rewards were collected that day. Orbit claimed the weekly task and three resource milestones. The upper lobby banner required a manual visit. All 31 Season 42 fragments were retained.
+
 Open Orbit, choose **Collect daily rewards**, then choose **Start locally** to check Mobile Legends. These labels are English translations of the controls in the Turkish interface. Orbit runs on the phone using on-device OCR and current screen visuals. The local reward path requires no cloud model or API key and makes no Groq requests. A connected computer is only needed for developer installation and diagnostics.
 
 - Orbit reads the currently displayed menus, tries each detected outer event category, checks task tabs and mailbox sections, and scrolls event lists to look for further entries. It recognizes a visibly selected mailbox folder without opening it again and records an empty-folder result only when the screen shows the empty message. The behavior demonstrated in the training videos is expressed as screen recognition rules. Event routes and tap targets come from the live UI.
