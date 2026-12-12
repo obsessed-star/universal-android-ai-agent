@@ -40,9 +40,8 @@ class LightModeDeviceTest {
     @Test fun typedRequestsOnAosp() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
         val settings = SecureSettings(ctx)
-        assumeTrue(settings.plannerSite.isBlank())
+        assumeTrue(!settings.plannerReady && !settings.agentReady)
         val setupBefore = settings.setupDone
-        val cloudBefore = settings.taskUsesCloud
         val calls = settings.requests
         val store = TaskRunStore(ctx)
         val cases = linkedMapOf(
@@ -61,7 +60,6 @@ class LightModeDeviceTest {
         val failed = mutableListOf<Int>()
         try {
             settings.setupDone = true
-            settings.taskUsesCloud = false
             device.wakeUp()
             for ((id, goal) in cases) {
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -81,6 +79,13 @@ class LightModeDeviceTest {
                 }) { "Command entry failed at $id. App ${device.currentPackageName}, length ${device.findObject(selector)?.text?.length}" }
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
+                if (id == 37) {
+                    check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
+                    device.findObject(By.text("Vazgeç")).click()
+                    assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
+                    assertEquals(calls, settings.requests)
+                    continue
+                }
                 check(until(32000) { !AgentState.running.value && store.recent().firstOrNull()?.optString("runId") != prior }) { "No result at $id" }
                 val run = store.recent().first()
                 assertEquals(goal,AgentState.lastCommand.value)
@@ -97,7 +102,7 @@ class LightModeDeviceTest {
                 when (id) {
                     35 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
-                    37,21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
+                    21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
                     in 30..33 -> if (count != 0 || result != "SUCCESS" || pkg != ctx.packageName) failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
                     16 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
@@ -107,7 +112,6 @@ class LightModeDeviceTest {
             assertTrue("Check cases $failed",failed.isEmpty())
         } finally {
             settings.setupDone = setupBefore
-            settings.taskUsesCloud = cloudBefore
             device.pressHome()
         }
     }

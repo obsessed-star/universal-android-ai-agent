@@ -28,6 +28,7 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.grok.ProviderFactory
 import com.universal.agent.mcp.LocalMcpServer
+import com.universal.agent.ui.TaskRouting
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.tools.ToolCatalog
 import kotlinx.coroutines.launch
@@ -83,7 +84,7 @@ class MainActivity : ComponentActivity() {
             LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
-                0 -> Text("Android 11 ve üzeri. Hafif modda telefona model kurmadan ayarları, uygulamaları ve Chrome’u açabilirsin. En fazla üç işi “sonra” ile bağla.")
+                0 -> Text("Android 11 ve üzeri. Telefona model kurmadan ayarları, uygulamaları ve Chrome’u açabilirsin. En fazla üç işi “sonra” ile bağla.")
                 1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır. Her görüntüde onay verebilir veya ayarlardan başlattığın görev boyunca görüntü kullanımına izin verebilirsin. Ana ekrandaki erişim modu, dokunma ve kaydırma gibi eylemlerin onay gereksinimini belirler. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ayrıca onaylanır. Her zaman durdurabilirsin.")
                 2 -> {
                     Text("Android ayarlarında Orbit servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
@@ -93,7 +94,7 @@ class MainActivity : ComponentActivity() {
                     Text(if(connected) "● Servis bağlı" else "○ Servis henüz bağlı değil")
                 }
                 3 -> ApiSettings()
-                4 -> Text("Ana ekrandaki 'Yerel kontrol' kipinde 'Telefonun ayarlarını aç' komutuyla başlayabilirsin. Bu deneme API anahtarı veya internet istemez. Grok için ayarlarda anahtarını kaydet ve bağlantı testini çalıştır.")
+                4 -> Text("“Telefonun ayarlarını aç” komutuyla başlayabilirsin. Orbit bu işi internetsiz yapar. Yapay zekâ gereken görevler için ayarlarda Groq anahtarını kaydedebilirsin.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Geri") }
@@ -108,8 +109,30 @@ class MainActivity : ComponentActivity() {
             return
         }
         SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
+        var pendingScope by remember { mutableStateOf<String?>(null) }
+        var needsConnection by remember { mutableStateOf(false) }
+        pendingScope?.let { task ->
+            com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
+                pendingScope = null
+                AgentController.start(this@MainActivity, task, cloud = true, targetPackage = pkg)
+            }
+        }
+        if (needsConnection) AlertDialog(
+            onDismissRequest = { needsConnection = false },
+            title = { Text("Bu görev için bağlantı gerekiyor") },
+            text = { Text("Ayarlar bölümünden ${settings.providerLabel} anahtarını ve izinlerini kontrol et. “Wi-Fi açık mı?” gibi görevler internetsiz çalışır.") },
+            confirmButton = { TextButton(onClick = { needsConnection = false; page = 1 }) { Text("Ayarlar") } },
+            dismissButton = { TextButton(onClick = { needsConnection = false }) { Text("Vazgeç") } }
+        )
         com.universal.agent.ui.OrbitTaskScreen(settings,
-            onStart={command,cloud,pkg->AgentController.start(this@MainActivity,command,cloud,targetPackage=pkg)},
+            onStart = { command ->
+                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady)) {
+                    TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
+                    TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
+                    TaskRouting.Route.SCOPED_APP -> pendingScope = command
+                    TaskRouting.Route.UNAVAILABLE -> needsConnection = true
+                }
+            },
             onCollectDailyRewards={useModel->AgentController.startDailyRewards(this@MainActivity,useModel)},
             onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
@@ -117,12 +140,6 @@ class MainActivity : ComponentActivity() {
     @Composable private fun LegacyHome(reopenSetup: () -> Unit,initialTab:Int,onBack:()->Unit) {
         var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
         SideEffect { if(tab>0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-        val running by AgentState.running.collectAsState()
-        val connected by AgentState.connected.collectAsState()
-        val status by AgentState.status.collectAsState()
-        val history by AgentState.history.collectAsState()
-        val api by AgentState.api.collectAsState()
-        val mcp by AgentState.mcp.collectAsState()
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.padding(horizontal=24.dp, vertical=20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 TextButton(onClick=onBack){Text("‹  Orbit",style=MaterialTheme.typography.titleLarge)}
@@ -131,46 +148,7 @@ class MainActivity : ComponentActivity() {
                 listOf("Görev", "Ayarlar", "Araçlar").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={if(i==0)onBack() else tab=i}, label={Text(label)}) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if(tab == 0) {
-                    Card {
-                        Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                            Text(if(connected) "● Android kontrolü bağlı" else "○ Erişilebilirlik servisi kapalı", color = MaterialTheme.colorScheme.primary)
-                            Text("${settings.providerLabel}: $api", style=MaterialTheme.typography.bodySmall)
-                            Text("MCP: $mcp", style=MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    var command by remember { mutableStateOf("Telefonun ayarlarını aç.") }
-                    var cloud by remember { mutableStateOf(settings.taskUsesCloud) }
-                    var confirmCloud by remember { mutableStateOf(false) }
-                    var controlHelp by remember { mutableStateOf(false) }
-                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        FilterChip(selected=!cloud, onClick={cloud=false;settings.taskUsesCloud=false}, label={Text("Yerel kontrol")})
-                        FilterChip(selected=cloud, onClick={cloud=true;settings.taskUsesCloud=true}, label={Text("${settings.providerLabel} ajanı")})
-                    }
-                    OutlinedTextField(value=command, onValueChange={if(it.length<=3000) command=it}, label={Text("Telefonun için bir görev yaz")}, minLines=3, modifier=Modifier.fillMaxWidth(), enabled=!running)
-                    Text(if(cloud) "Genel görev • Ekranı okuyarak adım adım ilerler." else "Hafif mod • Örneğin “Wi-Fi açık mı, sonra boş alanı göster” yaz.", style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.secondary)
-                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Button(onClick={
-                            val ready = AgentAccessibilityService.instance != null
-                            AgentState.connected.value = ready
-                            if(!ready) controlHelp=true else if(cloud && !com.universal.agent.core.LocalTaskPlanner.supports(command)) confirmCloud=true else AgentController.start(this@MainActivity, command, false)
-                        }, enabled=!running && command.isNotBlank()) { Text("Görevi başlat") }
-                        OutlinedButton(onClick={AgentController.stop(); LocalMcpServer.active?.stop()}, enabled=running || LocalMcpServer.active!=null) { Text("Durdur") }
-                    }
-                    if(running) Text("Bir görev çalışıyor. Yeni görev için önce Durdur'a dokun.",style=MaterialTheme.typography.bodySmall)
-                    if(running) TextButton(onClick={moveTaskToBack(true)}) { Text("Göreve dön") }
-                    if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
-                    if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
-                    if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Orbit • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
-                    if (confirmCloud) com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, command, dismiss = { confirmCloud = false }) { pkg ->
-                        confirmCloud = false
-                        AgentController.start(this@MainActivity, command, true, targetPackage = pkg)
-                    }
-                    Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F))) { Text(status, Modifier.padding(18.dp), style=MaterialTheme.typography.bodyLarge) }
-                    Text("İşlem geçmişi", style=MaterialTheme.typography.titleMedium)
-                    if(history.isEmpty()) Text("Henüz görev yok. İlk yerel denemeni başlat.", color=MaterialTheme.colorScheme.secondary)
-                    history.take(40).forEach { Text(it, style=MaterialTheme.typography.bodySmall) }
-                } else if(tab == 1) {
+                if(tab == 1) {
                     Text("Bağlantı ve güvenlik", style=MaterialTheme.typography.titleLarge)
                     ApiSettings()
                     HorizontalDivider()

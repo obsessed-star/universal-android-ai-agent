@@ -20,19 +20,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universal.agent.core.AgentState
 import com.universal.agent.core.AgentController
-import com.universal.agent.core.LocalTaskPlanner
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.storage.WorkflowRecording
 import kotlinx.coroutines.launch
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
+fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val status by AgentState.status.collectAsState()
@@ -43,15 +41,11 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
     var permissionsMenu by remember { mutableStateOf(false) }
     var approveFullAccess by remember { mutableStateOf(false) }
     var command by rememberSaveable { mutableStateOf("") }
-    var cloud by rememberSaveable { mutableStateOf(settings.taskUsesCloud) }
-    var pendingScopedCommand by remember { mutableStateOf<String?>(null) }
     var rewardDialog by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var workflowLibrary by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
-    var modelMenu by remember { mutableStateOf(false) }
     var plannerDialog by remember { mutableStateOf(false) }
-    var plannerPaired by remember { mutableStateOf(settings.plannerSite.isNotBlank()) }
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
     fun submit(start:()->Unit) {
@@ -73,6 +67,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
             })
             NavigationDrawerItem(label={Text("Araçlar")},selected=false,onClick=onTools)
             Spacer(Modifier.weight(1f))
+            NavigationDrawerItem(label={Text("Sunucu bağlantısı")},selected=false,onClick={
+                scope.launch { drawer.close(); plannerDialog=true }
+            })
             NavigationDrawerItem(label={Text("Ayarlar")},selected=false,onClick=onSettings)
             Text("Orbit · Android ajanı",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
         }
@@ -114,7 +111,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                     Spacer(Modifier.height(8.dp))
                     listOf("Chrome'u aç", "Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç",
                         "Ekran ayarlarını aç", "Wi-Fi ayarlarını aç", "Erişilebilirlik ayarlarını aç").forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=16.sp,color=Color(0xFFE4E4E4));Text("↗",color=Color(0xFFBBBBBB))
                             }
@@ -157,26 +154,10 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                         decorationBox={inner->Box {if(command.isBlank())Text("Bir görev yaz…",color=Color(0xFF858585),fontSize=15.sp);inner()}})
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick=onTools,contentPadding=PaddingValues(0.dp),modifier=Modifier.size(28.dp)){Text("＋",fontSize=25.sp,color=Color(0xFFAAAAAA))}
-                        Box(Modifier.weight(1f)) {
-                            TextButton(onClick={modelMenu=true},enabled=!running,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) {
-                                Text(if(cloud) "${settings.providerLabel} · ${settings.model.substringAfter('/')} ⌄" else if (plannerPaired) "Hafif + sunucu ⌄" else "Hafif mod ⌄",fontSize=14.sp,color=Color(0xFFDADADA),maxLines=1,overflow=TextOverflow.Ellipsis)
-                            }
-                            DropdownMenu(expanded=modelMenu,onDismissRequest={modelMenu=false}) {
-                                DropdownMenuItem(text={Text("${settings.providerLabel} ajanı")},onClick={cloud=true;settings.taskUsesCloud=true;modelMenu=false})
-                                DropdownMenuItem(text={Text("Hafif mod")},onClick={cloud=false;settings.taskUsesCloud=false;modelMenu=false})
-                                DropdownMenuItem(text={Text("Komut sunucusu")},onClick={modelMenu=false;plannerDialog=true})
-                            }
-                        }
+                        Spacer(Modifier.weight(1f))
                         Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
                             .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
-                                if(running) onStop() else {
-                                    val submittedCommand=command
-                                    val submittedCloud=cloud && !LocalTaskPlanner.supports(submittedCommand)
-                                    submit {
-                                        if (submittedCloud) pendingScopedCommand = submittedCommand
-                                        else onStart(submittedCommand, false, null)
-                                    }
-                                }
+                                if(running) onStop() else submit { onStart(command) }
                             }
                             .semantics {contentDescription=if(running) "Durdur" else "Görevi başlat"},contentAlignment=Alignment.Center) {
                             Text(if(running) "■" else "↑",fontSize=23.sp,fontWeight=FontWeight.Bold,color=if(running||command.isNotBlank())Color(0xFF161616) else Color(0xFF737373),modifier=Modifier.clearAndSetSemantics{})
@@ -200,34 +181,21 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
         }) { Text("Bu oturumda izin ver") } },
         dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
     )
-    if (plannerDialog) PlannerPairingDialog(settings, dismiss = {plannerDialog=false}) {
-        plannerPaired=settings.plannerSite.isNotBlank()
-        cloud=false
-        settings.taskUsesCloud=false
-        plannerDialog=false
-    }
-    pendingScopedCommand?.let { task ->
-        CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScopedCommand = null }) { pkg ->
-            pendingScopedCommand = null
-            onStart(task, true, pkg)
-        }
-    }
+    if (plannerDialog) PlannerPairingDialog(settings, dismiss = { plannerDialog=false }) { plannerDialog=false }
+    val canAssist = settings.agentReady
     if (rewardDialog) AlertDialog(
         onDismissRequest = { rewardDialog = false },
         title = { Text("Günlük ödülleri topla") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Orbit ücretsiz ödülleri kontrol eder ve ücretsiz elmasları alabilir. Elmas harcama ve para ödemesi engellenir. Kırmızı nokta veya doğrulanmamış alan kalırsa sonuç eksik bildirilir.")
-                if (settings.cloudConsent && settings.billingConfirmed) TextButton(onClick = {
-                    rewardDialog = false
-                    onCollectDailyRewards(true)
-                }) { Text("Gerekirse ${settings.providerLabel} kullanarak başlat") }
+                if (canAssist) Text("Önce telefonda kontrol edilir. Gerekirse görev ve izin verdiğin ekran verileri ${settings.providerLabel} ile paylaşılır ve kotan kullanılır.")
             }
         },
         confirmButton = { TextButton(onClick = {
             rewardDialog = false
-            onCollectDailyRewards(false)
-        }) { Text("Yerelde başlat") } },
+            onCollectDailyRewards(canAssist)
+        }) { Text("Ödülleri topla") } },
         dismissButton = { TextButton(onClick = { rewardDialog = false }) { Text("Vazgeç") } }
     )
 }

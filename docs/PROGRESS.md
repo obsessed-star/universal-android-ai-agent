@@ -1,5 +1,11 @@
 # Orbit V3 progress
 
+## Dev.80 — 12 December 2026
+
+Orbit now chooses between on-device execution, a text-only Groq proposal and an app-scoped agent. The task screen and daily reward confirmation no longer ask the user to choose a mode. Data sharing and action approvals still apply.
+
+On a physical NX799J, a typed Wi-Fi and storage request completed two verified steps with zero API calls. A paraphrase reached the Groq text disclosure and an in-app Chrome request reached the scope dialog. The test stopped before sharing data and dismissed the reward dialog without launching the game. A separate [direct Groq planning check](CLOUD_PLANNER.md) returned both expected steps in 784 ms.
+
 ## 10 December 2026
 
 - P0. 413 JVM tests passed on the starting commit. The [audit](PROJECT_AUDIT.md) records the initial findings.

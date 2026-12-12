@@ -289,7 +289,7 @@ class DeviceAcceptanceTest {
         delay(300)
         assertFalse(AgentState.running.value)
         assertEquals(before,withContext(Dispatchers.Main){service().snapshot().getString("package")})
-        assertTrue(AgentState.status.value.contains("Groq ajanını seç"))
+        assertTrue(AgentState.status.value.contains("Bu isteği anlayamadım"))
     }
     @Test fun invalidActionIsNotSuccess()=runBlocking {
         settingsScreen()

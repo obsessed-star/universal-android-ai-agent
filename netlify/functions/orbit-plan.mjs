@@ -4,8 +4,8 @@ export const config = {
   rateLimit: { action: "rate_limit", aggregateBy: "ip", windowSize: 60, windowLimit: 12 },
 };
 
-const endpoint = "https://opencode.ai/inference/openai/v1/chat/completions";
-const trialModel = "deepseek-v4.1-flash-free";
+const endpoint = "https://api.groq.com/openai/v1/chat/completions";
+const plannerModel = "openai/gpt-oss-20b";
 const steps = new Set([
   "SETTINGS", "DISPLAY", "WIFI", "BLUETOOTH", "STORAGE", "APPS", "SOUND", "ACCESSIBILITY",
   "HOME", "WIFI_STATUS", "STORAGE_FREE", "CHROME", "NEW_TAB",
@@ -69,10 +69,10 @@ function validatedPlan(data) {
 export default async function handler(request) {
   if (request.method !== "POST") return reply(405);
   const token = process.env.ORBIT_PAIRING_TOKEN;
-  const key = process.env.ORBIT_ZEN_KEY;
-  const model = process.env.ORBIT_ZEN_MODEL ?? trialModel;
+  const key = process.env.ORBIT_GROQ_KEY;
+  const model = process.env.ORBIT_GROQ_MODEL ?? plannerModel;
   if (!/^[a-f0-9]{64}$/i.test(token ?? "") || !key || /\s/.test(key) ||
-      key === token || model !== trialModel) return reply(503);
+      key === token || model !== plannerModel) return reply(503);
   const bearer = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get("authorization") ?? "");
   if (!bearer || !timingSafeEqual(Buffer.from(token), Buffer.from(bearer[1]))) return reply(401);
   if (!isJson(request)) return reply(415);
@@ -95,7 +95,8 @@ export default async function handler(request) {
       method: "POST", redirect: "error", signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model, stream: false, max_tokens: 256, temperature: 0,
+        model, stream: false, max_completion_tokens: 384, temperature: 0, reasoning_effort: "low",
+        response_format: {type: "json_object"},
         messages: [{ role: "system", content: instructions }, { role: "user", content: command }],
       }),
     });

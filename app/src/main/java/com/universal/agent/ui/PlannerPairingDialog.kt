@@ -17,11 +17,11 @@ internal fun PlannerPairingDialog(settings: SecureSettings, dismiss: () -> Unit,
     var error by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("Komut sunucusu") },
+        title = { Text("Sunucu bağlantısı") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("İsteğe bağlı deneme bağlantısı. Tanınan komutlar telefonda kalır. Diğer komutlar için önce metni göndermeni, sonra önerilen adımları onaylamanı isteriz.")
-                Text("Yalnızca güvendiğin bir Orbit sunucusunu ekle. Deneme hizmeti OpenCode üzerinden DeepSeek kullanır. Kişisel bilgi gönderme.")
+                Text("Ekip sunucusu isteğe bağlıdır. Boş bırakırsan Orbit kayıtlı Groq anahtarını kullanabilir. Komut metni yalnızca onayınla gönderilir.")
                 OutlinedTextField(site, { site = it.take(220) }, label={Text("HTTPS site adresi")},singleLine=true)
                 OutlinedTextField(code, { code = it.trim().take(65) }, label={Text("Eşleştirme kodu")},
                     singleLine=true, visualTransformation=PasswordVisualTransformation())

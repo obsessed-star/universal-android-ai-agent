@@ -33,6 +33,10 @@ class SecureSettings(context: Context) {
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
+    val agentReady: Boolean get() = cloudConsent && billingConfirmed &&
+        (prefs.contains("secret_$providerId") || prefs.contains("secret"))
+    val directGroqPlanner: Boolean get() = providerId == "groq" && agentReady && plannerSite.isBlank()
+    val plannerReady: Boolean get() = directGroqPlanner || plannerSite.isNotBlank()
 
     fun clearPlanner() {
         prefs.edit().remove("planner_site").remove("planner_iv").remove("planner_secret").apply()
@@ -164,9 +168,6 @@ class SecureSettings(context: Context) {
     var treeUri: String
         get() = prefs.getString("tree", "")!!
         set(value) { prefs.edit().putString("tree", value).apply() }
-    var taskUsesCloud: Boolean
-        get() = prefs.getBoolean("task_cloud", cloudConsent && billingConfirmed)
-        set(value) { prefs.edit().putBoolean("task_cloud", value).apply() }
     var requests: Int
         get() = prefs.getInt("requests", 0)
         set(value) { prefs.edit().putInt("requests", value).apply() }

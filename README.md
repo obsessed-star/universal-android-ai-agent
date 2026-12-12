@@ -9,9 +9,9 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 3. Choose **Open display settings** or **Open Wi-Fi settings**. Orbit confirms which Settings page opened without requiring an API key.
 4. To record a reusable Settings workflow, open **Workflows**, choose **Start recording**, perform the supported steps, and save the sequence. The library supports replay, import, and export.
 
-## Lightweight mode on older phones
+## How Orbit handles a task
 
-`0.2.15-dev.79` adds **Hafif mod**. A small command parser handles common Turkish requests without downloading a language model. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
+In `0.2.15-dev.80`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
 | Type this in Orbit | Expected result |
 | --- | --- |
@@ -22,19 +22,19 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 On 12 December 2026 all four commands above passed through the task controller on an Android 16 NX799J with zero model requests. A separate AOSP emulator run submitted 24 typed requests. Orbit completed 17 actions or sequences, displayed four help responses and stopped on three cases involving an unknown second step, an app permission prompt and missing Chrome. These checks cover a different set from the earlier 34-command study. The Clock permission supports Android's alarm list intent. Orbit does not create alarms or grant app permissions.
 
-An optional [text-only server trial](docs/CLOUD_PLANNER.md) can suggest steps for unfamiliar wording. It is disabled until paired. Sending a command and applying the returned plan require separate approvals. The tests use simulated provider responses. No hosted service is included with the APK.
+For unfamiliar wording, Orbit can ask [Groq to suggest up to three steps](docs/CLOUD_PLANNER.md) using the saved API key or a paired private server. You approve sending the command text, then review the proposed steps before anything runs. This request excludes screenshots and screen text. Tasks that need an agent to work inside an app require approval for the target app and data sharing.
 
 ## Use Chrome in Orbit
 
 Starting with `0.2.15-dev.78`, **Chrome'u aç** opens Google Chrome from Orbit. Type **Tarayıcıyı aç** to use the same browser or **Chrome'da yeni sekme aç** to open a new tab. These commands run locally without a model. Orbit checks the foreground package and verifies a new tab using Chrome's own interface. The menu action supports Turkish and English labels. Chrome must be installed and enabled.
 
-Lightweight mode also recognizes explicit Chrome searches, HTTPS links, Find in page, scrolling and Back. Search, URL navigation, text entry and Back require confirmation. Searches use Chrome's search provider and need network access. Success depends on readable Chrome controls and visible outcome evidence. Page zoom and form filling are outside this mode. The separate general cloud mode suggests Chrome in the app picker. Orbit leaves the Android default browser unchanged.
+Orbit also handles explicit Chrome searches, HTTPS links, Find in page, scrolling and Back locally. Search, URL navigation, text entry and Back require confirmation. Searches use Chrome's search provider and need network access. Success depends on readable Chrome controls and visible outcome evidence. Page zoom and form filling fall outside these built-in commands. For browser tasks that need an agent, Orbit suggests Chrome in the app picker. Orbit leaves the Android default browser unchanged.
 
 ## Collect free MLBB rewards
 
 **[Live test report · 12 December 2026](docs/MLBB_FREE_REWARDS_2026-12-12.md)** — The account owner confirmed that all available free rewards were collected that day. Orbit claimed the weekly task and three resource milestones. The upper lobby banner required a manual visit. All 31 Season 42 fragments were retained.
 
-Open Orbit, choose **Collect daily rewards**, then choose **Start locally** to check Mobile Legends. These labels are English translations of the controls in the Turkish interface. Orbit runs on the phone using on-device OCR and current screen visuals. The local reward path requires no cloud model or API key and makes no Groq requests. A connected computer is only needed for developer installation and diagnostics.
+Tap **Collect daily rewards** and confirm the run. Orbit checks Mobile Legends using on-device OCR and current screen visuals first. This works without an API key. If the local checks need help, Orbit can use the configured provider only with saved credentials and the required data and quota approvals. A computer is only needed for developer installation and diagnostics.
 
 - Orbit reads the currently displayed menus, tries each detected outer event category, checks task tabs and mailbox sections, and scrolls event lists to look for further entries. It recognizes a visibly selected mailbox folder without opening it again and records an empty-folder result only when the screen shows the empty message. The behavior demonstrated in the training videos is expressed as screen recognition rules. Event routes and tap targets come from the live UI.
 - The MLBB lobby scan uses the two neighboring shop and event labels to handle small OCR errors. During a local reward run, Orbit gives an incoming match invitation time to expire before trying the dismissal controls.

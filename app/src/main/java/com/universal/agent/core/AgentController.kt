@@ -98,7 +98,8 @@ object AgentController {
 
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
         requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
-        targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false) {
+        targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false,
+        allowTextPlan: Boolean = false) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -113,8 +114,8 @@ object AgentController {
         }
         val settings = SecureSettings(context)
         val usesCloud = cloud && steps == null && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
-        val askPlanner = !cloud && steps == null && targetPackage == null && workflow == null &&
-            settings.plannerSite.isNotBlank() && RemotePlan.eligible(command)
+        val askPlanner = allowTextPlan && !cloud && steps == null && targetPackage == null && workflow == null &&
+            settings.plannerReady && RemotePlan.eligible(command)
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
@@ -139,7 +140,12 @@ object AgentController {
             try {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
-                    val route = if (localRewardRun) "Yerel ödül kontrolü" else if (usesCloud) settings.providerLabel else "Yerel kontrol"
+                    val route = when {
+                        localRewardRun -> "Yerel ödül kontrolü"
+                        askPlanner -> "Groq komut önerisi"
+                        usesCloud -> settings.providerLabel
+                        else -> "Telefonda"
+                    }
                     AgentState.log("Görev başlatıldı • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
                         service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
@@ -944,16 +950,17 @@ object AgentController {
             "Orbit ekranı veya oturum değişti. İstek durduruldu."
         }
         active()
-        val link = settings.plannerLink()
-        val disclosure = "Aşağıdaki komut ${link.url.host} üzerinden OpenCode ve DeepSeek’e gidecek.\n" +
-            "Kişisel veya gizli bilgi gönderme.\n\n$command"
+        val link = if (settings.directGroqPlanner) null else settings.plannerLink()
+        val route = if (link == null) "doğrudan" else "${link.url.host} üzerinden"
+        val disclosure = "Komut $route Groq API’ye (${RemotePlan.GROQ_MODEL}) gönderilecek.\n" +
+            "Kotan kullanılır. Ekran paylaşılmaz. Kişisel veya gizli bilgi gönderme.\n\n$command"
         if (!service.approval.confirm(disclosure)) throw ActionDeclined()
         active()
-        check(settings.plannerLink() == link)
+        if (link == null) check(settings.directGroqPlanner) else check(!settings.directGroqPlanner && settings.plannerLink() == link)
         AgentState.log("Komut için adımlar isteniyor")
         run.requests++
         settings.requests++
-        val plan = RemotePlan().request(link, command)
+        val plan = if (link == null) RemotePlan().groq(settings.readKey(), command) else RemotePlan().request(link, command)
         if (plan.isEmpty()) return plan
         active()
         val summary = plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")

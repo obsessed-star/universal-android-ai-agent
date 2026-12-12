@@ -1,0 +1,31 @@
+package com.universal.agent
+
+import com.universal.agent.ui.TaskRouting
+import com.universal.agent.ui.TaskRouting.Route.*
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TaskRoutingTest {
+    @Test fun knownTasksNeverNeedKeysOrQuota() {
+        for (goal in listOf("Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç", "Chrome'u aç",
+            "Tahlil sonuçlarıma nereden bakabilirim?", "WhatsApp'ta görüntülü arama nasıl yapılır?")) {
+            assertEquals(goal, DEVICE, TaskRouting.choose(goal, true, true))
+            assertEquals(goal, DEVICE, TaskRouting.choose(goal, false, false))
+        }
+    }
+
+    @Test fun paraphrasesPreferTextEvenWithFullAgentAvailable() {
+        val goal = "Wi-Fi açık olup olmadığını söyle ve dahili depolamada ne kadar boş yer kaldığını bildir"
+        assertEquals(TEXT_PLAN, TaskRouting.choose(goal, true, true))
+        assertEquals(TEXT_PLAN, TaskRouting.choose(goal, true, false))
+        assertEquals(UNAVAILABLE, TaskRouting.choose(goal, false, false))
+    }
+
+    @Test fun inAppWorkRequiresScopedApprovalAndCannotUseTextOnlyRelay() {
+        for (goal in listOf("Ekran parlaklığını artır", "YouTube'da caz listesi ara", "Chrome'da bu sayfadaki yazıyı büyüt",
+            "Kamerayı aç sonra bir mesaj gönder", "Wi-Fi şifresini göster")) {
+            assertEquals(goal, SCOPED_APP, TaskRouting.choose(goal, true, true))
+            assertEquals(goal, UNAVAILABLE, TaskRouting.choose(goal, true, false))
+        }
+    }
+}

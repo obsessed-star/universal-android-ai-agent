@@ -123,7 +123,7 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             val settings=SecureSettings(context)
             setResultCode(Activity.RESULT_OK)
             setResultData(JSONObject().put("provider",settings.providerId).put("model",settings.model)
-                .put("requests",settings.requests).put("cloudMode",settings.taskUsesCloud)
+                .put("requests",settings.requests).put("taskRouting","automatic")
                 .put("running",AgentState.running.value).put("status",AgentState.status.value)
                 .put("backupConfigured",runCatching {settings.readBackupKey().isNotBlank()}.getOrDefault(false))
                 .put("backupKeyCount",runCatching {settings.readBackupKeys().size}.getOrDefault(-1))

@@ -11,7 +11,7 @@ const valid = '{"steps":["WIFI_STATUS","SOUND"]}';
 
 function setup(t, response) {
   // This test file runs in an isolated node:test worker with synthetic credentials only.
-  process.env = { ORBIT_PAIRING_TOKEN: token, ORBIT_ZEN_KEY: key };
+  process.env = { ORBIT_PAIRING_TOKEN: token, ORBIT_GROQ_KEY: key };
   return t.mock.method(globalThis, "fetch", async (...args) => {
     if (!response) throw new Error("Provider must not be called");
     return response(...args);
@@ -34,14 +34,16 @@ test("one HTTPS provider request with a server key, no redirects, tools or metad
   await invoke(200, { steps: ["WIFI_STATUS", "SOUND"] });
   assert.equal(mock.callCount(), 1);
   const [url, init] = mock.calls[0].arguments;
-  assert.equal(url, "https://opencode.ai/inference/openai/v1/chat/completions");
+  assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
   assert.equal(init.method, "POST");
   assert.equal(init.redirect, "error");
   assert.equal(init.headers.Authorization, "Bearer " + key);
   assert.ok(init.signal instanceof AbortSignal);
   const request = JSON.parse(init.body);
-  assert.equal(request.model, "deepseek-v4.1-flash-free");
+  assert.equal(request.model, "openai/gpt-oss-20b");
   assert.equal(request.tools, undefined);
+  assert.equal(request.response_format.type, "json_object");
+  assert.equal(request.reasoning_effort, "low");
   assert.equal(request.stream, false);
   assert.equal(request.messages.length, 2);
   assert.deepEqual(request.messages[1], { role: "user", content: "Wi-Fi açık mı, sonra ses ayarlarını göster" });
@@ -54,15 +56,15 @@ test("configuration and pairing failures never reach the provider", async t => {
     await invoke(401, { auth });
   }
   for (const model of ["", "paid", "unknown-free", "nemotron-3.5-super-vl"]) {
-    process.env.ORBIT_ZEN_MODEL = model;
+    process.env.ORBIT_GROQ_MODEL = model;
     await invoke(503);
   }
-  delete process.env.ORBIT_ZEN_MODEL;
-  delete process.env.ORBIT_ZEN_KEY;
+  delete process.env.ORBIT_GROQ_MODEL;
+  delete process.env.ORBIT_GROQ_KEY;
   await invoke(503);
-  process.env.ORBIT_ZEN_KEY = token;
+  process.env.ORBIT_GROQ_KEY = token;
   await invoke(503);
-  process.env.ORBIT_ZEN_KEY = key;
+  process.env.ORBIT_GROQ_KEY = key;
   process.env.ORBIT_PAIRING_TOKEN = "short";
   await invoke(503);
   delete process.env.ORBIT_PAIRING_TOKEN;
@@ -83,13 +85,13 @@ test("rejects malformed and over-limit requests before inference", async t => {
   assert.equal(mock.callCount(), 0);
 });
 
-test("exact boundary, explicitly free override, empty unsupported and three-step results", async t => {
+test("exact boundary, explicit Groq model, empty unsupported and three-step results", async t => {
   const plans = ['{"steps":[]}', '{"steps":["HOME","DISPLAY","CHROME"]}'];
   const mock = setup(t, () => answer(plans.shift()));
-  process.env.ORBIT_ZEN_MODEL = "deepseek-v4.1-flash-free";
+  process.env.ORBIT_GROQ_MODEL = "openai/gpt-oss-20b";
   await invoke(200, { body: JSON.stringify({ command: "ü".repeat(240) }), type: "application/json;charset=utf-8" });
   await invoke(200, { steps: ["HOME","DISPLAY","CHROME"] });
-  assert.equal(JSON.parse(mock.calls[0].arguments[1].body).model, process.env.ORBIT_ZEN_MODEL);
+  assert.equal(JSON.parse(mock.calls[0].arguments[1].body).model, process.env.ORBIT_GROQ_MODEL);
 });
 
 test("keeps sensitive requests and negatives away from the provider", async t => {

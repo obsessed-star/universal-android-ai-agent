@@ -1,23 +1,28 @@
-# Orbit cloud planner trial
+# Groq command planning
 
-This optional Netlify function turns a short, non-personal test command into a proposed list of actions. Inference runs on OpenCode infrastructure. The function has no device access. Android must validate the plan, present it to the user, enforce its normal permissions and verify each result.
+In `0.2.15-dev.80`, Orbit checks built-in commands first. When a short phone task uses unfamiliar wording, Orbit can request a text-only plan. Tasks that require screen access inside an app have a separate target and consent flow.
 
-**Use synthetic commands only.** The [OpenCode model catalog and privacy terms](https://opencode.ai/docs/console/models/) list DeepSeek V4.1 Flash Free as a limited-time offering. Keep real names, contact details, health information, passwords, payment details and private messages out of commands. The handler sends the instruction template and command to the provider. It never requests screenshots, screen text or files. It does not write application logs. Infrastructure and upstream logging policies still apply.
+## Direct Groq setup
 
-## Private setup
+Save a Groq API key in Orbit settings and review the data and quota terms. No server deployment or on-device language model is required. Orbit asks before sending the command, validates the reply and asks again before applying the proposed steps. Declining either prompt stops the request or plan.
 
-1. Use a private test deployment with Node.js 22 or later. Netlify discovers `netlify/functions/orbit-plan.mjs` in the repository root. Keep credentials in the production Functions environment only. Exclude deploy previews, browser bundles, repository files and Android resources.
-2. Generate a random 32-byte value and encode it as 64 hexadecimal characters. Put this secret in `ORBIT_PAIRING_TOKEN` and pair the test device over a trusted channel. It is case-sensitive. Rotate it if a device is lost.
-3. Set `ORBIT_ZEN_KEY` to a separate OpenCode provider key. Only the server receives this key. Keep paid usage disabled and check the current provider terms before any live trial.
-4. Leave `ORBIT_ZEN_MODEL` unset for `deepseek-v4.1-flash-free`. Any other model disables the function. It uses the [OpenCode chat completions endpoint](https://opencode.ai/docs/console/models/) and never switches providers or models on error.
-5. In Orbit, open **Hafif mod** and select **Komut sunucusu**. Enter the HTTPS site origin without a path and the pairing token. The client appends `/.netlify/functions/orbit-plan` automatically. Review the outgoing text and the proposed actions separately. Select **Bağlantıyı kaldır** to disconnect.
+The planner sends a fixed instruction and the command to `https://api.groq.com/openai/v1/chat/completions` using `openai/gpt-oss-20b`, low reasoning effort and a 384-token completion limit. It sends no screenshots, screen text or files. Keep names, contact details, medical information, passwords, payments and private messages out of commands. Input filters cannot detect all sensitive data.
 
-## Wire contract
+## Optional private relay
 
-Send an HTTP POST with `Content-Type: application/json` and `Authorization: Bearer <pairing-token>`. The only input field is a nonblank command up to 240 UTF-16 code units, without control characters. The request body is limited to 2,048 bytes.
+This repository includes a Netlify function for private testing. No hosted relay is provided. Pairing routes eligible planning requests through the configured server, which receives the command and uses its own Groq key.
+
+1. Deploy `netlify/functions/orbit-plan.mjs` privately with Node.js 22 or later. Keep secrets in the production Functions environment. Exclude deploy previews, browser bundles, repository files and Android resources.
+2. Generate 32 random bytes and encode them as 64 hexadecimal characters. Store this case-sensitive value in `ORBIT_PAIRING_TOKEN`. Share it with the test device over a trusted channel and rotate it if a device is lost.
+3. Set `ORBIT_GROQ_KEY` to a separate Groq key. Leave `ORBIT_GROQ_MODEL` unset or set it to `openai/gpt-oss-20b`. Other values disable the function.
+4. In the Orbit drawer, open **Sunucu bağlantısı**. Enter the HTTPS site origin without a path and the pairing token. Orbit appends `/.netlify/functions/orbit-plan` automatically.
+
+## Relay wire contract
+
+Send an HTTP POST with `Content-Type: application/json` and `Authorization: Bearer <pairing-token>`. The only input is a nonblank command up to 240 UTF-16 code units. The service accepts letters, spaces and limited punctuation. It rejects common sensitive terms and limits the request body to 2,048 bytes.
 
 ```json
-{"command":"Wi-Fi açık mı, sonra ses ayarlarını göster"}
+{"command":"Kablosuz bağlantının durumunu söyle ve ses ayarlarına git"}
 ```
 
 A valid response has exactly one field. An example follows.
@@ -33,14 +38,14 @@ A valid response has exactly one field. An example follows.
 | `WIFI_STATUS`, `STORAGE_FREE` | Read the Wi-Fi state or available internal storage |
 | `CHROME`, `NEW_TAB` | Open Chrome or create a new Chrome tab |
 
-Accept at most three steps in order. An HTTP 200 result with `{"steps":[]}` means unsupported. Stop on an empty plan, any other HTTP status, malformed output, unexpected action, approval denial or unverified result. Never execute a partial plan from invalid input. The allowlist bounds model output but cannot guarantee that it matches the speaker's intent.
+Accept up to three distinct steps in order. An HTTP 200 result with `{"steps":[]}` means unsupported. Stop on an empty plan, any other HTTP status, malformed output, unexpected action, approval denial or unverified result. Never execute a partial plan from invalid input. The allowlist bounds model output but cannot guarantee that it matches the speaker's intent.
 
 The handler responds with 400, 405, 413 or 415 for invalid requests, 401 for failed pairing, 503 for missing or disallowed configuration, 429 for quota limits, and 502 or 504 for upstream failures. An infrastructure error may have a different response body. The upstream timeout is ten seconds. Redirects, tool calls, extra fields in a plan, truncated completions and responses over 32 KiB fail closed. No automatic retry occurs.
 
 ## Verification and release limits
 
-On 12 December 2026, an Android 16 phone running dev.79 sent synthetic commands through Orbit's Android HTTPS client to a temporary USB-forwarded instance of the server function. The upstream model response was simulated. The phone accepted the two-step Wi-Fi and storage plan, rejected an invalid pairing token (401), and rejected a plan containing an unknown action (502). No plan was applied to the device. The test certificate was scoped to the test client. A separate live provider attempt hit the free usage limit, so live inference and hosted deployment remain unverified.
+On 12 December 2026, a physical Android 16 NX799J running dev.80 received `WIFI_STATUS` and `STORAGE_FREE` in order from a single direct Groq request in 784 ms. This timing covers planning only. The test used a synthetic paraphrase and did not execute the proposed steps.
 
-Run `node --test scripts/orbit-plan.test.mjs` from the repository root. Tests replace the network and credentials with local fixtures. They check pairing, model selection, request limits, provider failures, strict output validation and unsupported requests.
+Run `node --test scripts/orbit-plan.test.mjs` from the repository root. The relay tests use simulated Groq responses and local fixtures for pairing, model selection, request limits, provider failures, output validation and unsupported requests. Hosted deployment has not been verified.
 
-The [Netlify function configuration](https://docs.netlify.com/build/functions/api/#ratelimit) requests a limit of 12 calls per IP per minute. Verify enforcement on the selected deployment tier. Before a public release, replace the trial provider with one approved for the intended data, replace the shared token with revocable per-user authentication, and enforce per-account quotas and a global spending cap. Audit hosting logs and retention before accepting real user data.
+The [Netlify function configuration](https://docs.netlify.com/build/functions/api/#ratelimit) requests a limit of 12 calls per IP per minute. Verify enforcement on the selected deployment tier. Before a public release, replace the shared token with revocable per-user authentication, and enforce per-account quotas and a global spending cap. Audit hosting logs and retention before accepting real user data.
