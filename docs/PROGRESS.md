@@ -1,5 +1,7 @@
 # Orbit V3 progress
 
+The [subsequent 34-command study](PHONE_TASKS_2026-12-13.md) on dev.81 verified 23 outcomes and observed one more destination on a retry.
+
 ## Dev.81 — 13 December 2026
 
 Replaced the five built-in text guides with local actions. Previously, the guide branch could return success with zero verified steps before any Groq request. Changing the model could not affect those requests. Remote planning cannot invoke these actions. The ringtone action uses Android's `MODIFY_AUDIO_SETTINGS` permission and asks for confirmation before changing a level.

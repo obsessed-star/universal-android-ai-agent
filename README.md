@@ -11,6 +11,8 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 ## How Orbit handles a task
 
+The [13 December phone study](docs/PHONE_TASKS_2026-12-13.md) tested all 34 Turkish requests on dev.81. Orbit verified 23 outcomes. The [results by command](docs/phone-tasks-2026-12-13.csv) distinguish verified tasks, pending user actions and failures to verify.
+
 In `0.2.15-dev.81`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
 | Type this in Orbit | Expected result |
