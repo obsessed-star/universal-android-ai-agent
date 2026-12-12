@@ -39,6 +39,8 @@ The handler responds with 400, 405, 413 or 415 for invalid requests, 401 for fai
 
 ## Verification and release limits
 
+On 12 December 2026, an Android 16 phone running dev.79 sent synthetic commands through Orbit's Android HTTPS client to a temporary USB-forwarded instance of the server function. The upstream model response was simulated. The phone accepted the two-step Wi-Fi and storage plan, rejected an invalid pairing token (401), and rejected a plan containing an unknown action (502). No plan was applied to the device. The test certificate was scoped to the test client. A separate live provider attempt hit the free usage limit, so live inference and hosted deployment remain unverified.
+
 Run `node --test scripts/orbit-plan.test.mjs` from the repository root. Tests replace the network and credentials with local fixtures. They check pairing, model selection, request limits, provider failures, strict output validation and unsupported requests.
 
 The [Netlify function configuration](https://docs.netlify.com/build/functions/api/#ratelimit) requests a limit of 12 calls per IP per minute. Verify enforcement on the selected deployment tier. Before a public release, replace the trial provider with one approved for the intended data, replace the shared token with revocable per-user authentication, and enforce per-account quotas and a global spending cap. Audit hosting logs and retention before accepting real user data.
