@@ -110,7 +110,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                     Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
                     Text("Telefonundaki işleri birlikte halledelim.",fontSize=14.sp,color=Color(0xFF939393))
                     Spacer(Modifier.height(8.dp))
-                    listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
+                    listOf("Chrome'u aç", "Ekran ayarlarını aç", "Wi-Fi ayarlarını aç").forEach { title ->
                         Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title, false, null) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=13.sp,color=Color(0xFFC5C5C5));Text("↗",color=Color(0xFF929292))
@@ -167,7 +167,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
                             .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
                                 if(running) onStop() else {
                                     val submittedCommand=command
-                                    val submittedCloud=cloud && LocalTaskPlanner.section(submittedCommand)==null
+                                    val submittedCloud=cloud && !LocalTaskPlanner.supports(submittedCommand)
                                     submit {
                                         if (submittedCloud) pendingScopedCommand = submittedCommand
                                         else onStart(submittedCommand, false, null)
@@ -197,7 +197,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String,Boolean,String?)->Un
         dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
     )
     pendingScopedCommand?.let { task ->
-        CloudTaskApproval(settings.providerLabel, dismiss = { pendingScopedCommand = null }) { pkg ->
+        CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScopedCommand = null }) { pkg ->
             pendingScopedCommand = null
             onStart(task, true, pkg)
         }

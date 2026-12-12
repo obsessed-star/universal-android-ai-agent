@@ -3,8 +3,10 @@ package com.universal.agent.core
 import java.util.Locale
 import org.json.JSONObject
 
-/** Only explicit settings navigation belongs to the offline demonstration. */
+/** Local actions require a whole-command match. Saved workflows still contain only Settings steps. */
 object LocalTaskPlanner {
+    fun supports(command: String): Boolean = section(command) != null || ChromeTask.parse(command) != null
+
     fun section(command: String): String? {
         val text = command.lowercase(Locale.forLanguageTag("tr")).trim().trimEnd('.', '!').replace("wi-fi", "wifi")
         val match = Regex("^(?:telefonun |telefon |sistem )?(?:(bluetooth|wifi|wi fi|ekran|görüntü|depolama|uygulama) )?ayar(?:lar|ları|larını|lara|larına|larımı|larını)? (?:aç|göster|bul|gir)$").matchEntire(text) ?: return null

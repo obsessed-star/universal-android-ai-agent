@@ -105,13 +105,14 @@ object AgentController {
         if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
         require(command.isNotBlank() && command.length <= 3000)
         val localSections = workflow?.sections?.toList() ?: if (targetPackage == null) listOfNotNull(LocalTaskPlanner.section(command)) else emptyList()
+        val chrome = if (workflow == null && (targetPackage == null || targetPackage == ChromeTask.PACKAGE)) ChromeTask.parse(command) else null
         val localRewardRun = allowLocalRewards && !targetPackage.isNullOrBlank() && TaskMemory.requiresRewardReceipt(command)
-        if (!cloud && localSections.isEmpty() && !localRewardRun) {
+        if (!cloud && localSections.isEmpty() && chrome == null && !localRewardRun) {
             AgentState.log("Bu görev yerel denemede desteklenmiyor. Genel görevler için Groq ajanını seç.")
             return
         }
         val settings = SecureSettings(context)
-        val usesCloud = cloud && localSections.isEmpty() && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
+        val usesCloud = cloud && chrome == null && localSections.isEmpty() && (!localRewardRun || settings.cloudConsent && settings.billingConfirmed)
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
@@ -140,8 +141,17 @@ object AgentController {
                     AgentState.log("Görev başlatıldı • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
                         service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
-                        rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
+                        rewardGoal = command, sessionId = sessionId, targetPackage = if (chrome != null) ChromeTask.PACKAGE else targetPackage
                     )
+                    if (chrome != null) {
+                        ChromeTask.run(chrome, executor, service)
+                        run.verifiedSteps++
+                        run.event("chrome", SystemClock.elapsedRealtime(), chrome.name)
+                        outcome = TaskResult.SUCCESS
+                        val label = if (chrome == ChromeTask.Action.NEW_TAB) "Chrome'da yeni sekme açık" else "Google Chrome açık"
+                        AgentState.log("Doğrulandı: $label • API isteği: 0")
+                        return@withTimeout
+                    }
                     if (localSections.isNotEmpty()) {
                         for (section in localSections) {
                             local(section, executor, service, allowReuse = workflow != null)

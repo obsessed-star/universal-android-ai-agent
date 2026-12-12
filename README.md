@@ -9,6 +9,12 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 3. Choose **Open display settings** or **Open Wi-Fi settings**. Orbit confirms which Settings page opened without requiring an API key.
 4. To record a reusable Settings workflow, open **Workflows**, choose **Start recording**, perform the supported steps, and save the sequence. The library supports replay, import, and export.
 
+## Use Chrome in Orbit
+
+Starting with `0.2.15-dev.78`, **Chrome'u aç** opens Google Chrome from Orbit. Type **Tarayıcıyı aç** to use the same browser or **Chrome'da yeni sekme aç** to open a new tab. These commands run locally without a model. Orbit checks the foreground package and verifies a new tab using Chrome's own interface. The menu action supports Turkish and English labels. Chrome must be installed and enabled.
+
+For more complex web requests in cloud mode, Orbit suggests Chrome in the app picker. Check the selected app and approve the task before sending anything to a provider. You can switch apps or cancel. Orbit leaves the Android default browser unchanged. Local mode does not yet handle general web searches, page zoom, or filling out forms from a single command.
+
 ## Collect free MLBB rewards
 
 **[Live test report · 12 December 2026](docs/MLBB_FREE_REWARDS_2026-12-12.md)** — The account owner confirmed that all available free rewards were collected that day. Orbit claimed the weekly task and three resource milestones. The upper lobby banner required a manual visit. All 31 Season 42 fragments were retained.

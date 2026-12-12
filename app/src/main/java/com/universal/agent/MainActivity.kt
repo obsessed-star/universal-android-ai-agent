@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
                         Button(onClick={
                             val ready = AgentAccessibilityService.instance != null
                             AgentState.connected.value = ready
-                            if(!ready) controlHelp=true else if(cloud && com.universal.agent.core.LocalTaskPlanner.section(command)==null) confirmCloud=true else AgentController.start(this@MainActivity, command, false)
+                            if(!ready) controlHelp=true else if(cloud && !com.universal.agent.core.LocalTaskPlanner.supports(command)) confirmCloud=true else AgentController.start(this@MainActivity, command, false)
                         }, enabled=!running && command.isNotBlank()) { Text("Görevi başlat") }
                         OutlinedButton(onClick={AgentController.stop(); LocalMcpServer.active?.stop()}, enabled=running || LocalMcpServer.active!=null) { Text("Durdur") }
                     }
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     if(command.isBlank()) Text("Başlatmak için bir görev yaz.",style=MaterialTheme.typography.bodySmall)
                     if(!connected) TextButton(onClick={controlHelp=true}) { Text("Telefon kontrolünü nasıl açarım?") }
                     if(controlHelp) AlertDialog(onDismissRequest={controlHelp=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmeti telefona bağlı değil. Android ayarlarında Orbit • Telefon kontrolü hizmetini aç. 'Bu hizmet hatalı çalışıyor' yazıyorsa kapatıp yeniden aç. Uygulamanın Pil / arka plan çalışma ayarını da kontrol et; bazı telefonlar uygulama kapatıldığında servisi durdurabilir. İzni sistem ekranında kendin onaylamalısın.")},confirmButton={TextButton(onClick={controlHelp=false;startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={controlHelp=false}){Text("Kapat")}})
-                    if (confirmCloud) com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, dismiss = { confirmCloud = false }) { pkg ->
+                    if (confirmCloud) com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, command, dismiss = { confirmCloud = false }) { pkg ->
                         confirmCloud = false
                         AgentController.start(this@MainActivity, command, true, targetPackage = pkg)
                     }
