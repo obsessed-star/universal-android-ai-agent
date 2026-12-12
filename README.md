@@ -11,7 +11,7 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 ## How Orbit handles a task
 
-In `0.2.15-dev.80`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
+In `0.2.15-dev.81`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
 | Type this in Orbit | Expected result |
 | --- | --- |
@@ -23,6 +23,20 @@ In `0.2.15-dev.80`, type a request and press **Start task**. Orbit picks how to 
 On 12 December 2026 all four commands above passed through the task controller on an Android 16 NX799J with zero model requests. A separate AOSP emulator run submitted 24 typed requests. Orbit completed 17 actions or sequences, displayed four help responses and stopped on three cases involving an unknown second step, an app permission prompt and missing Chrome. These checks cover a different set from the earlier 34-command study. The Clock permission supports Android's alarm list intent. Orbit does not create alarms or grant app permissions.
 
 For unfamiliar wording, Orbit can ask [Groq to suggest up to three steps](docs/CLOUD_PLANNER.md) using the saved API key or a paired private server. You approve sending the command text, then review the proposed steps before anything runs. This request excludes screenshots and screen text. Tasks that need an agent to work inside an app require approval for the target app and data sharing.
+
+### Requests that start a phone action
+
+Orbit handles the following single requests on the phone. These actions are unavailable to the remote planner. A request phrased as a question can open a screen. Changes to sound or font size require a separate confirmation.
+
+| Example | What Orbit can verify |
+|---|---|
+| **Yazı boyutu ayarlarını aç** | Opens the system font page and checks its title. |
+| **Yazıları nasıl büyütürüm?** | Offers one larger size on a recognized control and checks the resulting Android font scale. |
+| **Zil sesini yükselt** | Offers one increment, then checks the ringtone level. A muted phone or Do Not Disturb opens sound settings and preserves the mode. |
+| **WhatsApp'ta görüntülü arama nasıl yapılır?** | Opens standard WhatsApp and looks for its Calls tab. Setup, contact selection and the call itself stay with the user. |
+| **MHRS'den nasıl randevu alırım?** or **Tahlil sonuçlarıma nereden bakabilirim?** | Asks to open the [MHRS portal](https://mhrs.gov.tr/vatandas/) or [e-Nabız](https://enabiz.gov.tr/) in Chrome. Checks the address bar and stops for the user. |
+
+Orbit records an unfinished call, booking or records request as requiring user action. It does not sign in, read test results or submit a booking. See [device checks](docs/PROGRESS.md) for the tested paths.
 
 ## Use Chrome in Orbit
 

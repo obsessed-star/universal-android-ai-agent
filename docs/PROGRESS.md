@@ -1,5 +1,24 @@
 # Orbit V3 progress
 
+## Dev.81 — 13 December 2026
+
+Replaced the five built-in text guides with local actions. Previously, the guide branch could return success with zero verified steps before any Groq request. Changing the model could not affect those requests. Remote planning cannot invoke these actions. The ringtone action uses Android's `MODIFY_AUDIO_SETTINGS` permission and asks for confirmation before changing a level.
+
+### Physical phone checks
+
+Six typed requests on the Android 16 NX799J used zero model requests. The first run exercised all six, including rejecting the font change. A second run checked the revised muted-phone behavior, font navigation and a temporary confirmed font increase.
+
+| Request | Observed result |
+|---|---|
+| Open font settings | Reached the system font page and verified its title. |
+| Enlarge text | The test confirmed the change from Default to Large. Android reported a higher font scale. The test restored Default and verified the original 1.0 value. |
+| Raise ringtone volume | The phone was muted. Orbit opened Sound settings and held the level at zero. A non-muted increase was covered by a JVM test only. |
+| Start a WhatsApp video call | Standard WhatsApp opened at setup. Orbit stopped before accepting terms. The signed-in Calls tab and calling a contact remain unverified. |
+| Make an MHRS appointment | Chrome reached the official appointment address. No login or booking occurred. |
+| View lab results | Chrome reached the official e-Nabız address. No login or result retrieval occurred. |
+
+The last four requests required user action. An address-bar check confirms the destination only. These checks did not repeat the entire 34-request study. `LocalActionDeviceTest` requires explicit opt-in. Public link checks and the NX799J font change with restoration have separate test flags.
+
 ## Dev.80 — 12 December 2026
 
 Orbit now chooses between on-device execution, a text-only Groq proposal and an app-scoped agent. The task screen and daily reward confirmation no longer ask the user to choose a mode. Data sharing and action approvals still apply.

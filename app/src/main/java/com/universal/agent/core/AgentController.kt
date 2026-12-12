@@ -997,10 +997,15 @@ object AgentController {
                         run.event("chrome", SystemClock.elapsedRealtime(), step.request.action.name)
                     }
                 }
-                is LightStep.Guide -> {
-                    run.event("guide", SystemClock.elapsedRealtime(), "instructions")
-                    AgentState.log(step.text)
-                    return
+                is LightStep.Local -> {
+                    check(plan.size == 1)
+                    run.event("device", SystemClock.elapsedRealtime(), step.action.name)
+                    step.action.run(service, executor) {
+                        if (!service.unlocked() || accessSession.current.value != authorization ||
+                            AgentAccessibilityService.instance !== service) {
+                            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti.")
+                        }
+                    }
                 }
             }
             run.verifiedSteps++
@@ -1050,7 +1055,7 @@ object AgentController {
             if(service.agentInForeground()) awaitTaskScreen(service) else service.observe(forceVisual=true)
         },pause={delay(it)},clock={android.os.SystemClock.elapsedRealtime()})
     }
-    private suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService, allowReuse: Boolean) {
+    internal suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService, allowReuse: Boolean) {
         val packageHint = if (allowReuse) executor.settingsPackage(section) else null
         val observed = packageHint != null && service.unlocked() && service.foregroundPackage() == packageHint &&
             runCatching { LocalTaskPlanner.verify(section, packageHint, service.snapshot()) }.getOrDefault(false)

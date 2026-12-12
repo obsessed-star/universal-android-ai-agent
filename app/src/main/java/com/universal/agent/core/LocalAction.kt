@@ -1,0 +1,103 @@
+package com.universal.agent.core
+
+import android.content.Intent
+import androidx.core.net.toUri
+import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.tools.AndroidToolExecutor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.URI
+import java.util.Locale
+
+/** Single, user-initiated requests. Never compose them or accept them from a model. */
+internal enum class LocalAction {
+    RING_UP, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS;
+
+    companion object {
+        private val tr = Locale.forLanguageTag("tr")
+        private val calls = Regex("""whatsapp(?:'?(?:ta|tan)| üzerinden)? (?:nasıl görüntülü ararım|görüntülü (?:arama nasıl yapılır|arama yap|ara|arama ekranını aç|arama başlat))""")
+        private val appointment = Regex("""mhrs(?:'?(?:de|den)| üzerinden)? randevu(?:su nasıl alınır| almayı adım adım anlat| (?:nasıl )?al(?:ırım)?| (?:sayfasını|ekranını) aç)""")
+        private val results = Regex("""(?:e-?nabız(?:'?(?:da|dan))? )?tahlil (?:sonuçlarıma nereden bakabilirim|sonuçlarımı (?:nerede görebilirim|aç|göster))""")
+        private val ring = Regex("""(?:telefonun |telefonumun )?zil sesini (?:nasıl yükseltirim|(?:bir kademe )?(?:yükselt|artır|arttır|aç))""")
+        private val font = Regex("""(?:telefonun |telefondaki )?(?:yazıları|yazı(?: tipi)? boyutunu|yazı tipini|metin boyutunu) (?:nasıl büyütürüm|(?:bir kademe )?(?:büyüt|artır|arttır))""")
+        private val fontPage = Regex("""(?:yazı(?: tipi)? boyutu|yazı tipi|metin boyutu) ayarlarını (?:aç|göster)""")
+
+        fun parse(text: String): LocalAction? {
+            val goal = text.lowercase(tr).replace('’', '\'').trimEnd('?', '.', '!').removePrefix("lütfen ")
+            return when {
+                ring.matches(goal) -> RING_UP
+                fontPage.matches(goal) -> FONT_OPEN
+                font.matches(goal) -> FONT_UP
+                calls.matches(goal) -> WHATSAPP_VIDEO
+                appointment.matches(goal) || goal == "mhrs'den nasıl randevu alırım" -> MHRS
+                results.matches(goal) || goal == "tahlillerimi göster" -> LAB_RESULTS
+                else -> null
+            }
+        }
+    }
+
+    suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): String =
+        when (this) {
+            RING_UP -> try {
+                RingVolume.raise(service, ensureActive)
+            } catch (stop: TaskFailure) {
+                if (stop.result != TaskResult.HUMAN_INTERVENTION_REQUIRED) throw stop
+                ensureActive()
+                AgentController.local("sound", executor, service, allowReuse = false)
+                throw TaskFailure(stop.result, "Ses ayarları açıldı. ${stop.message}")
+            }
+            FONT_OPEN, FONT_UP -> FontSizeTask.run(service, executor, this == FONT_UP, ensureActive)
+            WHATSAPP_VIDEO -> WhatsAppCalls.open(service, executor, ensureActive)
+            MHRS, LAB_RESULTS -> openPortal(service, ensureActive)
+        }
+
+    private val portal: String get() = when (this) {
+        MHRS -> "https://mhrs.gov.tr/vatandas/"
+        LAB_RESULTS -> "https://enabiz.gov.tr/"
+        else -> error("Not a portal")
+    }
+
+    // Match the browser's own address bar, ignoring login fragments but never trusting page text.
+    internal fun atPortal(address: String): Boolean {
+        val expected = URI(portal)
+        val current = runCatching { URI(if ("://" in address) address else "https://$address") }.getOrNull() ?: return false
+        return current.scheme == "https" && current.rawUserInfo == null && current.port == -1 &&
+            current.host?.removePrefix("www.") == expected.host &&
+            (this != MHRS || current.path == "/vatandas" || current.path.startsWith("/vatandas/"))
+    }
+
+    private suspend fun openPortal(service: AgentAccessibilityService, ensureActive: () -> Unit): Nothing {
+        val label = if (this == MHRS) "MHRS" else "e-Nabız"
+        ensureActive()
+        check(service.agentInForeground()) { "Önce Orbit ekranına dön." }
+        if (!service.approval.confirm("Chrome’da $label açılsın mı?\n$portal\nGiriş ve kişisel işlemler sende kalır.")) {
+            throw ActionDeclined()
+        }
+        currentCoroutineContext().ensureActive()
+        ensureActive()
+        check(service.agentInForeground()) { "Onay sırasında ekran değişti." }
+        try {
+            service.startActivity(Intent(Intent.ACTION_VIEW, portal.toUri()).setPackage(ChromeTask.PACKAGE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: android.content.ActivityNotFoundException) {
+            error("Chrome yüklü veya etkin değil.")
+        }
+        val reached = withTimeoutOrNull(10000) {
+            while (true) {
+                delay(250)
+                ensureActive()
+                if (service.foregroundPackage() != ChromeTask.PACKAGE) continue
+                val field = service.rootInActiveWindow?.findAccessibilityNodeInfosByViewId("com.android.chrome:id/url_bar")
+                    ?.singleOrNull { it.packageName == ChromeTask.PACKAGE && it.isVisibleToUser && !it.isFocused && !it.isPassword }
+                if (field != null && atPortal(field.text?.toString().orEmpty())) break
+            }
+            true
+        }
+        check(reached == true) { "$label adresi Chrome’da doğrulanamadı." }
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, if (this == MHRS)
+            "MHRS randevu sayfası Chrome’da açıldı. Giriş ve randevu seçimi bekleniyor. Randevu alınmadı."
+            else "e-Nabız Chrome’da açıldı. Kişisel erişim sende. Tahlil sonuçların okunmadı.")
+    }
+}

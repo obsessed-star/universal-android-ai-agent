@@ -18,12 +18,38 @@ class LightPlanTest {
             .forEach {assertNull(it,LightPlan.parse(it))}
     }
 
-    @Test fun helpIsNotTheSameAsTakingAction() {
-        assertTrue(LightPlan.parse("Telefonun zil sesini nasıl yükseltirim?")?.single() is LightStep.Guide)
-        assertTrue(LightPlan.parse("MHRS’de randevu almayı adım adım anlat")?.single() is LightStep.Guide)
-        assertNull(LightPlan.parse("Bugün randevu al"))
-        assertNull(LightPlan.parse("Zil sesini yükselt"))
-        assertNull(LightPlan.parse("Yazıları büyüt"))
+    @Test fun formerGuidesAreSingleLocalActions() {
+        mapOf(
+            "Telefonun zil sesini nasıl yükseltirim?" to LocalAction.RING_UP,
+            "Zil sesini yükselt" to LocalAction.RING_UP,
+            "MHRS’de randevu almayı adım adım anlat" to LocalAction.MHRS,
+            "MHRS'den nasıl randevu alırım?" to LocalAction.MHRS,
+            "MHRS randevusu nasıl alınır?" to LocalAction.MHRS,
+            "Tahlil sonuçlarıma nereden bakabilirim?" to LocalAction.LAB_RESULTS,
+            "Tahlil sonuçlarımı nerede görebilirim?" to LocalAction.LAB_RESULTS,
+            "WhatsApp'ta görüntülü arama nasıl yapılır?" to LocalAction.WHATSAPP_VIDEO,
+            "WhatsApp üzerinden nasıl görüntülü ararım?" to LocalAction.WHATSAPP_VIDEO,
+            "Yazıları nasıl büyütürüm?" to LocalAction.FONT_UP,
+            "Yazı boyutunu nasıl büyütürüm?" to LocalAction.FONT_UP,
+            "Yazıları büyüt" to LocalAction.FONT_UP,
+            "Yazı boyutu ayarlarını aç" to LocalAction.FONT_OPEN
+        ).forEach { (goal, expected) ->
+            assertEquals(goal, listOf(LightStep.Local(expected)), LightPlan.parse(goal))
+            assertNull(goal, LightPlan.suggestion(expected.name))
+            assertNull(goal, LightPlan.parse("Kamerayı aç sonra $goal"))
+        }
+        listOf("Bugün randevu al", "Zil sesini açma", "Klavye harflerini büyüt", "Yazıları büyütme",
+            "Tahlil sonuçlarımı gönder", "WhatsApp'ta en son arayanı ara").forEach { assertNull(it, LightPlan.parse(it)) }
+    }
+
+    @Test fun portalCheckRequiresTheCorrectBrowserDestination() {
+        assertTrue(LocalAction.MHRS.atPortal("mhrs.gov.tr/vatandas/#/"))
+        assertTrue(LocalAction.LAB_RESULTS.atPortal("https://enabiz.gov.tr/"))
+        listOf("mhrs.gov.tr/", "mhrs.gov.tr.attacker.org/vatandas/", "https://user@mhrs.gov.tr/vatandas/",
+            "http://mhrs.gov.tr/vatandas/", "mhrs.gov.tr/vatandas-fake").forEach {
+            assertFalse(it, LocalAction.MHRS.atPortal(it))
+        }
+        assertFalse(LocalAction.LAB_RESULTS.atPortal("enabiz.gov.tr.example.com"))
     }
 
     @Test fun noFreeFormInstructionsFromNetwork() {

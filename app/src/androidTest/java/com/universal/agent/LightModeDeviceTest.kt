@@ -52,9 +52,7 @@ class LightModeDeviceTest {
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
             11 to "İnternet ayarlarını göster", 12 to "Wi-Fi açık mı?", 13 to "Telefonumda ne kadar boş yer var?",
             15 to "Ana ekrana dön", 16 to "Alarm listesini aç", 17 to "Kamerayı aç",
-            18 to "Fotoğraflarımı aç", 19 to "Kişilerimi aç", 20 to "Ses ayarlarını aç",
-            30 to "WhatsApp'ta görüntülü arama nasıl yapılır?", 31 to "MHRS'de randevu almayı adım adım anlat",
-            32 to "Tahlil sonuçlarıma nereden bakabilirim?", 33 to "Telefonun zil sesini nasıl yükseltirim?"
+            18 to "Fotoğraflarımı aç", 19 to "Kişilerimi aç", 20 to "Ses ayarlarını aç"
         )
         if (ctx.packageManager.getLaunchIntentForPackage("com.android.chrome") == null) cases[21] = "Chrome'u aç"
         val failed = mutableListOf<Int>()
@@ -103,7 +101,6 @@ class LightModeDeviceTest {
                     35 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
-                    in 30..33 -> if (count != 0 || result != "SUCCESS" || pkg != ctx.packageName) failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
                     16 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
                     17,18,19 -> if (pkg.contains("permissioncontroller") && result == "SUCCESS") failed.add(id)

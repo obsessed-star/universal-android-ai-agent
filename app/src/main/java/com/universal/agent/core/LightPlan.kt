@@ -1,17 +1,14 @@
 package com.universal.agent.core
 
-import java.util.Locale
-
 /** A plan contains only the capabilities Orbit knows how to authorize and verify. */
 internal sealed interface LightStep {
     data class Settings(val section: String) : LightStep
     data class Phone(val action: PhoneTask.Action) : LightStep
     data class Chrome(val request: ChromeTask.Request) : LightStep
-    data class Guide(val text: String) : LightStep
+    data class Local(val action: LocalAction) : LightStep
 }
 
 internal object LightPlan {
-    private val tr = Locale.forLanguageTag("tr")
     private val separator = Regex("""(?:,?\s+(?:ve sonra|sonra|ardından|daha sonra)\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
     private val words = Regex("""\s+""")
     private val cloudIds = mapOf(
@@ -42,7 +39,7 @@ internal object LightPlan {
             ChromeTask.Action.NEW_TAB -> "Chrome'da yeni sekme aç"
             else -> error("Sunucu bu tarayıcı işlemini başlatamaz")
         }
-        is LightStep.Guide -> error("Sunucudan metin kabul edilmez")
+        is LightStep.Local -> error("Bu işlem yalnızca cihazdan başlatılabilir")
     }
 
     fun parse(command: String): List<LightStep>? {
@@ -55,7 +52,7 @@ internal object LightPlan {
         if (parts.size !in 2..3) return null
         return parts.map { part ->
             val step = single(part) ?: return null
-            if (step is LightStep.Guide || (step is LightStep.Chrome && step.request.value.isNotEmpty())) return null
+            if (step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())) return null
             step
         }
     }
@@ -64,20 +61,6 @@ internal object LightPlan {
         LocalTaskPlanner.section(text)?.let { return LightStep.Settings(it) }
         PhoneTask.parse(text)?.let { return LightStep.Phone(it) }
         ChromeTask.request(text)?.let { return LightStep.Chrome(it) }
-        val folded = text.lowercase(tr).trimEnd('?', '.', '!').replace('’', '\'')
-        val guide = when (folded) {
-            "whatsapp'ta görüntülü arama nasıl yapılır", "whatsapp üzerinden nasıl görüntülü ararım" ->
-                "WhatsApp’ta görüşmek istediğin kişinin sohbetini aç. Üstteki kamera simgesine dokun. İzin sorulursa kamera ve mikrofon seçeneklerini kontrol et."
-            "mhrs'de randevu almayı adım adım anlat", "mhrs'den nasıl randevu alırım", "mhrs randevusu nasıl alınır" ->
-                "MHRS uygulamasında kendin giriş yap. Hastane randevusunu seç, il ve klinik belirle. Uygun gün ve saati seçip hastaneyi ve tarihi kontrol et. Son onayı sen ver."
-            "tahlil sonuçlarıma nereden bakabilirim", "tahlil sonuçlarımı nerede görebilirim" ->
-                "e-Nabız’a kendin giriş yap. Tahlillerim bölümünü açıp tarih aralığını seç. Giriş bilgilerini veya sonuçlarını buraya yazma."
-            "telefonun zil sesini nasıl yükseltirim", "zil sesini nasıl yükseltirim" ->
-                "Ses ayarlarını aç. Zil sesi düzeyi çubuğunu sağa kaydır. Ses gelmezse sessiz modu ve Rahatsız Etmeyin ayarını kontrol et."
-            "yazıları nasıl büyütürüm", "yazı boyutunu nasıl büyütürüm" ->
-                "Ekran ayarlarında Yazı boyutu seçeneğini bul. Bir kademe büyütüp örneği kontrol et. Aynı çubuktan eski boyuta dönebilirsin."
-            else -> return null
-        }
-        return LightStep.Guide(guide)
+        return LocalAction.parse(text)?.let { LightStep.Local(it) }
     }
 }
