@@ -13,7 +13,8 @@ import java.util.Locale
 
 /** Single, user-initiated requests. Never compose them or accept them from a model. */
 internal enum class LocalAction {
-    RING_UP, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS;
+    RING_UP, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS,
+    BRIGHTNESS_UP, SCREENSHOT, PAGE_ZOOM, KEYBOARD_UP, RECENT_PHOTO, BATTERY_MENU, NOTIFICATIONS_MENU;
 
     companion object {
         private val tr = Locale.forLanguageTag("tr")
@@ -24,9 +25,23 @@ internal enum class LocalAction {
         private val font = Regex("""(?:telefonun |telefondaki )?(?:yazıları|yazı(?: tipi)? boyutunu|yazı tipini|metin boyutunu) (?:nasıl büyütürüm|(?:bir kademe )?(?:büyüt|artır|arttır))""")
         private val fontPage = Regex("""(?:yazı(?: tipi)? boyutu|yazı tipi|metin boyutu) ayarlarını (?:aç|göster)""")
 
+        private val increase = "(?:artır|arttır|yükselt|büyüt)"
+        private val brightness = Regex("""(?:ekran )?parlaklığ[ıi](?:nı)? (?:biraz )?$increase""")
+        private val screenshot = Regex("""(?:ekran görüntüsü(?:nü)?|ekran resmi(?:ni)?|screenshot) (?:al|çek|kaydet)""")
+        private val zoom = Regex("""(?:chrome'?da|tarayıcıda) (?:bu )?(?:sayfadaki (?:yazıyı|yazıları|metni)|sayfayı|yazıları) (?:büyüt|yakınlaştır)""")
+        private val keyboard = Regex("""(?:klavye(?:deki)? (?:harflerini|harfleri|yazılarını|yazıları|yazı boyutunu)|klavyenin yazı boyutunu) $increase""")
+        private val recentPhoto = Regex("""(?:son çektiğim|en son çektiğim|çektiğim son) fotoğrafı (?:paylaşmadan )?(?:göster|aç)""")
+
         fun parse(text: String): LocalAction? {
             val goal = text.lowercase(tr).replace('’', '\'').trimEnd('?', '.', '!').removePrefix("lütfen ")
             return when {
+                goal in setOf("pil ayarlarını aç","batarya ayarlarını aç","pil ayarlarını bul") -> BATTERY_MENU
+                goal in setOf("bildirim ayarlarını aç","bildirimleri nereden ayarlarım","bildirim ayarlarını bul") -> NOTIFICATIONS_MENU
+                brightness.matches(goal) -> BRIGHTNESS_UP
+                screenshot.matches(goal) -> SCREENSHOT
+                zoom.matches(goal) -> PAGE_ZOOM
+                keyboard.matches(goal) -> KEYBOARD_UP
+                recentPhoto.matches(goal) -> RECENT_PHOTO
                 ring.matches(goal) -> RING_UP
                 fontPage.matches(goal) -> FONT_OPEN
                 font.matches(goal) -> FONT_UP
@@ -40,6 +55,13 @@ internal enum class LocalAction {
 
     suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): String =
         when (this) {
+            BATTERY_MENU -> throw MenuUnavailable("battery", "Pil menüsü araştırılacak.")
+            NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Bildirim menüsü araştırılacak.")
+            BRIGHTNESS_UP -> BrightnessTask.raise(service, executor, ensureActive)
+            SCREENSHOT -> LocalScreenshot.capture(service, ensureActive)
+            PAGE_ZOOM -> ChromeZoom.enlarge(service, executor, ensureActive)
+            KEYBOARD_UP -> KeyboardSizeTask.raise(service, executor, ensureActive)
+            RECENT_PHOTO -> CameraReview.open(service, executor, ensureActive)
             RING_UP -> try {
                 RingVolume.raise(service, ensureActive)
             } catch (stop: TaskFailure) {

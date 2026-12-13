@@ -13,7 +13,9 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 The [13 December phone study](docs/PHONE_TASKS_2026-12-13.md) tested all 34 Turkish requests on dev.81. Orbit verified 23 outcomes. The [results by command](docs/phone-tasks-2026-12-13.csv) distinguish verified tasks, pending user actions and failures to verify.
 
-In `0.2.15-dev.81`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
+The [dev.82 follow-up](docs/DEVICE_MENU_RESEARCH.md) covers device-specific Settings menus, Chrome, brightness, screenshots and Gboard. It keeps the original study results separate.
+
+In `0.2.15-dev.82`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
 | Type this in Orbit | Expected result |
 | --- | --- |
@@ -26,6 +28,12 @@ On 12 December 2026 all four commands above passed through the task controller o
 
 For unfamiliar wording, Orbit can ask [Groq to suggest up to three steps](docs/CLOUD_PLANNER.md) using the saved API key or a paired private server. You approve sending the command text, then review the proposed steps before anything runs. This request excludes screenshots and screen text. Tasks that need an agent to work inside an app require approval for the target app and data sharing.
 
+### Finding a setting on a different phone
+
+Try **Pil ayarlarını aç** or **Bildirim ayarlarını aç**. Orbit reads the manufacturer, model, Android release and language on the device. With approval, it sends those fields and a fixed setting name to [Groq Browser Search](https://console.groq.com/docs/tool-use/built-in-tools/browser-search). This lookup excludes screen content and your original wording. It requires a direct Groq key and uses quota.
+
+Review the proposed menu titles before Orbit opens Settings. Orbit matches each title against the live system interface and checks the final page. It can reuse a verified path in the same session after confirmation. For other supported settings, Orbit tries the built-in route first. If that route is missing, a single request can use the same lookup before any change. See [supported menus and limits](docs/DEVICE_MENU_RESEARCH.md).
+
 ### Requests that start a phone action
 
 Orbit handles the following single requests on the phone. These actions are unavailable to the remote planner. A request phrased as a question can open a screen. Changes to sound or font size require a separate confirmation.
@@ -34,6 +42,10 @@ Orbit handles the following single requests on the phone. These actions are unav
 |---|---|
 | **Yazı boyutu ayarlarını aç** | Opens the system font page and checks its title. |
 | **Yazıları nasıl büyütürüm?** | Offers one larger size on a recognized control and checks the resulting Android font scale. |
+| **Ekran parlaklığını artır** | Asks before increasing manual brightness and reads the resulting value. Leaves adaptive brightness enabled. |
+| **Klavye harflerini büyüt** | Checks the active keyboard. On a supported Gboard screen, offers one increase and checks the displayed size. |
+| **Ekran görüntüsü al** | Asks before saving a local PNG and checks that the target screen stayed stable. |
+| **Son çektiğim fotoğrafı paylaşmadan göster** | Asks before opening the system camera and checking its preview control. The user confirms the photo. |
 | **Zil sesini yükselt** | Offers one increment, then checks the ringtone level. A muted phone or Do Not Disturb opens sound settings and preserves the mode. |
 | **WhatsApp'ta görüntülü arama nasıl yapılır?** | Opens standard WhatsApp and looks for its Calls tab. Setup, contact selection and the call itself stay with the user. |
 | **MHRS'den nasıl randevu alırım?** or **Tahlil sonuçlarıma nereden bakabilirim?** | Asks to open the [MHRS portal](https://mhrs.gov.tr/vatandas/) or [e-Nabız](https://enabiz.gov.tr/) in Chrome. Checks the address bar and stops for the user. |
@@ -44,7 +56,7 @@ Orbit records an unfinished call, booking or records request as requiring user a
 
 Starting with `0.2.15-dev.78`, **Chrome'u aç** opens Google Chrome from Orbit. Type **Tarayıcıyı aç** to use the same browser or **Chrome'da yeni sekme aç** to open a new tab. These commands run locally without a model. Orbit checks the foreground package and verifies a new tab using Chrome's own interface. The menu action supports Turkish and English labels. Chrome must be installed and enabled.
 
-Orbit also handles explicit Chrome searches, HTTPS links, Find in page, scrolling and Back locally. Search, URL navigation, text entry and Back require confirmation. Searches use Chrome's search provider and need network access. Success depends on readable Chrome controls and visible outcome evidence. Page zoom and form filling fall outside these built-in commands. For browser tasks that need an agent, Orbit suggests Chrome in the app picker. Orbit leaves the Android default browser unchanged.
+Orbit also handles explicit Chrome searches, HTTPS links, Find in page, scrolling and Back locally. Search, URL navigation, text entry and Back require confirmation. Searches use Chrome's search provider and need network access. Success depends on readable Chrome controls and visible outcome evidence. **Chrome'da bu sayfadaki yazıyı büyüt** asks before zooming the current page and checks that multiple pieces of text grew. This gesture leaves browser preferences unchanged. Form filling remains outside these commands. For browser tasks that need an agent, Orbit suggests Chrome in the app picker. Orbit leaves the Android default browser unchanged.
 
 ## Collect free MLBB rewards
 

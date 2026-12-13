@@ -31,6 +31,11 @@ class LightPlanTest {
             "WhatsApp üzerinden nasıl görüntülü ararım?" to LocalAction.WHATSAPP_VIDEO,
             "Yazıları nasıl büyütürüm?" to LocalAction.FONT_UP,
             "Yazı boyutunu nasıl büyütürüm?" to LocalAction.FONT_UP,
+            "Ekran parlaklığını artır" to LocalAction.BRIGHTNESS_UP,
+            "Ekran görüntüsü al" to LocalAction.SCREENSHOT,
+            "Chrome'da bu sayfadaki yazıyı büyüt" to LocalAction.PAGE_ZOOM,
+            "Klavye harflerini büyüt" to LocalAction.KEYBOARD_UP,
+            "Son çektiğim fotoğrafı paylaşmadan göster" to LocalAction.RECENT_PHOTO,
             "Yazıları büyüt" to LocalAction.FONT_UP,
             "Yazı boyutu ayarlarını aç" to LocalAction.FONT_OPEN
         ).forEach { (goal, expected) ->
@@ -38,7 +43,7 @@ class LightPlanTest {
             assertNull(goal, LightPlan.suggestion(expected.name))
             assertNull(goal, LightPlan.parse("Kamerayı aç sonra $goal"))
         }
-        listOf("Bugün randevu al", "Zil sesini açma", "Klavye harflerini büyüt", "Yazıları büyütme",
+        listOf("Bugün randevu al", "Zil sesini açma", "Klavye harflerini büyütme", "Yazıları büyütme", "Ekran görüntüsü alma", "Ekran görüntüsü al ve gönder", "Son çektiğim fotoğrafı paylaş", "Ekran parlaklığını artırma",
             "Tahlil sonuçlarımı gönder", "WhatsApp'ta en son arayanı ara").forEach { assertNull(it, LightPlan.parse(it)) }
     }
 

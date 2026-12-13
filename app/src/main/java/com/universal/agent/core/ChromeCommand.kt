@@ -20,7 +20,7 @@ internal object ChromeCommand {
     private val url = Regex("""(?:$browser )?(https://\S+) (?:aç|adresine git)""")
     private val controls = Regex("""[\p{Cc}\p{Cf}]""")
     private val compound = Regex("""\b(?:sonra|ardından|(?:aç|ara|git|bul|kaydır) ve)\b""")
-    private val queryKey = setOf("q","query","p","text")
+    private val mhrsHosts = setOf("www.mhrs.gov.tr", "mhrs.gov.tr")
 
     fun request(command: String): Request? {
         if (controls.containsMatchIn(command)) return null
@@ -83,19 +83,55 @@ internal object ChromeCommand {
         }
     }
 
-    /** Compare the Chrome toolbar value locally. Never persist or send its contents. */
+    // Match the provider's actual search endpoint. A q= parameter on a random page proves nothing.
+    private fun searchKey(uri: URI): String? {
+        val path = uri.rawPath.ifEmpty { "/" }
+        return when (uri.host.lowercase(Locale.ROOT).removePrefix("www.")) {
+            "google.com", "google.com.tr", "bing.com", "search.brave.com", "ecosia.org" -> "q".takeIf { path == "/search" }
+            "duckduckgo.com" -> "q".takeIf { path == "/" }
+            "yandex.com", "yandex.com.tr", "yandex.ru" -> "text".takeIf { path == "/search/" || path == "/search" }
+            "search.yahoo.com" -> "p".takeIf { path == "/search" }
+            else -> null
+        }
+    }
+
+    /** Compare the unfocused Chrome toolbar locally. Never persist or send its contents. */
     fun destinationMatches(request: Request, displayed: String): Boolean {
         val uri = publicHttps(if (displayed.contains("://")) displayed else "https://$displayed") ?: return false
         if (request.action == Action.SEARCH) {
-            return uri.rawQuery.orEmpty().split('&').any {
-                it.substringBefore('=') in queryKey && runCatching {
-                    URLDecoder.decode(it.substringAfter('=',""),"UTF-8")
-                }.getOrNull() == request.value
-            }
+            val key = searchKey(uri) ?: return false
+            val value = uri.rawQuery.orEmpty().split('&').singleOrNull { it.substringBefore('=') == key } ?: return false
+            return runCatching { URLDecoder.decode(value.substringAfter('=',""),"UTF-8") }.getOrNull() == request.value
         }
         if (request.action != Action.URL) return false
         val expected = publicHttps(request.value) ?: return false
+        if (request.value == "https://www.mhrs.gov.tr/") {
+            return uri.host.lowercase(Locale.ROOT) in mhrsHosts && uri.rawQuery == null &&
+                uri.rawPath in setOf("", "/", "/index.html")
+        }
         return uri.host.equals(expected.host,true) && uri.rawPath.ifEmpty { "/" } == expected.rawPath.ifEmpty { "/" } &&
             uri.rawQuery == expected.rawQuery
+    }
+
+    private val blocked = Regex("""(?i)^(?:net::|ERR_|DNS_PROBE_|Bu siteye ulaşılamıyor|Bu sayfa çalışmıyor|Bağlantınız gizli değil|Gizlilik hatası|İnternet yok|This site can.t be reached|Your connection is not private|No internet|Privacy error|I.m not a robot|Ben robot değilim)""")
+
+    /** An echoed search term is common in the omnibox. Require independent result-page evidence. */
+    fun pageMatches(request: Request, bar: String, nodes: List<JSONObject>): Boolean {
+        val content = nodes.filter { it.optString("viewId").isEmpty() && !it.optBoolean("editable") &&
+            !it.optBoolean("password") && it.optString("source").isEmpty() }
+        val labels = content.flatMap { listOf(it.optString("text").trim(), it.optString("description").trim()) }
+            .filter { it.isNotEmpty() }.toSet()
+        if (labels.isEmpty() || labels.any(blocked::containsMatchIn)) return false
+        if (request.action == Action.URL) {
+            return destinationMatches(request, bar) && (request.value != "https://www.mhrs.gov.tr/" ||
+                labels.any { it.equals("Randevu Al", true) || it.contains("Merkezi Hekim Randevu Sistemi", true) ||
+                    it.equals("MerkeziHekimRandevuSistemi", true) })
+        }
+        if (request.action != Action.SEARCH) return false
+        val titleMatches = listOf("Google'da Ara", "Google Arama", "Google Search", "Bing", "Bing Search")
+            .any { "${request.value} - $it" in labels }
+        val results = labels.any { it in setOf("Search results", "Arama sonuçları", "Arama Sonuçları") } ||
+            (labels.any { it == "Tümü" || it == "All" } && labels.any { it == "Görseller" || it == "Images" })
+        return (destinationMatches(request, bar) || bar == request.value) && (titleMatches || results)
     }
 }

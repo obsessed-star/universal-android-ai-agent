@@ -100,13 +100,14 @@ internal object FontSizeTask {
     private fun handoff(reason: String): Nothing = throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, reason)
 
     suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, increase: Boolean,
-        ensureActive: () -> Unit): String {
+        ensureActive: () -> Unit, located: Boolean = false): String {
         ensureActive()
-        val opened = executor.execute("open_settings", JSONObject().put("section", "display"))
-        if (!opened.optBoolean("ok") || opened.optString("requestedSection") != "display") {
-            handoff("Ekran ayarları açılamadı veya hedef değişti.")
+        val pkg = if (located) executor.settingsPackage("general") ?: handoff("Ayarlar doğrulanamadı.") else {
+            val opened = executor.execute("open_settings", JSONObject().put("section", "display"))
+            if (!opened.optBoolean("ok")) throw MenuUnavailable("font","Ekran ayarları açılamadı.")
+            if (opened.optString("requestedSection") != "display") handoff("Ayar hedefi değişti.")
+            opened.getString("expectedPackage")
         }
-        val pkg = opened.getString("expectedPackage")
         fun current(): JSONObject? {
             ensureActive()
             if (!service.unlocked() || service.foregroundPackage() != pkg) return null
@@ -117,13 +118,16 @@ internal object FontSizeTask {
                 delay(200)
                 current()?.takeIf(test)?.let { return it }
             }
-            handoff("Yazı boyutu denetimi doğrulanamadı. Ayarlarda devam etmen gerekiyor.")
+            if (!located) throw MenuUnavailable("font","Yazı boyutu denetimi bulunamadı.")
+            handoff("Yazı boyutu denetimi doğrulanamadı.")
         }
-        val display = await { row(it, pkg) != null }
-        val id = row(display, pkg)
-        if (id == null || current()?.let { row(it, pkg) } != id ||
-            !executor.execute("tap", JSONObject().put("id", id)).optBoolean("ok")) {
-            handoff("Yazı boyutu satırı açılamadı.")
+        if (!located) {
+            val display = await { row(it, pkg) != null }
+            val id = row(display, pkg)
+            if (id == null || current()?.let { row(it, pkg) } != id ||
+                !executor.execute("tap", JSONObject().put("id", id)).optBoolean("ok")) {
+                handoff("Yazı boyutu satırı açılamadı.")
+            }
         }
         val page = await {
             val title = heading(it, pkg)

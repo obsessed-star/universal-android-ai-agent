@@ -35,7 +35,8 @@ class SecureSettings(context: Context) {
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
     val agentReady: Boolean get() = cloudConsent && billingConfirmed &&
         (prefs.contains("secret_$providerId") || prefs.contains("secret"))
-    val directGroqPlanner: Boolean get() = providerId == "groq" && agentReady && plannerSite.isBlank()
+    val directGroqAvailableForResearch: Boolean get() = providerId == "groq" && agentReady
+    val directGroqPlanner: Boolean get() = directGroqAvailableForResearch && plannerSite.isBlank()
     val plannerReady: Boolean get() = directGroqPlanner || plannerSite.isNotBlank()
 
     fun clearPlanner() {

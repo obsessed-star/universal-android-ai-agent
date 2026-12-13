@@ -36,6 +36,46 @@ class ChromeCommandTest {
         assertNull(ChromeCommand.matchCount("loading"))
     }
 
+    @Test fun mhrsHomepageNeedsTheOfficialHostAndPageEvidence() {
+        val request = ChromeTask.request("Chrome'da MHRS ana sayfasını aç")!!
+        val page = listOf(JSONObject().put("description","Randevu Al"))
+        listOf("mhrs.gov.tr", "https://www.mhrs.gov.tr/", "mhrs.gov.tr/index.html").forEach {
+            assertTrue(it, ChromeCommand.pageMatches(request, it, page))
+        }
+        listOf("mhrs.gov.tr.attacker.org", "https://x@mhrs.gov.tr/", "http://mhrs.gov.tr", "mhrs.gov.tr:8443",
+            "sso.mhrs.gov.tr", "mhrs.gov.tr/vatandas/", "mhrs.gov.tr/?q=1").forEach {
+            assertFalse(it, ChromeCommand.pageMatches(request, it, page))
+        }
+        assertFalse(ChromeCommand.pageMatches(request, "mhrs.gov.tr", listOf(JSONObject().put("text","loading"))))
+        assertFalse(ChromeCommand.pageMatches(request, "mhrs.gov.tr", page + JSONObject().put("text","ERR_NAME_NOT_RESOLVED")))
+        assertFalse(ChromeCommand.destinationMatches(Request(Action.URL,"https://www.example.org/"), "example.org"))
+    }
+
+    @Test fun nativeQueryAloneDoesNotProveAResultsPage() {
+        val request = Request(Action.SEARCH, "Samsun çalışma")
+        val results = listOf("Tümü", "Görseller").map { JSONObject().put("text", it) }
+        val address = "google.com/search?q=Samsun+%C3%A7al%C4%B1%C5%9Fma"
+        assertTrue(ChromeCommand.pageMatches(request, address, results))
+        assertTrue(ChromeCommand.pageMatches(request, request.value, results))
+        assertTrue(ChromeCommand.pageMatches(request, request.value,
+            listOf(JSONObject().put("text", "Samsun çalışma - Google Search"))))
+        assertFalse(ChromeCommand.pageMatches(request, request.value, listOf(JSONObject().put("text", request.value))))
+        assertFalse(ChromeCommand.pageMatches(request, request.value, results + JSONObject().put("text","Bu siteye ulaşılamıyor")))
+        assertFalse(ChromeCommand.pageMatches(request, address, results.map { it.put("source","ocr") }))
+        assertFalse(ChromeCommand.pageMatches(request, address, listOf(JSONObject().put("text","Arama sonuçları").put("editable", true))))
+    }
+
+    @Test fun aQueryOnAnUnrelatedOrAmbiguousUrlIsNotSearchEvidence() {
+        val request = Request(Action.SEARCH, "Samsun")
+        listOf("google.com.attacker.org/search?q=Samsun", "https://x@google.com/search?q=Samsun",
+            "google.com/signin?q=Samsun", "google.com/search?q=Ankara&q=Samsun",
+            "google.com/search?q=Samsun#unrelated", "http://google.com/search?q=Samsun").forEach {
+            assertFalse(it, ChromeCommand.destinationMatches(request, it))
+        }
+        assertTrue(ChromeCommand.destinationMatches(request, "duckduckgo.com/?q=Samsun"))
+        assertTrue(ChromeCommand.destinationMatches(request, "www.google.com.tr/search?hl=tr&q=Samsun"))
+    }
+
     @Test fun scrollingNeedsVisibleContentMovingInTheRequestedDirection() {
         fun row(top:Int,id:String="")=JSONObject().put("text","Section").put("viewId",id)
             .put("bounds",JSONArray(listOf(0,top,120,top+20)))

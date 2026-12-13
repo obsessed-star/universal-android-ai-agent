@@ -159,6 +159,11 @@ object AgentController {
                             run.event("route", SystemClock.elapsedRealtime(), "unsupported")
                             error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
                         }
+                        if (plan.singleOrNull() == LightStep.Local(LocalAction.SCREENSHOT) && service.agentInForeground()) {
+                            check((context as? android.app.Activity)?.moveTaskToBack(true) == true) {
+                                "Önceki ekran açılamadı. Görüntü kaydedilmedi."
+                            }
+                        }
                         runLightPlan(plan, service, executor, authorization, run, workflow != null)
                         outcome = TaskResult.SUCCESS
                         return@withTimeout
@@ -981,7 +986,13 @@ object AgentController {
                 throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti. Kalan adımlar durduruldu.")
             }
             if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Adım uygulanıyor")
-            val summary = when (step) {
+            fun validateSession() {
+                if (!service.unlocked() || accessSession.current.value != authorization ||
+                    AgentAccessibilityService.instance !== service) {
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti.")
+                }
+            }
+            val summary = try { when (step) {
                 is LightStep.Settings -> {
                     local(step.section, executor, service, allowReuse = workflow)
                     if (!workflow) WorkflowRecording.verified(step.section)
@@ -1000,12 +1011,24 @@ object AgentController {
                 is LightStep.Local -> {
                     check(plan.size == 1)
                     run.event("device", SystemClock.elapsedRealtime(), step.action.name)
-                    step.action.run(service, executor) {
-                        if (!service.unlocked() || accessSession.current.value != authorization ||
-                            AgentAccessibilityService.instance !== service) {
-                            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti.")
-                        }
-                    }
+                    step.action.run(service, executor, ::validateSession)
+                }
+            } } catch (missing: MenuUnavailable) {
+                // Research can recover missing menus, never a rejected or already attempted change.
+                if (workflow || plan.size != 1 || run.requests > 0) throw missing
+                val localAction = (step as? LightStep.Local)?.action
+                val target = if (localAction == LocalAction.BRIGHTNESS_UP) "brightness" else missing.target
+                if (!DeviceMenuPlan.supported(target)) throw missing
+                run.event("menuResearch", SystemClock.elapsedRealtime(), target)
+                DeviceMenuResearch(service, executor, authorization, run).locate(target)
+                validateSession()
+                when (localAction) {
+                    LocalAction.FONT_OPEN, LocalAction.FONT_UP -> FontSizeTask.run(service, executor,
+                        localAction == LocalAction.FONT_UP, ::validateSession, located = true)
+                    LocalAction.BRIGHTNESS_UP -> BrightnessTask.raise(service, executor, ::validateSession, located = true)
+                    LocalAction.KEYBOARD_UP, LocalAction.RING_UP -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        "Menü doğrulandı. Değer değişikliği yapılmadı.")
+                    else -> DeviceMenuPlan.title(target) + " ayarları açıldı"
                 }
             }
             run.verifiedSteps++
@@ -1061,7 +1084,7 @@ object AgentController {
             runCatching { LocalTaskPlanner.verify(section, packageHint, service.snapshot()) }.getOrDefault(false)
         if (!observed) {
             val result = executor.execute("open_settings", JSONObject().put("section", section))
-            check(result.optBoolean("ok")) { result.optString("error") }
+            if (!result.optBoolean("ok")) throw MenuUnavailable(section, result.optString("error"))
             val chosen = result.getString("requestedSection")
             verifyLocalSection(chosen, result.getString("expectedPackage"), service)
             if (chosen != section) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
@@ -1082,7 +1105,7 @@ object AgentController {
             }
             true
         }
-        check(verified == true) { "${LocalTaskPlanner.label(section)} ayarlar ekranı doğrulanamadı" }
+        if (verified != true) throw MenuUnavailable(section, "${LocalTaskPlanner.label(section)} ayarlar ekranı doğrulanamadı")
     }
     fun taskNotification(context: Context): Notification {
         val nm = context.getSystemService(NotificationManager::class.java)

@@ -3,10 +3,12 @@ package com.universal.agent.core
 import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
+import android.view.accessibility.AccessibilityNodeInfo
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.core.ChromeTask.Action
 import com.universal.agent.core.ChromeTask.PACKAGE
 import com.universal.agent.core.ChromeTask.Request
+import com.universal.agent.security.AgentActionPolicy
 import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -94,9 +96,34 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         return field.text?.toString()?.takeIf { it.isNotBlank() }
     }
 
+    // Chrome may place the toolbar after the page in the tree, beyond the snapshot node limit.
+    private fun addressBar(): AccessibilityNodeInfo? = service.rootInActiveWindow
+        ?.takeIf { it.packageName?.toString() == PACKAGE }
+        ?.findAccessibilityNodeInfosByViewId("$PACKAGE:id/url_bar")
+        ?.singleOrNull { it.packageName?.toString() == PACKAGE && it.viewIdResourceName == "$PACKAGE:id/url_bar" &&
+            it.isVisibleToUser && it.isEnabled && !it.isPassword }
+
+    private fun location(): String? = addressBar()?.takeUnless { it.isFocused }?.text?.toString()?.takeIf { it.isNotBlank() }
+
+    // Some versions prefill the native field instead of submitting ACTION_WEB_SEARCH.
+    private suspend fun submitPendingSearch(query: String) {
+        val enter = AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER
+        fun pending() = addressBar()?.takeIf {
+            it.isEditable && it.isFocused && it.text?.toString() == query && enter in it.actionList
+        }
+        val original = pending() ?: return
+        if (AgentActionPolicy.requiresApproval(authorization.mode, "tap") &&
+            !service.approval.confirm("Chrome’da bu sorgu gönderilsin mi?\n$query")) throw ActionDeclined()
+        currentCoroutineContext().ensureActive()
+        check(service.unlocked() && service.foregroundPackage() == PACKAGE &&
+            AgentController.accessSession.current.value == authorization) { "Chrome oturumu değişti" }
+        val live = pending() ?: return
+        if (original.windowId == live.windowId && live == original) live.performAction(enter.id)
+    }
+
     private suspend fun navigate(request: Request): String {
         delay(350)
-        val before = fieldValue(nodes(),"url_bar")
+        val before = location()
         val back = request.action == Action.BACK
         if (back) check(before != null) { "Adres görünmüyor. Önce sayfanın üstüne dön." }
         val prompt = when (request.action) {
@@ -107,12 +134,12 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         if (!service.approval.confirm(prompt)) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
         check(service.unlocked() && service.foregroundPackage() == PACKAGE &&
-            AgentController.accessSession.current.value == authorization && fieldValue(nodes(),"url_bar") == before) {
+            AgentController.accessSession.current.value == authorization && location() == before) {
             "Onay sırasında sayfa veya erişim değişti"
         }
         if (back) {
             call("press_back")
-            check(await { list -> fieldValue(list,"url_bar")?.let { it != before } == true } != null) {
+            check(await { location()?.let { it != before } == true } != null) {
                 "Önceki sayfaya dönüldüğü doğrulanamadı"
             }
             return "Chrome'da geri dönüldü"
@@ -126,11 +153,20 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         } catch (_: android.content.ActivityNotFoundException) {
             error("Chrome bu isteği desteklemiyor")
         }
-        check(await(9000) { list ->
-            val url = fieldValue(list,"url_bar")
-            url != null && url != before && ChromeCommand.destinationMatches(request,url)
-        } != null) { "Chrome'da hedef adres doğrulanamadı" }
-        return if (search) "Chrome'da arama adresi doğrulandı" else "Chrome'da hedef adres doğrulandı"
+        // A repeated request can legitimately finish on the same URL. Require two settled observations.
+        var last: String? = null
+        fun reached(list: List<JSONObject>): Boolean {
+            val address = location()?.takeIf { ChromeCommand.pageMatches(request, it, list) }
+            val stable = address != null && address == last
+            last = address
+            return stable
+        }
+        val ready = search && await(1800, ::reached) != null
+        if (search && !ready) submitPendingSearch(request.value)
+        check(ready || await(9000, ::reached) != null) {
+            if (search) "Chrome'da arama sonuçları doğrulanamadı" else "Chrome'da hedef adres doğrulanamadı"
+        }
+        return if (search) "Chrome'da arama sonuçları doğrulandı" else "Chrome'da hedef adres doğrulandı"
     }
 
     private suspend fun scroll(down: Boolean): String {

@@ -7,7 +7,8 @@ import org.junit.Test
 
 class TaskRoutingTest {
     @Test fun knownTasksNeverNeedKeysOrQuota() {
-        for (goal in listOf("Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç", "Chrome'u aç",
+        for (goal in listOf("Ekran parlaklığını artır", "Chrome'da bu sayfadaki yazıyı büyüt", "Ekran görüntüsü al",
+            "Klavye harflerini büyüt", "Son çektiğim fotoğrafı paylaşmadan göster", "Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç", "Chrome'u aç",
             "Tahlil sonuçlarıma nereden bakabilirim?", "WhatsApp'ta görüntülü arama nasıl yapılır?")) {
             assertEquals(goal, DEVICE, TaskRouting.choose(goal, true, true))
             assertEquals(goal, DEVICE, TaskRouting.choose(goal, false, false))
@@ -22,7 +23,7 @@ class TaskRoutingTest {
     }
 
     @Test fun inAppWorkRequiresScopedApprovalAndCannotUseTextOnlyRelay() {
-        for (goal in listOf("Ekran parlaklığını artır", "YouTube'da caz listesi ara", "Chrome'da bu sayfadaki yazıyı büyüt",
+        for (goal in listOf("YouTube'da caz listesi ara", "Chrome'da haber başlıklarını özetle",
             "Kamerayı aç sonra bir mesaj gönder", "Wi-Fi şifresini göster")) {
             assertEquals(goal, SCOPED_APP, TaskRouting.choose(goal, true, true))
             assertEquals(goal, UNAVAILABLE, TaskRouting.choose(goal, true, false))

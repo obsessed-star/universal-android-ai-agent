@@ -59,7 +59,7 @@ class AutoRoutingSmokeTest {
             assertEquals(calls, settings.requests)
             i.runOnMainSync { AgentController.stop() }
             awaitState("Cancel") { !AgentState.running.value }
-            submit("Chrome'da bu sayfadaki yazıyı büyüt")
+            submit("Chrome'da haber başlıklarını özetle")
             assertTrue("Scope approval", device.wait(Until.hasObject(By.text("Bu görevi onayla")), 8000))
             device.findObject(By.text("Vazgeç")).click()
             device.wait(Until.findObject(By.text("Günlük ödülleri topla")), 5000).click()

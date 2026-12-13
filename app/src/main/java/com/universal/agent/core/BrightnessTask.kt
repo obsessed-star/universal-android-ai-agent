@@ -1,0 +1,183 @@
+package com.universal.agent.core
+
+import android.graphics.Rect
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.tools.AndroidToolExecutor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** Use the system's own slider. Never write settings or switch adaptive brightness off. */
+internal object BrightnessTask {
+    private val names = setOf("Parlaklık düzeyi", "Parlaklık seviyesi", "Ekran parlaklığı", "Parlaklık",
+        "Brightness level", "Brightness", "Screen brightness")
+    private val controls = setOf("zte_seekbar", "brightness_slider", "brightness_seekbar", "seekbar", "slider")
+    private fun named(text: String) = names.any { it.equals(text.trim(), ignoreCase = true) }
+    private fun known(id: String, pkg: String) = id.startsWith("$pkg:id/") && id.removePrefix("$pkg:id/") in controls
+
+    internal fun sliderId(screen: JSONObject, pkg: String): String? {
+        if (!LocalTaskPlanner.verify("display", pkg, screen)) return null
+        val nodes = screen.getJSONArray("nodes")
+        return (0 until nodes.length()).map { nodes.getJSONObject(it) }.singleOrNull {
+            !it.has("source") && it.optBoolean("enabled") && !it.optBoolean("checkable") &&
+                known(it.optString("viewId"), pkg) &&
+                named(it.optString("description"))
+        }?.getString("id")
+    }
+
+    // Android's brightness slider may use a gamma scale. Only the slider's own live range gives a position.
+    internal fun next(min: Float, max: Float, current: Float, discrete: Boolean): Float? {
+        val span = max - min
+        if (!span.isFinite() || span <= 0f || current !in min..max || current >= max) return null
+        if (discrete && (span < 20f || current % 1f != 0f)) return null
+        val step = if (discrete) (span * .02f).roundToInt().coerceAtLeast(1).toFloat() else span * .02f
+        return (current + step).coerceAtMost(max).takeIf { it > current }
+    }
+
+    // A zero maximum from an OEM SeekBar makes range arithmetic unreliable. Look for a
+    // unique thumb inside the track using three local scan lines. No frame is stored.
+    internal fun thumb(lines: List<IntArray>, height: Int): Int? {
+        if (height < 10 || lines.size != 3) return null
+        val width = lines.first().size
+        if (width < height * 5 || lines.any { it.size != width }) return null
+        fun distance(a: Int, b: Int) = listOf(0,8,16).maxOf { shift ->
+            kotlin.math.abs((a shr shift and 255) - (b shr shift and 255))
+        }
+        val centers = lines.map { line ->
+            val fill = line[height]
+            val empty = line[width-1-height]
+            if (distance(fill,empty) < 45) return null
+            val seen = (height until width-height).filter { x ->
+                distance(line[x],fill) > 48 && distance(line[x],empty) > 48
+            }
+            if (seen.size !in height/4..height || seen.last()-seen.first() > seen.size+4) return null
+            val center = (seen.first()+seen.last())/2
+            if (center <= height || center + height >= width ||
+                distance(line[center-height],fill) > 20 || distance(line[center+height],empty) > 20) return null
+            center
+        }
+        return centers.sorted()[1].takeIf { centers.max()-centers.min() <= height/8 }
+    }
+
+    private fun handoff(message: String): Nothing =
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, message)
+
+    suspend fun raise(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit, located: Boolean = false): String {
+        ensureActive()
+        if (!located) AgentController.local("display", executor, service, allowReuse = false)
+        val pkg = executor.settingsPackage("display") ?: handoff("Ekran ayarları doğrulanamadı.")
+        fun manualLevel(): Int {
+            ensureActive()
+            val resolver = service.contentResolver
+            val mode = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1)
+            if (mode != Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
+                handoff("Elle parlaklık ayarı etkin değil. Otomatik parlaklık ayarına dokunulmadı.")
+            }
+            return Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+                .takeIf { it >= 0 } ?: handoff("Mevcut parlaklık okunamadı.")
+        }
+        var dialog = false
+        fun slider(): AccessibilityNodeInfo? {
+            ensureActive()
+            val systemUi = "com.android.systemui"
+            if (dialog && service.foregroundPackage() == systemUi) {
+                return service.rootInActiveWindow?.findAccessibilityNodeInfosByViewId("$systemUi:id/slider")
+                    ?.singleOrNull { it.packageName==systemUi && it.className=="android.widget.SeekBar" &&
+                        it.isEnabled && it.isVisibleToUser && it.rangeInfo!=null &&
+                        it.text?.toString() in setOf("Display brightness","Ekran parlaklığı") }
+            }
+            if (service.foregroundPackage() != pkg) return null
+            val screen = runCatching { service.snapshot() }.getOrNull() ?: return null
+            val id = sliderId(screen, pkg) ?: return null
+            return runCatching { service.resolve(id) }.getOrNull()?.takeIf {
+                it.windowId == screen.optInt("windowId") && it.packageName?.toString() == pkg &&
+                    it.className?.toString() == "android.widget.SeekBar" && it.isVisibleToUser && it.isEnabled &&
+                    known(it.viewIdResourceName.orEmpty(), pkg) && named(it.contentDescription?.toString().orEmpty()) &&
+                    it.rangeInfo != null
+            }
+        }
+        delay(350)
+        val before = manualLevel()
+        val embedded = slider()
+        if (embedded == null && service.foregroundPackage()==pkg) {
+            fun brightnessRow(): String? {
+                val screen = service.snapshot()
+                if (!LocalTaskPlanner.verify("display", pkg, screen)) return null
+                return listOf("Brightness level","Parlaklık düzeyi","Parlaklık seviyesi")
+                    .mapNotNull { DeviceMenuPlan.row(screen, pkg, it) }.singleOrNull()
+            }
+            val row = brightnessRow() ?: throw MenuUnavailable("brightness","Parlaklık seçeneği doğrulanamadı.")
+            if (!service.approval.confirm("Ekran parlaklığı küçük bir adım artırılsın mı?")) throw ActionDeclined()
+            delay(220)
+            if (before!=manualLevel() || service.foregroundPackage()!=pkg || brightnessRow()!=row) handoff("Parlaklık seçeneği değişti.")
+            if (!executor.execute("tap", JSONObject().put("id",row)).optBoolean("ok")) handoff("Parlaklık denetimi açılamadı.")
+            dialog = true
+            delay(350)
+        }
+        val initial = embedded ?: slider() ?: throw MenuUnavailable("brightness", "Parlaklık çubuğu doğrulanamadı.")
+        val range = initial.rangeInfo ?: handoff("Parlaklık aralığı okunamadı.")
+        val discrete = range.type == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT
+        val progress = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS
+        val target = next(range.min, range.max, range.current, discrete)
+        val visual = range.min == 0f && range.max == 0f && range.current > 0f
+        if (target == null && !visual) handoff("Parlaklık küçük bir adımla artırılamıyor.")
+        val info = if (visual) "\nÇubuk bu cihazda görüntüden okunur. Görüntü kaydedilmez veya gönderilmez." else ""
+        if (!dialog || visual) {
+            if (!service.approval.confirm("Ekran parlaklığı küçük bir adım artırılsın mı?$info")) throw ActionDeclined()
+            delay(280)
+        }
+        currentCoroutineContext().ensureActive()
+        val live = slider()
+        val now = live?.rangeInfo
+        if (live == null || live != initial || now == null || range.min != now.min || range.max != now.max ||
+            range.current != now.current || range.type != now.type || manualLevel() != before) {
+            handoff("Onay sırasında ekran veya parlaklık değişti.")
+        }
+        val accepted = if (visual) {
+            val box = Rect().also(live::getBoundsInScreen)
+            if (service.resources.configuration.layoutDirection != View.LAYOUT_DIRECTION_LTR || box.height()<10 ||
+                box.width()<5*box.height()) handoff("Parlaklık çubuğu konumu doğrulanamadı.")
+            val frame = service.screenshot()
+            val cursor = try {
+                if (!Rect(0,0,frame.width,frame.height).contains(box)) handoff("Çubuk ekran dışında.")
+                val rows = listOf(-1,0,1).map { dy ->
+                    val y = box.centerY() + dy*box.height()/7
+                    IntArray(box.width()) { x -> frame.getPixel(box.left+x,y) }
+                }
+                thumb(rows,box.height())
+            } finally { frame.recycle() } ?: handoff("Parlaklık imleci bulunamadı.")
+            val current = slider()
+            if (current != live || manualLevel()!=before || current.rangeInfo?.current!=range.current ||
+                Rect().also(current::getBoundsInScreen)!=box) handoff("Parlaklık çubuğu değişti.")
+            val start = (box.left+cursor).toFloat()
+            service.gesture(start,box.exactCenterY(),minOf(start+box.width()*.028f,box.right-1f),box.exactCenterY(),260)
+        } else if (target==null) {
+            handoff("Parlaklık aralığı okunamadı.")
+        } else if (progress in live.actionList) {
+            live.performAction(progress.id, Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target) })
+        } else {
+            if (range.max <= range.min) handoff("Parlaklık denetimi değişti.")
+            val bounds = Rect().also { live.getBoundsInScreen(it) }
+            val metrics = service.resources.displayMetrics
+            if (service.resources.configuration.layoutDirection != View.LAYOUT_DIRECTION_LTR ||
+                bounds.height() <= 0 || bounds.width() < 5 * bounds.height() ||
+                !Rect(0, 0, metrics.widthPixels, metrics.heightPixels).contains(bounds)) {
+                handoff("Parlaklık çubuğunun konumu doğrulanamadı.")
+            }
+            val fraction = (target - range.min) / (range.max - range.min)
+            val x = bounds.left + (bounds.width() - 1) * fraction
+            service.gesture(x, bounds.exactCenterY())
+        }
+        if (accepted) repeat(20) {
+            delay(200)
+            if (manualLevel() > before) return "Ekran parlaklığı artırıldı"
+        }
+        handoff("Parlaklığın arttığı doğrulanamadı. İşlem tekrarlanmadı.")
+    }
+}

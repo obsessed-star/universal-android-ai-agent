@@ -1,6 +1,10 @@
 # Orbit V3 progress
 
-The [subsequent 34-command study](PHONE_TASKS_2026-12-13.md) on dev.81 verified 23 outcomes and observed one more destination on a retry.
+## Dev.82 — 13 December 2026
+
+Orbit can research a missing Android menu using the approved phone profile, match the proposed path against system controls and verify the destination. The [device report](DEVICE_MENU_RESEARCH.md) records two successful Groq-assisted lookups on the NX799J, a repeat with zero API calls and targeted checks for Chrome, brightness, screenshots and keyboard size.
+
+The [34-command study](PHONE_TASKS_2026-12-13.md) on dev.81 verified 23 outcomes and observed one more destination on a retry.
 
 ## Dev.81 — 13 December 2026
 

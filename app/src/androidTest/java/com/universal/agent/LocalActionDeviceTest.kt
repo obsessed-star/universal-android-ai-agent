@@ -117,6 +117,7 @@ class LocalActionDeviceTest {
                         (!reversibleFont || restore && fontScale() > 1f)
                     LocalAction.MHRS, LocalAction.LAB_RESULTS -> prompted && (options.getString("publicLinks") != "yes" ||
                         (status.contains("Chrome’da açıldı") && device.currentPackageName == "com.android.chrome"))
+                    else -> error("Unexpected request")
                 }
                 i.sendStatus(2, Bundle().apply { putString("probe", "$action result=$result steps=$verified prompt=$prompted evidence=$evidence api=${report.getInt("apiRequests")}") })
                 assertEquals(calls, settings.requests)
