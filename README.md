@@ -136,7 +136,7 @@ Run `connectedDebugAndroidTest` on a dedicated emulator because device tests cha
 - [Benchmarks and device coverage](docs/BENCHMARK_RESULTS.md), [local perception experiment](docs/LOCAL_PERCEPTION.md), and [pilot plan](docs/PILOT_PLAN.md)
 - [Reward demonstrations](docs/REWARD_MANUAL_DEMONSTRATION_OCT30.md), [earlier live coverage](REWARD_COVERAGE_LIVE_OCT29.md), [earlier live tests](REWARD_LIVE_DEV41.md), and [test history](TEST_RESULTS.md)
 
-Contributions should include the task scope, expected observable result, and a reproducible test. Use original or owner-authorized fixtures. The repository currently has no repository-wide license file.
+Contributions should include the task scope, expected observable result, and a reproducible test. Use original or owner-authorized fixtures. Orbit-owned code and documentation are licensed under the [MIT License](LICENSE). Third-party components and assets retain their own terms. Thanks to Emanuele Di Luzio for his [feedback and routine sketch](docs/ROUTINE_SKETCH_REVIEW.md).
 
 <details>
 <summary>Earlier development history</summary>
