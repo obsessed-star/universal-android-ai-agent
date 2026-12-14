@@ -388,6 +388,13 @@ class LightModeDeviceTest {
             301 to "Telefon hangi baglantiyi kullaniyor?",
             302 to "İnternet nereden geliyor, sonra Wi-Fi açık mı?",
             303 to "İnternet Wi-Fi mi mobil veri mi; mobil veriyi kapat",
+            310 to "Wi-Fi açık mı? Şarjım yüzde kaç?",
+            311 to "Wi-Fi acik mi? Sonra sarjim yuzde kac? Bugun hangi gun?",
+            312 to "Telefon şarja takılı mı? Sonra saat biçimi ne?",
+            313 to "Wi-Fi açık mı? Sonra Wi-Fi'yi kapat",
+            314 to "Arşivi sıkıştır? Şarjım yüzde kaç?",
+            315 to "Wi-Fi açık mı? Pil seviyesi kaç? Bugün hangi gün? Saat kaç?",
+            316 to "Wi-Fi açık mı? Kamerayı aç",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -524,13 +531,13 @@ class LightModeDeviceTest {
                     Settings.Global.getString(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON),
                     Settings.Global.getString(ctx.contentResolver, "mobile_data"),
                     ctx.getSystemService(android.net.wifi.WifiManager::class.java).isWifiEnabled.toString())
-                val switchesBefore = if (id in 300..303) networkSwitches() else emptyList()
+                val switchesBefore = if (id in 300..303 || id in 310..316) networkSwitches() else emptyList()
                 val batteryBefore = if (id in 290..293) batterySnapshot() else null
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -538,7 +545,7 @@ class LightModeDeviceTest {
                     if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
                     if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
                     if (id == 293) assertEquals(batteryBefore, batterySnapshot())
-                    if (id == 303) assertEquals(switchesBefore, networkSwitches())
+                    if (id == 303 || id in 313..316) assertEquals(switchesBefore, networkSwitches())
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
@@ -621,6 +628,21 @@ class LightModeDeviceTest {
                 assertEquals(0,run.getInt("apiRequests"))
                 assertEquals(calls,settings.requests)
                 when (id) {
+                    310,311,312 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 311) 3 else 2, count)
+                        assertEquals(switchesBefore, networkSwitches())
+                        assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
+                        if (id == 312) {
+                            assertTrue(status, status.startsWith("Güç kaynağı bağlı"))
+                            assertTrue(status, status.contains(" • Saat biçimi:"))
+                        } else {
+                            val wifi = if (switchesBefore.last() == "true") "açık" else "kapalı"
+                            assertTrue(status, status.startsWith("Wi-Fi $wifi • Pil yüzde "))
+                            if (id == 311) assertTrue(status, status.contains(" • Bugün "))
+                        }
+                    }
                     300,301,302 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("routeFixture")
                         val expected = when (fixture) {

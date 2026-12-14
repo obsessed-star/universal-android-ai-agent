@@ -9,7 +9,9 @@ internal sealed interface LightStep {
 }
 
 internal object LightPlan {
-    private val separator = Regex("""(?:(?:,\s*|\s+)(?:ve sonra|sonra|ardından|daha sonra)\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
+    private const val continuation = "(?:ve sonra|sonra|ardından|daha sonra)"
+    private val questionBoundary = Regex("""\?\s+(?:$continuation\s+)?""", RegexOption.IGNORE_CASE)
+    private val separator = Regex("""(?:${questionBoundary.pattern}|(?:,\s*|\s+)$continuation\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
     private val words = Regex("""\s+""")
     private val cloudIds = mapOf(
         "SETTINGS" to "general", "DISPLAY" to "display", "WIFI" to "wifi", "BLUETOOTH" to "bluetooth",
@@ -66,7 +68,7 @@ internal object LightPlan {
         if (breaks.isEmpty()) return false
         var previousEnd = 0
         for (range in breaks) {
-            val explicitConnector = range.any { text[it].isLetter() }
+            val explicitConnector = range.any { text[it].isLetter() || text[it] == '?' }
             if (single(text.substring(0, range.first).trim()) != null ||
                 single(text.substring(previousEnd, range.first).trim()) != null ||
                 (explicitConnector && single(text.substring(range.last + 1).trim()) != null)) return true
@@ -92,10 +94,15 @@ internal object LightPlan {
         if (containsPayloadMarker(text)) return null
         val breaks = separator.findAll(text).map { it.range }.toList()
         var result: List<LightStep>? = null
+        val separateQuestions = questionBoundary.containsMatchIn(text)
 
         fun stepBetween(start: Int, end: Int): LightStep? =
             single(text.substring(start, end).trim())?.takeUnless { step ->
-                step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())
+                if (separateQuestions) {
+                    step !is LightStep.Settings && (step !is LightStep.Phone || !PhoneTask.isSafeListAction(step.action))
+                } else {
+                    step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())
+                }
             }
 
         // A conjunction or comma can be part of a complete command. Accept only a full,

@@ -65,6 +65,22 @@ class FormattedCommandTest {
         assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose("Toplam ve boş alanı göster ve Wi-Fi açık mı?", true, true, true))
     }
 
+    @Test fun sentencesWithQuestionMarksAreFullLocalPlansOrRejected() {
+        val wifi = LightStep.Phone(PhoneTask.Action.WIFI_STATUS)
+        val battery = LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL)
+        val date = LightStep.Phone(PhoneTask.Action.CALENDAR_DATE)
+        assertEquals(listOf(wifi, battery), LightPlan.parse("Wi-Fi açık mı? Şarjım yüzde kaç?"))
+        assertEquals(listOf(wifi, battery, date), LightPlan.parse("Wi-Fi acik mi? Sonra sarjim yuzde kac? Bugun hangi gun?"))
+        for (bad in listOf("Wi-Fi açık mı? Sonra Wi-Fi'yi kapat", "Arşivi sıkıştır? Şarjım yüzde kaç?",
+            "Wi-Fi açık mı? Pil seviyesi kaç? Bugün hangi gün? Saat kaç?")) {
+            assertNull(bad, LightPlan.parse(bad))
+            assertEquals(bad, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(bad, true, true, true))
+            assertTrue(bad, TaskRouter.resolve(bad, null, null, false, true, false, true, true).rejectList)
+        }
+        val search = LightPlan.parse("Chrome'da ne zaman? saat kaç ara")?.single() as LightStep.Chrome
+        assertEquals("ne zaman? saat kaç", search.request.value)
+    }
+
     @Test fun newPairsKeepDeviceFactsInTheOrderRequested() {
         fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action }
         assertEquals(listOf(PhoneTask.Action.CHARGE_STATUS, PhoneTask.Action.CALENDAR_DATE),
