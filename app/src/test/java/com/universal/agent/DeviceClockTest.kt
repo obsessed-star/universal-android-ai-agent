@@ -36,6 +36,19 @@ class DeviceClockTest {
         assertEquals("Saat biçimi: 24 saat", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = true))
     }
 
+    @Test fun directClockFormatQuestionsAnswerYesOrNo() {
+        fun answer(question: String, clock24: Boolean): String {
+            val step = LightPlan.parse(question)?.singleOrNull() as? LightStep.Phone
+                ?: error("Saat biçimi sorusu tanınmadı: $question")
+            return DeviceClock.read(step.action, clock24 = clock24)
+        }
+        assertEquals("Hayır, telefon 12 saat biçiminde (ÖÖ/ÖS).", answer("Telefon 24 saat biçiminde mi?", false))
+        assertEquals("Evet, telefon 24 saat biçiminde.", answer("Telefon 24 saat biçiminde mi?", true))
+        assertEquals("Evet, telefon 12 saat biçiminde (ÖÖ/ÖS).", answer("Saat on iki saatlik düzende mi?", false))
+        assertEquals("Hayır, telefon 24 saat biçiminde.", answer("Telefonum 12 saatlik mi?", true))
+        assertEquals("Evet, telefon 24 saat biçiminde.", answer("Yirmi dort saat bicimi acik mi?", true))
+    }
+
     @Test fun localFactsAreDifferentFromChangingTheTimeOrAskingAboutOtherCities() {
         val time = LightStep.Phone(Action.CLOCK_TIME)
         val date = LightStep.Phone(Action.CALENDAR_DATE)
@@ -49,7 +62,9 @@ class DeviceClockTest {
         assertNull(LightPlan.parse("Saat kaç?; Saati ileri al"))
         assertNull(LightPlan.parse("Yarın tarih ne?"))
         val format = LightStep.Phone(Action.CLOCK_FORMAT)
-        assertEquals(listOf(format), LightPlan.parse("Telefon 24 saat biçiminde mi?"))
+        assertEquals(listOf(LightStep.Phone(Action.CLOCK_FORMAT_24)), LightPlan.parse("Telefon 24 saat biçiminde mi?"))
+        assertEquals(listOf(LightStep.Phone(Action.CLOCK_FORMAT_12), date), LightPlan.parse("Telefon 12 saatlik mi, sonra bugün hangi gün?"))
+        assertNull(LightPlan.parse("Telefon 12 saatlik mi; 24 saat biçimini aç"))
         assertEquals(listOf(format), LightPlan.parse("Saat bicimi ne?"))
         assertEquals(listOf(time,format), LightPlan.parse("Saat kaç, sonra saat biçimi ne?"))
         assertNull(LightPlan.parse("Saat biçimi ne; saati ileri al"))

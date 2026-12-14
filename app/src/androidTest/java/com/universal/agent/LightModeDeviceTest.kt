@@ -371,6 +371,10 @@ class LightModeDeviceTest {
             262 to "1. Depolamanin yuzde kaci bos?\n2. Toplam depolama alani ne kadar?",
             263 to "Depolamanın yüzde kaçı boş; dosyaları sil",
             264 to "Telefonum hangi model, sonra boş alan oranı nedir?",
+            270 to "Telefonum 12 saatlik mi?",
+            271 to "Yirmi dort saat bicimi acik mi?",
+            272 to "Saat on iki saatlik düzende mi, sonra bugün hangi gün?",
+            273 to "Telefon 12 saatlik mi; 24 saat biçimini aç",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -501,13 +505,13 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
-                    if (id == 253) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
+                    if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
                     if (id == 183) { assertEquals(originalNight, nightConfig()); assertEquals(fontBefore, fontScale(), 0f) }
@@ -768,21 +772,26 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
-                    250,251,252 -> {
+                    250,251,252,270,271,272 -> {
                         val expected = InstrumentationRegistry.getArguments().getString("clockFormatFixture")
                         val clock24 = android.text.format.DateFormat.is24HourFormat(ctx)
                         if (expected != null) assertEquals(expected == "24", clock24)
                         assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
-                        assertEquals(if (id == 250) 1 else 2, count)
-                        val label = if (clock24) "Saat biçimi: 24 saat" else "Saat biçimi: 12 saat (ÖÖ/ÖS)"
+                        assertEquals(if (id in setOf(251,252,272)) 2 else 1, count)
+                        val label = if (id in setOf(250,270,271,272)) {
+                            val wants24 = id in setOf(250,271)
+                            val prefix = if (clock24 == wants24) "Evet" else "Hayır"
+                            val format = if (clock24) "24 saat biçiminde" else "12 saat biçiminde (ÖÖ/ÖS)"
+                            "$prefix, telefon $format."
+                        } else if (clock24) "Saat biçimi: 24 saat" else "Saat biçimi: 12 saat (ÖÖ/ÖS)"
                         assertTrue(status, status.contains(label))
                         if (id == 251) {
                             val now = listOf(java.util.Date.from(beforeRun), java.util.Date()).map { "Telefon saati: " + clockText(it) }
                             assertTrue(status, now.any { status.startsWith(it + " • ") })
                         }
-                        if (id == 252) assertTrue(status, status.indexOf("Bugün ") > status.indexOf(label))
+                        if (id in setOf(252,272)) assertTrue(status, status.indexOf("Bugün ") > status.indexOf(label))
                     }
                     240,241,242,243,245 -> {
                         val patchFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", java.util.Locale.forLanguageTag("tr-TR"))

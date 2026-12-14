@@ -26,6 +26,11 @@ internal object DeviceClock {
     fun read(action: PhoneTask.Action, now: ZonedDateTime = ZonedDateTime.now(), clock24: Boolean = true): String = when (action) {
         PhoneTask.Action.CLOCK_TIME -> "Telefon saati: " + timeLabel(now, clock24)
         PhoneTask.Action.CLOCK_FORMAT -> if (clock24) "Saat biçimi: 24 saat" else "Saat biçimi: 12 saat (ÖÖ/ÖS)"
+        PhoneTask.Action.CLOCK_FORMAT_12, PhoneTask.Action.CLOCK_FORMAT_24 -> {
+            val prefix = if (clock24 == (action == PhoneTask.Action.CLOCK_FORMAT_24)) "Evet" else "Hayır"
+            val format = if (clock24) "24 saat biçiminde" else "12 saat biçiminde (ÖÖ/ÖS)"
+            "$prefix, telefon $format."
+        }
         PhoneTask.Action.CALENDAR_DATE -> "Bugün " + now.format(date)
         PhoneTask.Action.CLOCK_ZONE -> "Telefonun saat dilimi: UTC" + now.format(offset) + " (" + now.zone.id + ")"
         else -> error("Saat veya tarih komutu bekleniyordu.")
