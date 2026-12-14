@@ -73,6 +73,18 @@ class FormattedCommandTest {
             actions("Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?"))
     }
 
+    @Test fun modelAndAndroidQuestionsStayLocalAndDoNotMeanIdentifiersOrUpdates() {
+        fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action?.name }
+        assertEquals(listOf("DEVICE_MODEL"), actions("Telefonumun modeli ne?"))
+        assertEquals(listOf("ANDROID_RELEASE"), actions("Bende hangi Android sürümü var?"))
+        assertEquals(listOf("ANDROID_PATCH_LEVEL"), actions("Güvenlik yaması hangi tarih?"))
+        assertEquals(listOf("DEVICE_MODEL", "ANDROID_RELEASE", "ANDROID_PATCH_LEVEL"),
+            actions("1. Telefonun modeli ne?\n2. Android surumu kac?\n3. Guvenlik yamasi tarihi ne?"))
+        listOf("Telefonun IMEI numarasını göster", "Seri numaram nedir?", "Android'i güncelle",
+            "Telefon modelini değiştir", "Android sürümü ne; sürümü güncelle")
+            .forEach { assertNull(it, LightPlan.parse(it)) }
+    }
+
     @Test fun semicolonInAnExplicitChromeSearchRemainsInTheSearch() {
         val text = "Chrome'da noktalı virgül; kullanım ara"
         val request = LightPlan.parse(text)?.single() as LightStep.Chrome

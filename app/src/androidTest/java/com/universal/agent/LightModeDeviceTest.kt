@@ -347,6 +347,12 @@ class LightModeDeviceTest {
             231 to "Kurulu alarm var mı, sonra Wi-Fi'ye bağlı mıyım?",
             235 to "Ekran kapanma süresi ne kadar, sonra yazı boyutu yüzde kaç?",
             236 to "Uçak modu açık mı, ardından koyu tema açık mı?",
+            240 to "Telefonumun modeli ne?",
+            241 to "Bende hangi Android sürümü var?",
+            242 to "Güvenlik yaması hangi tarih?",
+            243 to "1. Telefonun modeli ne?\n2. Android surumu kac?\n3. Guvenlik yamasi tarihi ne?",
+            244 to "Android sürümü ne; sürümü güncelle",
+            245 to "Telefonum hangi model, sonra dahili depolama durumunu göster",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -476,7 +482,7 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -727,6 +733,19 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                    240,241,242,243,245 -> {
+                        val patchFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", java.util.Locale.forLanguageTag("tr-TR"))
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 243) 3 else if (id == 245) 2 else 1, count)
+                        if (id in setOf(240,243,245)) assertTrue(status, status.contains("Telefon modeli:") && status.contains(Build.MODEL))
+                        if (id in setOf(241,243)) assertTrue(status, status.contains("Android sürümü: ${Build.VERSION.RELEASE}"))
+                        if (id in setOf(242,243)) assertTrue(status, status.contains("Android güvenlik yaması: " +
+                            java.time.LocalDate.parse(Build.VERSION.SECURITY_PATCH).format(patchFormat)))
+                        if (id == 243) assertTrue(status, status.indexOf("Telefon modeli:") < status.indexOf("Android sürümü:") &&
+                            status.indexOf("Android sürümü:") < status.indexOf("Android güvenlik yaması:"))
+                        if (id == 245) assertTrue(status, status.indexOf("boş alan") > status.indexOf("Telefon modeli:"))
+                    }
                     235,236 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)

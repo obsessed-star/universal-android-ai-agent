@@ -26,7 +26,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, NEXT_ALARM_STATUS, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -58,6 +58,9 @@ internal object PhoneTask {
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
     private val saver = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:(?:pil|güç|enerji) tasarrufu(?: modu)?|düşük güç modu) (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
     private val dnd = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?rahatsız etme(?:yin)?(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
+    private val deviceModel = Regex("""(?:(?:telefonun|telefonumun|cihazın|cihazımın) model(?:i (?:ne|nedir|hangisi)|ini (?:bana )?$answer)|(?:bu telefon|telefonum) hangi model)""")
+    private val androidRelease = Regex("""(?:(?:(?:telefonun|telefonumun|cihazın) )?android sürüm(?:ü (?:kaç|ne|nedir|hangisi)|ünü (?:bana )?$answer)|(?:bende|telefonda|telefonumda) hangi android sürümü var)""")
+    private val patchLevel = Regex("""(?:(?:android )?güvenlik yaması(?:nın)? (?:tarihi (?:ne|nedir)|hangi tarih(?:te)?|tarihini (?:bana )?$answer))""")
     private val clockTime = Regex("""(?:(?:şu an|şimdi|telefonda|telefonun) )?(?:saat(?:i)? (?:kaç|(?:bana )?$answer)|telefon saati kaç|yerel saat kaç)""")
     private val calendarDate = Regex("""(?:bugün (?:ayın kaçı|günlerden ne|hangi gün|tarih ne|tarihin kaçı)|(?:bugünün |telefonun )?tarihi (?:ne|kaç|(?:bana )?$answer))""")
     private val clockZone = Regex("""(?:telefon(?:um)? hangi saat diliminde|(?:telefonun |telefonumun |yerel )?saat dilimi (?:ne|nedir|hangisi)|saat dilimini (?:bana )?$answer)""")
@@ -79,13 +82,13 @@ internal object PhoneTask {
     private val alarmQuestion = Regex("""(?:(?:saat (?:uygulamasında|uygulamasından) )?(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin))""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, nextAlarm, alarmQuestion)
+        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS, Action.AIRPLANE_STATUS, Action.LOCATION_STATUS,
         Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.POWER_SAVER_STATUS,
-        Action.DND_STATUS, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
+        Action.DND_STATUS, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.FONT_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
         Action.STORAGE_SUMMARY, Action.NEXT_ALARM_STATUS, Action.ALARMS)
@@ -121,6 +124,9 @@ internal object PhoneTask {
         if (grammar(charging).matches(text)) return Action.CHARGE_STATUS
         if (grammar(saver).matches(text)) return Action.POWER_SAVER_STATUS
         if (grammar(dnd).matches(text)) return Action.DND_STATUS
+        if (grammar(deviceModel).matches(text)) return Action.DEVICE_MODEL
+        if (grammar(androidRelease).matches(text)) return Action.ANDROID_RELEASE
+        if (grammar(patchLevel).matches(text)) return Action.ANDROID_PATCH_LEVEL
         if (grammar(clockTime).matches(text)) return Action.CLOCK_TIME
         if (grammar(calendarDate).matches(text)) return Action.CALENDAR_DATE
         if (grammar(clockZone).matches(text)) return Action.CLOCK_ZONE
@@ -245,6 +251,9 @@ internal object PhoneTask {
             return if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
                 "Android internet erişimini doğruladı"
             else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+        }
+        if (action in setOf(Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL)) {
+            return DeviceAbout.read(action)
         }
         if (action in setOf(Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE)) {
             return DeviceClock.read(action)
