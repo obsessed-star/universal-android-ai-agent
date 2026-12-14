@@ -1,5 +1,6 @@
 package com.universal.agent
 
+import android.media.AudioDeviceInfo
 import com.universal.agent.core.ActionDeclined
 import com.universal.agent.core.RingVolume
 import com.universal.agent.core.RingVolume.Level
@@ -67,6 +68,19 @@ class RingVolumeTest {
         assertEquals(listOf(7), writes)
         assertTrue(RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Medya sesi", maximum = true, media = true, write = ::write).contains("zaten"))
         assertEquals(listOf(7), writes)
+    }
+
+    @Test fun inactiveTelephonyPortDoesNotMasqueradeAsHeadphones() {
+        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        val phone = AudioDeviceInfo.TYPE_TELEPHONY
+        val headphones = AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        assertTrue(RingVolume.speakerOnly(listOf(speaker, phone), listOf(speaker)))
+        assertFalse(RingVolume.speakerOnly(listOf(speaker, phone), null))
+        assertFalse(RingVolume.speakerOnly(listOf(speaker, phone), emptyList()))
+        assertFalse(RingVolume.speakerOnly(listOf(speaker, phone), listOf(phone)))
+        assertFalse(RingVolume.speakerOnly(listOf(speaker, headphones), listOf(speaker)))
+        assertFalse(RingVolume.speakerOnly(listOf(speaker, bluetooth), listOf(bluetooth)))
     }
 
     @Test fun explicitMediaRequestCanRaiseZeroWithoutChangingRingerOrDnd() = runBlocking {

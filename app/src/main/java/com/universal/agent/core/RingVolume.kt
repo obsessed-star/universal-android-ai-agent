@@ -3,6 +3,8 @@ package com.universal.agent.core
 import android.app.NotificationManager
 import android.media.AudioManager
 import android.media.AudioDeviceInfo
+import android.media.AudioAttributes
+import android.os.Build
 import com.universal.agent.control.AgentAccessibilityService
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,11 +25,7 @@ internal object RingVolume {
                     muted = (!media && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) || audio.isStreamMute(stream),
                     dnd = !media && alerts.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL,
                     restricted = audio.mode != AudioManager.MODE_NORMAL,
-                    externalOutput = media && maximum && audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).let { outputs ->
-                        outputs.none { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ||
-                            outputs.any { it.type !in setOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
-                                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE) }
-                    }
+                    externalOutput = media && maximum && !verifiedInternalSpeaker(audio)
                 )
             },
             confirm = service.approval::confirm,
@@ -40,6 +38,26 @@ internal object RingVolume {
             label = label, maximum = maximum, media = media,
             write = { audio.setStreamVolume(stream, it, 0) }
         )
+    }
+
+    private val speakers = setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE)
+    private val internalOutput = speakers + AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+    private fun verifiedInternalSpeaker(audio: AudioManager): Boolean = runCatching {
+        val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        if (Build.VERSION.SDK_INT >= 33) {
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+            speakerOnly(outputs, audio.getAudioDevicesForAttributes(attributes).map { it.type })
+        } else speakerOnly(outputs, null)
+    }.getOrDefault(false)
+
+    internal fun speakerOnly(outputs: List<Int>, routed: List<Int>?): Boolean {
+        if (outputs.none { it in speakers }) return false
+        if (routed == null) return outputs.all { it in internalOutput }
+        if (routed.isEmpty() || routed.any { it !in speakers }) return false
+        // Android may list a telephony transmit port even when media is routed solely to the
+        // built-in speaker. Ignore only that inactive port, not headphones or other outputs.
+        return outputs.all { it in internalOutput || it == AudioDeviceInfo.TYPE_TELEPHONY }
     }
 
     internal data class Level(

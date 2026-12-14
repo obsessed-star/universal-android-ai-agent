@@ -12,8 +12,8 @@ class DeviceControlIntentTest {
         for ((action, variants) in mapOf(
             LocalAction.MEDIA_MAX to listOf("ses fulle", "sesi fulle", "Fulle sesi!", "ses full aç",
                 "Lütfen medya sesini %100 yap", "telefonun sesini sonuna kadar yükselt"),
-            LocalAction.MEDIA_UP to listOf("ses aç", "bir tık artır sesi", "medya sesini artırabilir misin?"),
-            LocalAction.RING_MAX to listOf("zil ses fulle", "zil sesi sonuna kadar aç", "full yap zil sesini"),
+            LocalAction.MEDIA_UP to listOf("ses aç", "bir tık artır sesi", "medya sesini artırabilir misin?", "Sesi biraz açabilir misin?"),
+            LocalAction.RING_MAX to listOf("zil ses fulle", "zil sesi sonuna kadar aç", "full yap zil sesini", "Zil sesini en yüksek seviyeye getir"),
             LocalAction.RING_UP to listOf("zil sesini biraz yükselt", "zil sesi bir kademe artır"),
             LocalAction.BRIGHTNESS_UP to listOf("Parlakligi arttir", "Lütfen ekran parlaklığını biraz artırır mısın?",
                 "arttır parlaklığı", "telefonumun ekran parlaklık seviyesini bir tık yükselt")
