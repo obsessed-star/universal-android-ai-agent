@@ -366,6 +366,11 @@ class LightModeDeviceTest {
             251 to "Saat kaç, sonra saat biçimi ne?",
             252 to "1. Saat bicimi ne?\n2. Bugun gunlerden ne?",
             253 to "Saat biçimi ne; saati ileri al",
+            260 to "Dahili depolamanın yüzde kaçı boş?",
+            261 to "Telefonda yüzde kaç boş alan var?",
+            262 to "1. Depolamanin yuzde kaci bos?\n2. Toplam depolama alani ne kadar?",
+            263 to "Depolamanın yüzde kaçı boş; dosyaları sil",
+            264 to "Telefonum hangi model, sonra boş alan oranı nedir?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -496,7 +501,7 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -705,11 +710,27 @@ class LightModeDeviceTest {
                     }
                     124 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
                         originalMode != 1 || mode() != 1 || !status.contains("Otomatik parlaklık ayarına dokunulmadı")) failed.add(id)
+                    260,261,262,264 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id in setOf(262,264)) 2 else 1, count)
+                        val manager = ctx.getSystemService(android.app.usage.StorageStatsManager::class.java)
+                        val uuid = android.os.storage.StorageManager.UUID_DEFAULT
+                        val expected = (100.0 * manager.getFreeBytes(uuid) / manager.getTotalBytes(uuid)).toInt()
+                        val ratio = Regex("""boş alan oranı: yaklaşık %([0-9]+)""").find(status)
+                        assertNotNull("Percent missing: $status", ratio)
+                        assertTrue(status, kotlin.math.abs(expected - ratio!!.groupValues[1].toInt()) <= 1)
+                        if (id == 262) assertTrue(status, status.indexOf("Toplam dahili depolama:") > status.indexOf("boş alan oranı"))
+                        if (id == 264) assertTrue(status, status.indexOf("Telefon modeli:") in 0 until status.indexOf("boş alan oranı"))
+                    }
                     130,131,132 -> {
                         val cache = ctx.getSystemService(android.app.usage.StorageStatsManager::class.java)
                         val uuid = android.os.storage.StorageManager.UUID_DEFAULT
-                        val total = android.text.format.Formatter.formatShortFileSize(ctx, cache.getTotalBytes(uuid))
-                        val free = android.text.format.Formatter.formatShortFileSize(ctx, cache.getFreeBytes(uuid))
+                        val turkish = ctx.createConfigurationContext(android.content.res.Configuration().apply {
+                            setLocale(java.util.Locale.forLanguageTag("tr-TR"))
+                        })
+                        val total = android.text.format.Formatter.formatShortFileSize(turkish, cache.getTotalBytes(uuid))
+                        val free = android.text.format.Formatter.formatShortFileSize(turkish, cache.getFreeBytes(uuid))
                         val correct = when (id) {
                             130 -> status.contains("Toplam dahili depolama: $total") && !status.contains("boş alan")
                             131 -> status.contains("$free boş alan") && status.contains("$total toplam kapasite")

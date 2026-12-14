@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -74,6 +74,7 @@ internal object PhoneTask {
     private val autoBrightnessStatus = Regex("""(?:otomatik|uyarlanabilir|adaptif) parlaklık (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
     private val storageTotal = Regex("""(?:(?:telefonun|telefonumun|cihazın|dahili) )?(?:depolama kapasitesi|hafızası|depolaması|toplam depolama(?: alanı)?|toplam kapasitesi) (?:toplam )?(?:kaç(?: gb)?|ne kadar|nedir)|(?:toplam depolama kapasitesini|telefonun depolama kapasitesini) (?:bana )?$answer""")
     private val storageSummary = Regex("""(?:(?:dahili|telefonun|telefonumdaki) )?depolama durumunu (?:bana )?$answer|(?:dahili depolamada )?toplam ve boş alanı (?:bana )?$answer""")
+    private val storagePercent = Regex("""(?:(?:dahili |telefonun |telefonumun |cihazın )?(?:depolama(?:nın|sının)?|hafıza(?:nın|sının)?) yüzde (?:kaçı|kaç) boş|(?:telefonda |telefonumda |dahili depolamada )yüzde kaç boş alan var|(?:dahili )?boş alan oranı (?:kaç|ne kadar|nedir))""")
     private val screenTimeout = Regex("""(?:(?:telefonun |telefon |telefonumun )?ekran(?:ı)? (?:kaç saniyede|kaç dakikada|ne kadar sürede|ne zaman|ne kadar sonra) kapanıyor|ekran (?:kapanma süresi|zaman aşımı) (?:ne kadar|kaç saniye|kaç dakika|kaç)|ekran (?:kapanma süresini|zaman aşımını) (?:bana )?$answer)""")
     private val autoRotate = Regex("""(?:(?:ekranın |ekran )?otomatik (?:döndürme|dönme)(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)|ekran kendi kendine dönüyor mu|telefonu çevirince ekran da dönüyor mu)""")
     private val fontScale = Regex("""(?:(?:telefonun|telefonumun|sistem) )?(?:yazı|metin) boyutu(?: ayarı)? (?:ne kadar|kaç(?:ta)?|yüzde kaç|seviyesi kaç|durumunu (?:bana )?$answer)""")
@@ -84,7 +85,7 @@ internal object PhoneTask {
     private val alarmQuestion = Regex("""(?:(?:saat (?:uygulamasında|uygulamasından) )?(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin))""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, nextAlarm, alarmQuestion)
+        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
@@ -93,7 +94,7 @@ internal object PhoneTask {
         Action.DND_STATUS, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.FONT_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
-        Action.STORAGE_SUMMARY, Action.NEXT_ALARM_STATUS, Action.ALARMS)
+        Action.STORAGE_SUMMARY, Action.STORAGE_FREE_PERCENT, Action.NEXT_ALARM_STATUS, Action.ALARMS)
 
     internal fun airplaneStatus(state: Int): String? = when (state) {
         0 -> "Uçak modu kapalı"
@@ -144,6 +145,7 @@ internal object PhoneTask {
         if (grammar(nightTheme).matches(text)) return Action.NIGHT_THEME_STATUS
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
         if (grammar(storageTotal).matches(text)) return Action.STORAGE_TOTAL
+        if (grammar(storagePercent).matches(text)) return Action.STORAGE_FREE_PERCENT
         if (grammar(storageSummary).matches(text)) return Action.STORAGE_SUMMARY
         if (grammar(nextAlarm).matches(text)) return Action.NEXT_ALARM_STATUS
         if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
@@ -285,7 +287,7 @@ internal object PhoneTask {
         if (action == Action.BATTERY_LEVEL || action == Action.CHARGE_STATUS) {
             return BatteryStatus.read(service, includeLevel = action == Action.BATTERY_LEVEL)
         }
-        if (action in setOf(Action.STORAGE_FREE, Action.STORAGE_TOTAL, Action.STORAGE_SUMMARY)) {
+        if (action in setOf(Action.STORAGE_FREE, Action.STORAGE_TOTAL, Action.STORAGE_SUMMARY, Action.STORAGE_FREE_PERCENT)) {
             return DeviceStorage.read(service, action)
         }
         if (action == Action.NEXT_ALARM_STATUS) {
