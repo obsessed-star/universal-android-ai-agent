@@ -88,6 +88,9 @@ class LightModeDeviceTest {
             103 to "Telefon hangi saat diliminde?",
             104 to "1. Bugün günlerden ne?\n2. Saat kaç?",
             105 to "Saat kaç?; Saati ileri al",
+            110 to "Muzik sesi kacta?", 111 to "Zil sesi kaçta?",
+            112 to "Telefon sessizde mi?", 113 to "Medya sesi kaç?\nZil sesi kaçta?",
+            114 to "Medya sesi kaç?; Zil sesini fulle",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -104,14 +107,37 @@ class LightModeDeviceTest {
             cases[67] = "Chrome'u aç, ardından ana ekrana dön"
         }
         val failed = mutableListOf<Int>()
+        val audioFixture = InstrumentationRegistry.getArguments().getString("audioFixture")
+        val audioManager = ctx.getSystemService(android.media.AudioManager::class.java)
+        val previousRingerMode = if (audioFixture != null) audioManager.ringerMode else null
+        val originalMedia = if (audioFixture != null) audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) else null
+        val originalRing = if (audioFixture != null) audioManager.getStreamVolume(android.media.AudioManager.STREAM_RING) else null
         try {
             settings.setupDone = true
             device.wakeUp()
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
+            if (selected.keys.any { it in 110..114 }) {
+                assertTrue("Disposable audio fixture must be confirmed",
+                    InstrumentationRegistry.getArguments().getString("audioFixture") in setOf("normal","vibrate"))
+            }
+            if (audioFixture == "normal") {
+                assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, previousRingerMode)
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 3, 0)
+                audioManager.setStreamVolume(android.media.AudioManager.STREAM_RING, 5, 0)
+                assertTrue("Emulator volume fixture did not reach 3/5", until(5000) {
+                    audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 3 &&
+                        audioManager.getStreamVolume(android.media.AudioManager.STREAM_RING) == 5
+                })
+            }
+            if (audioFixture == "vibrate") {
+                assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, previousRingerMode)
+                audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+                assertTrue(until(3000) { audioManager.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE })
+            }
             for ((id, goal) in selected) {
                 val deskClock = "com.android.deskclock"
                 val alarmTab = By.pkg(deskClock).desc("Alarm").selected(true)
@@ -147,11 +173,18 @@ class LightModeDeviceTest {
                 }) { "Command entry failed at $id. App ${device.currentPackageName}, length ${device.findObject(selector)?.text?.length}" }
                 fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
                 val fontBefore = fontScale()
+                val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+                val media = android.media.AudioManager.STREAM_MUSIC
+                val ring = android.media.AudioManager.STREAM_RING
+                fun audioSnapshot() = listOf(audio.getStreamVolume(media), audio.getStreamVolume(ring), audio.ringerMode,
+                    if (audio.isStreamMute(media)) 1 else 0, if (audio.isStreamMute(ring)) 1 else 0)
+                val beforeAudio = if (id in 110..114) audioSnapshot() else emptyList()
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105)) {
+                if (id in setOf(93,97,105,114)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
+                    if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
                     assertEquals(calls, settings.requests)
@@ -295,6 +328,20 @@ class LightModeDeviceTest {
                             (id in setOf(101,104) && !correctTime) || (id in setOf(102,104) && !correctDate) ||
                             (id == 103 && !correctZone)) failed.add(id)
                     }
+                    110,111,112,113 -> {
+                        val fixture = InstrumentationRegistry.getArguments().getString("audioFixture")
+                        if (fixture == "normal") {
+                            assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, beforeAudio[2])
+                            assertNotEquals(beforeAudio[0], beforeAudio[1])
+                        } else assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, beforeAudio[2])
+                        val expectedMedia = "Medya sesi: ${beforeAudio[0]}/${audio.getStreamMaxVolume(media)} kademe"
+                        val expectedRing = "Zil sesi: ${beforeAudio[1]}/${audio.getStreamMaxVolume(ring)} kademe"
+                        val expectedMode = if (fixture == "normal") "Telefonun zil modu: sesli" else "Telefonun zil modu: titreşimde"
+                        if (result != "SUCCESS" || count != (if (id == 113) 2 else 1) || pkg != ctx.packageName ||
+                            (id in setOf(110,113) && !status.contains(expectedMedia)) ||
+                            (id in setOf(111,113) && !status.contains(expectedRing)) ||
+                            (id == 112 && !status.contains(expectedMode)) || beforeAudio != audioSnapshot()) failed.add(id)
+                    }
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
@@ -322,6 +369,9 @@ class LightModeDeviceTest {
             }
             assertTrue("Check cases $failed",failed.isEmpty())
         } finally {
+            previousRingerMode?.let { if (audioManager.ringerMode != it) audioManager.ringerMode = it }
+            originalMedia?.let { audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, it, 0) }
+            originalRing?.let { audioManager.setStreamVolume(android.media.AudioManager.STREAM_RING, it, 0) }
             settings.setupDone = setupBefore
             device.pressHome()
         }
