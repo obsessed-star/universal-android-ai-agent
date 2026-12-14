@@ -32,6 +32,15 @@ class OrbitSessionWorkflowTest {
         UiDevice.getInstance(instrumentation)
     }
     private val task = "Ekran ayarlarını aç"
+    private val runs by lazy { com.universal.agent.storage.TaskRunStore(context) }
+    private var displayPrevious: String? = null
+    private fun lastRun() = runs.recent().firstOrNull()?.optString("runId")
+    private fun completed(previous: String?, expectedSteps: Int): Boolean {
+        val record = runs.recent().firstOrNull() ?: return false
+        return !AgentState.running.value && record.optString("runId") != previous &&
+            record.optString("result") == "SUCCESS" && record.optInt("verifiedSteps") == expectedSteps &&
+            record.optInt("apiRequests") == 0
+    }
     private val consentPrompt = "Bu işlemi onayla"
 
     @Before fun prepare() {
@@ -107,9 +116,10 @@ class OrbitSessionWorkflowTest {
         val requests = prefs.requests
         for (command in listOf("Telefonun ayarlarını aç", "Wi-Fi ayarlarını aç", "Bluetooth ayarlarını aç",
             "Depolama ayarlarını aç", "Uygulama ayarlarını aç")) {
+            val previous = lastRun()
             instrumentation.runOnMainSync { AgentController.start(context, command, cloud = true) }
             assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)), 5_000))
-            val success = waitFor { !AgentState.running.value && AgentState.status.value.startsWith("Doğrulandı:") }
+            val success = waitFor { completed(previous, 1) }
             assertTrue("$command: ${AgentState.status.value}", success)
             openOrbit()
         }
@@ -122,8 +132,9 @@ class OrbitSessionWorkflowTest {
         openWorkflowLibrary()
         click("Kayda başla")
         for (command in listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç")) {
+            val previous = lastRun()
             instrumentation.runOnMainSync { AgentController.start(context, command, cloud = true) }
-            assertTrue(AgentState.status.value, waitFor { !AgentState.running.value && AgentState.status.value.startsWith("Doğrulandı:") })
+            assertTrue(AgentState.status.value, waitFor { completed(previous, 1) })
             openOrbit()
         }
         openWorkflowLibrary()
@@ -138,8 +149,9 @@ class OrbitSessionWorkflowTest {
         try {
             assertEquals(listOf("display", "wifi"), saved.sections)
             click("Kapat")
+            val previous = lastRun()
             instrumentation.runOnMainSync { AgentController.startWorkflow(context, saved) }
-            assertTrue(AgentState.status.value, waitFor { !AgentState.running.value && AgentState.status.value.startsWith("Akış doğrulandı") })
+            assertTrue(AgentState.status.value, waitFor { completed(previous, 2) })
             assertEquals(requests, prefs.requests)
         } finally {
             com.universal.agent.storage.WorkflowStore(context).delete(saved.id)
@@ -226,6 +238,7 @@ class OrbitSessionWorkflowTest {
         val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
         assertNotNull("Task input", input)
         if (input.text != task) input.text = task
+        displayPrevious = lastRun()
         click("Görevi başlat", description = true)
     }
 
@@ -233,7 +246,7 @@ class OrbitSessionWorkflowTest {
         assertTrue("Android must display the intended Display settings page",
             device.wait(Until.hasObject(By.text("Brightness level")), 5_000))
         assertTrue(AgentState.status.value, waitFor {
-            !AgentState.running.value && AgentState.status.value.startsWith("Doğrulandı: Ekran")
+            completed(displayPrevious, 1)
         })
     }
 

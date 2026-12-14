@@ -9,47 +9,58 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.universal.agent.core.ChromeTask
 import com.universal.agent.security.CloudPrivacy
 
 @Composable
 internal fun CloudTaskApproval(provider: String, command: String, dismiss: () -> Unit, submit: (String) -> Unit) {
     val context = LocalContext.current
-    var query by remember(command) { mutableStateOf("") }
-    val eligible = remember(context) {
+    val apps = remember(context, command) {
         val manager = context.packageManager
         manager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.activityInfo.packageName to it.loadLabel(manager).toString() }
-            .distinctBy { it.first }
-            .filterNot { it.first == context.packageName || CloudPrivacy.blockedPackage(it.first) }
-            .sortedBy { it.second.lowercase() }
+            .map { AppScope.Target(it.activityInfo.packageName, it.loadLabel(manager).toString()) }
+            .distinctBy(AppScope.Target::pkg)
+            .filterNot { it.pkg == context.packageName }
+            .sortedBy { it.label.lowercase() }
     }
-    val suggestChrome = remember(command) { BrowserSuggestion.matches(command) }
-    val apps = remember(eligible, suggestChrome) {
-        if (suggestChrome) eligible.sortedBy { it.first != ChromeTask.PACKAGE } else eligible
+    val resolution = remember(command, apps) { AppScope.resolve(command, apps) }
+    val direct = (resolution as? AppScope.Resolution.Clear)?.target
+    val choice = resolution as? AppScope.Resolution.Choose
+    val candidates = choice?.candidates.orEmpty()
+    val unavailable = (resolution as? AppScope.Resolution.Unavailable)?.labels.orEmpty() + choice?.unavailable.orEmpty()
+    var query by remember(command) { mutableStateOf("") }
+    var selected by remember(command, resolution) { mutableStateOf<AppScope.Target?>(null) }
+    val target = direct ?: selected
+    val visible = if (candidates.isNotEmpty()) candidates else apps.filter {
+        !CloudPrivacy.blockedPackage(it.pkg) && (it.pkg.contains(query, true) || it.label.contains(query, true))
     }
-    val initial = apps.firstOrNull()?.first?.takeIf { suggestChrome && it == ChromeTask.PACKAGE }
-    var selected by remember(command, initial) { mutableStateOf(initial) }
-    val visible = apps.filter { (pkg, label) -> pkg.contains(query, true) || label.contains(query, true) }
-    val approvedTarget = selected?.takeIf { pkg -> visible.any { it.first == pkg } }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(if (approvedTarget == ChromeTask.PACKAGE) "Seçili tarayıcı • Chrome" else "Görev için uygulama seç") },
+        title = { Text(direct?.let { "Hedef: ${it.label}" } ?: if (candidates.isNotEmpty())
+            "Hangi uygulamayı kastettin?" else if (unavailable.isNotEmpty()) "Hedef kullanılamıyor" else "Uygulama belli değil") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Orbit bu görevde yalnızca seçtiğin uygulamayı kullanır. Komut ve izin verilen ekran metni $provider servisine gönderilir.")
-                if (suggestChrome && initial == null) Text("Chrome kullanılamıyor. Başka bir uygulama seçebilir veya vazgeçebilirsin.")
-                OutlinedTextField(query, { query = it.take(60) }, label = { Text("Uygulama ara") }, singleLine = true)
-                LazyColumn(Modifier.heightIn(max = 220.dp)) {
-                    items(visible, key = { it.first }) { (pkg, label) ->
-                        TextButton(onClick = { selected = pkg }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (selected == pkg) "✓ $label" else label)
+                Text("Orbit yalnızca onayladığın uygulamada çalışır. Komut ve izin verilen ekran metni $provider servisine gönderilir.")
+                if (unavailable.isNotEmpty()) Text("Bu görevde kullanılamayan hedef: ${unavailable.joinToString()}.")
+                if (choice != null) {
+                    if (candidates.isEmpty()) {
+                        Text("Uygulamayı komuta ekleyebilir veya buradan seçebilirsin.")
+                        if (apps.isNotEmpty()) OutlinedTextField(query, { query = it.take(60); selected = null },
+                            label = { Text("Uygulama ara") }, singleLine = true)
+                        else Text("Bu görev için kullanılabilir uygulama bulunamadı.")
+                    }
+                    LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                        items(visible, key = { it.pkg }) { app ->
+                            TextButton(onClick = { selected = app }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (selected == app) "✓ ${app.label}" else app.label)
+                            }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(enabled = approvedTarget != null, onClick = { approvedTarget?.let(submit) }) { Text("Bu görevi onayla") } },
+        confirmButton = {
+            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text("Bu görevi onayla") }
+        },
         dismissButton = { TextButton(onClick = dismiss) { Text("Vazgeç") } }
     )
 }
