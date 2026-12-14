@@ -36,6 +36,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val status by AgentState.status.collectAsState()
+    val completion by AgentState.completion.collectAsState()
     val history by AgentState.history.collectAsState()
     val workflowDraft by WorkflowRecording.draft.collectAsState()
     val goal by AgentState.lastCommand.collectAsState()
@@ -59,7 +60,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
             Text("Orbit",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
             NavigationDrawerItem(label={Text("＋  Yeni görev")},selected=false,onClick={
-                if(!running) {command="";AgentState.lastCommand.value="";AgentState.history.value=emptyList();AgentState.persist()}
+                if(!running) { command = ""; AgentState.clearTaskView() }
                 scope.launch{drawer.close()}
             })
             Text("ÇALIŞMA ALANI",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
@@ -130,9 +131,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                     Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Text("⌘",fontSize=23.sp,color=Color(0xFFDDDDDD))
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text(if(running) "Çalışıyorum" else "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                            Text(if(running) "Çalışıyorum" else completion?.title ?: "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                             if(running) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFD4D4D4),trackColor=Color(0xFF343434))
-                            Text(status, modifier = Modifier.semantics {
+                            Text(if (running) status else completion?.summary ?: status, modifier = Modifier.semantics {
                                 if (!running) liveRegion = LiveRegionMode.Polite
                             },fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
                             if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Göreve dön ↗",color=Color(0xFFD3D3D3))}

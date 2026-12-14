@@ -54,10 +54,12 @@ object AgentController {
     fun stop() = stop(TaskResult.CANCELLED)
 
     private fun stop(result: TaskResult) {
+        if (!AgentState.running.value || activeRun == null) return
         generation++
         val reason = if (result == TaskResult.SESSION_EXPIRED) "Oturum kapandı" else "Görev durduruldu"
         val summary = activeRun?.first?.interrupted(reason) ?: reason
         finishRun(result)
+        AgentState.complete(result, summary)
         job?.cancel(); job = null; provider?.cancel(); provider = null
         AgentAccessibilityService.instance?.approval?.cancel()
         AgentAccessibilityService.instance?.hideStop()
@@ -109,6 +111,7 @@ object AgentController {
             return
         }
         if (usesCloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Seçilen sağlayıcı için veri aktarımı ve kota koşullarını önce onaylayın"); return }
+        AgentState.completion.value = null
         AgentState.running.value = true
         AgentState.lastCommand.value=command
         AgentState.debugSchemaFailure.value="{}"
@@ -172,7 +175,10 @@ object AgentController {
                 if (taskGeneration == generation) AgentState.log(run.interrupted("Görev süresi doldu; güvenli şekilde durduruldu"))
             } catch (e: CancellationException) {
                 outcome = if (e is ActionDeclined) TaskResult.HUMAN_INTERVENTION_REQUIRED else TaskResult.CANCELLED
-                if (taskGeneration == generation) AgentState.log(run.interrupted("Görev kullanıcı tarafından durduruldu"))
+                if (taskGeneration == generation) AgentState.log(run.interrupted(
+                    if (e is ActionDeclined) "İşlem onaylanmadı; kalan adımlar çalıştırılmadı."
+                    else "Görev kullanıcı tarafından durduruldu"
+                ))
             } catch (e: Exception) {
                 outcome = when {
                     e is TaskFailure -> e.result
@@ -184,6 +190,7 @@ object AgentController {
                 screenAgent?.close(outcome)
                 if (taskGeneration == generation) {
                     finishRun(outcome)
+                    AgentState.complete(outcome)
                     provider?.cancel()
                     provider = null
                     service.approval.cancel()

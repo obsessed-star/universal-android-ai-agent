@@ -38,8 +38,27 @@ class LightModeDeviceTest {
         return false
     }
 
+    private fun verifyRestoredOutcome() {
+        assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val settings = SecureSettings(ctx)
+        val previousSetup = settings.setupDone
+        try {
+            settings.setupDone = true
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.text("Doğrulandı")), 8000))
+            assertTrue(device.wait(Until.hasObject(By.textContains("Yazı boyutu ayarı:")), 5000))
+            assertEquals("Toplam ve boş alanı göster ve telefonun yazı boyutu ne kadar?", AgentState.lastCommand.value)
+            assertEquals("SUCCESS", AgentState.completion.value?.result?.name)
+            assertFalse(AgentState.running.value)
+        } finally { settings.setupDone = previousSetup }
+    }
+
     @Test fun typedRequestsOnAosp() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        if (InstrumentationRegistry.getArguments().getString("verifyRestoredResult") == "yes") {
+            verifyRestoredOutcome()
+            return
+        }
         val settings = SecureSettings(ctx)
         assumeTrue(!settings.plannerReady && !settings.agentReady)
         val setupBefore = settings.setupDone
@@ -131,6 +150,9 @@ class LightModeDeviceTest {
             203 to "Sonraki alarm kaçta; alarmı kapat",
             204 to "Saat uygulamasında alarm sekmesini aç",
             205 to "Kurulu alarmlarımı açabilir misin?",
+            220 to "Karanlık mod açık mı, sonra telefonun saati kaç?",
+            221 to "Toplam ve boş alanı göster ve telefonun yazı boyutu ne kadar?",
+            222 to "Telefonun yazı boyutunu bir kademe büyüt",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -158,7 +180,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -286,6 +308,26 @@ class LightModeDeviceTest {
                     assertEquals(calls, settings.requests)
                     continue
                 }
+                if (id == 222) {
+                    val allow = By.text("Bu işlemi onayla")
+                    assertTrue(device.wait(Until.hasObject(allow), 12000))
+                    assertTrue(AgentState.running.value)
+                    assertEquals(fontBefore, fontScale(), 0f)
+                    i.runOnMainSync { com.universal.agent.core.AgentController.stop() }
+                    assertTrue(until(8000) { !AgentState.running.value && !device.hasObject(allow) })
+                    val cancelled = store.recent().first()
+                    assertNotEquals(prior, cancelled.getString("runId"))
+                    assertEquals("CANCELLED", cancelled.getString("result"))
+                    assertEquals(0, cancelled.getInt("verifiedSteps"))
+                    assertEquals(0, cancelled.getInt("apiRequests"))
+                    assertEquals(calls, settings.requests)
+                    assertEquals(fontBefore, fontScale(), 0f)
+                    // Font settings may remain in front when the user stops the task. Return to Orbit to inspect its result.
+                    ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    assertTrue("Cancellation result missing after returning to Orbit",
+                        device.wait(Until.hasObject(By.text("Durduruldu")), 8000))
+                    continue
+                }
                 if (id in setOf(14,46,47,48,49,51,52,53)) {
                     val accept = id in setOf(14,46,47,49)
                     val button = By.text(if (accept) "Bu işlemi onayla" else "Reddet ve durdur")
@@ -320,6 +362,10 @@ class LightModeDeviceTest {
                     .put("ms",run.getLong("durationMs")).put("status",status.take(130)).put("api",run.getInt("apiRequests"))
                 i.sendStatus(2, Bundle().apply { putString("probe",record.toString()) })
                 Thread.sleep(400)
+                assertEquals(result, AgentState.completion.value?.result?.name)
+                assertEquals(status, AgentState.completion.value?.summary)
+                if (id in setOf(65,66,67,221)) assertTrue("Missing result badge for $id",
+                    device.wait(Until.hasObject(By.text(AgentState.completion.value!!.title)), 5000))
                 assertEquals(0,run.getInt("apiRequests"))
                 assertEquals(calls,settings.requests)
                 when (id) {
@@ -487,6 +533,22 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                    220,221 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(2, count)
+                        assertEquals(ctx.packageName, pkg)
+                        if (id == 220) assertTrue(status, status.contains("Koyu tema") && status.contains("Telefon saati:"))
+                        if (id == 221) assertTrue(status, status.contains("toplam kapasite") && status.contains("Yazı boyutu ayarı:"))
+                        // The old stop receiver may be tapped after completion. It must not replace this result.
+                        i.runOnMainSync { com.universal.agent.core.AgentController.stop() }
+                        assertEquals("Idle stop replaced the verified result", status, AgentState.status.value)
+                        assertEquals(run.getString("runId"), store.recent().first().getString("runId"))
+                        if (id == 221) {
+                            i.runOnMainSync { AgentState.log("ORBIT_TEST_UNRELATED_NOTICE") }
+                            assertEquals(status, AgentState.completion.value?.summary)
+                            assertTrue(device.wait(Until.hasObject(By.text(status)), 5000))
+                        }
+                    }
                     192 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
                         !status.contains("Koyu tema") || status.indexOf("boş alan") <= status.indexOf("Koyu tema")) failed.add(id)
                     180,181,182,184 -> {

@@ -17,6 +17,20 @@ enum class TaskResult(val label: String) {
     MODEL_ASSESSED("Model değerlendirmesi")
 }
 
+/** A completed task's outcome, separate from later app/session notices. */
+internal data class TaskCompletion(val result: TaskResult, val summary: String) {
+    val title: String
+        get() = if (result == TaskResult.HUMAN_INTERVENTION_REQUIRED) "İşlem tamamlanmadı" else result.label
+
+    companion object {
+        fun recover(name: String, summary: String, wasRunning: Boolean): TaskCompletion? {
+            if (wasRunning) return TaskCompletion(TaskResult.CANCELLED,
+                "Önceki görev uygulama kapanınca kesildi. Orbit göreve otomatik devam etmedi. Son durum: $summary")
+            return TaskResult.entries.firstOrNull { it.name == name }?.let { TaskCompletion(it, summary) }
+        }
+    }
+}
+
 internal class TaskFailure(val result: TaskResult, message: String) : IllegalStateException(message)
 internal class ActionDeclined : kotlinx.coroutines.CancellationException("Kullanıcı işlemi reddetti")
 

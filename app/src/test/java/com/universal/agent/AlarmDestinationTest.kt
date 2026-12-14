@@ -38,6 +38,17 @@ class AlarmDestinationTest {
             com.universal.agent.core.DeviceClock.nextAlarm(null, java.time.ZoneId.of("UTC")))
     }
 
+    @Test fun restoresTaskOutcomeWithoutCallingInterruptedWorkSuccessful() {
+        fun restore(name: String, wasRunning: Boolean) =
+            com.universal.agent.core.TaskCompletion.recover(name, "Önceki sonuç", wasRunning)
+        assertNull(restore("", false))
+        assertNull(restore("unrecognized", false))
+        assertEquals("Kısmi sonuç", restore("PARTIAL_SUCCESS", false)?.title)
+        assertEquals("Önceki sonuç", restore("SUCCESS", false)?.summary)
+        assertEquals("Durduruldu", restore("SUCCESS", true)?.title)
+        assertTrue(restore("SUCCESS", true)?.summary.orEmpty().contains("otomatik devam etmedi"))
+    }
+
     @Test fun naturalAlarmNavigationDoesNotAllowChangingAlarms() {
         val plan = listOf(LightStep.Phone(PhoneTask.Action.ALARMS))
         assertEquals(plan, LightPlan.parse("Alarm ekranına gider misin?"))
