@@ -28,6 +28,9 @@ object LocalTaskPlanner {
     private val foldedAppListLabels = appListLabels.map(LocalSpelling::fold).toSet()
     private val foldedNavigation = Regex(LocalSpelling.foldLetters(navigation.pattern))
     private val foldedSettingsPage = Regex(LocalSpelling.foldLetters(settingsPage.pattern))
+    // This opens the Android Settings page, not the Accessibility Menu shortcut or a service.
+    private val accessibilityNavigation = Regex("""(?:erişilebilirlik|erişebilirlik) (?:menü(?:sü|sünü|süne)|bölüm(?:ü|ünü|üne)|ekran(?:ı|ını|ına))""")
+    private val foldedAccessibilityNavigation = Regex(LocalSpelling.foldLetters(accessibilityNavigation.pattern))
 
     fun section(command: String): String? = sectionInternal(command, false)
 
@@ -38,7 +41,9 @@ object LocalTaskPlanner {
         val text = if (tolerant) LocalSpelling.fold(original) else original
         val page = (if (tolerant) foldedNavigation else navigation).matchEntire(text)?.groupValues?.get(1) ?: return null
         if (page in (if (tolerant) foldedAppListLabels else appListLabels)) return "apps"
+        if ((if (tolerant) foldedAccessibilityNavigation else accessibilityNavigation).matches(page)) return "accessibility"
         val subject = (if (tolerant) foldedSettingsPage else settingsPage).matchEntire(page)?.groupValues?.get(1) ?: return null
+        if (subject == (if (tolerant) "erisebilirlik" else "erişebilirlik")) return "accessibility"
         return (if (tolerant) foldedSubjects else subjects)[subject]
     }
 

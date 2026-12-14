@@ -111,6 +111,25 @@ class OrbitSessionWorkflowTest {
         assertTrue(device.hasObject(By.text("Deneme para işlemi: 0")))
     }
 
+    @Test fun typedAccessibilityMenuRequestsOpenSettingsWithoutEnablingServices() {
+        val prefs = SecureSettings(context)
+        val requests = prefs.requests
+        val readServices = { Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) }
+        val enabled = readServices()
+        for (command in listOf("erişebilirlik menüsünü aç", "Erişilebilirlik menüsünü aç", "erisebilirlik menusunu ac")) {
+            val previous = lastRun()
+            val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+            assertNotNull("Task input", input)
+            input.text = command
+            click("Görevi başlat", description = true)
+            assertTrue(command, device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)), 5_000))
+            assertTrue("$command: ${AgentState.status.value}", waitFor { completed(previous, 1) })
+            assertEquals(enabled, readServices())
+            openOrbit()
+        }
+        assertEquals(requests, prefs.requests)
+    }
+
     @Test fun supportedSettingsUseNoProviderEvenWithCloudSelected() {
         val prefs = SecureSettings(context)
         val requests = prefs.requests

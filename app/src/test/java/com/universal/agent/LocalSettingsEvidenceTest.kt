@@ -36,6 +36,23 @@ class LocalSettingsEvidenceTest {
         }
     }
 
+    @Test fun accessibilityMenuRequestsOpenOnlyTheSettingsPage() {
+        listOf(
+            "erişebilirlik menüsünü aç", "Erişilebilirlik menüsünü aç",
+            "ERİŞİLEBİLİRLİK MENÜSÜNÜ AÇ", "erisebilirlik menusunu ac",
+            "Bana erişilebilirlik bölümünü göster", "Telefonumdaki erişilebilirlik ekranını açar mısın?",
+            "Erişebilirlik ayarlarına git"
+        ).forEach { command ->
+            assertEquals(command, listOf(com.universal.agent.core.LightStep.Settings("accessibility")),
+                com.universal.agent.core.LightPlan.parse(command))
+        }
+        listOf("Erişilebilirlik menüsünü açma", "Erişilebilirlik menüsü kısayolunu aç",
+            "Erişilebilirlik menüsünü etkinleştir", "TalkBack'i aç", "Erişebilirlik iznini aç",
+            "Erişilebilirlik menüsünü aç ve TalkBack'i aç").forEach { command ->
+            assertFalse(command, LocalTaskPlanner.supports(command))
+        }
+    }
+
     @Test fun settingChangesAndRequestsForHelpNeverCountAsOpeningAPage() {
         listOf(
             "Erişilebilirlik iznini aç", "Erişilebilirliği aç", "Sesi aç", "Ses ayarlarını açma",
