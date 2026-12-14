@@ -18,7 +18,7 @@ The [manifest](../app/src/main/AndroidManifest.xml) registers a system-bound ser
 
 ## Distribution and source rights
 
-Orbit-owned code and documentation are covered by the [MIT license](../LICENSE). Third-party code, dependencies and assets retain their own terms. Obtain reuse permission before incorporating external material that does not carry a compatible license. Emanuele Di Luzio’s sketch archive contains no license file. Confirm reuse rights before redistributing prototype code or fixtures. Attribution alone cannot establish permission.
+Orbit-owned code and documentation are covered by the [MIT license](../LICENSE). Third-party code, dependencies and assets retain their own terms. Obtain reuse permission before incorporating external material that does not carry a compatible license. Emanuele Di Luzio granted permission on 14 December 2026 to adapt his routine sketch code and tests and publish the adaptations in Orbit under MIT, with credit. Orbit ships its own implementation and does not include the original archive, source files, or test fixtures.
 
 MaaFramework and MaaMCP are design references. Neither appears in [app dependencies](../app/build.gradle.kts). Before linking [MaaFramework under LGPL v3](https://github.com/MaaXYZ/MaaFramework/blob/main/LICENSE.md), review section 4 for notices, license copies, modification rights and relinking or shared-library requirements. [MaaMCP metadata](https://github.com/MaaXYZ/MaaMCP/blob/main/pyproject.toml) specifies AGPL-3.0-or-later. [Section 13](https://github.com/MaaXYZ/MaaMCP/blob/main/LICENSE#L478-L488) requires a corresponding-source offer to remote users of a modified network-interactive program.
 

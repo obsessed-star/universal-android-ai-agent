@@ -2,7 +2,9 @@
 
 Reviewed on 13 December 2026. Thanks to Emanuele Di Luzio for the prototype and the suggestions about declarative routines and replay.
 
-The reviewed `orbit-routine-sketch.zip` has SHA-256 `e974bcecf557cf0e574e4f8e72fb312a786409f11ebe30eeb8d0ff3fa304c2df`. It contains a README, two Gradle files, three Kotlin classes and one JUnit class. I found no license file, SPDX identifier or explicit redistribution grant in the archive. The archive and its Kotlin files are excluded from this repository. The design can inform an independent implementation. Obtain permission or a compatible license before distributing any of its source.
+The reviewed `orbit-routine-sketch.zip` has SHA-256 `e974bcecf557cf0e574e4f8e72fb312a786409f11ebe30eeb8d0ff3fa304c2df`. It contains a README, two Gradle files, three Kotlin classes and one JUnit class. I found no license file, SPDX identifier or explicit redistribution grant in the archive. On 14 December 2026, Emanuele granted permission to adapt the code and tests and publish those adaptations in Orbit under MIT, with credit. This branch contains Orbit’s own implementation, informed by his sketch. It does not include the original archive, source files, or tests.
+
+In Orbit, [RewardPipeline](../app/src/main/java/com/universal/agent/routine/RewardPipeline.kt) validates the JSON routine, [ScreenAgent](../app/src/main/java/com/universal/agent/core/ScreenAgent.kt) hosts the screen execution loop, and [RoutineTrace](../app/src/main/java/com/universal/agent/routine/RoutineTrace.kt) contains offline replay. [AgentController](../app/src/main/java/com/universal/agent/core/AgentController.kt) coordinates the task lifecycle and delegates local execution to [LocalPlanRunner](../app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt).
 
 ## Standalone result
 
