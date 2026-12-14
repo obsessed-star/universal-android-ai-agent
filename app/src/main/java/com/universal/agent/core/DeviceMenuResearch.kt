@@ -56,6 +56,19 @@ internal class DeviceMenuResearch(
             recent[cacheKey] = open(pkg, target, known)
             return
         }
+        // Exact app-owned battery/notification rows can be tried without web lookup.
+        // They still require normal approval and verified destination; no switches are touched.
+        val localRoute = DeviceMenuPlan.route(target, profile.language, null)
+        if (localRoute != null) {
+            if (!service.approval.confirm("Bu ayar telefonda açılsın mı?\nAyarlar → " +
+                    localRoute.labels.joinToString(" → ") + "\nHiçbir ayar değeri değiştirilmeyecek.")) throw ActionDeclined()
+            active()
+            check(service.foregroundPackage()==start && profile()==profile) { "Cihaz veya ekran değişti." }
+            run.event("menuSource", android.os.SystemClock.elapsedRealtime(), "local")
+            if (target == "battery" && openBatteryOverview(pkg)) return
+            recent[cacheKey] = open(pkg, target, localRoute.labels)
+            return
+        }
         if (!settings.directGroqAvailableForResearch) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
             "$title yolu bulunamadı. Web araştırması için Groq anahtarı, veri izni ve kota onayı gerekiyor.")
         if (!service.approval.confirm("Groq bu telefonun menülerini web’de araştırsın mı?\n" +
@@ -91,6 +104,29 @@ internal class DeviceMenuResearch(
                 path.joinToString(" → ") + "\nDeğer değişikliği ayrıca onaylanır.")) throw ActionDeclined()
         unchanged()
         recent[cacheKey] = open(pkg, target, path)
+    }
+
+    private suspend fun openBatteryOverview(pkg: String): Boolean {
+        val intent = Intent(Intent.ACTION_POWER_USAGE_SUMMARY).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val match = service.packageManager.resolveActivity(intent,
+            PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo ?: return false
+        if (!match.exported || match.packageName != pkg) return false
+        active()
+        try {
+            service.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            return false
+        }
+        repeat(24) {
+            delay(200)
+            active()
+            if (service.foregroundPackage() == pkg) {
+                val screen = runCatching { service.snapshot() }.getOrNull()
+                if (screen != null && !CloudPrivacy.blockedScreen(screen) &&
+                    DeviceMenuPlan.verifiedPage(screen, pkg, "battery")) return true
+            }
+        }
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Pil ayarları açıldı ancak hedef ekran doğrulanamadı.")
     }
 
     private suspend fun open(pkg: String, target: String, path: List<String>): List<String> {
@@ -163,7 +199,7 @@ internal class DeviceMenuResearch(
             val now = runCatching { service.snapshot() }.getOrNull() ?: return@repeat
             if (now.optString("package") != destination || CloudPrivacy.blockedScreen(now)) return@repeat
             val nodes = now.getJSONArray("nodes")
-            if (LocalTaskPlanner.verify(target,destination,now) || (0 until nodes.length()).any {
+            if (DeviceMenuPlan.verifiedPage(now,destination,target) || LocalTaskPlanner.verify(target,destination,now) || (0 until nodes.length()).any {
                 val n = nodes.getJSONObject(it)
                 val view = n.optString("viewId")
                 view.startsWith("$destination:id/") && view.substringAfterLast('/') in setOf("action_bar_title","base_sink_page_primary_title","toolbar","collapsing_toolbar") &&

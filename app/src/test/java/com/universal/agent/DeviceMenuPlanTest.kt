@@ -52,6 +52,26 @@ class DeviceMenuPlanTest {
         assertNull(DeviceMenuPlan.scrollId(page))
     }
 
+    @Test fun verifiesOnlyCompleteSettingsFingerprintsWhenTheHeadingIsMissing() {
+        fun title(text: String) = JSONObject().put("text", text).put("viewId", "android:id/title")
+        val nodes = JSONArray().put(title("Bildirim geçmişi")).put(title("Uygulama bildirimleri"))
+        val page = JSONObject().put("package", pkg).put("nodes", nodes)
+        assertFalse(DeviceMenuPlan.verifiedPage(page, pkg, "notifications"))
+        val lock = title("Kilit ekranında bildirimler")
+        nodes.put(lock)
+        assertTrue(DeviceMenuPlan.verifiedPage(page, pkg, "notifications"))
+        assertFalse(DeviceMenuPlan.verifiedPage(page, "other", "notifications"))
+        lock.put("source", "ocr")
+        assertFalse(DeviceMenuPlan.verifiedPage(page, pkg, "notifications"))
+
+        val battery = JSONArray().put(title("Battery usage")).put(title("Battery Saver"))
+        page.put("nodes",battery)
+        assertFalse(DeviceMenuPlan.verifiedPage(page, pkg, "battery"))
+        battery.put(JSONObject().put("viewId","$pkg:id/usage_summary"))
+        assertTrue(DeviceMenuPlan.verifiedPage(page, pkg, "battery"))
+        assertFalse(DeviceMenuPlan.verifiedPage(page, pkg, "notifications"))
+    }
+
     @Test fun requireOneTrustedNonToggleRowAndItsActualParent() {
         val parent = JSONObject().put("id","0.1").put("clickable",true).put("enabled",true)
         val title = JSONObject().put("id","0.1.1").put("actionId","0.1").put("enabled",true)

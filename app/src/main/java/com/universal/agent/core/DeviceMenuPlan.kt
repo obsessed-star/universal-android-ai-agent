@@ -131,6 +131,24 @@ internal object DeviceMenuPlan {
         return allowed.singleOrNull { row(screen, pkg, it) != null }
     }
 
+    /** AOSP can omit the visible heading. Require multiple distinct settings rows, not a single loose text match. */
+    internal fun verifiedPage(screen: JSONObject, pkg: String, target: String): Boolean {
+        if (pkg.isBlank() || screen.optString("package") != pkg) return false
+        val nodes = screen.optJSONArray("nodes") ?: return false
+        val local = (0 until nodes.length()).mapNotNull(nodes::optJSONObject)
+            .filter { !it.has("source") && !it.optBoolean("clickable") && !it.optBoolean("editable") }
+        val titles = local.filter { it.optString("viewId") == "android:id/title" }.map { key(it.optString("text")) }.toSet()
+        fun oneOf(vararg options: String) = options.any { key(it) in titles }
+        return when (target) {
+            "battery" -> local.any { it.optString("viewId") == "$pkg:id/usage_summary" } &&
+                oneOf("Battery usage", "Pil kullanımı") && oneOf("Battery Saver", "Pil Tasarrufu")
+            "notifications" -> oneOf("App notifications", "Uygulama bildirimleri") &&
+                oneOf("Notification history", "Bildirim geçmişi") &&
+                oneOf("Notifications on lock screen", "Kilit ekranındaki bildirimler", "Kilit ekranında bildirimler")
+            else -> false
+        }
+    }
+
     fun row(screen: JSONObject, pkg: String, label: String): String? {
         if (pkg.isBlank() || screen.optString("package") != pkg) return null
         val nodes = screen.getJSONArray("nodes").let { list -> (0 until list.length()).map(list::getJSONObject) }

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
@@ -52,6 +53,10 @@ class LightModeDeviceTest {
             40 to "Telefonda ne kadar boş yer kaldı?", 41 to "Rehberimi göster",
             42 to "Ana ekranı aç", 43 to "Bana telefonun ekran ayarlarını göster",
             44 to "Alarm listesini açar mısın?",
+            8 to "Yazı boyutu ayarlarını aç", 45 to "Metin boyutu ayarlarını göster",
+            46 to "Batarya ayarlarını aç", 47 to "Bildirimleri nereden ayarlarım",
+            48 to "Pil ayarlarını bul", 49 to "Telefonun yazı boyutunu bir kademe büyüt",
+            51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
             1 to "Ayarları aç", 2 to "Ekran ayarlarını aç", 3 to "Wi-Fi ayarlarını aç", 4 to "Bluetooth ayarlarını aç",
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
             11 to "İnternet ayarlarını göster", 12 to "Wi-Fi açık mı?", 13 to "Telefonumda ne kadar boş yer var?",
@@ -66,7 +71,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(46,47,48,49,51,52) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -84,6 +89,8 @@ class LightModeDeviceTest {
                         device.findObject(selector)?.text == goal
                     }.getOrDefault(false)
                 }) { "Command entry failed at $id. App ${device.currentPackageName}, length ${device.findObject(selector)?.text?.length}" }
+                fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
+                val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
                 if (id == 37) {
@@ -92,6 +99,28 @@ class LightModeDeviceTest {
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
                     assertEquals(calls, settings.requests)
                     continue
+                }
+                if (id in setOf(46,47,48,49,51,52)) {
+                    val accept = id in setOf(46,47,49)
+                    val button = By.text(if (accept) "Bu işlemi onayla" else "Reddet ve durdur")
+                    if (until(12000) {
+                            device.hasObject(button) || store.recent().firstOrNull()?.optString("runId") != prior
+                        } && device.hasObject(button)) {
+                        val expected = when (id) {
+                            49 -> "Telefonun yazı boyutu"
+                            51 -> "https://mhrs.gov.tr/vatandas/"
+                            52 -> "https://enabiz.gov.tr/"
+                            else -> "Hiçbir ayar değeri değiştirilmeyecek."
+                        }
+                        assertTrue("Wrong approval text $id", device.hasObject(By.textContains(expected)))
+                        if (id == 49) assertEquals(fontBefore, fontScale(), 0f)
+                        device.findObject(button).click()
+                    } else failed.add(id)
+                    if (id in 46..47) repeat(3) {
+                        if (device.wait(Until.hasObject(By.textContains("Ayarlar listesinde aşağı kaydırılsın mı?")), 1200)) {
+                            device.findObject(button)?.click()
+                        }
+                    }
                 }
                 check(until(32000) { !AgentState.running.value && store.recent().firstOrNull()?.optString("runId") != prior }) { "No result at $id" }
                 val run = store.recent().first()
@@ -110,6 +139,11 @@ class LightModeDeviceTest {
                     35 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
+                    8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Yazı boyutu")) failed.add(id)
+                    46,47 -> if (result != "SUCCESS" || pkg != "com.android.settings" ||
+                        !status.contains(if (id == 46) "Pil" else "Bildirimler")) failed.add(id)
+                    48,51,52 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName) failed.add(id)
+                    49 -> if (result != "SUCCESS" || count != 1 || fontScale() <= fontBefore) failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
                     16,44 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
                     38 -> if (result != "SUCCESS" || count != 1 || !status.contains("Wi-Fi")) failed.add(id)
