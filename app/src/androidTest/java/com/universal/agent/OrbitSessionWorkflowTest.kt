@@ -208,18 +208,7 @@ class OrbitSessionWorkflowTest {
     }
 
     private fun enableOrbitThroughSystemUi() {
-        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        click("Orbit • Telefon kontrolü")
-        val label = "Use Orbit • Telefon kontrolü"
-        click(label)
-        val turnOff = device.wait(Until.findObject(By.text("TURN OFF")), 1_500)
-        if (turnOff != null) {
-            turnOff.click()
-            click(label)
-        }
-        val allow = device.wait(Until.findObject(By.res("android", "accessibility_permission_enable_allow_button")), 5_000)
-        if (allow != null) allow.click()
-        assertTrue("Orbit must be connected through Android Accessibility settings", waitFor { AgentAccessibilityService.instance != null })
+        AospAccessibilityTestSetup.connect(context, device)
         openOrbit()
     }
 
