@@ -69,6 +69,9 @@ internal object LightPlan {
         LocalTaskPlanner.section(text)?.let { return LightStep.Settings(it) }
         PhoneTask.parse(text)?.let { return LightStep.Phone(it) }
         ChromeTask.request(text)?.let { return LightStep.Chrome(it) }
-        return LocalAction.parse(text)?.let { LightStep.Local(it) }
+        LocalAction.parse(text)?.let { return LightStep.Local(it) }
+        if (!LocalSpelling.eligible(text)) return null
+        LocalTaskPlanner.spellingFallback(text)?.let { return LightStep.Settings(it) }
+        return PhoneTask.spellingFallback(text)?.let { LightStep.Phone(it) }
     }
 }

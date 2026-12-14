@@ -50,20 +50,35 @@ internal object PhoneTask {
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
-    fun parse(command: String): Action? {
-        val text = command.trim().trimEnd('.', '!', '?').lowercase(tr)
+    private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
+        bluetooth, internet, batteryLevel, charging, storageQuestion, alarmQuestion)
+        .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
+    private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
+    private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
+    private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS,
+        Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.STORAGE_FREE, Action.ALARMS)
+
+    fun parse(command: String): Action? = parseInternal(command, false)
+
+    fun spellingFallback(command: String): Action? =
+        parseInternal(command, true)?.takeIf { it in tolerated }
+
+    private fun parseInternal(command: String, tolerant: Boolean): Action? {
+        val raw = command.trim().trimEnd('.', '!', '?').lowercase(tr)
             .replace('’', '\'').replace(spaces, " ").removePrefix("lütfen ").removePrefix("bana ")
             .removeSuffix(" lütfen")
-        if (text in setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")) return Action.HOME
-        if (wifi.matches(text) || wifiQuestion.matches(text) || wifiStatus.matches(text)) return Action.WIFI_STATUS
-        if (wifiLink.matches(text)) return Action.WIFI_LINK
-        if (bluetooth.matches(text)) return Action.BLUETOOTH_STATUS
-        if (internet.matches(text)) return Action.INTERNET_STATUS
-        if (batteryLevel.matches(text)) return Action.BATTERY_LEVEL
-        if (charging.matches(text)) return Action.CHARGE_STATUS
-        if (storage.matches(text) || storageQuestion.matches(text)) return Action.STORAGE_FREE
-        if (alarmQuestion.matches(text)) return Action.ALARMS
-        val app = launch.matchEntire(text)?.groupValues?.get(1) ?: return null
+        val text = if (tolerant) LocalSpelling.fold(raw).removePrefix("lutfen ").removeSuffix(" lutfen") else raw
+        fun grammar(pattern: Regex) = if (tolerant) foldedPatterns.getValue(pattern) else pattern
+        if (text in (if (tolerant) foldedHomeCommands else homeCommands)) return Action.HOME
+        if (grammar(wifi).matches(text) || grammar(wifiQuestion).matches(text) || grammar(wifiStatus).matches(text)) return Action.WIFI_STATUS
+        if (grammar(wifiLink).matches(text)) return Action.WIFI_LINK
+        if (grammar(bluetooth).matches(text)) return Action.BLUETOOTH_STATUS
+        if (grammar(internet).matches(text)) return Action.INTERNET_STATUS
+        if (grammar(batteryLevel).matches(text)) return Action.BATTERY_LEVEL
+        if (grammar(charging).matches(text)) return Action.CHARGE_STATUS
+        if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
+        if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
+        val app = grammar(launch).matchEntire(text)?.groupValues?.get(1) ?: return null
         return when {
             app.startsWith("alarm") -> Action.ALARMS
             app.startsWith("kamera") -> Action.CAMERA

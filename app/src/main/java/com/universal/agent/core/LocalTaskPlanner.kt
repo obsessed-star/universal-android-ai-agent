@@ -15,23 +15,33 @@ object LocalTaskPlanner {
     )
     private val settingsPage = Regex("""(?:(.+) )?ayar(?:lar|ları|larını|lara|larına|larımı|larıma)?""")
 
-    fun section(command: String): String? {
-        val text = command.trim().trimEnd('.', '!').lowercase(turkish).replace(spaces, " ").replace('‑', '-')
-        val page = navigation.matchEntire(text)?.groupValues?.get(1) ?: return null
-        if (page in setOf("tüm uygulamaları", "yüklü uygulamaları", "uygulama listesini")) return "apps"
-        val subject = settingsPage.matchEntire(page)?.groupValues?.get(1) ?: return null
-        return when (subject) {
-            "" -> "general"
-            "bluetooth", "mavi diş" -> "bluetooth"
-            "wifi", "wi-fi", "wi fi", "wıfı", "wı-fı", "wı fı", "kablosuz", "kablosuz ağ", "internet" -> "wifi"
-            "ekran", "görüntü" -> "display"
-            "ses", "ses ve titreşim", "sesler ve titreşim" -> "sound"
-            "erişilebilirlik" -> "accessibility"
-            "depolama", "depolama alanı" -> "storage"
-            "uygulama", "uygulamalar" -> "apps"
-            else -> null
-        }
+    private val subjects = mapOf(
+        "" to "general", "bluetooth" to "bluetooth", "mavi diş" to "bluetooth",
+        "wifi" to "wifi", "wi-fi" to "wifi", "wi fi" to "wifi", "wıfı" to "wifi", "wı-fı" to "wifi",
+        "wı fı" to "wifi", "kablosuz" to "wifi", "kablosuz ağ" to "wifi", "internet" to "wifi",
+        "ekran" to "display", "görüntü" to "display", "ses" to "sound", "ses ve titreşim" to "sound",
+        "sesler ve titreşim" to "sound", "erişilebilirlik" to "accessibility", "depolama" to "storage",
+        "depolama alanı" to "storage", "uygulama" to "apps", "uygulamalar" to "apps"
+    )
+    private val foldedSubjects = subjects.mapKeys { LocalSpelling.fold(it.key) }
+    private val appListLabels = setOf("tüm uygulamaları", "yüklü uygulamaları", "uygulama listesini")
+    private val foldedAppListLabels = appListLabels.map(LocalSpelling::fold).toSet()
+    private val foldedNavigation = Regex(LocalSpelling.foldLetters(navigation.pattern))
+    private val foldedSettingsPage = Regex(LocalSpelling.foldLetters(settingsPage.pattern))
+
+    fun section(command: String): String? = sectionInternal(command, false)
+
+    internal fun spellingFallback(command: String): String? = sectionInternal(command, true)
+
+    private fun sectionInternal(command: String, tolerant: Boolean): String? {
+        val original = command.trim().trimEnd('.', '!').lowercase(turkish).replace(spaces, " ").replace('‑', '-')
+        val text = if (tolerant) LocalSpelling.fold(original) else original
+        val page = (if (tolerant) foldedNavigation else navigation).matchEntire(text)?.groupValues?.get(1) ?: return null
+        if (page in (if (tolerant) foldedAppListLabels else appListLabels)) return "apps"
+        val subject = (if (tolerant) foldedSettingsPage else settingsPage).matchEntire(page)?.groupValues?.get(1) ?: return null
+        return (if (tolerant) foldedSubjects else subjects)[subject]
     }
+
     private val titles = mapOf(
         "general" to setOf("settings", "ayarlar"),
         "bluetooth" to setOf("bluetooth", "connected devices", "bağlı cihazlar"),
