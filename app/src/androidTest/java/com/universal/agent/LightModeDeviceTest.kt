@@ -38,6 +38,69 @@ class LightModeDeviceTest {
         return false
     }
 
+    private fun verifyStopIsolation() {
+        val settings = SecureSettings(ctx)
+        val savedSetup = settings.setupDone
+        val requestCount = settings.requests
+        val controller = com.universal.agent.core.AgentController
+        val runs = TaskRunStore(ctx)
+        val allow = By.text("Bu işlemi onayla")
+        fun begin(goal: String) {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.desc("Görevi başlat")), 8000))
+            i.runOnMainSync { controller.start(ctx, goal, cloud = false) }
+            assertTrue("Approval not presented: $goal", device.wait(Until.hasObject(allow), 12000))
+            assertTrue(AgentState.running.value)
+        }
+        fun stopAction(): android.app.PendingIntent = controller.taskNotification(ctx).actions.single().actionIntent
+        fun deliver(action: android.app.PendingIntent) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            action.send(ctx, 0, null, { _, _, _, _, _ -> done.countDown() },
+                android.os.Handler(android.os.Looper.getMainLooper()))
+            assertTrue("Stop broadcast was not delivered", done.await(8, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
+        val originalScale = fontScale()
+        try {
+            settings.setupDone = true
+            device.wakeUp()
+            AospAccessibilityTestSetup.connect(ctx, device)
+            begin("Telefonun yazı boyutunu bir kademe büyüt")
+            val oldAction = stopAction()
+            i.runOnMainSync { controller.stop() }
+            assertTrue(until(8000) { !AgentState.running.value && !device.hasObject(allow) })
+            assertEquals("CANCELLED", runs.recent().first().getString("result"))
+            assertTrue(controller.taskNotification(ctx).actions.isNullOrEmpty())
+            val firstId = runs.recent().first().getString("runId")
+
+            val secondGoal = "Yazıları büyüt"
+            begin(secondGoal)
+            val currentAction = stopAction()
+            i.runOnMainSync { controller.start(ctx, "Wi-Fi açık mı?", cloud = false) }
+            assertEquals(secondGoal, AgentState.lastCommand.value)
+            deliver(oldAction)
+            assertTrue("Stop from the first task cancelled the second one", AgentState.running.value)
+            assertTrue(device.hasObject(allow))
+            assertEquals(firstId, runs.recent().first().getString("runId"))
+            assertNotEquals("Different tasks must not reuse the same notification action", oldAction, currentAction)
+
+            deliver(currentAction)
+            assertTrue(until(8000) { !AgentState.running.value && !device.hasObject(allow) })
+            val result = runs.recent().first()
+            assertNotEquals(firstId, result.getString("runId"))
+            assertEquals("CANCELLED", result.getString("result"))
+            assertEquals(0, result.getInt("verifiedSteps"))
+            assertEquals(0, result.getInt("apiRequests"))
+            assertEquals(secondGoal, AgentState.lastCommand.value)
+            assertEquals(originalScale, fontScale(), 0f)
+            assertEquals(requestCount, settings.requests)
+        } finally {
+            i.runOnMainSync { controller.stop() }
+            settings.setupDone = savedSetup
+            device.pressHome()
+        }
+    }
+
     private fun verifyRestoredOutcome() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
         val settings = SecureSettings(ctx)
@@ -55,6 +118,10 @@ class LightModeDeviceTest {
 
     @Test fun typedRequestsOnAosp() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        if (InstrumentationRegistry.getArguments().getString("verifyStopIsolation") == "yes") {
+            verifyStopIsolation()
+            return
+        }
         if (InstrumentationRegistry.getArguments().getString("verifyRestoredResult") == "yes") {
             verifyRestoredOutcome()
             return
@@ -153,6 +220,8 @@ class LightModeDeviceTest {
             220 to "Karanlık mod açık mı, sonra telefonun saati kaç?",
             221 to "Toplam ve boş alanı göster ve telefonun yazı boyutu ne kadar?",
             222 to "Telefonun yazı boyutunu bir kademe büyüt",
+            226 to "Telefonum şarjda mı?; Bugün günlerden ne?",
+            227 to "Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -533,6 +602,14 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                    226,227 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(2, count)
+                        if (id == 226) assertTrue(status, status.contains("şarj") && status.indexOf("Bugün") > status.indexOf("şarj"))
+                        if (id == 227) assertTrue(status, status.contains("Uçak modu") &&
+                            status.indexOf("Otomatik döndürme") > status.indexOf("Uçak modu"))
+                    }
                     220,221 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(2, count)

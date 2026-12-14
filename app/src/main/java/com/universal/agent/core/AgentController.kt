@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
+import java.util.UUID
 import com.universal.agent.MainActivity
 import com.universal.agent.R
 import com.universal.agent.routine.DailyGoal
@@ -31,6 +33,10 @@ object AgentController {
     private var provider: AiProvider? = null
     private var generation = 0L
     private var activeRun: Pair<TaskRun, TaskRunStore>? = null
+    private const val STOP_TASK_ACTION = "com.universal.agent.action.STOP_TASK"
+    private fun stopTaskUri(runId: UUID): Uri =
+        Uri.Builder().scheme("orbit").authority("task").appendPath(runId.toString()).appendPath("stop").build()
+
     private const val MLBB_PACKAGE = "com.mobile.legends"
     internal val accessSession = AgentAccessSession()
     val accessMode = accessSession.current.map { it.mode }.stateIn(scope, SharingStarted.Eagerly, AgentAccessMode.DEFAULT)
@@ -52,6 +58,12 @@ object AgentController {
     }
 
     fun stop() = stop(TaskResult.CANCELLED)
+
+    internal fun stopFromNotification(intent: Intent) {
+        val runId = activeRun?.first?.runId ?: return
+        if (intent.action != STOP_TASK_ACTION || intent.data != stopTaskUri(runId)) return
+        stop()
+    }
 
     private fun stop(result: TaskResult) {
         if (!AgentState.running.value || activeRun == null) return
@@ -209,10 +221,24 @@ object AgentController {
     fun taskNotification(context: Context): Notification {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("task", "Ajan görev kontrolü", NotificationManager.IMPORTANCE_LOW))
-        val stop = PendingIntent.getBroadcast(context, 1, Intent(context, StopReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(context, "task").setSmallIcon(R.drawable.ic_agent).setContentTitle("Universal Agent çalışıyor")
-            .setContentText("Görevi istediğiniz an durdurun").setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, "Durdur", stop).build()).build()
+        return Notification.Builder(context, "task").setSmallIcon(R.drawable.ic_agent)
+            .setContentIntent(open).setOngoing(true).apply {
+                val runId = activeRun?.first?.runId
+                if (runId != null) {
+                    // Intent data, unlike extras, is part of PendingIntent identity.
+                    val request = Intent(context, StopReceiver::class.java).setAction(STOP_TASK_ACTION).setData(stopTaskUri(runId))
+                    val stop = PendingIntent.getBroadcast(context, 1, request, PendingIntent.FLAG_IMMUTABLE)
+                    setContentTitle("Orbit çalışıyor")
+                    setContentText("Görevi istediğiniz an durdurun")
+                    addAction(Notification.Action.Builder(null, "Durdur", stop).build())
+                } else {
+                    setContentTitle("Orbit")
+                    setContentText("Şu anda çalışan görev yok")
+                }
+            }.build()
     }
 }
-class StopReceiver : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { AgentController.stop() } }
+class StopReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = AgentController.stopFromNotification(intent)
+}

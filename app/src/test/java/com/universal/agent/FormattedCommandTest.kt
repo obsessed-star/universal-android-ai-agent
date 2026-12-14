@@ -65,6 +65,14 @@ class FormattedCommandTest {
         assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose("Toplam ve boş alanı göster ve Wi-Fi açık mı?", true, true, true))
     }
 
+    @Test fun newPairsKeepDeviceFactsInTheOrderRequested() {
+        fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action }
+        assertEquals(listOf(PhoneTask.Action.CHARGE_STATUS, PhoneTask.Action.CALENDAR_DATE),
+            actions("Telefonum şarjda mı?; Bugün günlerden ne?"))
+        assertEquals(listOf(PhoneTask.Action.AIRPLANE_STATUS, PhoneTask.Action.AUTO_ROTATE_STATUS),
+            actions("Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?"))
+    }
+
     @Test fun semicolonInAnExplicitChromeSearchRemainsInTheSearch() {
         val text = "Chrome'da noktalı virgül; kullanım ara"
         val request = LightPlan.parse(text)?.single() as LightStep.Chrome

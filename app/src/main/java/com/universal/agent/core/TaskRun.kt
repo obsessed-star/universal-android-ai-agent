@@ -59,7 +59,7 @@ internal class TaskRun(
     private val startedAt: Long,
     private val timestamp: Long
 ) {
-    private val runId = UUID.randomUUID()
+    internal val runId = UUID.randomUUID()
     private val events = JSONArray()
     var requests = 0
     var verifiedSteps = 0
