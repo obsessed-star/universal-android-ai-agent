@@ -67,6 +67,9 @@ class LightModeDeviceTest {
             68 to "İnternet var mı, ardından boş alanı göster, sonra ana ekrana dön",
             70 to "Şarjım yüzde kaç?", 71 to "Telefon şarj oluyor mu?",
             72 to "Pil seviyesi kaç, sonra telefon şarjda mı?",
+            73 to "Alarm ekranına gider misin?", 74 to "Kurulu alarmlarımı açabilir misin?",
+            75 to "İnternet var mı, sonra alarm sekmesine geç, ardından ana ekrana dön",
+            76 to "Alarmı kapatma",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -92,6 +95,19 @@ class LightModeDeviceTest {
             val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
+                val deskClock = "com.android.deskclock"
+                val alarmTab = By.pkg(deskClock).desc("Alarm").selected(true)
+                val stopwatch = By.pkg(deskClock).desc("Stopwatch")
+                val switches = By.res(deskClock, "onoff")
+                val previousSwitches = if (id == 73) {
+                    ctx.startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).setPackage(deskClock)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    assertTrue(device.wait(Until.hasObject(alarmTab), 8000))
+                    val saved = device.findObjects(switches).map { it.isChecked }
+                    checkNotNull(device.wait(Until.findObject(stopwatch), 4000)).click()
+                    assertTrue(device.wait(Until.hasObject(stopwatch.selected(true)), 5000))
+                    saved
+                } else emptyList()
                 if (id in setOf(14,53)) {
                     ctx.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     assertTrue("Test target Settings unavailable", until(5000) { device.currentPackageName == "com.android.settings" })
@@ -115,7 +131,7 @@ class LightModeDeviceTest {
                 val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,58)) {
+                if (id in setOf(37,57,58,76)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
                     assertEquals(ctx.packageName, device.currentPackageName)
@@ -200,6 +216,12 @@ class LightModeDeviceTest {
                             (id != 71 && (level == null || !status.contains("Pil yüzde $level"))) ||
                             (id != 70 && !status.contains(chargeText))) failed.add(id)
                     }
+                    73,74 -> if (result != "SUCCESS" || count != 1 || pkg != deskClock ||
+                        !status.contains("Alarm listesi açıldı") || !device.hasObject(alarmTab) ||
+                        !device.hasObject(By.res(deskClock, "alarms_recycler_view")) ||
+                        (id == 73 && previousSwitches != device.findObjects(switches).map { it.isChecked })) failed.add(id)
+                    75 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
+                        !status.contains("Alarm listesi açıldı") || !status.contains("internet")) failed.add(id)
                     35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)

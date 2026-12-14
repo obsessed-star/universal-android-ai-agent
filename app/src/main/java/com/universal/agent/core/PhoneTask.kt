@@ -45,7 +45,7 @@ internal object PhoneTask {
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
-    private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları|alarm listesini) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)""")
+    private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
     fun parse(command: String): Action? {
         val text = command.trim().trimEnd('.', '!', '?').lowercase(tr)
@@ -144,7 +144,7 @@ internal object PhoneTask {
                 } catch (_: SecurityException) {
                     error("Saat uygulaması alarm listesinin açılmasına izin vermedi.")
                 }
-                "Alarm listesi istendi, saat uygulaması açık"
+                "Alarm listesi açıldı"
             }
             else -> {
                 val launch = executor.execute("launch_app", JSONObject().put("package", pkg))
@@ -170,12 +170,16 @@ internal object PhoneTask {
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                         "Android izin istiyor. İzin seçimini kendin yap. Kalan adımlar durduruldu.")
                 }
-                stable = if (current == pkg) stable + 1 else 0
+                val destinationVerified = current == pkg && (action != Action.ALARMS ||
+                    AlarmDestination.verify(service.rootInActiveWindow, pkg))
+                stable = if (destinationVerified) stable + 1 else 0
                 if (stable == 7) break
                 delay(150)
             }
             service.unlocked()
         } == true) {
+            if (action == Action.ALARMS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Alarm listesi istendi ama doğrulanamadı. Saat uygulamasındaki Alarm sekmesini kontrol et. Alarm değiştirilmedi.")
             if (action == Action.CONTACTS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                 "Kişiler ekranı doğrulanamadı. İzin veya uygulama seçimi görünüyorsa seçimi kendin yapıp tekrar dene. Kişiler okunmadı.")
             "İstenen ekran doğrulanamadı. Android bir izin penceresi gösteriyorsa seçimi kendin yapıp tekrar dene."
