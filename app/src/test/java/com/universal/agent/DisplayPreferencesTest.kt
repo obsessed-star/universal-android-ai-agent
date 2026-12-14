@@ -20,6 +20,17 @@ class DisplayPreferencesTest {
         assertNull(DisplayPreferences.rotationLabel(-1))
     }
 
+    @Test fun handlesPoliteCommasAndSpacedPunctuationWithoutLosingListChecks() {
+        val timeout = LightStep.Phone(Action.SCREEN_TIMEOUT_STATUS)
+        val rotate = LightStep.Phone(Action.AUTO_ROTATE_STATUS)
+        assertEquals(listOf(timeout), LightPlan.parse("Lütfen, telefonun ekranı ne kadar sonra kapanıyor ?"))
+        assertEquals(listOf(rotate), LightPlan.parse("Telefonu çevirince ekran da dönüyor mu, lütfen?"))
+        assertEquals(listOf(timeout, rotate), LightPlan.parse("1. Lutfen, ekran zaman asimi ne kadar ?\n2. Otomatik dondurme acik mi, lutfen ?"))
+        assertEquals(listOf(LightStep.Phone(Action.BATTERY_LEVEL)), LightPlan.parse("Şarjım yüzde kaç ?"))
+        assertNull(LightPlan.parse("Lütfen, ekran ne zaman kapanıyor; Otomatik döndürmeyi aç"))
+        assertNull(LightPlan.parse("Lütfen, ekran ne zaman kapanıyor, fotoğrafları gönder"))
+    }
+
     @Test fun queriesDoNotBecomeNewActionsOrPredictTheActualScreenOrientation() {
         val timeout = LightStep.Phone(Action.SCREEN_TIMEOUT_STATUS)
         val rotate = LightStep.Phone(Action.AUTO_ROTATE_STATUS)

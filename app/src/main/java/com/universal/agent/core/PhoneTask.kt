@@ -27,6 +27,8 @@ internal object PhoneTask {
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
+    private val prefixedPoliteness = Regex("""^(?:lütfen|lutfen) *, *""")
+    private val suffixedPoliteness = Regex(""" *, *(?:lütfen|lutfen)$""")
     private val permissionControllers = setOf(
         "com.android.permissioncontroller", "com.google.android.permissioncontroller",
         "com.android.packageinstaller", "com.google.android.packageinstaller"
@@ -61,8 +63,8 @@ internal object PhoneTask {
     private val autoBrightnessStatus = Regex("""(?:otomatik|uyarlanabilir|adaptif) parlaklık (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
     private val storageTotal = Regex("""(?:(?:telefonun|telefonumun|cihazın|dahili) )?(?:depolama kapasitesi|hafızası|depolaması|toplam depolama(?: alanı)?|toplam kapasitesi) (?:toplam )?(?:kaç(?: gb)?|ne kadar|nedir)|(?:toplam depolama kapasitesini|telefonun depolama kapasitesini) (?:bana )?$answer""")
     private val storageSummary = Regex("""(?:(?:dahili|telefonun|telefonumdaki) )?depolama durumunu (?:bana )?$answer|(?:dahili depolamada )?toplam ve boş alanı (?:bana )?$answer""")
-    private val screenTimeout = Regex("""(?:(?:telefonun |telefon |telefonumun )?ekran(?:ı)? (?:kaç saniyede|kaç dakikada|ne kadar sürede|ne zaman) kapanıyor|ekran (?:kapanma süresi|zaman aşımı) (?:ne kadar|kaç saniye|kaç dakika|kaç)|ekran (?:kapanma süresini|zaman aşımını) (?:bana )?$answer)""")
-    private val autoRotate = Regex("""(?:(?:ekranın |ekran )?otomatik (?:döndürme|dönme)(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)|ekran kendi kendine dönüyor mu)""")
+    private val screenTimeout = Regex("""(?:(?:telefonun |telefon |telefonumun )?ekran(?:ı)? (?:kaç saniyede|kaç dakikada|ne kadar sürede|ne zaman|ne kadar sonra) kapanıyor|ekran (?:kapanma süresi|zaman aşımı) (?:ne kadar|kaç saniye|kaç dakika|kaç)|ekran (?:kapanma süresini|zaman aşımını) (?:bana )?$answer)""")
+    private val autoRotate = Regex("""(?:(?:ekranın |ekran )?otomatik (?:döndürme|dönme)(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)|ekran kendi kendine dönüyor mu|telefonu çevirince ekran da dönüyor mu)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
@@ -88,7 +90,8 @@ internal object PhoneTask {
 
     private fun parseInternal(command: String, tolerant: Boolean): Action? {
         val raw = command.trim().trimEnd('.', '!', '?').lowercase(tr)
-            .replace('’', '\'').replace(spaces, " ").removePrefix("lütfen ").removePrefix("bana ")
+            .replace('’', '\'').replace(spaces, " ").trim().replace(prefixedPoliteness, "")
+            .replace(suffixedPoliteness, "").trimEnd('.', '!', '?', ' ').removePrefix("lütfen ").removePrefix("bana ")
             .removeSuffix(" lütfen")
         val text = if (tolerant) LocalSpelling.fold(raw).removePrefix("lutfen ").removeSuffix(" lutfen") else raw
         fun grammar(pattern: Regex) = if (tolerant) foldedPatterns.getValue(pattern) else pattern
