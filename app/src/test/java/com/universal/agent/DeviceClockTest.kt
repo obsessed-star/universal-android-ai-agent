@@ -23,6 +23,19 @@ class DeviceClockTest {
         assertEquals("Telefonun saat dilimi: UTC-08:00 (America/Los_Angeles)", DeviceClock.read(Action.CLOCK_ZONE, losAngeles))
     }
 
+    @Test fun clockAndAlarmHonor12HourFormatAcrossMidnightAndNoon() {
+        val utc = ZoneId.of("UTC")
+        val midnight = ZonedDateTime.of(2026, 12, 14, 0, 5, 0, 0, utc)
+        val noon = midnight.plusHours(12)
+        assertEquals("Telefon saati: 12:05 ÖÖ", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = false))
+        assertEquals("Telefon saati: 12:05 ÖS", DeviceClock.read(Action.CLOCK_TIME, noon, clock24 = false))
+        assertEquals("Telefon saati: 00:05", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = true))
+        assertEquals("Sıradaki alarm: 14 Aralık 2026 Pazartesi saat 12:05 ÖS",
+            DeviceClock.nextAlarm(noon.toInstant().toEpochMilli(), utc, clock24 = false))
+        assertEquals("Saat biçimi: 12 saat (ÖÖ/ÖS)", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = false))
+        assertEquals("Saat biçimi: 24 saat", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = true))
+    }
+
     @Test fun localFactsAreDifferentFromChangingTheTimeOrAskingAboutOtherCities() {
         val time = LightStep.Phone(Action.CLOCK_TIME)
         val date = LightStep.Phone(Action.CALENDAR_DATE)
@@ -35,5 +48,11 @@ class DeviceClockTest {
         assertNull(LightPlan.parse("Saat dilimini değiştir"))
         assertNull(LightPlan.parse("Saat kaç?; Saati ileri al"))
         assertNull(LightPlan.parse("Yarın tarih ne?"))
+        val format = LightStep.Phone(Action.CLOCK_FORMAT)
+        assertEquals(listOf(format), LightPlan.parse("Telefon 24 saat biçiminde mi?"))
+        assertEquals(listOf(format), LightPlan.parse("Saat bicimi ne?"))
+        assertEquals(listOf(time,format), LightPlan.parse("Saat kaç, sonra saat biçimi ne?"))
+        assertNull(LightPlan.parse("Saat biçimi ne; saati ileri al"))
+        assertNull(LightPlan.parse("24 saat biçimini aç"))
     }
 }
