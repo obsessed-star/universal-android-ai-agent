@@ -12,6 +12,11 @@ class DisplayPreferencesTest {
         assertEquals("Ekran kapanma süresi ayarı: 30 saniye", DisplayPreferences.timeoutLabel(30_000L))
         assertEquals("Ekran kapanma süresi ayarı: 1 dakika 30 saniye", DisplayPreferences.timeoutLabel(90_000L))
         assertEquals("Ekran kapanma süresi ayarı: 1,25 saniye", DisplayPreferences.timeoutLabel(1_250L))
+        assertEquals("Ekran kapanma süresi ayarı: 1 gün 1 saat 1 dakika 1 saniye",
+            DisplayPreferences.timeoutLabel(90_061_000L))
+        assertEquals("Ekran kapanma süresi ayarı: 24 günden uzun (Android ayarı; gerçek kapanma süresi değil)",
+            DisplayPreferences.timeoutLabel(Int.MAX_VALUE.toLong()))
+        assertNull(DisplayPreferences.timeoutLabel(Int.MAX_VALUE.toLong() + 1))
         assertNull(DisplayPreferences.timeoutLabel(-1))
         assertNull(DisplayPreferences.timeoutLabel(0))
         assertNull(DisplayPreferences.timeoutLabel(Long.MAX_VALUE))

@@ -14,6 +14,7 @@ import com.universal.agent.core.AgentState
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.storage.TaskRunStore
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -36,6 +37,74 @@ class LightModeDeviceTest {
             Thread.sleep(120)
         } while (SystemClock.elapsedRealtime() < end)
         return false
+    }
+
+    private fun verifyCompactApproval() {
+        val settings = SecureSettings(ctx)
+        val oldSetup = settings.setupDone
+        val fontBefore = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
+        val previousFontRaw = device.executeShellCommand("settings get system font_scale").trim()
+        val size = device.executeShellCommand("wm size")
+        val density = device.executeShellCommand("wm density")
+        check("Override size:" !in size && "Override density:" !in density) { "Expected unused AOSP display fixture" }
+        val service: AgentAccessibilityService
+        var resizeStarted = false
+        var job: kotlinx.coroutines.Job? = null
+        val answer = java.util.concurrent.atomic.AtomicReference<com.universal.agent.security.ApprovalGate.Review?>()
+        try {
+            settings.setupDone = true
+            device.wakeUp()
+            AospAccessibilityTestSetup.connect(ctx, device)
+            service = checkNotNull(AgentAccessibilityService.instance)
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            resizeStarted = true
+            device.executeShellCommand("wm size 480x560")
+            device.executeShellCommand("wm density 320")
+            device.executeShellCommand("settings put system font_scale 1.6")
+            assertTrue("Compact display fixture not active", until(8000) {
+                device.displayWidth == 480 && device.displayHeight == 560 &&
+                    service.resources.configuration.fontScale == 1.6f
+            })
+            val longChoice = "Deneme ekranı: yalnızca bu test için hazırlanmış daha uzun ekran açıklaması."
+            i.runOnMainSync {
+                job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate).launch {
+                    answer.set(service.approval.review(
+                        "Deneme onayı. " + "Bu açıklama ekran kaydırmasını sınamak için uzundur. ".repeat(12),
+                        mapOf("fixture" to longChoice)))
+                }
+            }
+            val approve = By.text("Bu işlemi onayla")
+            val reject = By.text("Reddet ve durdur")
+            val rejectButton = device.wait(Until.findObject(reject), 6000)
+            checkNotNull(rejectButton) { "Reject button clipped on a 240dp wide short screen" }
+            val acceptButton = device.wait(Until.findObject(approve), 3000)
+            checkNotNull(acceptButton) { "Approve button clipped on a 240dp wide short screen" }
+            for (button in listOf(rejectButton, acceptButton)) {
+                val box = button.visibleBounds
+                assertTrue("Approval control clipped: $box", box.width() >= 160 && box.height() >= 75 &&
+                    box.left > 0 && box.right < device.displayWidth && box.top >= 0 && box.bottom < device.displayHeight)
+                assertTrue(button.isEnabled && button.isClickable)
+            }
+            rejectButton.click()
+            assertTrue("Rejection was not delivered", until(7000) { answer.get()?.approved == false && !device.hasObject(approve) })
+            assertEquals(1.6f, Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f), 0f)
+        } finally {
+            i.runOnMainSync {
+                job?.cancel()
+                AgentAccessibilityService.instance?.approval?.cancel()
+            }
+            if (resizeStarted) {
+                if (previousFontRaw == "null") device.executeShellCommand("settings delete system font_scale")
+                else {
+                    check(previousFontRaw.toFloatOrNull() == fontBefore)
+                    device.executeShellCommand("settings put system font_scale $previousFontRaw")
+                }
+                device.executeShellCommand("wm density reset")
+                device.executeShellCommand("wm size reset")
+            }
+            settings.setupDone = oldSetup
+            device.pressHome()
+        }
     }
 
     private fun verifyApprovalDeadline(expectTaskDeadline: Boolean) {
@@ -161,6 +230,10 @@ class LightModeDeviceTest {
 
     @Test fun typedRequestsOnAosp() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        if (InstrumentationRegistry.getArguments().getString("verifyCompactApproval") == "yes") {
+            verifyCompactApproval()
+            return
+        }
         val deadlineProbe = InstrumentationRegistry.getArguments().getString("verifyDeadline")
         if (deadlineProbe in setOf("approval", "task")) {
             verifyApprovalDeadline(deadlineProbe == "task")
@@ -272,6 +345,8 @@ class LightModeDeviceTest {
             227 to "Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?",
             230 to "Pil tasarrufu açık mı; telefon hangi saat diliminde?",
             231 to "Kurulu alarm var mı, sonra Wi-Fi'ye bağlı mıyım?",
+            235 to "Ekran kapanma süresi ne kadar, sonra yazı boyutu yüzde kaç?",
+            236 to "Uçak modu açık mı, ardından koyu tema açık mı?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -652,6 +727,20 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                    235,236 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(2, count)
+                        if (id == 235) {
+                            assertTrue(status, status.contains("Ekran kapanma süresi") &&
+                                status.indexOf("Yazı boyutu ayarı:") > status.indexOf("Ekran kapanma süresi"))
+                            if (Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1) == Int.MAX_VALUE) {
+                                assertTrue(status, status.contains("24 günden uzun"))
+                            }
+                        }
+                        if (id == 236) assertTrue(status, status.contains("Uçak modu") &&
+                            status.indexOf("Koyu tema") > status.indexOf("Uçak modu"))
+                    }
                     230,231 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)

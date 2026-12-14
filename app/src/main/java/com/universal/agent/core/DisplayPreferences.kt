@@ -7,11 +7,18 @@ import android.provider.Settings
 /** Android display preferences and active theme, not measured pixel sizes or timers. */
 internal object DisplayPreferences {
     fun timeoutLabel(millis: Long): String? {
-        if (millis !in 1L..86_400_000L) return null
-        val minutes = millis / 60_000L
+        if (millis !in 1L..Int.MAX_VALUE.toLong()) return null
+        if (millis == Int.MAX_VALUE.toLong()) {
+            return "Ekran kapanma süresi ayarı: 24 günden uzun (Android ayarı; gerçek kapanma süresi değil)"
+        }
+        val days = millis / 86_400_000L
+        val hours = (millis / 3_600_000L) % 24L
+        val minutes = (millis / 60_000L) % 60L
         val remainder = millis % 60_000L
         val seconds = java.math.BigDecimal.valueOf(remainder, 3).stripTrailingZeros().toPlainString().replace('.', ',')
         val pieces = listOfNotNull(
+            "$days gün".takeIf { days > 0 },
+            "$hours saat".takeIf { hours > 0 },
             "$minutes dakika".takeIf { minutes > 0 },
             "$seconds saniye".takeIf { remainder != 0L }
         )

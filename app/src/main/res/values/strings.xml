@@ -1,4 +1,9 @@
 <resources>
+    <string name="approval_panel_prompt">İşlem onayı\n%1$s\nYalnızca bu adım için geçerli. %2$d saniye içinde yanıt verin.</string>
+    <string name="approval_suggested_target">Önerilen ekran</string>
+    <string name="approval_next_target">Sonraki hedef</string>
+    <string name="approval_accept">Bu işlemi onayla</string>
+    <string name="approval_reject">Reddet ve durdur</string>
     <string name="service_description">Başlattığınız görevlerde ekran öğelerini okur ve telefonu kontrol eder. Seçtiğiniz erişim modu eylem onaylarını belirler. Bulut görevlerinde ekran metni seçtiğiniz sağlayıcıya gider. Görüntü aktarımı ayrı izne tabidir. Şifre alanları okunmaz. İstediğiniz anda görevi durdurabilir veya servisi kapatabilirsiniz.</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
