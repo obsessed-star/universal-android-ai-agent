@@ -43,6 +43,26 @@ class BatteryStatusTest {
         assertNull(BatteryStatus.powerSourceText(-1))
     }
 
+    @Test fun temperatureUsesCelsiusTenthsAndNeverInventsMissingData() {
+        assertEquals("Pil sıcaklığı: 31,5 °C", BatteryStatus.temperatureText(315))
+        assertEquals("Pil sıcaklığı: -0,5 °C", BatteryStatus.temperatureText(-5))
+        assertEquals("Pil sıcaklığı: 32 °C", BatteryStatus.temperatureText(320))
+        assertEquals("Pil sıcaklığı: 0 °C", BatteryStatus.temperatureText(0))
+        assertNull(BatteryStatus.temperatureText(null))
+        assertNull(BatteryStatus.temperatureText(Int.MIN_VALUE))
+        assertNull(BatteryStatus.temperatureText(9999))
+    }
+
+    @Test fun batteryTemperatureIsDifferentFromChargeOrProcessorTemperature() {
+        fun action(goal: String) = (LightPlan.parse(goal)?.singleOrNull() as? LightStep.Phone)?.action?.name
+        assertEquals("BATTERY_TEMPERATURE", action("Pil kaç derece?"))
+        assertEquals("BATTERY_TEMPERATURE", action("Telefonumun batarya sicakligi kac derece?"))
+        assertEquals("BATTERY_TEMPERATURE", action("Pil sıcaklığını söyler misin?"))
+        assertEquals("BATTERY_LEVEL", action("Pil yüzde kaç?"))
+        listOf("İşlemci kaç derece?", "Telefon çok mu ısınmış?", "Pili soğut",
+            "Pil kaç derece? Telefonu kapat", "Pil sıcaklığını paylaş").forEach { assertNull(it, LightPlan.parse(it)) }
+    }
+
     @Test fun explicitReadOnlyQuestionsNeverBecomeSettingsChanges() {
         val level = LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL)
         val charging = LightStep.Phone(PhoneTask.Action.CHARGE_STATUS)

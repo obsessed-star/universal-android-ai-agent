@@ -10,6 +10,14 @@ internal object BatteryStatus {
     fun percent(level: Int, scale: Int): Int? =
         if (scale > 0 && level in 0..scale) ((level.toLong() * 100 + scale / 2L) / scale).toInt() else null
 
+    fun temperatureText(tenthsCelsius: Int?): String? {
+        // Reject plainly invalid data, not diagnose overheating or infer another component's temperature.
+        if (tenthsCelsius == null || tenthsCelsius !in -1000..1500) return null
+        val degrees = java.math.BigDecimal.valueOf(tenthsCelsius.toLong(), 1)
+            .stripTrailingZeros().toPlainString().replace('.', ',')
+        return "Pil sıcaklığı: $degrees °C"
+    }
+
     fun chargingText(status: Int, plugged: Int): String = when (status) {
         BatteryManager.BATTERY_STATUS_FULL -> "Pil dolu"
         BatteryManager.BATTERY_STATUS_CHARGING -> if (plugged > 0) "Telefon şarj oluyor"
@@ -37,6 +45,10 @@ internal object BatteryStatus {
         if (!battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android bu cihazda pil durumunu doğrulayamadı.")
         }
+        if (action == PhoneTask.Action.BATTERY_TEMPERATURE) {
+            return temperatureText(battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE))
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android pil sıcaklığını doğrulayamadı.")
+        }
         val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
         val plugged = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
         if (action == PhoneTask.Action.POWER_SOURCE_STATUS) {
@@ -50,6 +62,7 @@ internal object BatteryStatus {
             }
             return message
         }
+        check(action == PhoneTask.Action.BATTERY_LEVEL)
         val percent = percent(battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
             battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1))
             ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android pil yüzdesini doğrulayamadı.")
