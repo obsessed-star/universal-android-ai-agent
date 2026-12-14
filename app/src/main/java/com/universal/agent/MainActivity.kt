@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
         )
         com.universal.agent.ui.OrbitTaskScreen(settings,
             onStart = { command ->
-                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady)) {
+                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner)) {
                     TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
                     TaskRouting.Route.SCOPED_APP -> pendingScope = command

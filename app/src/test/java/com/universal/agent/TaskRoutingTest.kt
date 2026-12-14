@@ -22,6 +22,15 @@ class TaskRoutingTest {
         assertEquals(UNAVAILABLE, TaskRouting.choose(goal, false, false))
     }
 
+    @Test fun directPlannerHandlesImplicitDeviceRequestsWithoutAKeywordGate() {
+        val indirect = "Müzik ne kadar yükselebiliyorsa o kadar yükselsin"
+        assertEquals(TEXT_PLAN, TaskRouting.choose(indirect, true, true, directGroq = true))
+        assertEquals(UNAVAILABLE, TaskRouting.choose(indirect, false, false, directGroq = true))
+        assertEquals(UNAVAILABLE, TaskRouting.choose(indirect, true, false, directGroq = false))
+        assertEquals(SCOPED_APP, TaskRouting.choose("Spotify'da caz aç", true, true, directGroq = true))
+        assertEquals(UNAVAILABLE, TaskRouting.choose("Şifremi göster", true, false, directGroq = true))
+    }
+
     @Test fun inAppWorkRequiresScopedApprovalAndCannotUseTextOnlyRelay() {
         for (goal in listOf("YouTube'da caz listesi ara", "Chrome'da haber başlıklarını özetle",
             "Kamerayı aç sonra bir mesaj gönder", "Wi-Fi şifresini göster")) {

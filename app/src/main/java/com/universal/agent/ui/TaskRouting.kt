@@ -12,11 +12,18 @@ internal object TaskRouting {
     private val phoneTopic = Regex("""\b(?:ayar|ekran|erişilebilir|wi-?fi|kablosuz|bağlantı|internet|bluetooth|mavi diş|depo|disk|alan|hafıza|bellek|uygulama|ses|bildirim sesi|zil|ana (?:sayfa|menü)|başlangıç|chrome|tarayıcı|sekme|settings|display|accessibility|wireless|storage|space|memory|apps?|sound|home|browser|tab)\p{L}*\b""")
     private val needsApp = Regex("""\b(?:değiştir|yükselt|azalt|art[ıi]r|büyüt|küçült|kapat|etkinleştir|devre dışı|ayarla(?:yabil|yıver)?|ara|bul|oku|özetle|yaz|izle|oynat|indir|düzenle|change|increase|decrease|disable|enable|search|find|read|summarize|write|play|download)\b|\p{L}['’](?:da|de|ta|te)\b""")
 
-    fun choose(command: String, plannerReady: Boolean, agentReady: Boolean): Route {
+    private val appContentRequest = Regex("""\b(?:youtube|spotify|whatsapp|instagram|tiktok|gmail|chrome|tarayıcı|oyun|mail|mesaj|search|find|read|summarize|play|download|ara|oku|özetle|yaz|izle|oynat|indir)\b|\p{L}['’](?:da|de|ta|te)\b""")
+
+    fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false): Route {
         if (LocalTaskPlanner.supports(command)) return Route.DEVICE
         val goal = command.lowercase(Locale.forLanguageTag("tr"))
-        if (phoneTopic.containsMatchIn(goal) && !needsApp.containsMatchIn(goal) && RemotePlan.eligible(command)) {
-            if (plannerReady) return Route.TEXT_PLAN
+        if (plannerReady && RemotePlan.eligible(command)) {
+            // The direct planner recognizes intent from the whole sentence, including requests
+            // without a settings keyword. It can only return supported suggestions for review.
+            val legacySettingsRequest = phoneTopic.containsMatchIn(goal) && !needsApp.containsMatchIn(goal)
+            if (legacySettingsRequest || (directGroq && !appContentRequest.containsMatchIn(goal))) {
+                return Route.TEXT_PLAN
+            }
         }
         return if (agentReady) Route.SCOPED_APP else Route.UNAVAILABLE
     }

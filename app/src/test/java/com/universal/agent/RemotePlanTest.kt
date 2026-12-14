@@ -44,6 +44,49 @@ class RemotePlanTest {
         assertEquals(3,count)
     }
 
+    @Test fun newPhrasingUsesDirectSemanticPlanWithoutLooseningActionValidation() = runBlocking {
+        val cases = linkedMapOf(
+            "Çalan parçayı çok zor duyuyorum biraz daha belirgin olsun" to "MEDIA_UP",
+            "Müzik ne kadar yükselebiliyorsa o kadar yükselsin" to "MEDIA_MAX",
+            "Arandığımda çalan zil daha yüksek olsun" to "RING_UP",
+            "Ekran loş kaldı biraz daha aydınlık olsun" to "BRIGHTNESS_UP"
+        )
+        val seen = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val body = JSONObject(Buffer().apply { req.body!!.writeTo(this) }.readUtf8())
+            val messages = body.getJSONArray("messages")
+            val goal = messages.getJSONObject(1).getString("content")
+            seen += goal
+            assertTrue(messages.getJSONObject(0).getString("content").contains("BRIGHTNESS_UP"))
+            assertFalse(body.has("tools"))
+            val text = JSONObject().put("steps", org.json.JSONArray().put(cases.getValue(goal))).toString()
+            val msg = JSONObject().put("role", "assistant").put("content", text)
+            val choice = JSONObject().put("finish_reason", "stop").put("message", msg)
+            val payload = JSONObject().put("choices", org.json.JSONArray().put(choice)).toString()
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body(payload.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val fakeKey = "gsk_" + "x".repeat(17)
+        for ((goal, code) in cases) {
+            assertNull(goal, LightPlan.parse(goal))
+            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.TEXT_PLAN,
+                com.universal.agent.ui.TaskRouting.choose(goal, plannerReady = true, agentReady = true, directGroq = true))
+            val route = TaskRouter.resolve(goal, null, null, false, true, false, false, true)
+            assertTrue(goal, route.askPlanner)
+            assertFalse(goal, route.usesCloud)
+            val result = RemotePlan(client).groq(fakeKey, goal)
+            assertEquals(listOf(LightStep.Local(LocalAction.valueOf(code))), result)
+            assertTrue(LightPlan.preview(result.single()).isNotBlank())
+            assertTrue(runCatching { RemotePlan.decode("""{"steps":["$code"]}""") }.isFailure)
+        }
+        assertEquals(cases.keys.toList(), seen)
+        for (plan in listOf("""{"steps":["MEDIA_MAX","HOME"]}""", """{"steps":["BRIGHTNESS_UP"],"value":90}""",
+            """{"steps":["AUTO_BRIGHTNESS_OFF"]}""", """{"steps":["TAP"]}""")) {
+            assertTrue(plan, runCatching { RemotePlan.decode(plan, directAdjustments = true) }.isFailure)
+        }
+    }
+
     private val key = "b".repeat(64)
     private val link = RemotePlan.link("https://planner.example", key)
 

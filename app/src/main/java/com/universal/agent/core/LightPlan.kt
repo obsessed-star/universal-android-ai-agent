@@ -39,7 +39,14 @@ internal object LightPlan {
             ChromeTask.Action.NEW_TAB -> "Chrome'da yeni sekme aç"
             else -> error("Sunucu bu tarayıcı işlemini başlatamaz")
         }
-        is LightStep.Local -> error("Bu işlem yalnızca cihazdan başlatılabilir")
+        is LightStep.Local -> when (step.action) {
+            LocalAction.BRIGHTNESS_UP -> "Ekran parlaklığını küçük bir adım artır"
+            LocalAction.MEDIA_UP -> "Medya sesini bir kademe yükselt"
+            LocalAction.MEDIA_MAX -> "Medya sesini en yüksek seviyeye çıkar"
+            LocalAction.RING_UP -> "Zil sesini bir kademe yükselt"
+            LocalAction.RING_MAX -> "Zil sesini en yüksek seviyeye çıkar"
+            else -> error("Bu işlem yalnızca cihazdan başlatılabilir")
+        }
     }
 
     fun parse(command: String): List<LightStep>? {
