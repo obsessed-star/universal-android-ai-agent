@@ -116,6 +116,20 @@ class MainActivity : ComponentActivity() {
         var pendingScope by remember { mutableStateOf<String?>(null) }
         var needsConnection by remember { mutableStateOf(false) }
         var rejectedList by remember { mutableStateOf(false) }
+        var fontHelp by remember { mutableStateOf(false) }
+        var privateStop by remember { mutableStateOf(false) }
+        if (privateStop) AlertDialog(
+            onDismissRequest = { privateStop = false },
+            title = { Text("Metin Groq’a gönderilmedi") },
+            text = { Text("Bu görev metni güvenli gönderim koşullarına uymuyor ve Orbit onu yerelde tanıyamadı. Gizli bilgi, bağlantı veya kod eklemeden yeniden yazabilirsin.") },
+            confirmButton = { TextButton(onClick = { privateStop = false }) { Text("Tamam") } }
+        )
+        if (fontHelp) AlertDialog(
+            onDismissRequest = { fontHelp = false },
+            title = { Text("Yazı boyutu nasıl büyütülür?") },
+            text = { Text(checkNotNull(com.universal.agent.core.GroqIntent.HELP_FONT.guidance)) },
+            confirmButton = { TextButton(onClick = { fontHelp = false }) { Text("Tamam") } }
+        )
         pendingScope?.let { task ->
             com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
                 pendingScope = null
@@ -137,8 +151,15 @@ class MainActivity : ComponentActivity() {
         )
         com.universal.agent.ui.OrbitTaskScreen(settings,
             onStart = { command ->
-                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner)) {
+                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner,
+                    groqFirst = settings.directGroqAvailableForResearch)) {
+                    TaskRouting.Route.GROQ_FIRST -> AgentController.start(this@MainActivity, command, cloud = false,
+                        groqFirst = true, onScopedGroqTask = {
+                            if (!isFinishing && !isDestroyed && settings.directGroqAvailableForResearch) pendingScope = command
+                        })
+                    TaskRouting.Route.PRIVATE_STOP -> privateStop = true
                     TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
+                    TaskRouting.Route.FONT_HELP -> fontHelp = true
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
                     TaskRouting.Route.SCOPED_APP -> pendingScope = command
                     TaskRouting.Route.FORMAT_REJECTED -> rejectedList = true

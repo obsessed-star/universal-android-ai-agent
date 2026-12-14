@@ -2,12 +2,13 @@ package com.universal.agent.ui
 
 import com.universal.agent.core.LocalTaskPlanner
 import com.universal.agent.core.LightPlan
+import com.universal.agent.core.LocalAction
 import com.universal.agent.core.RemotePlan
 import java.util.Locale
 
 /** Select a capability, never grant permission to send data or perform an action. */
 internal object TaskRouting {
-    enum class Route { DEVICE, TEXT_PLAN, SCOPED_APP, FORMAT_REJECTED, UNAVAILABLE }
+    enum class Route { DEVICE, FONT_HELP, GROQ_FIRST, PRIVATE_STOP, TEXT_PLAN, SCOPED_APP, FORMAT_REJECTED, UNAVAILABLE }
 
     // Only the planner's small vocabulary can be useful without an app or screen.
     private val phoneTopic = Regex("""\b(?:ayar|ekran|erişilebilir|wi-?fi|kablosuz|bağlantı|internet|bluetooth|mavi diş|depo|disk|alan|hafıza|bellek|uygulama|ses|bildirim sesi|zil|ana (?:sayfa|menü)|başlangıç|chrome|tarayıcı|sekme|settings|display|accessibility|wireless|storage|space|memory|apps?|sound|home|browser|tab)\p{L}*\b""")
@@ -15,7 +16,20 @@ internal object TaskRouting {
 
     private val appContentRequest = Regex("""\b(?:youtube|spotify|whatsapp|instagram|tiktok|gmail|chrome|tarayıcı|oyun|mail|mesaj|search|find|read|summarize|play|download|ara|oku|özetle|yaz|izle|oynat|indir)\b|\p{L}['’](?:da|de|ta|te)\b""")
 
-    fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false): Route {
+    fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false,
+               groqFirst: Boolean = false): Route {
+        if (groqFirst) {
+            // Privacy and invalid list checks precede any disclosure; a local match alone
+            // does not bypass Groq for a regular submitted task.
+            if (LocalTaskPlanner.supports(command) || !LightPlan.expectsCompleteLocalPlan(command)) {
+                if (RemotePlan.eligible(command)) return Route.GROQ_FIRST
+                if (LocalAction.asksFontHelp(command)) return Route.FONT_HELP
+                if (LocalTaskPlanner.supports(command)) return Route.DEVICE
+                return Route.PRIVATE_STOP
+            }
+            return Route.FORMAT_REJECTED
+        }
+        if (LocalAction.asksFontHelp(command)) return Route.FONT_HELP
         if (LocalTaskPlanner.supports(command)) return Route.DEVICE
         if (LightPlan.expectsCompleteLocalPlan(command)) return Route.FORMAT_REJECTED
         val goal = command.lowercase(Locale.forLanguageTag("tr"))

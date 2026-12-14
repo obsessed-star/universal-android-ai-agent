@@ -22,7 +22,12 @@ internal enum class LocalAction {
         private val appointment = Regex("""mhrs(?:'?(?:de|den)| üzerinden)? randevu(?:su nasıl alınır| almayı adım adım anlat| (?:nasıl )?al(?:ırım)?| (?:sayfasını|ekranını) aç)""")
         private val results = Regex("""(?:e-?nabız(?:'?(?:da|dan))? )?tahlil (?:sonuçlarıma nereden bakabilirim|sonuçlarımı (?:nerede görebilirim|aç|göster))""")
         private val ring = Regex("""(?:telefonun |telefonumun )?zil sesini (?:nasıl yükseltirim|(?:bir kademe )?(?:yükselt|artır|arttır|aç))""")
-        private val font = Regex("""(?:telefonun |telefondaki )?(?:yazıları|yazı(?: tipi)? boyutunu|yazı tipini|metin boyutunu) (?:nasıl büyütürüm|(?:bir kademe )?(?:büyüt|artır|arttır))""")
+        private const val fontTarget = """(?:telefonun |telefondaki )?(?:yazıları|yazı(?: tipi)? boyutunu|yazı tipini|metin boyutunu)"""
+        private val font = Regex("""$fontTarget (?:bir kademe )?(?:büyüt|artır|arttır)""")
+        private val fontHelp = Regex("""$fontTarget nasıl (?:büyütürüm|artırırım|arttırırım)""")
+
+        fun asksFontHelp(text: String): Boolean =
+            fontHelp.matches(text.trim().lowercase(tr).trimEnd('?', '.', '!').removePrefix("lütfen ").replace(Regex("""\s+"""), " "))
         private val fontPage = Regex("""(?:yazı(?: tipi)? boyutu|yazı tipi|metin boyutu) ayarlarını (?:aç|göster)""")
 
         private val increase = "(?:artır|arttır|yükselt|büyüt)"

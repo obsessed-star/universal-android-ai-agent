@@ -106,7 +106,7 @@ object AgentController {
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
         requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
         targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false,
-        allowTextPlan: Boolean = false) {
+        allowTextPlan: Boolean = false, groqFirst: Boolean = false, onScopedGroqTask: (() -> Unit)? = null) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -118,6 +118,11 @@ object AgentController {
             settings.cloudConsent && settings.billingConfirmed, settings.plannerReady
         )
         if (rejectList) { AgentState.log(LightPlan.rejectedListMessage); return }
+        if (groqFirst && (!settings.directGroqAvailableForResearch || !RemotePlan.eligible(command) ||
+                cloud || targetPackage != null || workflow != null || allowLocalRewards)) {
+            AgentState.log("Groq metin yorumu kullanılamıyor. Görev başlatılmadı.")
+            return
+        }
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
@@ -131,7 +136,7 @@ object AgentController {
         val taskGeneration = ++generation
         val authorization = accessSession.current.value
         val sessionId = authorization.sessionId
-        val run = TaskRun(sessionId, workflow?.id, if (askPlanner) "text-planner" else settings.model.takeIf { usesCloud }, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+        val run = TaskRun(sessionId, workflow?.id, if (askPlanner || groqFirst) "text-planner" else settings.model.takeIf { usesCloud }, SystemClock.elapsedRealtime(), System.currentTimeMillis())
         run.event("accessMode", SystemClock.elapsedRealtime(), authorization.mode.name)
         activeRun = run to TaskRunStore(context.applicationContext)
         val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
@@ -141,11 +146,13 @@ object AgentController {
             val startedAt=SystemClock.elapsedRealtime()
             var outcome = TaskResult.FAILED
             var screenAgent: ScreenAgent? = null
+            var wantsScopedGroq = false
             try {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     val route = when {
                         localRewardRun -> "Yerel ödül kontrolü"
+                        groqFirst -> "Önce Groq metin yorumu"
                         askPlanner -> "Groq komut önerisi"
                         usesCloud -> settings.providerLabel
                         else -> "Telefonda"
@@ -156,13 +163,15 @@ object AgentController {
                         rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
                     )
                     if (steps != null || (!localRewardRun && !cloud)) {
-                        val plan = steps ?: if (askPlanner) {
+                        val plan = if (groqFirst) {
+                            LocalPlanRunner.remoteSuggestion(command, settings, service, authorization, run, groqFirst = true, localSteps = steps)
+                        } else steps ?: if (askPlanner) {
                             LocalPlanRunner.remoteSuggestion(command, settings, service, authorization, run)
                         } else emptyList()
                         if (plan.isEmpty()) {
                             run.event("route", SystemClock.elapsedRealtime(), "unsupported")
                             if (askPlanner) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                                "Ne yapmak istediğinden emin olamadım, bir şeyi değiştirmedim. Örneğin “Ekran karanlık, parlaklığı artır” veya “Yazılar küçük, büyüt” diye yazabilirsin.")
+                                "Ne yapmak istediğinden emin olamadım. Örneğin “Pil yüzdesi kaç?” veya “Erişilebilirlik ayarlarını aç” diye yazabilirsin.")
                             error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
                         }
                         if (plan.singleOrNull() == LightStep.Local(LocalAction.SCREENSHOT) && service.agentInForeground()) {
@@ -182,6 +191,10 @@ object AgentController {
                     screenAgent = agent
                     outcome = agent.execute(providerOverride)
                 }
+            } catch (_: ScopedGroqHandoff) {
+                wantsScopedGroq = true
+                outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
+                if (taskGeneration == generation) AgentState.log("Uygulama erişimi için ayrı onay gerekiyor. Ekran paylaşılmadı.")
             } catch (_: TimeoutCancellationException) {
                 outcome = TaskResult.TIMEOUT
                 if (taskGeneration == generation) AgentState.log(run.interrupted("Görev süresi doldu; güvenli şekilde durduruldu"))
@@ -211,6 +224,10 @@ object AgentController {
                     TaskExecutionService.stopWhenIdle()
                     AgentState.persist()
                     service.getSystemService(NotificationManager::class.java).cancel(42)
+                    if (wantsScopedGroq && service.agentInForeground() &&
+                        accessSession.current.value == authorization && settings.directGroqAvailableForResearch) {
+                        onScopedGroqTask?.invoke()
+                    }
                 }
             }
         }

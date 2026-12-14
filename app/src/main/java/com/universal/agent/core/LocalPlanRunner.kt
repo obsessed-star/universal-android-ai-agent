@@ -8,30 +8,50 @@ import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
+internal class ScopedGroqHandoff : Exception()
+
 internal object LocalPlanRunner {
     suspend fun remoteSuggestion(
         command: String, settings: SecureSettings, service: AgentAccessibilityService,
-        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun
+        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun,
+        groqFirst: Boolean = false, localSteps: List<LightStep>? = null
     ): List<LightStep> {
         fun active() = check(service.unlocked() && AgentController.accessSession.current.value == authorization &&
             AgentAccessibilityService.instance === service && service.agentInForeground()) {
             "Orbit ekranı veya oturum değişti. İstek durduruldu."
         }
         active()
-        val link = if (settings.directGroqPlanner) null else settings.plannerLink()
+        val link = if (groqFirst || settings.directGroqPlanner) null else settings.plannerLink()
         val route = if (link == null) "doğrudan" else "${link.url.host} üzerinden"
         val disclosure = "Komut $route Groq API’ye (${RemotePlan.GROQ_MODEL}) gönderilecek.\n" +
             "Kotan kullanılır. Ekran paylaşılmaz. Kişisel veya gizli bilgi gönderme.\n\n$command"
         if (!service.approval.confirm(disclosure)) throw ActionDeclined()
         active()
-        if (link == null) check(settings.directGroqPlanner) else check(!settings.directGroqPlanner && settings.plannerLink() == link)
+        if (link == null) check(if (groqFirst) settings.directGroqAvailableForResearch else settings.directGroqPlanner)
+        else check(!settings.directGroqPlanner && settings.plannerLink() == link)
         AgentState.log("Komut için adımlar isteniyor")
         run.requests++
         settings.requests++
-        val plan = if (link == null) RemotePlan().groq(settings.readKey(), command) else RemotePlan().request(link, command)
+        var exactLocal = false
+        val plan = if (link == null) {
+            val modelIntent = RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty())
+            active()
+            check(settings.directGroqAvailableForResearch)
+            val intent = if (LocalAction.asksFontHelp(command)) GroqIntent.HELP_FONT else modelIntent
+            when (val decision = intent.resolve(localSteps, groqFirst)) {
+                is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                    "${decision.message} Telefonda bir işlem yapılmadı.")
+                GroqDecision.Scope -> throw ScopedGroqHandoff()
+                is GroqDecision.Device -> {
+                    exactLocal = decision.exactLocal
+                    decision.steps
+                }
+            }
+        } else RemotePlan().request(link, command)
         if (plan.isEmpty()) return plan
         active()
-        val summary = plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
+        val summary = if (exactLocal) "Orbit bu komutu yalnızca telefonda uygulayacak:\n$command"
+            else plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
         if (!service.approval.confirm("Bu adımlar uygulansın mı?\n$summary")) throw ActionDeclined()
         active()
         return plan

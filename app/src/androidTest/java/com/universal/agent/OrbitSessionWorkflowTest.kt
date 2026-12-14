@@ -111,6 +111,71 @@ class OrbitSessionWorkflowTest {
         assertTrue(device.hasObject(By.text("Deneme para işlemi: 0")))
     }
 
+    @Test fun groqFirstAsksBeforeSendingEvenAnExactlyRecognizedCommand() {
+        val settings = SecureSettings(context)
+        val storage = context.getSharedPreferences("settings", 0)
+        val names = listOf("provider", "secret_groq", "iv_groq", "cloud_groq", "billing_groq")
+        val before = storage.all.filterKeys { it in names }
+        val requests = settings.requests
+        try {
+            settings.providerId = "groq"
+            settings.saveKey("gsk_fixture_not_a_real_credential")
+            settings.cloudConsent = true
+            settings.billingConfirmed = true
+            openOrbit(resetUi = true)
+            var typed = false
+            assertTrue("Task input ready after activity recreation", waitFor {
+                if (typed) true else try {
+                    val field = device.findObject(By.pkg(context.packageName).clazz("android.widget.EditText"))
+                    if (field == null) false else {
+                        field.text = "Pil yüzdesi kaç?"
+                        typed = true
+                        true
+                    }
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    false
+                }
+            })
+            click("Görevi başlat", description = true)
+            assertTrue(AgentState.status.value, waitFor {
+                AgentState.status.value.contains("Onay bekleniyor: Komut doğrudan Groq")
+            })
+            assertTrue(device.wait(Until.hasObject(By.textContains("Ekran paylaşılmaz")), 5_000))
+            assertEquals(requests, settings.requests)
+            click("Reddet ve durdur")
+            assertTrue(waitFor { !AgentState.running.value })
+            assertEquals(requests, settings.requests)
+        } finally {
+            if (AgentState.running.value) instrumentation.runOnMainSync { AgentController.stop() }
+            storage.edit().apply {
+                names.forEach { remove(it) }
+                before.forEach { (name, value) ->
+                    when (value) {
+                        is String -> putString(name, value)
+                        is Boolean -> putBoolean(name, value)
+                    }
+                }
+            }.commit()
+        }
+    }
+
+    @Test fun fontHelpExplainsWithoutChangingSettingsOrCallingGroq() {
+        val requests = SecureSettings(context).requests
+        val previous = lastRun()
+        val fontScale = Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f)
+        val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
+        assertNotNull("Task input", input)
+        input.text = "Telefonun yazı boyutunu nasıl büyütürüm?"
+        click("Görevi başlat", description = true)
+        assertTrue(device.wait(Until.hasObject(By.text("Yazı boyutu nasıl büyütülür?")), 5_000))
+        assertTrue(device.hasObject(By.textContains("Kaydırıcıyı sağa çekerek")))
+        assertEquals(context.packageName, device.currentPackageName)
+        assertEquals(fontScale, Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f), 0f)
+        assertEquals(previous, lastRun())
+        assertEquals(requests, SecureSettings(context).requests)
+        click("Tamam")
+    }
+
     @Test fun typedAccessibilityMenuRequestsOpenSettingsWithoutEnablingServices() {
         val prefs = SecureSettings(context)
         val requests = prefs.requests

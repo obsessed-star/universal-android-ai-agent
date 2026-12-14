@@ -50,7 +50,7 @@ class LocalActionDeviceTest {
             LocalAction.RING_UP to "Telefonun zil sesini nasıl yükseltirim?",
             LocalAction.WHATSAPP_VIDEO to "WhatsApp'ta görüntülü arama nasıl yapılır?",
             LocalAction.FONT_OPEN to "Yazı boyutu ayarlarını aç",
-            LocalAction.FONT_UP to "Yazıları nasıl büyütürüm?",
+            LocalAction.FONT_UP to "Yazıları bir kademe büyüt",
             LocalAction.MHRS to "MHRS'de randevu almayı adım adım anlat",
             LocalAction.LAB_RESULTS to "Tahlil sonuçlarıma nereden bakabilirim?"
         )

@@ -11,12 +11,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RemotePlanTest {
-    @Test fun directGroqUsesOneTextOnlyCallAndChecksEveryAction() = runBlocking {
+    @Test fun directGroqSendsOneTextOnlyStrictRequestAndRejectsUnsafeResponses() = runBlocking {
         val command = "Kablosuz açık mı kontrol et"
         val fakeKey = "gsk_" + "x".repeat(17)
         var count = 0
         var status = 200
-        var text = """{"steps":["WIFI_STATUS"]}"""
+        var answer = """{"intent":"WIFI_STATUS"}"""
+        var finish = "stop"
+        var injectTool = false
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             count++
             val request = chain.request()
@@ -24,78 +26,96 @@ class RemotePlanTest {
             assertEquals("Bearer $fakeKey", request.header("Authorization"))
             val body = JSONObject(Buffer().apply { request.body!!.writeTo(this) }.readUtf8())
             assertEquals("openai/gpt-oss-20b", body.getString("model"))
-            assertEquals(2, body.getJSONArray("messages").length())
-            assertEquals(command,body.getJSONArray("messages").getJSONObject(1).getString("content"))
+            assertEquals(GroqIntent.format().toString(), body.getJSONObject("response_format").toString())
+            val messages = body.getJSONArray("messages")
+            assertEquals(2, messages.length())
+            assertEquals(command, messages.getJSONObject(1).getString("content"))
+            assertEquals("user", messages.getJSONObject(1).getString("role"))
             assertFalse(body.has("tools") || body.toString().contains(fakeKey))
-            val msg = JSONObject().put("role","assistant").put("content",text)
-            val choice = JSONObject().put("finish_reason","stop").put("message",msg)
-            val payload = JSONObject().put("choices",org.json.JSONArray().put(choice)).toString()
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("test")
+            val msg = JSONObject().put("role", "assistant").put("content", answer)
+            if (injectTool) msg.put("tool_calls", org.json.JSONArray())
+            val choice = JSONObject().put("finish_reason", finish).put("message", msg)
+            val payload = JSONObject().put("choices", org.json.JSONArray().put(choice)).toString()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status).message("fixture")
                 .body(payload.toResponseBody("application/json".toMediaType())).build()
         }.build()
         val planner = RemotePlan(client)
-        assertEquals(listOf(LightPlan.suggestion("WIFI_STATUS")),planner.groq(fakeKey,command))
-        text = """{"steps":["HOME","TAP"]}"""
-        assertTrue(runCatching {planner.groq(fakeKey,command)}.isFailure)
+        assertEquals(GroqIntent.WIFI_STATUS, planner.groq(fakeKey, command))
+        for (intent in GroqIntent.entries) {
+            answer = JSONObject().put("intent", intent.name).toString()
+            assertEquals(intent, planner.groq(fakeKey, command))
+        }
+        for (unsafe in listOf("""{"intent":"FONT_UP"}""", """{"intent":"MEDIA_MAX"}""",
+            """{"intent":"WIFI_STATUS","intent":"BATTERY_LEVEL"}""", """{"intent":"WIFI_STATUS","action":"turnOn"}""",
+            """{"steps":["HOME"]}""", """{"intent":["WIFI_STATUS"]}""", """{"intent":"HELP","text":"example"}""",
+            """{"intent":"WIFI_STATUS"} {"intent":"BATTERY_LEVEL"}""")) {
+            answer = unsafe
+            assertTrue(unsafe, runCatching { planner.groq(fakeKey, command) }.isFailure)
+        }
+        answer = """{"intent":"WIFI_STATUS"}"""
+        finish = "length"
+        assertTrue(runCatching { planner.groq(fakeKey, command) }.isFailure)
+        finish = "stop"
+        injectTool = true
+        assertTrue(runCatching { planner.groq(fakeKey, command) }.isFailure)
+        injectTool = false
         status = 429
-        assertTrue(runCatching {planner.groq(fakeKey,command)}.exceptionOrNull()?.message?.contains("Groq") == true)
-        assertTrue(runCatching {planner.groq("other-key",command)}.isFailure)
-        assertTrue(runCatching {planner.groq(fakeKey,"Şifrem")}.isFailure)
-        assertEquals(3,count)
+        assertTrue(runCatching { planner.groq(fakeKey, command) }.exceptionOrNull()?.message?.contains("Groq") == true)
+        val attempts = count
+        assertTrue(runCatching { planner.groq("other-key", command) }.isFailure)
+        assertTrue(runCatching { planner.groq(fakeKey, "Şifrem") }.isFailure)
+        assertEquals(attempts, count)
     }
 
-    @Test fun newPhrasingUsesDirectSemanticPlanWithoutLooseningActionValidation() = runBlocking {
-        val cases = linkedMapOf<String, String?>(
-            "Çalan parçayı çok zor duyuyorum biraz daha belirgin olsun" to "MEDIA_UP",
-            "Müzik ne kadar yükselebiliyorsa o kadar yükselsin" to "MEDIA_MAX",
-            "Arandığımda çalan zil daha yüksek olsun" to "RING_UP",
-            "Ekran loş kaldı biraz daha aydınlık olsun" to "BRIGHTNESS_UP",
-            "Telefon çok karanlık kaldı biraz daha aydınlık olsa iyi olur" to "BRIGHTNESS_UP",
-            "Kızım aradığında duymuyorum zil daha güçlü çalsın" to "RING_UP",
-            "Videonun sesini duymakta zorlanıyorum biraz yükselsin" to "MEDIA_UP",
-            "Ekranı göremiyorum" to null,
-            "Yazılar çok küçük kaldı" to "FONT_UP"
-        )
-        val seen = mutableListOf<String>()
-        val client = OkHttpClient.Builder().addInterceptor { chain ->
-            val req = chain.request()
-            val body = JSONObject(Buffer().apply { req.body!!.writeTo(this) }.readUtf8())
-            val messages = body.getJSONArray("messages")
-            val goal = messages.getJSONObject(1).getString("content")
-            seen += goal
-            assertTrue(messages.getJSONObject(0).getString("content").contains("BRIGHTNESS_UP"))
-            assertFalse(body.has("tools"))
-            val codes = org.json.JSONArray()
-            cases.getValue(goal)?.let { codes.put(it) }
-            val text = JSONObject().put("steps", codes).toString()
-            val msg = JSONObject().put("role", "assistant").put("content", text)
-            val choice = JSONObject().put("finish_reason", "stop").put("message", msg)
-            val payload = JSONObject().put("choices", org.json.JSONArray().put(choice)).toString()
-            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
-                .body(payload.toResponseBody("application/json".toMediaType())).build()
-        }.build()
-        val fakeKey = "gsk_" + "x".repeat(17)
-        for ((goal, code) in cases) {
+    @Test fun typedRoutingPrefersLocalAndOnlyAllowsThreeExecutableGroqIntents() {
+        val route = com.universal.agent.ui.TaskRouting
+        val novel = listOf("Şarjımın yüzdesine bi bakar mısın", "Kablosuz ağ düğmesi açık mı kapalı mı bir bak",
+            "Ana ayarlarda erişilebilirlik diye bir yer vardı, oraya gitsek")
+        for (goal in novel) {
             assertNull(goal, LightPlan.parse(goal))
-            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.TEXT_PLAN,
-                com.universal.agent.ui.TaskRouting.choose(goal, plannerReady = true, agentReady = true, directGroq = true))
-            val route = TaskRouter.resolve(goal, null, null, false, true, false, false, true)
-            assertTrue(goal, route.askPlanner)
-            assertFalse(goal, route.usesCloud)
-            val result = RemotePlan(client).groq(fakeKey, goal)
-            if (code == null) {
-                assertTrue(goal, result.isEmpty())
-                continue
-            }
-            assertEquals(listOf(LightStep.Local(LocalAction.valueOf(code))), result)
-            assertTrue(LightPlan.preview(result.single()).isNotBlank())
-            assertTrue(runCatching { RemotePlan.decode("""{"steps":["$code"]}""") }.isFailure)
+            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.TEXT_PLAN, route.choose(goal, true, true, true))
+            val selection = TaskRouter.resolve(goal, null, null, false, true, false, false, true)
+            assertTrue(goal, selection.askPlanner)
+            assertFalse(goal, selection.usesCloud)
         }
-        assertEquals(cases.keys.toList(), seen)
-        for (plan in listOf("""{"steps":["MEDIA_MAX","HOME"]}""", """{"steps":["BRIGHTNESS_UP"],"value":90}""",
-            """{"steps":["AUTO_BRIGHTNESS_OFF"]}""", """{"steps":["TAP"]}""")) {
-            assertTrue(plan, runCatching { RemotePlan.decode(plan, directAdjustments = true) }.isFailure)
+        for (goal in listOf("Wi-Fi açık mı?", "Pil yüzdesi kaç?", "Erişilebilirlik ayarlarını aç")) {
+            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.DEVICE, route.choose(goal, true, true, true))
+            assertFalse(TaskRouter.resolve(goal, null, null, false, true, false, false, true).askPlanner)
         }
+        assertEquals(listOf(LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL), LightStep.Phone(PhoneTask.Action.WIFI_STATUS),
+            LightStep.Settings("accessibility")), GroqIntent.entries.mapNotNull { it.step })
+        assertTrue(GroqIntent.entries.filter { it.resolve(null, true) is GroqDecision.Stop }.isNotEmpty())
+        val howTo = "Telefonun yazı boyutunu nasıl büyütürüm?"
+        assertNull(LightPlan.parse(howTo))
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.FONT_HELP, route.choose(howTo, false, false))
+    }
+
+    @Test fun groqFirstRoutesNormalTypedTasksBeforeMatchingLocallyButKeepsPrivateTextOffCloud() {
+        val routing = com.universal.agent.ui.TaskRouting
+        for (goal in listOf("Pil yüzdesi kaç?", "Kablosuz ağ düğmesi ne durumda", "Erişilebilirlik ayarlarını aç",
+            "Telefonun yazı boyutunu nasıl büyütürüm?", "Chrome'da başlıkları özetle", "sesi fulle")) {
+            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.GROQ_FIRST,
+                routing.choose(goal, true, true, true, groqFirst = true))
+        }
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.PRIVATE_STOP,
+            routing.choose("Şifremi göster", true, true, true, groqFirst = true))
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.FORMAT_REJECTED,
+            routing.choose("Wi-Fi açık mı; fotoğrafı gönder", true, true, true, groqFirst = true))
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.DEVICE,
+            routing.choose("Pil yüzdesi kaç?", false, false))
+    }
+
+    @Test fun groqFirstHandoffCannotCrossIntoUnapprovedToolsOrReplaceALocalPlan() {
+        val local = LightPlan.parse("sesi fulle")!!
+        val wifi = LightPlan.parse("Wi-Fi açık mı?")!!
+        assertEquals(GroqDecision.Device(local, true), GroqIntent.EXACT_LOCAL.resolve(local, first = true))
+        assertTrue(GroqIntent.EXACT_LOCAL.resolve(null, first = true) is GroqDecision.Stop)
+        assertEquals(GroqDecision.Device(wifi), GroqIntent.WIFI_STATUS.resolve(wifi, first = true))
+        assertTrue(GroqIntent.BATTERY_LEVEL.resolve(wifi, first = true) is GroqDecision.Stop)
+        assertTrue(GroqIntent.HELP_FONT.resolve(local, first = true) is GroqDecision.Stop)
+        assertEquals(GroqDecision.Scope, GroqIntent.SCOPED_APP.resolve(null, first = true))
+        assertTrue(GroqIntent.SCOPED_APP.resolve(local, first = true) is GroqDecision.Stop)
+        assertTrue(GroqIntent.SCOPED_APP.resolve(null, first = false) is GroqDecision.Stop)
     }
 
     private val key = "b".repeat(64)

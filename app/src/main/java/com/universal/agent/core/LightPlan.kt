@@ -33,6 +33,7 @@ internal object LightPlan {
         is LightStep.Phone -> when (step.action) {
             PhoneTask.Action.HOME -> "Ana ekrana dön"
             PhoneTask.Action.WIFI_STATUS -> "Wi-Fi durumunu göster"
+            PhoneTask.Action.BATTERY_LEVEL -> "Pil yüzdesini göster"
             PhoneTask.Action.STORAGE_FREE -> "Boş alanı göster"
             else -> error("Sunucu bu uygulamayı açamaz")
         }
