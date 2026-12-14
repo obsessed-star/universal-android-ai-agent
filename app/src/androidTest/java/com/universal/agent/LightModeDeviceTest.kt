@@ -406,6 +406,10 @@ class LightModeDeviceTest {
             331 to "Telefonumun batarya sicakligi kac derece?",
             332 to "1. Pil sıcaklığını söyler misin? 2. Pil yüzde kaç?",
             333 to "Pil kaç derece? Telefonu kapat",
+            340 to "Video sesi kapalı mı?",
+            341 to "Muzigin sesi acik mi?",
+            342 to "1. Medya sessize alınmış mı? 2. Telefonun zil modu ne?",
+            343 to "Medya sesi açık mı? Müzik sesini aç",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -433,7 +437,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -448,6 +452,17 @@ class LightModeDeviceTest {
                     audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 3 &&
                         audioManager.getStreamVolume(android.media.AudioManager.STREAM_RING) == 5
                 })
+            }
+            if (selected.keys.any { it in 340..343 }) {
+                assertEquals("normal", audioFixture)
+                val fixture = InstrumentationRegistry.getArguments().getString("mediaFixture")
+                if (fixture == "disabled") {
+                    val stream = android.media.AudioManager.STREAM_MUSIC
+                    audioManager.setStreamVolume(stream, 0, 0)
+                    assertTrue("Emulator media fixture did not reach mute or zero", until(5000) {
+                        audioManager.isStreamMute(stream) || audioManager.getStreamVolume(stream) == 0
+                    })
+                } else assertEquals("enabled", fixture)
             }
             if (audioFixture == "vibrate") {
                 assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, previousRingerMode)
@@ -516,7 +531,7 @@ class LightModeDeviceTest {
                 val ring = android.media.AudioManager.STREAM_RING
                 fun audioSnapshot() = listOf(audio.getStreamVolume(media), audio.getStreamVolume(ring), audio.ringerMode,
                     if (audio.isStreamMute(media)) 1 else 0, if (audio.isStreamMute(ring)) 1 else 0)
-                val beforeAudio = if (id in 110..114) audioSnapshot() else emptyList()
+                val beforeAudio = if (id in 110..114 || id in 340..343) audioSnapshot() else emptyList()
                 fun mode() = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1)
                 fun level() = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
                 val originalMode = mode()
@@ -551,11 +566,11 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
-                    if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
+                    if (id in 110..114 || id == 343) assertEquals(beforeAudio, audioSnapshot())
                     if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
                     if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
                     if (id == 293 || id == 333) assertEquals(batteryBefore, batterySnapshot())
@@ -823,6 +838,25 @@ class LightModeDeviceTest {
                         if (result != "SUCCESS" || count != (if (id == 104) 2 else 1) || pkg != ctx.packageName ||
                             (id in setOf(101,104) && !correctTime) || (id in setOf(102,104) && !correctDate) ||
                             (id == 103 && !correctZone)) failed.add(id)
+                    }
+                    340,341,342 -> {
+                        val fixture = InstrumentationRegistry.getArguments().getString("mediaFixture")
+                        val volume = beforeAudio[0]
+                        val muted = beforeAudio[3] == 1
+                        if (fixture == "enabled") assertTrue(volume > 0 && !muted)
+                        else if (fixture == "disabled") assertTrue(volume == 0 || muted)
+                        else error("Missing media fixture")
+                        val expected = when {
+                            muted -> "Medya sesi sessize alınmış"
+                            volume == 0 -> "Medya sesi 0 kademede"
+                            else -> "Medya sesi açık ($volume/${audio.getStreamMaxVolume(media)} kademe)"
+                        }
+                        assertEquals(beforeAudio, audioSnapshot())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 342) 2 else 1, count)
+                        assertTrue(status, status.startsWith(expected))
+                        if (id == 342) assertTrue(status, status.contains(" • Telefonun zil modu:"))
                     }
                     110,111,112,113 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("audioFixture")
