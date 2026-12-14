@@ -64,6 +64,7 @@ class LightModeDeviceTest {
             56 to "Kurulu alarmları bir gösterir misin?",
             57 to "Wi-Fi açık mı? Ardından fotoğrafları gönder",
             58 to "Boş alanı gösterme",
+            68 to "İnternet var mı, ardından boş alanı göster, sonra ana ekrana dön",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -73,7 +74,12 @@ class LightModeDeviceTest {
             15 to "Ana ekrana dön", 16 to "Alarm listesini aç", 17 to "Kamerayı aç",
             18 to "Fotoğraflarımı aç", 19 to "Kişilerimi aç", 20 to "Ses ayarlarını aç"
         )
-        if (ctx.packageManager.getLaunchIntentForPackage("com.android.chrome") == null) cases[21] = "Chrome'u aç"
+        if (ctx.packageManager.getLaunchIntentForPackage("com.android.chrome") == null) {
+            cases[21] = "Chrome'u aç"
+            cases[65] = "Wi-Fi açık mı, sonra Chrome'u aç, ardından ana ekrana dön"
+            cases[66] = "Boş alanı göster, sonra internet var mı, ardından Chrome'u aç"
+            cases[67] = "Chrome'u aç, ardından ana ekrana dön"
+        }
         val failed = mutableListOf<Int>()
         try {
             settings.setupDone = true
@@ -168,6 +174,16 @@ class LightModeDeviceTest {
                             else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
                         if (result != "SUCCESS" || count != 1 || !status.contains(expected)) failed.add(id)
                     }
+                    65 -> if (result != "PARTIAL_SUCCESS" || count != 1 || pkg != ctx.packageName ||
+                        !status.contains("1/3") || !status.contains("Wi-Fi") || !status.contains("Chrome") ||
+                        !status.contains("1 adım başlatılmadı")) failed.add(id)
+                    66 -> if (result != "PARTIAL_SUCCESS" || count != 2 || pkg != ctx.packageName ||
+                        !status.contains("2/3") || !status.contains("boş alan") || !status.contains("internet") ||
+                        !status.contains("Chrome")) failed.add(id)
+                    67 -> if (result != "FAILED" || count != 0 || pkg != ctx.packageName ||
+                        !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
+                    68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
+                        !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
                     35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)

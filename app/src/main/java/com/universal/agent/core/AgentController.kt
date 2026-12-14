@@ -55,6 +55,8 @@ object AgentController {
 
     private fun stop(result: TaskResult) {
         generation++
+        val reason = if (result == TaskResult.SESSION_EXPIRED) "Oturum kapandı" else "Görev durduruldu"
+        val summary = activeRun?.first?.interrupted(reason) ?: reason
         finishRun(result)
         job?.cancel(); job = null; provider?.cancel(); provider = null
         AgentAccessibilityService.instance?.approval?.cancel()
@@ -62,7 +64,7 @@ object AgentController {
         AgentState.running.value = false
         TaskExecutionService.stopWhenIdle()
         AgentAccessibilityService.instance?.getSystemService(NotificationManager::class.java)?.cancel(42)
-        AgentState.log("Görev durduruldu")
+        AgentState.log(summary)
     }
     private fun finishRun(result: TaskResult) {
         val (run, store) = activeRun ?: return
@@ -166,17 +168,17 @@ object AgentController {
                 }
             } catch (_: TimeoutCancellationException) {
                 outcome = TaskResult.TIMEOUT
-                if (taskGeneration == generation) AgentState.log("Görev süresi doldu; güvenli şekilde durduruldu")
+                if (taskGeneration == generation) AgentState.log(run.interrupted("Görev süresi doldu; güvenli şekilde durduruldu"))
             } catch (e: CancellationException) {
                 outcome = if (e is ActionDeclined) TaskResult.HUMAN_INTERVENTION_REQUIRED else TaskResult.CANCELLED
-                if (taskGeneration == generation) AgentState.log("Görev kullanıcı tarafından durduruldu")
+                if (taskGeneration == generation) AgentState.log(run.interrupted("Görev kullanıcı tarafından durduruldu"))
             } catch (e: Exception) {
                 outcome = when {
                     e is TaskFailure -> e.result
                     run.verifiedSteps > 0 -> TaskResult.PARTIAL_SUCCESS
                     else -> TaskResult.FAILED
                 }
-                if (taskGeneration == generation) AgentState.log(e.message ?: "Görev hatası")
+                if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Görev hatası"))
             } finally {
                 screenAgent?.close(outcome)
                 if (taskGeneration == generation) {

@@ -42,12 +42,15 @@ internal object LocalPlanRunner {
         authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun, workflow: Boolean
     ) {
         val results = mutableListOf<String>()
+        val progress = if (plan.size > 1) LocalRunProgress(plan.size) else null
+        run.localProgress = progress
         for ((index, step) in plan.withIndex()) {
             currentCoroutineContext().ensureActive()
             if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                 AgentAccessibilityService.instance !== service) {
                 throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti. Kalan adımlar durduruldu.")
             }
+            progress?.begin()
             if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Adım uygulanıyor")
             fun validateSession() {
                 if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
@@ -96,6 +99,7 @@ internal object LocalPlanRunner {
             }
             run.verifiedSteps++
             results.add(summary)
+            progress?.complete(summary)
         }
         val label = if (workflow) "Akış doğrulandı • ${plan.size}/${plan.size} adım" else results.joinToString(" • ")
         AgentState.log("$label • API isteği: ${run.requests}")

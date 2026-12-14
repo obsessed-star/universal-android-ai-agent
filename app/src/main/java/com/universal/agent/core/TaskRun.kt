@@ -20,6 +20,24 @@ enum class TaskResult(val label: String) {
 internal class TaskFailure(val result: TaskResult, message: String) : IllegalStateException(message)
 internal class ActionDeclined : kotlinx.coroutines.CancellationException("Kullanıcı işlemi reddetti")
 
+/** UI-only results for one multi-step local run. The diagnostic report still stores counts and event codes only. */
+internal class LocalRunProgress(private val total: Int) {
+    private var started = 0
+    private val verified = mutableListOf<String>()
+
+    fun begin() { started++ }
+
+    fun complete(summary: String) { verified.add(summary) }
+
+    fun interrupted(reason: String): String = buildList {
+        add("${verified.size}/$total adım doğrulandı")
+        addAll(verified)
+        add(if (started > verified.size) "$started. adım tamamlanmadı: $reason" else reason)
+        val notStarted = total - started
+        if (notStarted > 0) add("$notStarted adım başlatılmadı")
+    }.joinToString(" • ")
+}
+
 internal class TaskRun(
     val sessionId: UUID,
     val workflowId: UUID?,
@@ -31,6 +49,9 @@ internal class TaskRun(
     private val events = JSONArray()
     var requests = 0
     var verifiedSteps = 0
+    var localProgress: LocalRunProgress? = null
+
+    fun interrupted(reason: String): String = localProgress?.interrupted(reason) ?: reason
 
     fun event(name: String, elapsed: Long, state: String) {
         if (events.length() < 120) events.put(JSONObject().put("event", name).put("elapsedMs", elapsed - startedAt).put("state", state))
