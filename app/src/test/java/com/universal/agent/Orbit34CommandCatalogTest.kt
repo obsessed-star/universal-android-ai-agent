@@ -48,7 +48,8 @@ class Orbit34CommandCatalogTest {
             val plan = LightPlan.parse(request)
             println("ORBIT_CATALOG ${index + 1} ${plan?.firstOrNull()?.javaClass?.simpleName ?: "UNSUPPORTED"}")
             assertNotNull("#${index + 1}: $request", plan)
-            assertEquals(request, TaskRouting.Route.DEVICE, TaskRouting.choose(request, false, false))
+            val route = if (index + 1 in 30..33) TaskRouting.Route.LOCAL_HELP else TaskRouting.Route.DEVICE
+            assertEquals(request, route, TaskRouting.choose(request, false, false))
         }
     }
 }

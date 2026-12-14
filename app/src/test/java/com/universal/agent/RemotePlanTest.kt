@@ -41,11 +41,11 @@ class RemotePlanTest {
         }.build()
         val planner = RemotePlan(client)
         assertEquals(GroqIntent.WIFI_STATUS, planner.groq(fakeKey, command))
-        for (intent in GroqIntent.entries) {
+        for (intent in GroqIntent.entries.filter { it !in setOf(GroqIntent.HELP_MHRS, GroqIntent.HELP_LAB) }) {
             answer = JSONObject().put("intent", intent.name).toString()
             assertEquals(intent, planner.groq(fakeKey, command))
         }
-        for (unsafe in listOf("""{"intent":"FONT_UP"}""", """{"intent":"MEDIA_MAX"}""",
+        for (unsafe in listOf("""{"intent":"HELP_MHRS"}""", """{"intent":"APP_WITH_COORDINATES"}""",
             """{"intent":"WIFI_STATUS","intent":"BATTERY_LEVEL"}""", """{"intent":"WIFI_STATUS","action":"turnOn"}""",
             """{"steps":["HOME"]}""", """{"intent":["WIFI_STATUS"]}""", """{"intent":"HELP","text":"example"}""",
             """{"intent":"WIFI_STATUS"} {"intent":"BATTERY_LEVEL"}""")) {
@@ -83,7 +83,7 @@ class RemotePlanTest {
             assertFalse(TaskRouter.resolve(goal, null, null, false, true, false, false, true).askPlanner)
         }
         assertEquals(listOf(LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL), LightStep.Phone(PhoneTask.Action.WIFI_STATUS),
-            LightStep.Settings("accessibility")), GroqIntent.entries.mapNotNull { it.step })
+            LightStep.Settings("accessibility")), GroqIntent.entries.filter { it in GroqIntent.legacy }.mapNotNull { it.step })
         assertTrue(GroqIntent.entries.filter { it.resolve(null, true) is GroqDecision.Stop }.isNotEmpty())
         val howTo = "Telefonun yazı boyutunu nasıl büyütürüm?"
         assertNull(LightPlan.parse(howTo))

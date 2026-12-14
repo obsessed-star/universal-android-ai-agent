@@ -41,7 +41,7 @@ internal enum class QuickTask(
     TEXT(ADJUST, "Yazıları büyüt"),
     KEYBOARD(ADJUST, "Klavye harflerini büyüt"),
     BRIGHTNESS(ADJUST, "Ekran parlaklığını artır"),
-    RING(ADJUST, "Zil sesini yükselt", "Telefonun zil sesini nasıl yükseltirim?"),
+    RING(ADJUST, "Zil sesini yükselt", "Zil sesini yükselt"),
 
     GENERAL(SETTINGS, "Ayarları aç"),
     DISPLAY(SETTINGS, "Ekran ayarlarını aç"),
@@ -58,7 +58,7 @@ internal enum class QuickTask(
     HOME(PHONE, "Ana ekrana dön"),
     ALARMS(PHONE, "Alarmları aç", "Alarm listesini aç"),
     CONTACTS(PHONE, "Kişilerimi aç", exposure = "Rehberindeki adlar ve telefon numaraları ekranda görünebilir."),
-    VIDEO(PHONE, "WhatsApp aramalarını aç", "WhatsApp'ta görüntülü arama nasıl yapılır?",
+    VIDEO(PHONE, "WhatsApp aramalarını aç", "WhatsApp'ta görüntülü arama ekranını aç",
         "Sohbetlerin ve arama geçmişin görünebilir. Orbit kimseyi aramaz."),
 
     CAMERA(MEDIA, "Kamerayı aç", exposure = "Kamera önizlemesi açılır. Orbit fotoğraf çekmez."),
@@ -75,8 +75,8 @@ internal enum class QuickTask(
     SEARCH(WEB, "Samsun Belediyesi çalışma saatlerini ara", "Chrome'da Samsun belediyesi çalışma saatlerini ara"),
 
     PORTAL(CARE, "MHRS ana sayfasını aç", "Chrome'da MHRS ana sayfasını aç"),
-    APPOINTMENT(CARE, "MHRS randevu sayfasını aç", "MHRS'de randevu almayı adım adım anlat"),
-    HEALTH(CARE, "e-Nabız girişini aç", "Tahlil sonuçlarıma nereden bakabilirim?")
+    APPOINTMENT(CARE, "MHRS randevu sayfasını aç", "MHRS'de randevu sayfasını aç"),
+    HEALTH(CARE, "e-Nabız girişini aç", "Tahlil sonuçlarımı aç")
 }
 
 @Composable

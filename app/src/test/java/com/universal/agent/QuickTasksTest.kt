@@ -18,7 +18,13 @@ class QuickTasksTest {
         val study = listOf(File(path), File("../$path")).first { it.isFile }
         val commands = study.readLines().drop(1).map { it.substringAfter(",\"").substringBefore("\",") }
         assertEquals(34, commands.distinct().size)
-        assertEquals(commands.sorted(), QuickTask.entries.map { it.command }.sorted())
+        val actionText = mapOf(
+            "Telefonun zil sesini nasıl yükseltirim?" to "Zil sesini yükselt",
+            "WhatsApp'ta görüntülü arama nasıl yapılır?" to "WhatsApp'ta görüntülü arama ekranını aç",
+            "MHRS'de randevu almayı adım adım anlat" to "MHRS'de randevu sayfasını aç",
+            "Tahlil sonuçlarıma nereden bakabilirim?" to "Tahlil sonuçlarımı aç"
+        )
+        assertEquals(commands.map { actionText[it] ?: it }.sorted(), QuickTask.entries.map { it.command }.sorted())
         assertEquals(QuickGroup.entries.toSet(), QuickTask.entries.map { it.group }.toSet())
     }
 

@@ -13,6 +13,8 @@ internal object LightPlan {
     private val questionBoundary = Regex("""\?\s+(?:$continuation\s+)?""", RegexOption.IGNORE_CASE)
     private val separator = Regex("""(?:${questionBoundary.pattern}|(?:,\s*|\s+)$continuation\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
     private val words = Regex("""\s+""")
+    private val courtesyStart = Regex("""^(?:kusura bakma|bir ricam var|lütfen|lutfen),\s+""", RegexOption.IGNORE_CASE)
+    private val courtesyEnd = Regex(""",\s*(?:olur mu|lütfen|lutfen)[?.!]*$""", RegexOption.IGNORE_CASE)
     private val cloudIds = mapOf(
         "SETTINGS" to "general", "DISPLAY" to "display", "WIFI" to "wifi", "BLUETOOTH" to "bluetooth",
         "STORAGE" to "storage", "APPS" to "apps", "SOUND" to "sound", "ACCESSIBILITY" to "accessibility"
@@ -35,12 +37,20 @@ internal object LightPlan {
             PhoneTask.Action.WIFI_STATUS -> "Wi-Fi durumunu göster"
             PhoneTask.Action.BATTERY_LEVEL -> "Pil yüzdesini göster"
             PhoneTask.Action.STORAGE_FREE -> "Boş alanı göster"
-            else -> error("Sunucu bu uygulamayı açamaz")
+            PhoneTask.Action.ALARMS -> "Kurulu alarmların listesini aç"
+            PhoneTask.Action.CAMERA -> "Kamerayı aç (fotoğraf çekilmez)"
+            PhoneTask.Action.PHOTOS -> "Galeriyi aç (fotoğraf paylaşılmaz)"
+            PhoneTask.Action.CONTACTS -> "Kişiler uygulamasını aç"
+            else -> error("Bu telefon işlemi önerilemez")
         }
         is LightStep.Chrome -> when(step.request.action) {
             ChromeTask.Action.OPEN -> "Chrome'u aç"
             ChromeTask.Action.NEW_TAB -> "Chrome'da yeni sekme aç"
-            else -> error("Sunucu bu tarayıcı işlemini başlatamaz")
+            ChromeTask.Action.BACK -> "Chrome’da önceki sayfaya dön"
+            ChromeTask.Action.SCROLL_DOWN -> "Chrome’da sayfayı aşağı kaydır"
+            ChromeTask.Action.SEARCH -> "Chrome’da ara: ${step.request.value}"
+            ChromeTask.Action.FIND -> "Chrome’da bu sayfada bul: ${step.request.value}"
+            else -> error("Bu tarayıcı işlemi önerilemez")
         }
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Ekran parlaklığını küçük bir adım artır"
@@ -49,6 +59,11 @@ internal object LightPlan {
             LocalAction.MEDIA_MAX -> "Medya sesini en yüksek seviyeye çıkar"
             LocalAction.RING_UP -> "Zil sesini bir kademe yükselt"
             LocalAction.RING_MAX -> "Zil sesini en yüksek seviyeye çıkar"
+            LocalAction.FONT_OPEN -> "Yazı boyutu ayarını aç (boyut değişmez)"
+            LocalAction.SCREENSHOT -> "Ekran görüntüsü al (Android izin isteyebilir)"
+            LocalAction.PAGE_ZOOM -> "Yalnızca Chrome’daki sayfa metnini büyüt"
+            LocalAction.KEYBOARD_UP -> "Klavyenin boyutunu büyüt"
+            LocalAction.RECENT_PHOTO -> "Son fotoğrafı paylaşmadan aç"
             else -> error("Bu işlem yalnızca cihazdan başlatılabilir")
         }
     }
@@ -91,7 +106,8 @@ internal object LightPlan {
         if ('\n' !in normalized) {
             val text = normalized.trim().replace(words, " ")
             // A single explicit Chrome URL or search can legitimately contain a semicolon.
-            single(text)?.let { return listOf(it) }
+            val unwrapped = text.replace(courtesyStart, "").replace(courtesyEnd, "").trim()
+            single(unwrapped)?.let { return listOf(it) }
             if (!isFormatted(text)) return ordinarySequence(text)
         }
         return formattedSequence(normalized.trim())

@@ -9,9 +9,16 @@ class TaskRoutingTest {
     @Test fun knownTasksNeverNeedKeysOrQuota() {
         for (goal in listOf("Ekran parlaklığını artır", "sesi fulle", "zil sesini sonuna kadar aç", "parlakligi arttir", "Chrome'da bu sayfadaki yazıyı büyüt", "Ekran görüntüsü al",
             "Klavye harflerini büyüt", "Son çektiğim fotoğrafı paylaşmadan göster", "Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç", "Chrome'u aç",
-            "Tahlil sonuçlarıma nereden bakabilirim?", "WhatsApp'ta görüntülü arama nasıl yapılır?")) {
+            "Tahlil sonuçlarımı aç", "WhatsApp'ta görüntülü arama ekranını aç")) {
             assertEquals(goal, DEVICE, TaskRouting.choose(goal, true, true))
             assertEquals(goal, DEVICE, TaskRouting.choose(goal, false, false))
+        }
+    }
+
+    @Test fun howToDoesNotBecomeADeviceAction() {
+        for (goal in listOf("Tahlil sonuçlarıma nereden bakabilirim?", "WhatsApp'ta görüntülü arama nasıl yapılır?")) {
+            assertEquals(goal, LOCAL_HELP, TaskRouting.choose(goal, true, true))
+            assertEquals(goal, LOCAL_HELP, TaskRouting.choose(goal, false, false))
         }
     }
 

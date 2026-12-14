@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         var rejectedList by remember { mutableStateOf(false) }
         var fontHelp by remember { mutableStateOf(false) }
         var privateStop by remember { mutableStateOf(false) }
+        var localHelp by remember { mutableStateOf<String?>(null) }
         if (privateStop) AlertDialog(
             onDismissRequest = { privateStop = false },
             title = { Text("Metin Groq’a gönderilmedi") },
@@ -130,6 +131,11 @@ class MainActivity : ComponentActivity() {
             text = { Text(checkNotNull(com.universal.agent.core.GroqIntent.HELP_FONT.guidance)) },
             confirmButton = { TextButton(onClick = { fontHelp = false }) { Text("Tamam") } }
         )
+        localHelp?.let { instructions ->
+            AlertDialog(onDismissRequest = { localHelp = null },
+                title = { Text("Nasıl yapılır?") }, text = { Text(instructions) },
+                confirmButton = { TextButton(onClick = { localHelp = null }) { Text("Tamam") } })
+        }
         pendingScope?.let { task ->
             com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
                 pendingScope = null
@@ -160,6 +166,8 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.PRIVATE_STOP -> privateStop = true
                     TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
                     TaskRouting.Route.FONT_HELP -> fontHelp = true
+                    TaskRouting.Route.LOCAL_HELP -> localHelp =
+                        com.universal.agent.core.OrbitTaskHelp.forCommand(command)?.guidance
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
                     TaskRouting.Route.SCOPED_APP -> pendingScope = command
                     TaskRouting.Route.FORMAT_REJECTED -> rejectedList = true

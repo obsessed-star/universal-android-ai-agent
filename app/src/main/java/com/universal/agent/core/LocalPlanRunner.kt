@@ -38,7 +38,7 @@ internal object LocalPlanRunner {
             active()
             check(settings.directGroqAvailableForResearch)
             val intent = if (LocalAction.asksFontHelp(command)) GroqIntent.HELP_FONT else modelIntent
-            when (val decision = intent.resolve(localSteps, groqFirst)) {
+            when (val decision = intent.resolve(localSteps, groqFirst, command)) {
                 is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                     "${decision.message} Telefonda bir işlem yapılmadı.")
                 GroqDecision.Scope -> throw ScopedGroqHandoff()

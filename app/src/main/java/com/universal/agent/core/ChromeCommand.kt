@@ -17,6 +17,11 @@ internal object ChromeCommand {
     private val find = Regex("""$browser (?:bu )?sayfada (.+?)(?: kelimesini| sözcüğünü)? (?:bul|ara)""")
     private val search = Regex("""(?:$browser|internet['’]?te|web['’]?de|google['’]?da) (.+?) (?:ara|araması yap)""")
     private val mhrs = Regex("""(?:$browser )?mhrs(?:['’]?nin)? (?:ana sayfasını|web sitesini|sitesini) aç""")
+    private val explicitFind = Regex("""(?:chrome['’]?da )?(?:şu|bu|açık) (?:chrome )?sayfa(?:da|daki) (.+?) (?:kelimesini|sözcüğünü|yazan yeri)(?: chrome['’]?un sayfada bul özelliğiyle)? (?:bul|ara|göster|git|kelimesine git)""")
+    private val findGo = Regex("""$browser (?:şu |bu )?sayfadaki (.+?) kelimesine git""")
+    private val searchTail = Regex("""(.+?) (?:chrome['’]?da|chrome ile) (?:bul|ara|arat|arama yap)""")
+    private val searchQuestion = Regex("""(.+?)(?: ne zaman çalışıyor| çalışma saatleri ne), chrome['’]?da (?:ara|arama yap)""")
+    private val publicMhrsNavigation = Regex("""mhrs['’]?nin ana sayfasına chrome['’]?dan git|chrome ile mhrs['’]?nin web sayfasını aç""")
     private val url = Regex("""(?:$browser )?(https://\S+) (?:aç|adresine git)""")
     private val controls = Regex("""[\p{Cc}\p{Cf}]""")
     private val compound = Regex("""\b(?:sonra|ardından|(?:aç|ara|git|bul|kaydır) ve)\b""")
@@ -34,10 +39,11 @@ internal object ChromeCommand {
             down.matches(folded) -> Request(Action.SCROLL_DOWN)
             up.matches(folded) -> Request(Action.SCROLL_UP)
             back.matches(folded) -> Request(Action.BACK)
-            mhrs.matches(folded) -> Request(Action.URL, "https://www.mhrs.gov.tr/")
-            else -> argument(find)?.let { Request(Action.FIND,it) }
+            mhrs.matches(folded) || publicMhrsNavigation.matches(folded) -> Request(Action.URL, "https://www.mhrs.gov.tr/")
+            else -> (argument(find) ?: argument(findGo) ?: argument(explicitFind))?.let { Request(Action.FIND,it) }
                 ?: argument(url)?.let { Request(Action.URL,it) }
-                ?: argument(search)?.takeUnless { it.startsWith("sayfada ",true) || it.startsWith("bu sayfada ",true) }
+                ?: argument(searchQuestion)?.let { Request(Action.SEARCH,"$it çalışma saatleri") }
+                ?: (argument(search) ?: argument(searchTail))?.takeUnless { it.startsWith("sayfada ",true) || it.startsWith("bu sayfada ",true) }
                     ?.let { Request(Action.SEARCH,it) }
         }?.takeIf(::valid)
     }

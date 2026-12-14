@@ -4,11 +4,12 @@ import com.universal.agent.core.LocalTaskPlanner
 import com.universal.agent.core.LightPlan
 import com.universal.agent.core.LocalAction
 import com.universal.agent.core.RemotePlan
+import com.universal.agent.core.OrbitTaskHelp
 import java.util.Locale
 
 /** Select a capability, never grant permission to send data or perform an action. */
 internal object TaskRouting {
-    enum class Route { DEVICE, FONT_HELP, GROQ_FIRST, PRIVATE_STOP, TEXT_PLAN, SCOPED_APP, FORMAT_REJECTED, UNAVAILABLE }
+    enum class Route { DEVICE, FONT_HELP, LOCAL_HELP, GROQ_FIRST, PRIVATE_STOP, TEXT_PLAN, SCOPED_APP, FORMAT_REJECTED, UNAVAILABLE }
 
     // Only the planner's small vocabulary can be useful without an app or screen.
     private val phoneTopic = Regex("""\b(?:ayar|ekran|erişilebilir|wi-?fi|kablosuz|bağlantı|internet|bluetooth|mavi diş|depo|disk|alan|hafıza|bellek|uygulama|ses|bildirim sesi|zil|ana (?:sayfa|menü)|başlangıç|chrome|tarayıcı|sekme|settings|display|accessibility|wireless|storage|space|memory|apps?|sound|home|browser|tab)\p{L}*\b""")
@@ -18,6 +19,8 @@ internal object TaskRouting {
 
     fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false,
                groqFirst: Boolean = false): Route {
+        val help = OrbitTaskHelp.forCommand(command)
+        if (help != null && (!groqFirst || !RemotePlan.eligible(command))) return Route.LOCAL_HELP
         if (groqFirst) {
             // Privacy and invalid list checks precede any disclosure; a local match alone
             // does not bypass Groq for a regular submitted task.

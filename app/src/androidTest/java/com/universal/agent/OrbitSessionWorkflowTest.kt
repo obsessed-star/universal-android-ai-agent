@@ -176,12 +176,27 @@ class OrbitSessionWorkflowTest {
         click("Tamam")
     }
 
+    @Test fun privateHealthHowToStaysInsideOrbit() {
+        val requests = SecureSettings(context).requests
+        val previous = lastRun()
+        val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")),5_000)
+        assertNotNull(input)
+        input.text = "Tahlil sonuçlarını nereden göreceğimi söyle"
+        click("Görevi başlat", description = true)
+        assertTrue(device.wait(Until.hasObject(By.text("Nasıl yapılır?")),5_000))
+        assertTrue(device.hasObject(By.textContains("Orbit sağlık bilgilerini okumadı.")))
+        assertEquals(context.packageName,device.currentPackageName)
+        assertEquals(previous,lastRun())
+        assertEquals(requests,SecureSettings(context).requests)
+        click("Tamam")
+    }
+
     @Test fun typedAccessibilityMenuRequestsOpenSettingsWithoutEnablingServices() {
         val prefs = SecureSettings(context)
         val requests = prefs.requests
         val readServices = { Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) }
         val enabled = readServices()
-        for (command in listOf("erişebilirlik menüsünü aç", "Erişilebilirlik menüsünü aç", "erisebilirlik menusunu ac")) {
+        for (command in listOf("erişebilirlik menüsünü aç", "Erişilebilirlik menüsünü aç", "erisebilirlik menusunu ac", "Kusura bakma, erişilebilirlik ayarlarını aç, olur mu?")) {
             val previous = lastRun()
             val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
             assertNotNull("Task input", input)
