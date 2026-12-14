@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, DISPLAY_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -91,6 +91,7 @@ internal object PhoneTask {
     private val portrait = Regex("""$rightNow$screenSubject ${rightNow}dikey mi""")
     private val autoRotate = Regex("""(?:(?:ekranın |ekran )?otomatik (?:döndürme|dönme)(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)|ekran kendi kendine dönüyor mu|telefonu çevirince ekran da dönüyor mu)""")
     private val fontScale = Regex("""(?:(?:telefonun|telefonumun|sistem) )?(?:yazı|metin) boyutu(?: ayarı)? (?:ne kadar|kaç(?:ta)?|yüzde kaç|seviyesi kaç|durumunu (?:bana )?$answer)""")
+    private val displayScale = Regex("""(?:(?:telefonun|telefonumun|sistem) )?ekran (?:boyutu ayarı|ölçeği|ölçek ayarı|ölçekleme ayarı) (?:ne|nedir|ne kadar|kaç(?:ta)?|yüzde kaç|durumunu (?:bana )?$answer)""")
     private val nightTheme = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:koyu tema|karanlık mod) $switchQuestion|(?:telefon|telefonum|ekran) (?:koyu temada|karanlık modda) mı""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
@@ -98,7 +99,7 @@ internal object PhoneTask {
     private val alarmQuestion = Regex("""(?:(?:saat (?:uygulamasında|uygulamasından) )?(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin))""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, airplane, location, internet, activeConnection, batteryLevel, batteryTemperature, charging, powerSource, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, clockFormat12, clockFormat24, calendarDate, clockZone, mediaVolumeStatus, mediaMuteStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, orientation, landscape, portrait, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
+        bluetooth, airplane, location, internet, activeConnection, batteryLevel, batteryTemperature, charging, powerSource, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, clockFormat12, clockFormat24, calendarDate, clockZone, mediaVolumeStatus, mediaMuteStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, orientation, landscape, portrait, fontScale, displayScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
@@ -106,7 +107,7 @@ internal object PhoneTask {
         Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION, Action.BATTERY_LEVEL, Action.BATTERY_TEMPERATURE, Action.CHARGE_STATUS, Action.POWER_SOURCE_STATUS, Action.POWER_SAVER_STATUS,
         Action.DND_STATUS, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CLOCK_FORMAT_12, Action.CLOCK_FORMAT_24, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS, Action.MEDIA_MUTE_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
-        Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.SCREEN_ORIENTATION, Action.SCREEN_IS_LANDSCAPE, Action.SCREEN_IS_PORTRAIT, Action.FONT_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
+        Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.SCREEN_ORIENTATION, Action.SCREEN_IS_LANDSCAPE, Action.SCREEN_IS_PORTRAIT, Action.FONT_SCALE_STATUS, Action.DISPLAY_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
         Action.STORAGE_SUMMARY, Action.STORAGE_FREE_PERCENT, Action.NEXT_ALARM_STATUS, Action.ALARMS)
 
     internal fun airplaneStatus(state: Int): String? = when (state) {
@@ -164,6 +165,7 @@ internal object PhoneTask {
         if (grammar(landscape).matches(text)) return Action.SCREEN_IS_LANDSCAPE
         if (grammar(portrait).matches(text)) return Action.SCREEN_IS_PORTRAIT
         if (grammar(fontScale).matches(text)) return Action.FONT_SCALE_STATUS
+        if (grammar(displayScale).matches(text)) return Action.DISPLAY_SCALE_STATUS
         if (grammar(nightTheme).matches(text)) return Action.NIGHT_THEME_STATUS
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
         if (grammar(storageTotal).matches(text)) return Action.STORAGE_TOTAL
@@ -288,7 +290,7 @@ internal object PhoneTask {
         }
         if (action in setOf(Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS,
                 Action.SCREEN_ORIENTATION, Action.SCREEN_IS_LANDSCAPE, Action.SCREEN_IS_PORTRAIT,
-                Action.FONT_SCALE_STATUS, Action.NIGHT_THEME_STATUS)) {
+                Action.FONT_SCALE_STATUS, Action.DISPLAY_SCALE_STATUS, Action.NIGHT_THEME_STATUS)) {
             return DisplayPreferences.read(service, action)
         }
         if (action == Action.POWER_SAVER_STATUS) {

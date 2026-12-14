@@ -410,6 +410,10 @@ class LightModeDeviceTest {
             341 to "Muzigin sesi acik mi?",
             342 to "1. Medya sessize alınmış mı? 2. Telefonun zil modu ne?",
             343 to "Medya sesi açık mı? Müzik sesini aç",
+            350 to "Ekran boyutu ayarı kaç?",
+            351 to "Ekran olcegi yuzde kac?",
+            352 to "1. Ekran boyutu ayarı kaç? 2. Yazı boyutu kaç?",
+            353 to "Ekran boyutu ayarı kaç? Ekranı büyüt",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -437,7 +441,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -526,6 +530,7 @@ class LightModeDeviceTest {
                 }) { "Command entry failed at $id. App ${device.currentPackageName}, length ${device.findObject(selector)?.text?.length}" }
                 fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
                 val fontBefore = fontScale()
+                val densityBefore = ctx.resources.configuration.densityDpi
                 val audio = ctx.getSystemService(android.media.AudioManager::class.java)
                 val media = android.media.AudioManager.STREAM_MUSIC
                 val ring = android.media.AudioManager.STREAM_RING
@@ -566,7 +571,7 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -580,6 +585,10 @@ class LightModeDeviceTest {
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
                     if (id == 183) { assertEquals(originalNight, nightConfig()); assertEquals(fontBefore, fontScale(), 0f) }
+                    if (id == 353) {
+                        assertEquals(fontBefore, fontScale(), 0f)
+                        assertEquals(densityBefore, ctx.resources.configuration.densityDpi)
+                    }
                     if (id == 123) {
                         assertEquals(originalMode, mode())
                         if (originalMode == 0) assertEquals(originalLevel, level())
@@ -1046,6 +1055,21 @@ class LightModeDeviceTest {
                     }
                     192 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
                         !status.contains("Koyu tema") || status.indexOf("boş alan") <= status.indexOf("Koyu tema")) failed.add(id)
+                    350,351,352 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val density = args.getString("densityFixture")?.toInt() ?: error("Missing density fixture")
+                        val font = args.getString("fontFixture")?.toFloat() ?: error("Missing font fixture")
+                        assertEquals(density, densityBefore)
+                        assertEquals(densityBefore, ctx.resources.configuration.densityDpi)
+                        assertEquals(font, fontBefore, 0f)
+                        assertEquals(fontBefore, fontScale(), 0f)
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 352) 2 else 1, count)
+                        val expected = "Ekran boyutu ayarı: %" + args.getString("screenPercent") + " (varsayılan %100)"
+                        assertTrue(status, status.startsWith(expected))
+                        if (id == 352) assertTrue(status, status.contains(" • Yazı boyutu ayarı: %" + Math.round(font * 100)))
+                    }
                     180,181,182,184 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val expectedFont = args.getString("fontFixture")?.toInt() ?: error("Missing font fixture")

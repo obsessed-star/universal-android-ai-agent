@@ -51,6 +51,14 @@ internal object DisplayPreferences {
         return "Yazı boyutu ayarı: %$percent"
     }
 
+    fun displayScaleLabel(effectiveDensity: Int, stableDensity: Int): String? {
+        if (effectiveDensity <= 0 || stableDensity <= 0) return null
+        val percent = java.math.BigDecimal.valueOf(effectiveDensity.toLong() * 100L)
+            .divide(java.math.BigDecimal.valueOf(stableDensity.toLong()), 1, java.math.RoundingMode.HALF_UP)
+            .stripTrailingZeros().toPlainString().replace('.', ',')
+        return "Ekran boyutu ayarı: %$percent (varsayılan %100)"
+    }
+
     fun nightThemeLabel(mode: Int): String? = when (mode and Configuration.UI_MODE_NIGHT_MASK) {
         Configuration.UI_MODE_NIGHT_YES -> "Koyu tema açık"
         Configuration.UI_MODE_NIGHT_NO -> "Koyu tema kapalı"
@@ -71,6 +79,8 @@ internal object DisplayPreferences {
                     else -> null
                 })
             PhoneTask.Action.FONT_SCALE_STATUS -> fontScaleLabel(context.applicationContext.resources.configuration.fontScale)
+            PhoneTask.Action.DISPLAY_SCALE_STATUS -> displayScaleLabel(context.resources.configuration.densityDpi,
+                android.util.DisplayMetrics.DENSITY_DEVICE_STABLE)
             PhoneTask.Action.NIGHT_THEME_STATUS -> nightThemeLabel(context.applicationContext.resources.configuration.uiMode)
             else -> null
         } ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android ekran ayarını doğrulayamadı.")

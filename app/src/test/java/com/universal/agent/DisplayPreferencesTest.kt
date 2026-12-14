@@ -47,6 +47,26 @@ class DisplayPreferencesTest {
         assertNull(DisplayPreferences.nightThemeLabel(0x01))
     }
 
+    @Test fun screenScalingUsesStableDensityNotInchesOrTheFontPreference() {
+        assertEquals("Ekran boyutu ayarı: %100 (varsayılan %100)", DisplayPreferences.displayScaleLabel(420, 420))
+        assertEquals("Ekran boyutu ayarı: %114,3 (varsayılan %100)", DisplayPreferences.displayScaleLabel(480, 420))
+        assertEquals("Ekran boyutu ayarı: %90 (varsayılan %100)", DisplayPreferences.displayScaleLabel(360, 400))
+        assertNull(DisplayPreferences.displayScaleLabel(0, 420))
+        assertNull(DisplayPreferences.displayScaleLabel(420, -1))
+    }
+
+    @Test fun displaySizeIsNotFontSizeOrPhysicalScreenDimensions() {
+        fun action(goal: String) = (LightPlan.parse(goal)?.singleOrNull() as? LightStep.Phone)?.action?.name
+        assertEquals("DISPLAY_SCALE_STATUS", action("Ekran boyutu ayarı kaç?"))
+        assertEquals("DISPLAY_SCALE_STATUS", action("Ekran olcegi yuzde kac?"))
+        assertEquals("FONT_SCALE_STATUS", action("Yazı boyutu kaç?"))
+        assertNull(LightPlan.parse("Ekran kaç inç?"))
+        assertNull(LightPlan.parse("Ekran boyutu ayarı kaç? Ekranı büyüt"))
+        assertNull(LightPlan.parse("Ekran çözünürlüğü kaç?"))
+        val steps = LightPlan.parse("1. Ekran boyutu ayarı kaç? 2. Yazı boyutu kaç?")
+        assertEquals(listOf(LightStep.Phone(Action.DISPLAY_SCALE_STATUS), LightStep.Phone(Action.FONT_SCALE_STATUS)), steps)
+    }
+
     @Test fun distinguishesReadabilityQuestionsFromSettingsChanges() {
         fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action?.name }
         assertEquals(listOf("FONT_SCALE_STATUS"), actions("Telefonun yazı boyutu ne kadar?"))
