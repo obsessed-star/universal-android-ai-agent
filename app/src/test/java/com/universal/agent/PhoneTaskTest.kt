@@ -34,7 +34,7 @@ class PhoneTaskTest {
             "Wi-Fi ayarlarını aç", "Depolama ayarlarını aç", "Boş alan aç", "Ana ekrana dönme",
             "Kamerayı açma", "Kamerayı aç ve fotoğraf çek", "Fotoğraflarımı paylaş",
             "Son çektiğim fotoğrafı paylaşmadan göster", "Rehberi aç ve ara", "Kişilerimi sil",
-            "Alarm kur", "Alarm listesini aç ve hepsini sil", "Saat kaç?", "").forEach {
+            "Alarm kur", "Alarm listesini aç ve hepsini sil", "Saati ileri al", "").forEach {
             assertNull(it, PhoneTask.parse(it))
         }
     }

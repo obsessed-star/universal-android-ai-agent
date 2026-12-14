@@ -84,6 +84,10 @@ class LightModeDeviceTest {
             94 to "Rahatsız etmeyin açık mı?", 95 to "Düşük güç modu etkin mi?",
             96 to "1. Rahatsiz etme modu acik mi?\n2. Pil tasarrufu açık mı?",
             97 to "Pil tasarrufu açık mı; rahatsız etmeyin modunu kapat",
+            101 to "Şu an saat kaç?", 102 to "Bugun ayin kaci?",
+            103 to "Telefon hangi saat diliminde?",
+            104 to "1. Bugün günlerden ne?\n2. Saat kaç?",
+            105 to "Saat kaç?; Saati ileri al",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -106,7 +110,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 val deskClock = "com.android.deskclock"
@@ -143,9 +147,10 @@ class LightModeDeviceTest {
                 }) { "Command entry failed at $id. App ${device.currentPackageName}, length ${device.findObject(selector)?.text?.length}" }
                 fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
                 val fontBefore = fontScale()
+                val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97)) {
+                if (id in setOf(93,97,105)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
@@ -271,6 +276,24 @@ class LightModeDeviceTest {
                         }
                         if (result != "SUCCESS" || count != (if (id == 96) 2 else 1) || pkg != ctx.packageName ||
                             (id != 95 && !status.contains(dnd)) || (id != 94 && !status.contains(saver))) failed.add(id)
+                    }
+                    101,102,103,104 -> {
+                        val expectedZone = InstrumentationRegistry.getArguments().getString("clockZone")
+                            ?: error("Missing time-zone fixture")
+                        assertEquals(expectedZone, java.util.TimeZone.getDefault().id)
+                        val locale = java.util.Locale.forLanguageTag("tr-TR")
+                        val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy EEEE", locale)
+                        val timeFormat = java.text.SimpleDateFormat("HH:mm", locale)
+                        val offsetFormat = java.text.SimpleDateFormat("XXX", java.util.Locale.ROOT)
+                        val boundaries = listOf(java.util.Date.from(beforeRun), java.util.Date())
+                        val correctDate = boundaries.any { status.contains("Bugün " + dateFormat.format(it)) }
+                        val correctTime = boundaries.any { status.contains("Telefon saati: " + timeFormat.format(it)) }
+                        val correctZone = boundaries.any {
+                            status.contains("UTC" + offsetFormat.format(it).replace("Z", "+00:00") + " ($expectedZone)")
+                        }
+                        if (result != "SUCCESS" || count != (if (id == 104) 2 else 1) || pkg != ctx.packageName ||
+                            (id in setOf(101,104) && !correctTime) || (id in setOf(102,104) && !correctDate) ||
+                            (id == 103 && !correctZone)) failed.add(id)
                     }
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
