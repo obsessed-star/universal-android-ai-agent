@@ -1,7 +1,10 @@
 package com.universal.agent.core
 
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 
 /** Read the network Android selects for Orbit. Does not send traffic or disclose network identifiers. */
 internal object ConnectionStatus {
@@ -11,6 +14,31 @@ internal object ConnectionStatus {
         NetworkCapabilities.TRANSPORT_ETHERNET to "Ethernet",
         NetworkCapabilities.TRANSPORT_BLUETOOTH to "Bluetooth"
     )
+
+    fun mobileDataLabel(enabled: Boolean?): String? = when (enabled) {
+        true -> "Mobil veri ayarı: açık"
+        false -> "Mobil veri ayarı: kapalı"
+        null -> null
+    }
+
+    fun readMobileData(context: Context): String {
+        // This is the user preference for the default mobile data subscription, not routing or internet access.
+        val enabled = try {
+            val id = SubscriptionManager.getDefaultDataSubscriptionId()
+            val manager = context.getSystemService(TelephonyManager::class.java)
+            if (!SubscriptionManager.isValidSubscriptionId(id) || manager == null) null
+            else manager.createForSubscriptionId(id).isDataEnabled
+                .takeIf { id == SubscriptionManager.getDefaultDataSubscriptionId() }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+        return mobileDataLabel(enabled) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+            "Android varsayılan hat için mobil veri ayarını doğrulayamadı.")
+    }
 
     fun routeLabel(active: Boolean, transports: Set<Int>?): String = when {
         !active -> "Orbit için etkin ağ bağlantısı yok"

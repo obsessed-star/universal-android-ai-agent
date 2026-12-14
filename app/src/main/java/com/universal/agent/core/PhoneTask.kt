@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, AUTO_CLOCK_STATUS, AUTO_ZONE_STATUS, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, DISPLAY_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, MOBILE_DATA_STATUS, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, AUTO_CLOCK_STATUS, AUTO_ZONE_STATUS, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, DISPLAY_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -57,6 +57,7 @@ internal object PhoneTask {
     private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
     private val wifiOrMobile = "(?:$namedWifi m[ıi] (?:mobil|hücresel) veri mi|(?:mobil|hücresel) veri mi $namedWifi m[ıi])"
     private val activeConnection = Regex("""(?:(?:telefon|telefonum|cihaz) (?:şu an )?hangi bağlantıyı kullanıyor|(?:internet|bağlantı) (?:hangi ağdan|nereden) geliyor|(?:internet )?$wifiOrMobile|(?:etkin|aktif) (?:ağ|internet) bağlantısı (?:ne|nedir|hangisi))""")
+    private val mobileData = Regex("""(?:(?:telefonun|telefonumun|telefonda|telefonumda) )?(?:(?:mobil|hücresel) veri(?:si| ayarı)?|mobil internet) $switchQuestion""")
     private val batteryLevel = Regex("""(?:(?:telefonun|telefonumun|cihazın) )?(?:pil(?:in)? (?:seviyesi(?:ni)?|yüzdesi(?:ni)?|durumu(?:nu)?)|(?:şarj|pil)(?:ım|ı|im)?) (?:(?:yüzde|ne kadar) kaç|yüzde kaç|ne kadar(?: kaldı)?|kaç|(?:bana )?$answer)""")
     private val batteryTemperature = Regex("""(?:(?:telefonun|telefonumun|cihazın|cihazımın) )?(?:pil|batarya)(?:nın|nin)? (?:kaç derece|sıcaklığı (?:kaç(?: derece)?|ne(?: kadar)?|nedir)|sıcaklığını (?:bana )?$answer)""")
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarj olmaya devam ediyor mu)""")
@@ -101,12 +102,12 @@ internal object PhoneTask {
     private val alarmQuestion = Regex("""(?:(?:saat (?:uygulamasında|uygulamasından) )?(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin))""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, airplane, location, internet, activeConnection, batteryLevel, batteryTemperature, charging, powerSource, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, clockFormat12, clockFormat24, calendarDate, clockZone, autoClock, autoZone, mediaVolumeStatus, mediaMuteStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, orientation, landscape, portrait, fontScale, displayScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
+        bluetooth, airplane, location, internet, activeConnection, mobileData, batteryLevel, batteryTemperature, charging, powerSource, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, clockFormat12, clockFormat24, calendarDate, clockZone, autoClock, autoZone, mediaVolumeStatus, mediaMuteStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, orientation, landscape, portrait, fontScale, displayScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS, Action.AIRPLANE_STATUS, Action.LOCATION_STATUS,
-        Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION, Action.BATTERY_LEVEL, Action.BATTERY_TEMPERATURE, Action.CHARGE_STATUS, Action.POWER_SOURCE_STATUS, Action.POWER_SAVER_STATUS,
+        Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION, Action.MOBILE_DATA_STATUS, Action.BATTERY_LEVEL, Action.BATTERY_TEMPERATURE, Action.CHARGE_STATUS, Action.POWER_SOURCE_STATUS, Action.POWER_SAVER_STATUS,
         Action.DND_STATUS, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CLOCK_FORMAT_12, Action.CLOCK_FORMAT_24, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.AUTO_CLOCK_STATUS, Action.AUTO_ZONE_STATUS, Action.MEDIA_VOLUME_STATUS, Action.MEDIA_MUTE_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.SCREEN_ORIENTATION, Action.SCREEN_IS_LANDSCAPE, Action.SCREEN_IS_PORTRAIT, Action.FONT_SCALE_STATUS, Action.DISPLAY_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
@@ -140,6 +141,7 @@ internal object PhoneTask {
         if (grammar(location).matches(text)) return Action.LOCATION_STATUS
         if (grammar(internet).matches(text)) return Action.INTERNET_STATUS
         if (grammar(activeConnection).matches(text)) return Action.ACTIVE_CONNECTION
+        if (grammar(mobileData).matches(text)) return Action.MOBILE_DATA_STATUS
         if (grammar(batteryLevel).matches(text)) return Action.BATTERY_LEVEL
         if (grammar(batteryTemperature).matches(text)) return Action.BATTERY_TEMPERATURE
         if (grammar(charging).matches(text)) return Action.CHARGE_STATUS
@@ -271,6 +273,7 @@ internal object PhoneTask {
             }
             return if (enabled) "Konum ayarı açık" else "Konum ayarı kapalı"
         }
+        if (action == Action.MOBILE_DATA_STATUS) return ConnectionStatus.readMobileData(service)
         if (action in setOf(Action.WIFI_LINK, Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION)) {
             val connectivity = service.getSystemService(ConnectivityManager::class.java)
                 ?: error("Android bağlantı durumu okunamadı.")

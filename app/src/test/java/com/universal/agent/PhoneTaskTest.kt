@@ -38,6 +38,23 @@ class PhoneTaskTest {
         assertEquals("Bu ağ internete çıkmak için giriş istiyor", label.internetLabel(true, false, requiresLogin = true))
     }
 
+    @Test fun mobileDataPreferenceDoesNotMeanTheActiveRoute() {
+        fun action(goal: String) = (com.universal.agent.core.LightPlan.parse(goal)?.singleOrNull() as? com.universal.agent.core.LightStep.Phone)?.action?.name
+        assertEquals("MOBILE_DATA_STATUS", action("Mobil veri açık mı?"))
+        assertEquals("MOBILE_DATA_STATUS", action("Hucresel veri acik mi?"))
+        assertEquals("MOBILE_DATA_STATUS", action("Telefonun mobil verisi kapalı mı?"))
+        assertEquals("ACTIVE_CONNECTION", action("İnternet Wi-Fi mi mobil veri mi?"))
+        assertEquals("INTERNET_STATUS", action("İnternet çalışıyor mu?"))
+        assertNull(com.universal.agent.core.LightPlan.parse("Mobil veri açık mı? Mobil veriyi kapat"))
+        val plan = com.universal.agent.core.LightPlan.parse("1. Mobil veri açık mı? 2. İnternet Wi-Fi mi mobil veri mi?")
+        assertEquals(listOf(com.universal.agent.core.LightStep.Phone(Action.MOBILE_DATA_STATUS),
+            com.universal.agent.core.LightStep.Phone(Action.ACTIVE_CONNECTION)), plan)
+        val status = com.universal.agent.core.ConnectionStatus
+        assertEquals("Mobil veri ayarı: açık", status.mobileDataLabel(true))
+        assertEquals("Mobil veri ayarı: kapalı", status.mobileDataLabel(false))
+        assertNull(status.mobileDataLabel(null))
+    }
+
     @Test fun activeRouteIsDifferentFromWifiStateAndInternetValidation() {
         assertEquals("ACTIVE_CONNECTION", PhoneTask.parse("İnternet Wi-Fi mi mobil veri mi?")?.name)
         assertEquals("ACTIVE_CONNECTION", PhoneTask.spellingFallback("Telefon hangi baglantiyi kullaniyor?")?.name)

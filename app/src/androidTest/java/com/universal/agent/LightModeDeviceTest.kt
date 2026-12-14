@@ -423,6 +423,11 @@ class LightModeDeviceTest {
             372 to "1. Otomatik tarih ve saat açık mı? 2. Otomatik saat dilimi acik mi?",
             373 to "Saat dilimi otomatik mi? Otomatik saati kapat",
             374 to "Telefon saati kendi kendine ayarlaniyor mu?",
+            380 to "Mobil veri açık mı?",
+            381 to "Hucresel veri acik mi?",
+            382 to "1. Telefonun mobil verisi kapalı mı? 2. İnternet Wi-Fi mi mobil veri mi?",
+            383 to "Mobil veri açık mı? Mobil veriyi kapat",
+            384 to "Mobil veri açık mı? İnternet çalışıyor mu?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -450,7 +455,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353,360,361,362,363,370,371,372,373,374) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353,360,361,362,363,370,371,372,373,374,380,381,382,383,384) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -575,7 +580,7 @@ class LightModeDeviceTest {
                     Settings.Global.getString(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON),
                     Settings.Global.getString(ctx.contentResolver, "mobile_data"),
                     ctx.getSystemService(android.net.wifi.WifiManager::class.java).isWifiEnabled.toString())
-                val switchesBefore = if (id in 300..303 || id in 310..316 || id in 320..326) networkSwitches() else emptyList()
+                val switchesBefore = if (id in 300..303 || id in 310..316 || id in 320..326 || id in 380..384) networkSwitches() else emptyList()
                 val batteryBefore = if (id in 290..293 || id in 330..333) batterySnapshot() else null
                 fun rawTemperature() = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
                     ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
@@ -584,7 +589,7 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353,373)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353,373,383)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -593,7 +598,7 @@ class LightModeDeviceTest {
                     if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
                     if (id == 293 || id == 333) assertEquals(batteryBefore, batterySnapshot())
                     if (id == 333) assertEquals(temperatureBefore, rawTemperature())
-                    if (id == 303 || id in 313..316 || id in 322..326) assertEquals(switchesBefore, networkSwitches())
+                    if (id == 303 || id in 313..316 || id in 322..326 || id == 383) assertEquals(switchesBefore, networkSwitches())
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 373) assertEquals(autoBefore, autoDateTime())
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
@@ -707,6 +712,21 @@ class LightModeDeviceTest {
                             assertTrue(status, status.startsWith("Wi-Fi $wifi • Pil yüzde "))
                             if (id == 311) assertTrue(status, status.contains(" • Bugün "))
                         }
+                    }
+                    380,381,382,384 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val fixture = args.getString("mobileDataFixture") ?: error("Missing mobile data fixture")
+                        val wifi = args.getString("mobileRouteFixture") == "wifi"
+                        assertEquals(fixture == "on", switchesBefore[1] == "1")
+                        assertEquals(wifi, switchesBefore.last() == "true")
+                        assertEquals(switchesBefore, networkSwitches())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(if (id in setOf(382,384)) 2 else 1, count)
+                        assertEquals(ctx.packageName, pkg)
+                        val data = "Mobil veri ayarı: " + if (fixture == "on") "açık" else "kapalı"
+                        assertTrue(status, status.startsWith(data))
+                        if (id == 382) assertTrue(status, status.contains(" • Orbit bağlantısı: " + if (wifi) "Wi-Fi" else "mobil veri"))
+                        if (id == 384) assertTrue(status, status.contains(" • Android internet erişimini doğruladı"))
                     }
                     300,301,302 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("routeFixture")
