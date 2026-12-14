@@ -104,6 +104,11 @@ internal object BrightnessTask {
         }
         delay(350)
         val before = manualLevel()
+        if (!located) DisplayRows.seek(service,pkg,ensureActive) { page ->
+            sliderId(page,pkg) != null || listOf("Brightness level","Parlaklık düzeyi","Parlaklık seviyesi").any {
+                DeviceMenuPlan.row(page,pkg,it) != null
+            }
+        }
         val embedded = slider()
         if (embedded == null && service.foregroundPackage()==pkg) {
             fun brightnessRow(): String? {

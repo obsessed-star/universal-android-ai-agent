@@ -6,3 +6,6 @@ local.properties
 *.jks
 keystore.properties
 .idea/
+# Private Android screen recordings
+orbit-replays/
+*.orbit.jsonl

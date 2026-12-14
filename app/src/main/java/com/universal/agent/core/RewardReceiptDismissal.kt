@@ -71,7 +71,8 @@ object RewardReceiptDismissal {
         } ?: return null
         val close=nodes.singleOrNull {node->
             val b=node.optJSONArray("bounds")
-            RewardShopLayout.label(node) in acknowledgements && b!=null && b.optInt(1)>h*.78 &&
+            (RewardShopLayout.label(node) in acknowledgements || normalized(node.optString("text")) in useActions) &&
+                b!=null && b.optInt(1)>h*.78 &&
                 center(b) in (w*.30).toInt()..(w*.57).toInt()
         } ?: return null
         val repeat=nodes.singleOrNull {node->
@@ -109,7 +110,9 @@ object RewardReceiptDismissal {
                     b.optInt(1) in (height*.06).toInt()..(height*.26).toInt() &&
                     b.optInt(2)-b.optInt(0)<width*.05 && b.optInt(3)-b.optInt(1)<height*.08
             } else null
+        // Some draw receipts have Use and Draw Again instead of OK. Only a unique top-right X can dismiss these.
         val button=buttons.singleOrNull() ?: closeIcon ?: return null
+        val drawTitle=if (closeIcon != null) drawReceiptHeading(screen) else null
         val items=nodes.filter {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
             it !in acknowledgements && it !in useActions && it != "onayla" && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}
         if(items.isEmpty() || nodes.any {it !== button && unsafe.containsMatchIn(label(it))}) return null
@@ -118,11 +121,12 @@ object RewardReceiptDismissal {
         if(button.optString("id").isBlank() || !button.optBoolean("enabled",true)) return null
         if(label(button) == "onayla" || closeIcon!=null) {
             if(screen.optString("package")!="com.mobile.legends" || width<=0 || height<=0 ||
-                (closeIcon==null && ((bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
+                (closeIcon==null && !splitAcknowledgement(screen,button,nodes) &&
+                    ((bounds.optInt(0)+bounds.optInt(2))/2 !in (width*.4).toInt()..(width*.6).toInt() ||
                     (bounds.optInt(1)+bounds.optInt(3))/2<height*.85)) ||
                 com.universal.agent.security.CheckoutGuard.actionRejection("tap",JSONObject().put("id",button.getString("id")),screen)!=null) return null
             if(nodes.none { node -> (RewardShopLayout.label(label(node))==RewardShopLayout.label(wonReward) ||
-                    closeIcon!=null && heading(label(node))) && node.optJSONArray("bounds")?.let {
+                    closeIcon!=null && (heading(label(node)) || node.optString("text")==drawTitle)) && node.optJSONArray("bounds")?.let {
                 it.optInt(0)>width*.2 && it.optInt(2)<width*.8 && it.optInt(1) in (height*.07).toInt()..(height*.24).toInt()
             }==true }) return null
             if(items.none { node -> node.optString("text").count(Char::isLetter)>=5 && node.optJSONArray("bounds")?.let {
@@ -130,6 +134,36 @@ object RewardReceiptDismissal {
             }==true }) return null
         }
         return JSONObject().put("id",button.getString("id"))
+    }
+
+    /** A two-button receipt can offer immediate use. Only the left acknowledgement is eligible. */
+    private fun splitAcknowledgement(screen: JSONObject, button: JSONObject, nodes: List<JSONObject>): Boolean {
+        if (screen.optString("observationMode") != "on-device OCR" || button.optString("source") != "ocr" ||
+            button.optBoolean("focusedLocalText") || normalized(button.optString("text")) != "onayla") return false
+        val w = screen.getInt("width")
+        val h = screen.getInt("height")
+        fun center(node: JSONObject): Pair<Double,Double>? {
+            val b = node.optJSONArray("bounds") ?: return null
+            if (node.optString("source") != "ocr" || node.optBoolean("focusedLocalText") ||
+                b.length()!=4 || b.getInt(2)<=b.getInt(0) || b.getInt(3)<=b.getInt(1)) return null
+            return (b.getInt(0)+b.getInt(2))/(2.0*w) to (b.getInt(1)+b.getInt(3))/(2.0*h)
+        }
+        val (x,y) = center(button) ?: return false
+        if (x !in .29.. .4 || y !in .81.. .91) return false
+        val use = nodes.singleOrNull { n ->
+            val (cx,cy) = center(n) ?: return@singleOrNull false
+            normalized(n.optString("text")) in useActions && cx in .60.. .71 && kotlin.math.abs(cy-y) < .025
+        } ?: return false
+        if (use.optString("id") == button.optString("id")) return false
+        val body = nodes.filter { n -> center(n)?.let { it.first in .3.. .7 && it.second in .27.. .71 } == true }
+        return body.any { n ->
+            val text = normalized(n.optString("text"))
+            text.count(Char::isLetter) >= 5 && text !in useActions &&
+                !com.universal.agent.security.CheckoutGuard.spendingLabel(text)
+        } && nodes.none { n ->
+            val (cx,cy) = center(n) ?: return@none false
+            n !== button && kotlin.math.abs(cx-x)<.09 && kotlin.math.abs(cy-y)<.065
+        }
     }
 
     fun unchanged(before:JSONObject,after:JSONObject,args:JSONObject):Boolean =

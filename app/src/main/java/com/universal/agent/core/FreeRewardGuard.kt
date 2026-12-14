@@ -75,7 +75,8 @@ object FreeRewardGuard {
         val shopTitle=labels.any {it in setOf("magaza","shop","store")}
         val shopCatalog=shopTitle && labels.any {it in setOf("one cikanlar","featured","kahramanlar","heroes","kostumler","skins","cekilis","draw")}
         val mixedShop=shopTitle &&
-            labels.any {it in setOf("ucretsiz al","claim free","collect free","ucretsiz","free")}
+            labels.any {it in setOf("ucretsiz al","claim free","collect free","ucretsiz","free") ||
+                CheckoutGuard.freeDiamondCaption(it)}
         if(labels.any {giftableCurrency.containsMatchIn(it)} || (!mixedShop && !shopCatalog && !received && labels.any {giftPage.matches(it)}) ||
             (labels.any {recipient.containsMatchIn(it)} && labels.any {giftWord.containsMatchIn(it)}))
             return "Outgoing gift/recipient page is outside free reward collection. Do not choose a recipient, search friends, send, confirm or spend diamonds. Exit with press_back; no gift was authorized."

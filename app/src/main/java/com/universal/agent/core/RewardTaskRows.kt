@@ -157,6 +157,29 @@ object RewardTaskRows {
                     samePosition(a,b) && OcrCaptionIdentity.similar(a.optString("text"),b.optString("text"))
                 }>=3) return true
         }
+        // Some task panes advance automatically to the next eligible tab. The gold button can
+        // remain enabled for that other tab. Require both tab identities and the entire tier strip.
+        if (before.optString("package") == "com.mobile.legends" &&
+            current.count { FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
+                it.optString("rewardButtonTone") == "gold" && samePosition(it,bulk) } == 1) {
+            fun tab(rows: List<JSONObject>, state: String) = rows.singleOrNull {
+                it.optString("source") == "ocr" && it.optString("rewardTabState") == state &&
+                    it.getJSONArray("bounds").optInt(0) > width*.50 && centerY(it) < height*.31
+            }
+            fun switched(from: String, to: String): Boolean {
+                val previousTab = tab(previous,from) ?: return false
+                val currentTab = tab(current,to) ?: return false
+                val label = RewardShopLayout.label(previousTab)
+                return label in com.universal.agent.control.RewardPixels.taskTabs &&
+                    label == RewardShopLayout.label(currentTab) && samePosition(previousTab,currentTab)
+            }
+            if (!switched("selected","other") || !switched("other","selected") ||
+                inlineProgress(after,bulk).none { it.complete }) return false
+            val oldStrip = milestoneStrip(before,bulk,previous) ?: return false
+            val freshStrip = milestoneStrip(after,bulk,current) ?: return false
+            return samePosition(oldStrip.anchor,freshStrip.anchor) && oldStrip.tiers == freshStrip.tiers &&
+                freshStrip.count > oldStrip.count
+        }
         if(current.count {FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
                 it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk)}!=1) return false
         val matchingUseCounts=previous.count { node ->

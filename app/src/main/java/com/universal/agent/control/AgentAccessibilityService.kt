@@ -32,6 +32,10 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     val approval by lazy { ApprovalGate(this) }
     private var stopView: android.widget.Button? = null
+    // Local, explicitly enabled replay only. Never put image bytes into a model observation.
+    internal var recordGameFrames = false
+    internal var gameFrame: ByteArray? = null
+    internal var dailyTitles: Set<String>? = null
     private val screenReader=lazy { LocalScreenReader() }
     private var visualFrame:JSONObject?=null
     private var visualAt=0L
@@ -155,7 +159,13 @@ class AgentAccessibilityService : AccessibilityService() {
             val part=Bitmap.createBitmap(bitmap,it.left,it.top,it.width,it.height)
             if(part===bitmap) part.copy(Bitmap.Config.ARGB_8888,false) else part
         }
-        var recognized=screenReader.value.read(bitmap,readRewardCategories=initial.optString("package")=="com.mobile.legends")
+        var recorded: ByteArray? = null
+        var recognized=screenReader.value.read(bitmap,readRewardCategories=initial.optString("package")=="com.mobile.legends", dailyTitles=dailyTitles) { image ->
+            if (recordGameFrames && dailyTitles != null && image.width > image.height) {
+                val data=java.io.ByteArrayOutputStream()
+                if (image.compress(Bitmap.CompressFormat.JPEG,82,data) && data.size() <= 850_000) recorded=data.toByteArray()
+            }
+        }
         var focusStatus=if(region==null) "none" else if(crop==null) "window" else "context"
         if(crop!=null && region!=null) {
             val local=screenReader.value.read(crop)
@@ -166,6 +176,7 @@ class AgentAccessibilityService : AccessibilityService() {
         val current=snapshot()
         if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
             throw com.universal.agent.core.ScreenUnavailableException("Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı")
+        gameFrame=recorded.takeIf { recordGameFrames }
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
             .put("width",width).put("height",height).put("nodes",recognized)

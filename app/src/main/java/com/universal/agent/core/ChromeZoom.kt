@@ -43,7 +43,8 @@ internal object ChromeZoom {
                 if (frame != null) return
                 frame = Rect().also(node::getBoundsInScreen)
             }
-            if (web && node.className?.toString() == "android.widget.TextView") {
+            if (web && node.className?.toString() in setOf("android.widget.TextView","android.widget.Button",
+                    "android.view.View") && node.childCount == 0) {
                 val text = node.text?.toString().orEmpty()
                 val rect = Rect().also(node::getBoundsInScreen)
                 if (text.length in 4..300 && rect.height() >= 10 && rect.top > frame!!.top && rect.bottom < frame!!.bottom) {

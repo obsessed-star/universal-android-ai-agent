@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 /** Bounded task-local shortcuts for explicit task collect-all captions; never icon guessing. */
-class LocalRewardActions {
+class LocalRewardActions(private val panelTitles: Set<String>? = null) {
     private val attempted=linkedSetOf<String>()
     private val promotionAttempts=mutableListOf<Pair<String,String>>()
     private val shopAttempts=mutableListOf<String>()
@@ -54,7 +54,7 @@ class LocalRewardActions {
             (if(it.optString("source")=="ocr") it.optString("rewardButtonTone")=="gold" else it.optBoolean("clickable")) &&
             it.optBoolean("enabled",true) && !it.optBoolean("checked")} ?: return null
         val inline=RewardTaskRows.inlineProgress(screen,button)
-        val knownPanel=labels.any {taskPanel.matches(it)} || RewardPanelLayout.bounds(screen)!=null
+        val knownPanel=labels.any { label -> panelTitles?.contains(com.universal.agent.routine.fold(label)) ?: taskPanel.matches(label) } || RewardPanelLayout.bounds(screen)!=null
         if(!knownPanel && inline.isEmpty()) return null
         val requirements=inline.ifEmpty {labels.flatMap(RewardTaskRows::progress)}
         if(requirements.none {it.complete}) return null
@@ -234,8 +234,8 @@ class LocalRewardActions {
         // event with the same caption goes back to the planner with its current image.
         val selected=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
             it.optBoolean("selected") || it.optString("rewardTabState")=="selected"
-        }.map {label(it)}.filter {taskPanel.matches(it)}
-        val panel=(selected.ifEmpty {labels.filter {taskPanel.matches(it)}}).sorted().joinToString("|")
+        }.map {label(it)}.filter { panelTitles?.contains(com.universal.agent.routine.fold(it)) ?: taskPanel.matches(it) }
+        val panel=(selected.ifEmpty {labels.filter { panelTitles?.contains(com.universal.agent.routine.fold(it)) ?: taskPanel.matches(it) }}).sorted().joinToString("|")
             .ifBlank {
                 if(RewardPanelLayout.bounds(screen)!=null) "@headerless-tasks"
                 else if((0 until nodes.length()).map {nodes.getJSONObject(it)}.any {

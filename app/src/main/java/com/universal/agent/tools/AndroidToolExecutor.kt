@@ -149,24 +149,31 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         return service.gesture(x.toFloat(), y.toFloat())
     }
 
+    /** Resolve an action from the very same frame that passed both policy checks. */
+    private fun checkedScreen(name: String, args: JSONObject): JSONObject {
+        val current = service.snapshot()
+        CheckoutGuard.actionRejection(name, args, current)?.let { error(it) }
+        rewardGoal?.let { goal ->
+            com.universal.agent.core.FreeRewardGuard.rejection(goal, name, args, current)?.let { error(it) }
+        }
+        return current
+    }
+
     suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
         val inspection=if(name=="inspect_target") inspectionAnchor.also {inspectionAnchor=null} else null
         try {
             ToolCatalog.validate(name, args)
             val granted = authorization()
             checkBoundary(granted, name, args)
-            if(name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element")) {
-                val current=service.snapshot()
-                CheckoutGuard.actionRejection(name, args, current)?.let { error(it) }
-                rewardGoal?.let {goal->com.universal.agent.core.FreeRewardGuard.rejection(goal,name,args,current)?.let {error(it)}}
-            }
+            var screened = if (name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element"))
+                checkedScreen(name, args) else null
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
                 com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))
             }
             if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
                 val summary = when (name) {
                     "tap" -> if(args.optString("id").isNotBlank()) {
-                        val target = com.universal.agent.control.UiElements.find(service.snapshot().getJSONArray("nodes"), args.getString("id"))
+                        val target = com.universal.agent.control.UiElements.find(checkNotNull(screened).getJSONArray("nodes"), args.getString("id"))
                             ?: error("Güncel hedef bulunamadı")
                         "Dokunulacak öğe: " + target.optString("text").ifBlank { target.optString("description").ifBlank { args.getString("id") } }.take(140) +
                             "\nUygulama: " + service.foregroundPackage()
@@ -186,18 +193,18 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 approve(granted, name, args, summary)
                 if (name in setOf("tap", "tap_sequence", "long_press", "swipe", "type_text")) {
-                    CheckoutGuard.actionRejection(name, args, service.snapshot())?.let { error(it) }
+                    screened = checkedScreen(name, args)
                 }
             }
             val result = JSONObject().put("ok", true)
             when(name) {
-                "get_ui_hierarchy" -> result.put("screen", service.snapshot())
+                "get_ui_hierarchy" -> result.put("screen", checkNotNull(screened))
                 "get_screen_text" -> {
-                    val nodes = service.snapshot().getJSONArray("nodes")
+                    val nodes = checkNotNull(screened).getJSONArray("nodes")
                     result.put("text", (0 until nodes.length()).joinToString("\n") { nodes.getJSONObject(it).optString("text") })
                 }
                 "find_element" -> {
-                    val nodes = service.snapshot().getJSONArray("nodes"); val matches = JSONArray()
+                    val nodes = checkNotNull(screened).getJSONArray("nodes"); val matches = JSONArray()
                     for (i in 0 until nodes.length()) { val n = nodes.getJSONObject(i); if ((n.optString("text") + n.optString("description")).contains(args.getString("text"), true)) matches.put(n) }
                     result.put("matches", matches)
                 }
@@ -206,7 +213,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val categoryStrip=name=="inspect_navigation" && args.optString("corner")=="left_edge"
                     val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target" || categoryStrip
                     check(settings.imageConsent) { "Görüntü aktarımı ayarlardan etkinleştirilmemiş" }
-                    var screen = if(requestedFocus.isNotBlank()) service.observe(true) else service.snapshot()
+                    var screen = if(requestedFocus.isNotBlank()) service.observe(true) else checkNotNull(screened)
+                    CheckoutGuard.rejection(name, screen)?.let { error(it) }
                     check(!CloudPrivacy.blockedScreen(screen)) { "Hassas ekran görüntülenemez" }
                     var nodes = screen.getJSONArray("nodes")
                     check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Şifre alanı bulunan ekran görüntülenmez" }
@@ -218,6 +226,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                     checkBoundary(granted, name, args)
                     screen=if(requestedFocus.isNotBlank() && needsImageApproval) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
+                    CheckoutGuard.rejection(name, screen)?.let { error(it) }
                     check(!CloudPrivacy.blockedScreen(screen)) { "Hassas ekran görüntülenemez" }
                     check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"Görüntü onayı sırasında uygulama/pencere değişti"}
                     check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Şifre alanı bulunan ekran görüntülenmez"}
@@ -318,7 +327,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 "tap" -> {
                     val id = args.optString("id")
                     val accepted = if (id.isNotBlank()) {
-                        val nodes=service.snapshot().getJSONArray("nodes")
+                        val checked = checkNotNull(screened)
+                        val nodes = checked.getJSONArray("nodes")
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Hedef öğe yok veya kimlik belirsiz; güncel satır id/actionId değerini kullanın")
                         check(target.optBoolean("enabled",true)) {"Hedef devre dışı; dokunma uygulanmadı"}
                         val canonicalId=target.getString("id")
@@ -326,20 +336,27 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                             val b=target.getJSONArray("bounds")
                             service.gesture((b.getInt(0)+b.getInt(2))/2f,(b.getInt(1)+b.getInt(3))/2f)
                         } else {
-                        val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
-                        result.put("actionId",actualId)
-                        var n = service.resolve(actualId)
-                        val bounds=android.graphics.Rect().also { n.getBoundsInScreen(it) }
-                        while(!n.isClickable && n.parent != null) n = n.parent
-                        check(n.isEnabled) {"Hedef kontrol devre dışı; dokunma uygulanmadı"}
-                        n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
-                            (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
+                            val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
+                            result.put("actionId",actualId)
+                            var n = service.resolve(actualId)
+                            val bounds=android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                            while (!n.isClickable && n.parent != null) n = n.parent
+                            check(n.isEnabled && n.windowId == checked.optInt("windowId") &&
+                                n.packageName?.toString() == checked.optString("package")) { "Hedef değişti veya devre dışı." }
+                            check(!CheckoutGuard.paidControl(n.viewIdResourceName.orEmpty(), n.text?.toString().orEmpty(),
+                                n.contentDescription?.toString().orEmpty(), n.stateDescription?.toString().orEmpty())) {
+                                "Harcama kontrolüne dokunulmadı."
+                            }
+                            n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
+                                (!bounds.isEmpty && CheckoutGuard.actionRejection("tap",
+                                    JSONObject().put("x", bounds.centerX()).put("y", bounds.centerY()), checked) == null &&
+                                    service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
                         }
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Dokunma sistem tarafından kabul edilmedi" }; result.put("accepted", true).put("verified", false)
                 }
                 "tap_sequence" -> {
-                    val initial=service.snapshot()
+                    val initial = checkNotNull(screened)
                     val originalNodes=initial.getJSONArray("nodes")
                     val requested=args.getJSONArray("ids")
                     val targets=(0 until requested.length()).map { com.universal.agent.control.UiElements.find(originalNodes,requested.getString(it)) ?: error("Dizi hedefi bulunamadı veya belirsiz: ${requested.getString(it)}") }

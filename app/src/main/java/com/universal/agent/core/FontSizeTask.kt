@@ -122,6 +122,7 @@ internal object FontSizeTask {
             handoff("Yazı boyutu denetimi doğrulanamadı.")
         }
         if (!located) {
+            DisplayRows.seek(service,pkg,ensureActive) { row(it,pkg) != null }
             val display = await { row(it, pkg) != null }
             val id = row(display, pkg)
             if (id == null || current()?.let { row(it, pkg) } != id ||

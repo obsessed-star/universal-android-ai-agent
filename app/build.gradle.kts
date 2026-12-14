@@ -9,8 +9,8 @@ android {
         applicationId = "com.universal.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 98
-        versionName = "0.2.15-dev.82"
+        versionCode = 99
+        versionName = "0.2.15-dev.83"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -43,4 +43,19 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+}
+
+// The debug unit-test classpath provides the JVM org.json implementation instead of Android stubs.
+tasks.register<JavaExec>("replayOrbit") {
+    group = "verification"
+    description = "Replay private Orbit JSONL recordings offline with -PreplayDir=<directory>"
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath = files(provider { tasks.named<Test>("testDebugUnitTest").get().classpath })
+    mainClass.set("com.universal.agent.ReplayCli")
+    val folder = providers.gradleProperty("replayDir")
+    val spec = providers.gradleProperty("pipelineFile").orElse("src/main/assets/pipelines/mlbb-daily.json")
+    doFirst {
+        require(folder.isPresent) { "Pass -PreplayDir=<absolute directory>" }
+        args(spec.get(), folder.get())
+    }
 }

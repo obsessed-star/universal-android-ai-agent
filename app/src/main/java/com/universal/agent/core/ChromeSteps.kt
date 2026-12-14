@@ -64,13 +64,44 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         Action.BACK, Action.SEARCH, Action.URL -> navigate(request)
     }
 
+    private fun findItem(n: JSONObject) = (n.chrome("menu_item_text") || n.chrome("menu_item_title")) &&
+        n.optBoolean("enabled") && n.optString("text").trim() in setOf("Sayfada bul","Find in page")
+
+    /** On short screens the Chrome overflow is a scrolling native list, separate from the web page. */
+    private suspend fun revealFind() {
+        var window: Int? = null
+        for (page in 0..5) {
+            val visible = await(1200) { items ->
+                items.any(::findItem) || items.any { it.chrome("app_menu_list") }
+            } ?: return
+            if (visible.any(::findItem) || page == 5) return
+            fun menuList(): AccessibilityNodeInfo? {
+                val root = service.rootInActiveWindow ?: return null
+                if (root.packageName != PACKAGE || service.foregroundPackage() != PACKAGE ||
+                    !service.unlocked() || AgentController.accessSession.current.value != authorization) return null
+                return root.findAccessibilityNodeInfosByViewId("$PACKAGE:id/app_menu_list").singleOrNull {
+                    it.packageName == PACKAGE && it.className == "android.widget.ListView" &&
+                        it.isEnabled && it.isVisibleToUser && it.isScrollable && !it.isEditable && !it.isPassword
+                }
+            }
+            val list = menuList() ?: return
+            if (window == null) window = list.windowId
+            if (window != list.windowId) return
+            if (AgentActionPolicy.requiresApproval(authorization.mode,"swipe") &&
+                !service.approval.confirm("Chrome menüsünde Sayfada bul seçeneğine kaydırılsın mı?")) throw ActionDeclined()
+            currentCoroutineContext().ensureActive()
+            val fresh = menuList() ?: return
+            if (fresh.windowId != window || fresh != list ||
+                !fresh.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return
+            delay(350)
+        }
+    }
+
     private suspend fun find(text: String): String {
         if (nodes().none { it.chrome("find_query") }) {
             menu()
-            tap("Chrome'da Sayfada bul seçeneği bulunamadı") {
-                (it.chrome("menu_item_text") || it.chrome("menu_item_title")) && it.optBoolean("enabled") &&
-                    it.optString("text").trim() in setOf("Sayfada bul","Find in page")
-            }
+            revealFind()
+            tap("Chrome'da Sayfada bul seçeneği bulunamadı",::findItem)
         }
         val field = await { list -> list.any { it.chrome("find_query") } }
             ?.singleOrNull { it.chrome("find_query") && it.optBoolean("editable") && !it.optBoolean("password") }

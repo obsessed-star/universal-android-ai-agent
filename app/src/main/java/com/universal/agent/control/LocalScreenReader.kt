@@ -16,7 +16,7 @@ import kotlin.coroutines.resumeWithException
 class LocalScreenReader {
     private val recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     fun close()=recognizer.close()
-    suspend fun read(bitmap:Bitmap, readRewardCategories:Boolean=false):JSONArray=suspendCancellableCoroutine { continuation ->
+    suspend fun read(bitmap:Bitmap, readRewardCategories:Boolean=false, dailyTitles:Set<String>?=null, capture: ((Bitmap)->Unit)? = null):JSONArray=suspendCancellableCoroutine { continuation ->
         val task=recognizer.process(InputImage.fromBitmap(bitmap,0))
         task.addOnSuccessListener { result ->
             val rows=OcrTextBlocks.rows(result.textBlocks.map { block -> block.lines.mapNotNull {line ->
@@ -30,11 +30,12 @@ class LocalScreenReader {
             PromotionClosePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
             if (readRewardCategories) {
                 RewardLobbyRoutes.annotate(bitmap.width,bitmap.height,rows)
-                DailySurprisePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+                DailySurprisePixels.annotate(bitmap.width,bitmap.height,pixels,rows,dailyTitles ?: setOf("gunluk surpriz","daily surprise"))
                 RewardTaskRows.annotatePointCollectionRoute(bitmap.width,bitmap.height,rows)
                 RewardCategoryPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardResourcePixels.annotate(bitmap.width,bitmap.height,pixels,rows)
                 RewardMailboxPixels.annotate(bitmap.width,bitmap.height,pixels,rows)
+                if (continuation.isActive) capture?.invoke(bitmap)
             }
             if(continuation.isActive) continuation.resume(rows)
         }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }

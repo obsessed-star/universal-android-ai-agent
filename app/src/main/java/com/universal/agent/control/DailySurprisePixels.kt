@@ -11,7 +11,7 @@ internal object DailySurprisePixels {
     const val BANNER="shape.upper-event-banner"
     const val CHEST="shape.daily-surprise"
 
-    fun annotate(w:Int,h:Int,pixels:IntArray,nodes:JSONArray) {
+    fun annotate(w:Int,h:Int,pixels:IntArray,nodes:JSONArray,dailyTitles:Set<String> = setOf("gunluk surpriz","daily surprise")) {
         if(h<360 || w<h*1.5 || pixels.size!=w*h) return
         val rows=(0 until nodes.length()).map(nodes::getJSONObject).filter {
             it.optString("source")=="ocr" && !it.optBoolean("focusedLocalText") && it.has("bounds")
@@ -34,7 +34,7 @@ internal object DailySurprisePixels {
             return
         }
         fun entry(vararg labels:String)=rows.singleOrNull {RewardShopLayout.label(it) in labels}
-        val daily=entry("gunluk surpriz","daily surprise") ?: return
+        val daily=rows.singleOrNull {RewardShopLayout.label(it) in dailyTitles} ?: return
         val total=entry("toplam oduller","total rewards") ?: return
         val premium=entry("premium tedarik","premium supply") ?: return
         fun mid(n:JSONObject,i:Int)=n.getJSONArray("bounds").let {(it.getInt(i)+it.getInt(i+2))/2}

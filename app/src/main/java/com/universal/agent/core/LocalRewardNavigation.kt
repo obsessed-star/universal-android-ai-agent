@@ -4,7 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One-shot visible task navigation, never a claim, combat action, coordinate or recorded route. */
-class LocalRewardNavigation {
+class LocalRewardNavigation(
+    private val lobbyOrder: List<String>? = null,
+    private val taskEntries: Set<String> = setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks")
+) {
     private fun catalogCaption(node:JSONObject)=node.optString("rewardCatalogArea").ifBlank {RewardLobbyRoutes.caption(node)}
     private val attempted=linkedSetOf<String>()
     private val deferred=linkedSetOf<String>()
@@ -241,6 +244,7 @@ class LocalRewardNavigation {
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}
         if(PromotionDismissal.announcement(array,screen.optInt("width"),screen.optInt("height"))) return null
         if(nodes.any {it.optBoolean("editable") || it.optBoolean("password")}) return null
+        if (RewardReceiptDismissal.drawReceiptHeading(screen)!=null) return null
         if(shopView(screen)) {
             if(!screen.optBoolean("rewardTextOnly") || RewardReceiptDismissal.candidate(screen)!=null ||
                 ExitConfirmationDismissal.exitPrompt(screen)) return null
@@ -259,7 +263,7 @@ class LocalRewardNavigation {
         val selected=coverage.optString("lastSelectedArea")
         val routes=nodes.filter {n->
             val text=routeCaption(n);val b=n.optJSONArray("bounds")
-            val tasks=text in setOf("gorevler","tasks","quests","missions","gunluk gorevler","daily tasks") || text in com.universal.agent.control.RewardPixels.taskTabs ||
+            val tasks=text in taskEntries || text in com.universal.agent.control.RewardPixels.taskTabs ||
                 (menu.size>=3 && text.length>=5 && listOf("gorevler","tasks","quests","missions").any {oneOcrError(text,it)})
             val enter=text in setOf("git","go","enter") && selected.isNotBlank() &&
                 (fold(selected).contains("ucretsiz") || fold(selected).contains("free") ||
@@ -308,7 +312,7 @@ class LocalRewardNavigation {
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
-        val rootCandidates=rootMenus.mapNotNull {caption->
+        val rootCandidates=(lobbyOrder ?: rootMenus).mapNotNull {caption->
             if(caption in shopLabels && returnedFromShop) return@mapNotNull null
             if(caption in setOf("posta","mail") && returnedFromMailbox) return@mapNotNull null
             val candidates=nodes.filter {n->fold(RewardLobbyRoutes.caption(n))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
@@ -321,7 +325,8 @@ class LocalRewardNavigation {
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
         val localMailbox=rootCandidates.firstOrNull {it.optString("id")=="shape.reward-mailbox"}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
-        val nextRoot=localShop ?: localMailbox ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
+        val nextRoot=if (lobbyOrder != null) rootCandidates.firstOrNull()
+            else localShop ?: localMailbox ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
             ?: rootCandidates.firstOrNull() else rootCandidates.firstOrNull()
         return nextRoot?.let {JSONObject().put("id",it.getString("id"))}
     }
@@ -335,6 +340,7 @@ class LocalRewardNavigation {
         while(attempted.size>64) attempted.remove(attempted.first())
     }
     companion object {
+        internal fun allowsRoot(label: String) = label in rootMenus
         private val shopLabels=setOf("magaza","shop")
         private val rootMenus=listOf("etkinlikler","events","gunluk oduller","daily rewards","gunluk gorevler","daily tasks",
             "gelen kutusu","inbox","posta","mail","magaza","shop","yildiz uyelik","uyelik","starlight")

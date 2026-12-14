@@ -47,6 +47,8 @@ class TaskMemory {
             if(!centerReceipt) return true
             val b=node.optJSONArray("bounds") ?: return false
             val w=screen.optInt("width");val h=screen.optInt("height")
+            if (RewardReceiptDismissal.observedHeading(node.optString("text")) &&
+                (b.optInt(0)+b.optInt(2))/2.0 !in w*.35..w*.65) return false
             return b.optInt(0)>w*.2 && b.optInt(2)<w*.8 &&
                 (b.optInt(1)>h*.07 || node.optString("text")==observedDrawReceipt) && b.optInt(3)<h*.85
         }

@@ -28,10 +28,14 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.grok.ProviderFactory
 import com.universal.agent.mcp.LocalMcpServer
+import com.universal.agent.routine.RoutineControls
+import com.universal.agent.routine.RoutineFiles
 import com.universal.agent.ui.TaskRouting
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.tools.ToolCatalog
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -159,7 +163,46 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick=reopenSetup) {Text("Kurulum kılavuzunu aç")}
                     var clearDialog by remember { mutableStateOf(false) }
                     OutlinedButton(onClick={clearDialog=true}) {Text("Anahtarı ve yerel ayarları sil")}
-                    if(clearDialog) AlertDialog(onDismissRequest={clearDialog=false}, title={Text("Yerel verileri sil")}, text={Text("API anahtarı, tercihler, yerel akışlar ve çalışma geçmişi silinecek.")}, confirmButton={TextButton(onClick={AgentController.stop();LocalMcpServer.active?.stop(); settings.clear(); AgentController.endAccessSession(); com.universal.agent.storage.WorkflowStore(this@MainActivity).clear(); com.universal.agent.storage.TaskRunStore(this@MainActivity).clear(); com.universal.agent.storage.ReviewFeedbackStore(this@MainActivity).clear(); AgentState.clearLocalState(); clearDialog=false;reopenSetup()}){Text("Sil")}}, dismissButton={TextButton(onClick={clearDialog=false}){Text("Vazgeç")}})
+                    if (clearDialog) {
+                        val scope = rememberCoroutineScope()
+                        var clearing by remember { mutableStateOf(false) }
+                        var failed by remember { mutableStateOf(false) }
+                        AlertDialog(
+                            onDismissRequest = { if (!clearing) clearDialog = false },
+                            title = { Text("Yerel verileri sil") },
+                            text = { Text(if (failed) "Bazı yerel veriler silinemedi. Tekrar dene."
+                                else "API anahtarı, tercihler, yerel akışlar, çalışma geçmişi ve tekrar kayıtları silinecek.") },
+                            confirmButton = {
+                                TextButton(enabled = !clearing, onClick = {
+                                    clearing = true
+                                    AgentController.stop()
+                                    LocalMcpServer.active?.stop()
+                                    AgentController.endAccessSession()
+                                    scope.launch {
+                                        val removed = withContext(Dispatchers.IO) {
+                                            val app = this@MainActivity.applicationContext
+                                            runCatching {
+                                                settings.clear()
+                                                com.universal.agent.storage.WorkflowStore(app).clear()
+                                                com.universal.agent.storage.TaskRunStore(app).clear()
+                                                com.universal.agent.storage.ReviewFeedbackStore(app).clear()
+                                                RoutineFiles.reset(app)
+                                                RoutineFiles.clearRecordings(app)
+                                            }.isSuccess
+                                        }
+                                        clearing = false
+                                        failed = !removed
+                                        if (removed) {
+                                            AgentState.clearLocalState()
+                                            clearDialog = false
+                                            reopenSetup()
+                                        }
+                                    }
+                                }) { Text(if (clearing) "Siliniyor" else "Sil") }
+                            },
+                            dismissButton = { TextButton(enabled = !clearing, onClick = { clearDialog = false }) { Text("Vazgeç") } }
+                        )
+                    }
                 } else {
                     Text("Yerel MCP", style=MaterialTheme.typography.titleLarge)
                     Text("Aynı telefondaki yetkilendirdiğin istemciler için. İnternete açılmaz. Oturum açıkken ekran verisine erişilebilir; dokunma ve kaydırma onaysızdır; yazma ve görüntü aktarımı onay gerektirir. Grok bu adrese doğrudan bağlanmaz.")
@@ -172,6 +215,9 @@ class MainActivity : ComponentActivity() {
                         OutlinedTextField(value=token, onValueChange={}, readOnly=true, label={Text("Oturum Bearer anahtarı")}, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
                         OutlinedButton(onClick={getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("MCP session token", token))}) {Text("Yerel istemci için anahtarı kopyala")}
                     }
+                    HorizontalDivider()
+                    RoutineControls()
+                    HorizontalDivider()
                     Text("${ToolCatalog.all.size} gerçek araç", style=MaterialTheme.typography.titleMedium)
                     ToolCatalog.all.forEach { def -> Text(def.name + "  ·  " + def.fields.keys.joinToString(), style=MaterialTheme.typography.bodySmall) }
                     HorizontalDivider()

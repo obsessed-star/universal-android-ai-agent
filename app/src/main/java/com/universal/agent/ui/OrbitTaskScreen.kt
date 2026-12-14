@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -103,9 +105,11 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                     TextButton(onClick = AgentController::endAccessSession) { Text("Oturumu bitir", color = Color(0xFFBBBBBB)) }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
+            val conversationScroll = rememberScrollState()
+            LaunchedEffect(running) { if (running) conversationScroll.scrollTo(0) }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(conversationScroll).padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
+                if (!running) QuickTasks { task -> submit { onStart(task) } }
                 if(goal.isBlank()) {
-                    Spacer(Modifier.height(38.dp))
                     Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
                     Text("Tek bir iş yaz veya en fazla üç işi “sonra” ile bağla.",fontSize=16.sp,color=Color(0xFFBBBBBB))
                     Spacer(Modifier.height(8.dp))
@@ -128,7 +132,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Text(if(running) "Çalışıyorum" else "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                             if(running) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFD4D4D4),trackColor=Color(0xFF343434))
-                            Text(status,fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
+                            Text(status, modifier = Modifier.semantics {
+                                if (!running) liveRegion = LiveRegionMode.Polite
+                            },fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
                             if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Göreve dön ↗",color=Color(0xFFD3D3D3))}
                             TextButton(onClick={details=!details},contentPadding=PaddingValues(0.dp)) {Text(if(details) "Ayrıntıları gizle ⌃" else "Çalışma ayrıntıları ⌄",fontSize=12.sp,color=Color(0xFF939393))}
                             if(details) history.take(40).forEach {Text(it,fontSize=11.sp,lineHeight=17.sp,color=Color(0xFF898989))}
