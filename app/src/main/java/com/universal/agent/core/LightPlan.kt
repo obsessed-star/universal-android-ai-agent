@@ -50,18 +50,60 @@ internal object LightPlan {
         }
     }
 
+    fun isFormatted(command: String): Boolean = command.any { it == '\n' || it == '\r' || it == ';' }
+
     fun parse(command: String): List<LightStep>? {
-        if (command.isBlank() || command.length > 480 || command.any { it.isISOControl() }) return null
-        val text = command.trim().replace(words, " ")
-        single(text)?.let { return listOf(it) }
-        // Resolve the entire request before acting. Never split a URL, query or quoted text into commands.
-        if (text.contains("://") || text.contains('"') || text.contains('“')) return null
+        if (command.isBlank() || command.length > 480) return null
+        val normalized = command.replace("\r\n", "\n")
+        if (normalized.any { (it.isISOControl() && it != '\n') || Character.getType(it) == Character.FORMAT.toInt() }) return null
+        if ('\n' !in normalized) {
+            val text = normalized.trim().replace(words, " ")
+            // A single explicit Chrome URL or search can legitimately contain a semicolon.
+            single(text)?.let { return listOf(it) }
+            if (!isFormatted(text)) return ordinarySequence(text)
+        }
+        return formattedSequence(normalized.trim())
+    }
+
+    private fun ordinarySequence(text: String): List<LightStep>? {
+        if (containsPayloadMarker(text)) return null
         val parts = separator.split(text)
         if (parts.size !in 2..3) return null
         return parts.map { part ->
             val step = single(part) ?: return null
             if (step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())) return null
             step
+        }
+    }
+
+    private val number = Regex("""^([1-9]\d?)[.)] +(.+)$""")
+    private val bullet = Regex("""^(?:-|•) +(.+)$""")
+
+    private fun containsPayloadMarker(text: String): Boolean = "://" in text || text.any { it in "\"“”«»" }
+
+    private fun formattedSequence(text: String): List<LightStep>? {
+        if (containsPayloadMarker(text)) return null
+        val parts = text.split('\n', ';').map(String::trim)
+        if (parts.size !in 2..3 || parts.any(String::isBlank)) return null
+        val numbers = parts.map(number::matchEntire)
+        val bullets = parts.map(bullet::matchEntire)
+        val commands = when {
+            numbers.all { it != null } -> numbers.mapIndexed { index, match ->
+                if (match!!.groupValues[1].toInt() != index + 1) return null
+                match.groupValues[2]
+            }
+            bullets.all { it != null } -> bullets.map { it!!.groupValues[1] }
+            numbers.any { it != null } || bullets.any { it != null } -> return null
+            else -> parts
+        }
+        // New list syntax is limited to local facts and safe navigation, never content or changes.
+        return commands.map { command ->
+            val step = single(command.replace(words, " ")) ?: return null
+            when (step) {
+                is LightStep.Settings -> step
+                is LightStep.Phone -> step.takeIf { PhoneTask.isSafeListAction(it.action) } ?: return null
+                else -> return null
+            }
         }
     }
 

@@ -15,8 +15,9 @@ internal object TaskRouter {
             targetPackage == ChromeTask.PACKAGE -> ChromeTask.request(command)?.let { listOf(LightStep.Chrome(it)) }
             else -> null
         }
-        val usesCloud = cloud && steps == null && (!localRewardRun || cloudReady)
-        val askPlanner = allowTextPlan && !cloud && steps == null && targetPackage == null && workflow == null &&
+        val badList = targetPackage == null && workflow == null && steps == null && LightPlan.isFormatted(command)
+        val usesCloud = cloud && !badList && steps == null && (!localRewardRun || cloudReady)
+        val askPlanner = !badList && allowTextPlan && !cloud && steps == null && targetPackage == null && workflow == null &&
             plannerReady && RemotePlan.eligible(command)
         return TaskRoute(steps,localRewardRun,askPlanner,usesCloud)
     }

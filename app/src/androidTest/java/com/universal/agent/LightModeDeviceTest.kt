@@ -77,6 +77,10 @@ class LightModeDeviceTest {
             86 to "Erisilebilirlik ayarlarini ac",
             87 to "Kurulu alarmlari bir gosterir misin?",
             88 to "Wi–Fi acik mi, sonra fotograflari gonder",
+            90 to "Wi-Fi açık mı?\nBoş alanı göster",
+            91 to "1. Pil seviyesi kaç?\n2. Ses ayarlarını aç\n3. Ana ekrana dön",
+            92 to "İnternet var mı; boş alanı göster; ana ekrana dön",
+            93 to "- Wi-Fi açık mı?\n- Fotoğrafları gönder",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -138,6 +142,13 @@ class LightModeDeviceTest {
                 val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
+                if (id == 93) {
+                    assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
+                    assertEquals(ctx.packageName, device.currentPackageName)
+                    assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
+                    assertEquals(calls, settings.requests)
+                    continue
+                }
                 if (id in setOf(37,57,58,76,84,88)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
@@ -238,7 +249,11 @@ class LightModeDeviceTest {
                     }
                     83 -> if (result != "SUCCESS" || count != 1 || pkg != "com.android.settings" ||
                         !status.contains("Bluetooth ayarları açıldı")) failed.add(id)
-                    35,54,55,85 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
+                    91 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
+                        !status.contains("Pil yüzde") || !status.contains("Ses ayarları açıldı")) failed.add(id)
+                    92 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
+                        !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
                     8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Yazı boyutu")) failed.add(id)

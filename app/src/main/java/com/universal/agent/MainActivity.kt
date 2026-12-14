@@ -134,6 +134,8 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
                     TaskRouting.Route.SCOPED_APP -> pendingScope = command
+                    TaskRouting.Route.FORMAT_REJECTED -> AgentState.log(
+                        "Listeyi çalıştırmadım. Bir satıra bir komut yaz; birlikte en fazla üç yerel durum sorgusu veya ayar ekranı açma komutu çalışır.")
                     TaskRouting.Route.UNAVAILABLE -> needsConnection = true
                 }
             },

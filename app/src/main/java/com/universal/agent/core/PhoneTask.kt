@@ -58,6 +58,8 @@ internal object PhoneTask {
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS,
         Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.STORAGE_FREE, Action.ALARMS)
 
+    internal fun isSafeListAction(action: Action): Boolean = action in tolerated
+
     fun parse(command: String): Action? = parseInternal(command, false)
 
     fun spellingFallback(command: String): Action? =

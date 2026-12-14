@@ -1,12 +1,13 @@
 package com.universal.agent.ui
 
 import com.universal.agent.core.LocalTaskPlanner
+import com.universal.agent.core.LightPlan
 import com.universal.agent.core.RemotePlan
 import java.util.Locale
 
 /** Select a capability, never grant permission to send data or perform an action. */
 internal object TaskRouting {
-    enum class Route { DEVICE, TEXT_PLAN, SCOPED_APP, UNAVAILABLE }
+    enum class Route { DEVICE, TEXT_PLAN, SCOPED_APP, FORMAT_REJECTED, UNAVAILABLE }
 
     // Only the planner's small vocabulary can be useful without an app or screen.
     private val phoneTopic = Regex("""\b(?:ayar|ekran|erişilebilir|wi-?fi|kablosuz|bağlantı|internet|bluetooth|mavi diş|depo|disk|alan|hafıza|bellek|uygulama|ses|bildirim sesi|zil|ana (?:sayfa|menü)|başlangıç|chrome|tarayıcı|sekme|settings|display|accessibility|wireless|storage|space|memory|apps?|sound|home|browser|tab)\p{L}*\b""")
@@ -16,6 +17,7 @@ internal object TaskRouting {
 
     fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false): Route {
         if (LocalTaskPlanner.supports(command)) return Route.DEVICE
+        if (LightPlan.isFormatted(command)) return Route.FORMAT_REJECTED
         val goal = command.lowercase(Locale.forLanguageTag("tr"))
         if (plannerReady && RemotePlan.eligible(command)) {
             // The direct planner recognizes intent from the whole sentence, including requests
