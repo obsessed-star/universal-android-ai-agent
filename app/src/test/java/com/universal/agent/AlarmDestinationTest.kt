@@ -19,6 +19,25 @@ class AlarmDestinationTest {
         assertFalse(AlarmDestination.matches("other.clock", listOf("Alarm"), list))
     }
 
+    @Test fun nextAlarmQuestionsAreNotAlarmChangesOrNavigation() {
+        fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action?.name }
+        assertEquals(listOf("NEXT_ALARM_STATUS"), actions("Bir sonraki alarmım kaçta?"))
+        assertEquals(listOf("NEXT_ALARM_STATUS"), actions("Kurulu alarm var mı?"))
+        assertEquals(listOf("NEXT_ALARM_STATUS","CLOCK_TIME"), actions("1. Sonraki alarm ne zaman?\n2. Saat kaç?"))
+        assertEquals(listOf("NEXT_ALARM_STATUS","ALARMS"), actions("Sonraki alarm kaçta, sonra alarm listesini aç"))
+        assertNull(LightPlan.parse("Yarına alarm kur"))
+        assertNull(LightPlan.parse("Sonraki alarmı ertele"))
+        assertNull(LightPlan.parse("Sonraki alarm kaçta; alarmı kapat"))
+    }
+
+    @Test fun nextAlarmIncludesDateAndUsesLocalTimeAcrossMidnight() {
+        val whenUtc = java.time.Instant.parse("2026-12-14T22:05:00Z").toEpochMilli()
+        assertEquals("Sıradaki alarm: 15 Aralık 2026 Salı saat 01:05",
+            com.universal.agent.core.DeviceClock.nextAlarm(whenUtc, java.time.ZoneId.of("Europe/Istanbul")))
+        assertEquals("Android planlanmış bir alarm bildirmiyor",
+            com.universal.agent.core.DeviceClock.nextAlarm(null, java.time.ZoneId.of("UTC")))
+    }
+
     @Test fun naturalAlarmNavigationDoesNotAllowChangingAlarms() {
         val plan = listOf(LightStep.Phone(PhoneTask.Action.ALARMS))
         assertEquals(plan, LightPlan.parse("Alarm ekranına gider misin?"))

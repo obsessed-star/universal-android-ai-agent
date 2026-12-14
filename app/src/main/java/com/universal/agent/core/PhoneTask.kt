@@ -1,5 +1,6 @@
 package com.universal.agent.core
 
+import android.app.AlarmManager
 import android.app.NotificationManager
 import android.os.PowerManager
 import android.bluetooth.BluetoothAdapter
@@ -25,7 +26,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, FONT_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, NEXT_ALARM_STATUS, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -74,10 +75,11 @@ internal object PhoneTask {
     private val nightTheme = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:koyu tema|karanlık mod) $switchQuestion|(?:telefon|telefonum|ekran) (?:koyu temada|karanlık modda) mı""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
-    private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
+    private val nextAlarm = Regex("""(?:(?:telefonumda |telefonda )?(?:kurulu|etkin|açık) alarm var mı|(?:bir )?(?:sonraki|sıradaki|en yakın) alarm(?:ım|ın|ı)? (?:kaçta|saat kaçta|ne zaman|saatini (?:bana )?$answer))""")
+    private val alarmQuestion = Regex("""(?:(?:saat (?:uygulamasında|uygulamasından) )?(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin))""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, alarmQuestion)
+        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, fontScale, nightTheme, storageQuestion, storageTotal, storageSummary, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
@@ -86,7 +88,7 @@ internal object PhoneTask {
         Action.DND_STATUS, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.FONT_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
-        Action.STORAGE_SUMMARY, Action.ALARMS)
+        Action.STORAGE_SUMMARY, Action.NEXT_ALARM_STATUS, Action.ALARMS)
 
     internal fun airplaneStatus(state: Int): String? = when (state) {
         0 -> "Uçak modu kapalı"
@@ -134,6 +136,7 @@ internal object PhoneTask {
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
         if (grammar(storageTotal).matches(text)) return Action.STORAGE_TOTAL
         if (grammar(storageSummary).matches(text)) return Action.STORAGE_SUMMARY
+        if (grammar(nextAlarm).matches(text)) return Action.NEXT_ALARM_STATUS
         if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
         val app = grammar(launch).matchEntire(text)?.groupValues?.get(1) ?: return null
         return when {
@@ -183,6 +186,8 @@ internal object PhoneTask {
         val flags = if (action == Action.HOME) PackageManager.MATCH_DEFAULT_ONLY else PackageManager.MATCH_SYSTEM_ONLY
         val resolved = pm.resolveActivity(intent, flags)?.activityInfo
         check(resolved != null && resolved.exported && resolved.packageName != "android") {
+            if (action == Action.ALARMS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Alarm listesini açabilecek bir Saat uygulaması bulunamadı. Alarm değiştirilmedi.")
             "Bu görev için kullanılabilecek uygulama bulunamadı veya birden fazla seçenek var."
         }
         return resolved.packageName
@@ -270,6 +275,14 @@ internal object PhoneTask {
         }
         if (action in setOf(Action.STORAGE_FREE, Action.STORAGE_TOTAL, Action.STORAGE_SUMMARY)) {
             return DeviceStorage.read(service, action)
+        }
+        if (action == Action.NEXT_ALARM_STATUS) {
+            val manager = service.getSystemService(AlarmManager::class.java)
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android alarm bilgisine ulaşılamadı.")
+            val next = try { manager.nextAlarmClock?.triggerTime } catch (_: SecurityException) {
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android alarm bilgisinin okunmasına izin vermedi.")
+            }
+            return DeviceClock.nextAlarm(next)
         }
         val pkg = resolve(service.packageManager, action)
         val summary = when (action) {

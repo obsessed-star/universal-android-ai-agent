@@ -125,6 +125,12 @@ class LightModeDeviceTest {
             191 to "Arşivi sıkıştır, sonra boş alanı göster",
             192 to "Telefon koyu temada mı, sonra boş alanı göster",
             193 to "Kamerayı aç, sonra ekran görüntüsü al",
+            200 to "Bir sonraki alarmım kaçta?",
+            201 to "Kurulu alarm var mı?",
+            202 to "1. Sonraki alarm ne zaman?\n2. Saat kaç?",
+            203 to "Sonraki alarm kaçta; alarmı kapat",
+            204 to "Saat uygulamasında alarm sekmesini aç",
+            205 to "Kurulu alarmlarımı açabilir misin?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -152,7 +158,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -173,12 +179,34 @@ class LightModeDeviceTest {
                 audioManager.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
                 assertTrue(until(3000) { audioManager.ringerMode == android.media.AudioManager.RINGER_MODE_VIBRATE })
             }
+            val alarmManager = ctx.getSystemService(android.app.AlarmManager::class.java)
+            val alarmFixture = InstrumentationRegistry.getArguments().getString("nextAlarmFixture")
+            var fixtureTime = ""
+            if (selected.keys.any { it in 200..203 }) {
+                assertTrue("Expected AOSP test alarm fixture", alarmFixture in setOf("none","scheduled"))
+                assertNull("Reserved emulator must not start with any active alarm", alarmManager.nextAlarmClock)
+                if (alarmFixture == "scheduled") {
+                    val clock = java.time.ZonedDateTime.now().plusHours(3).withSecond(0).withNano(0)
+                    ctx.startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM).setPackage("com.android.deskclock")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        .putExtra(android.provider.AlarmClock.EXTRA_HOUR, clock.hour)
+                        .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, clock.minute)
+                        .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "ORBIT_AOSP_TEST_ONLY")
+                        .putExtra(android.provider.AlarmClock.EXTRA_RINGTONE, android.provider.AlarmClock.VALUE_RINGTONE_SILENT)
+                        .putExtra(android.provider.AlarmClock.EXTRA_VIBRATE, false)
+                        .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true))
+                    assertTrue("Test alarm was not scheduled for the requested time", until(8000) {
+                        alarmManager.nextAlarmClock?.triggerTime == clock.toInstant().toEpochMilli()
+                    })
+                    fixtureTime = clock.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ROOT))
+                }
+            }
             for ((id, goal) in selected) {
                 val deskClock = "com.android.deskclock"
                 val alarmTab = By.pkg(deskClock).desc("Alarm").selected(true)
                 val stopwatch = By.pkg(deskClock).desc("Stopwatch")
                 val switches = By.res(deskClock, "onoff")
-                val previousSwitches = if (id == 73) {
+                val previousSwitches = if (id == 73 || id == 204) {
                     ctx.startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).setPackage(deskClock)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     assertTrue(device.wait(Until.hasObject(alarmTab), 8000))
@@ -229,14 +257,16 @@ class LightModeDeviceTest {
                 fun nightConfig() = ctx.applicationContext.resources.configuration.uiMode and 0x30
                 val originalNight = nightConfig()
                 val beforeRun = java.time.Instant.now()
+                val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
+                    if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
                     if (id == 183) { assertEquals(originalNight, nightConfig()); assertEquals(fontBefore, fontScale(), 0f) }
                     if (id == 123) {
@@ -333,10 +363,10 @@ class LightModeDeviceTest {
                             (id != 71 && (level == null || !status.contains("Pil yüzde $level"))) ||
                             (id != 70 && !status.contains(chargeText))) failed.add(id)
                     }
-                    73,74 -> if (result != "SUCCESS" || count != 1 || pkg != deskClock ||
+                    73,74,204 -> if (result != "SUCCESS" || count != 1 || pkg != deskClock ||
                         !status.contains("Alarm listesi açıldı") || !device.hasObject(alarmTab) ||
                         !device.hasObject(By.res(deskClock, "alarms_recycler_view")) ||
-                        (id == 73 && previousSwitches != device.findObjects(switches).map { it.isChecked })) failed.add(id)
+                        (id in setOf(73,204) && previousSwitches != device.findObjects(switches).map { it.isChecked })) failed.add(id)
                     75 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("Alarm listesi açıldı") || !status.contains("internet")) failed.add(id)
                     80,81,82 -> {
@@ -445,6 +475,18 @@ class LightModeDeviceTest {
                             (id !in setOf(141,151) && !status.contains(expectedTime)) ||
                             (id !in setOf(140,150) && !status.contains(expectedRotate))) failed.add(id)
                     }
+                    200,201,202 -> {
+                        assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 202) 2 else 1, count)
+                        if (alarmFixture == "scheduled") {
+                            assertTrue(status, status.contains("Sıradaki alarm:") && status.contains("saat $fixtureTime"))
+                        } else assertTrue(status, status.contains("Android planlanmış bir alarm bildirmiyor"))
+                        if (id == 202) assertTrue(status, status.contains("Telefon saati:"))
+                    }
+                    205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
+                        !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
                     192 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
                         !status.contains("Koyu tema") || status.indexOf("boş alan") <= status.indexOf("Koyu tema")) failed.add(id)
                     180,181,182,184 -> {
