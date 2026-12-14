@@ -375,6 +375,11 @@ class LightModeDeviceTest {
             271 to "Yirmi dort saat bicimi acik mi?",
             272 to "Saat on iki saatlik düzende mi, sonra bugün hangi gün?",
             273 to "Telefon 12 saatlik mi; 24 saat biçimini aç",
+            280 to "Ekran yatay mı dikey mi?",
+            281 to "Ekran su an yatay mi?",
+            282 to "Telefonun ekranı dikey mi?",
+            283 to "Ekran hangi yönde, sonra otomatik döndürme açık mı?",
+            284 to "Ekran yatay mı; ekranı döndür",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -493,7 +498,7 @@ class LightModeDeviceTest {
                 fun displayPrefs() = listOf(
                     Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1),
                     Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, -1))
-                val beforePrefs = if (id in 140..143 || id in 150..153) displayPrefs() else emptyList()
+                val beforePrefs = if (id in 140..143 || id in 150..153 || id in 280..284) displayPrefs() else emptyList()
                 fun connectionSwitches() = listOf(
                     Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1),
                     if (ctx.getSystemService(android.location.LocationManager::class.java).isLocationEnabled) 1 else 0)
@@ -501,16 +506,18 @@ class LightModeDeviceTest {
                 fun nightConfig() = ctx.applicationContext.resources.configuration.uiMode and 0x30
                 val originalNight = nightConfig()
                 val formatBefore = Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24)
+                val orientationBefore = ctx.resources.configuration.orientation
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
-                    if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
+                    if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
+                    if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
@@ -742,6 +749,26 @@ class LightModeDeviceTest {
                         }
                         if (!correct || result != "SUCCESS" || count != (if (id == 132) 2 else 1) ||
                             pkg != ctx.packageName) failed.add(id)
+                    }
+                    280,281,282,283 -> {
+                        val fixture = InstrumentationRegistry.getArguments().getString("orientationFixture")
+                        val landscape = orientationBefore == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        if (fixture != null) assertEquals(if (fixture == "landscape") 2 else 1, orientationBefore)
+                        assertEquals(orientationBefore, ctx.resources.configuration.orientation)
+                        assertEquals(beforePrefs, displayPrefs())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 283) 2 else 1, count)
+                        val direction = if (landscape) "yatay" else "dikey"
+                        val expected = when (id) {
+                            281,282 -> (if (landscape == (id == 281)) "Evet" else "Hayır") + ", ekran $direction."
+                            else -> "Ekran yönü: $direction"
+                        }
+                        assertTrue(status, status.startsWith(expected))
+                        if (id == 283) {
+                            val rotate = if (beforePrefs[1] == 1) "açık" else "kapalı"
+                            assertTrue(status, status.contains("Otomatik döndürme $rotate"))
+                        }
                     }
                     140,141,142,150,151,152 -> {
                         val args = InstrumentationRegistry.getArguments()

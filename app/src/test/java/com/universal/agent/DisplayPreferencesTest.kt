@@ -58,6 +58,21 @@ class DisplayPreferencesTest {
         assertNull(LightPlan.parse("Klavye harfleri kaç punto?"))
     }
 
+    @Test fun screenDirectionQuestionsStaySeparateFromTheRotationSwitch() {
+        fun action(goal: String) = (LightPlan.parse(goal)?.singleOrNull() as? LightStep.Phone)?.action?.name
+        assertEquals("SCREEN_ORIENTATION", action("Ekran yatay mı dikey mi?"))
+        assertEquals("SCREEN_IS_LANDSCAPE", action("Ekran su an yatay mi?"))
+        assertEquals("SCREEN_IS_PORTRAIT", action("Telefonun ekranı dikey mi?"))
+        assertEquals("AUTO_ROTATE_STATUS", action("Ekran kendi kendine dönüyor mu?"))
+        assertNull(LightPlan.parse("Telefonu fiziksel olarak nasıl tutuyorum?"))
+        assertNull(LightPlan.parse("Ekran yatay mı; ekranı döndür"))
+        assertEquals("Ekran yönü: dikey", DisplayPreferences.orientationLabel(1))
+        assertEquals("Evet, ekran yatay.", DisplayPreferences.orientationLabel(2, true))
+        assertEquals("Hayır, ekran yatay.", DisplayPreferences.orientationLabel(2, false))
+        assertNull(DisplayPreferences.orientationLabel(0))
+        assertNull(DisplayPreferences.orientationLabel(3, true))
+    }
+
     @Test fun queriesDoNotBecomeNewActionsOrPredictTheActualScreenOrientation() {
         val timeout = LightStep.Phone(Action.SCREEN_TIMEOUT_STATUS)
         val rotate = LightStep.Phone(Action.AUTO_ROTATE_STATUS)

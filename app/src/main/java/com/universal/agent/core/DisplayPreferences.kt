@@ -31,6 +31,18 @@ internal object DisplayPreferences {
         else -> null
     }
 
+    fun orientationLabel(value: Int, expectsLandscape: Boolean? = null): String? {
+        val landscape = when (value) {
+            Configuration.ORIENTATION_LANDSCAPE -> true
+            Configuration.ORIENTATION_PORTRAIT -> false
+            else -> return null
+        }
+        val direction = if (landscape) "yatay" else "dikey"
+        if (expectsLandscape == null) return "Ekran yönü: $direction"
+        val prefix = if (expectsLandscape == landscape) "Evet" else "Hayır"
+        return "$prefix, ekran $direction."
+    }
+
     fun fontScaleLabel(scale: Float): String? {
         if (!scale.isFinite() || scale <= 0 || scale > 10f) return null
         // The system preference is informational; individual glyphs may scale non-linearly.
@@ -52,6 +64,12 @@ internal object DisplayPreferences {
                 timeoutLabel(Settings.System.getLong(resolver, Settings.System.SCREEN_OFF_TIMEOUT, -1))
             PhoneTask.Action.AUTO_ROTATE_STATUS ->
                 rotationLabel(Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, -1))
+            PhoneTask.Action.SCREEN_ORIENTATION, PhoneTask.Action.SCREEN_IS_LANDSCAPE, PhoneTask.Action.SCREEN_IS_PORTRAIT ->
+                orientationLabel(context.resources.configuration.orientation, when (action) {
+                    PhoneTask.Action.SCREEN_IS_LANDSCAPE -> true
+                    PhoneTask.Action.SCREEN_IS_PORTRAIT -> false
+                    else -> null
+                })
             PhoneTask.Action.FONT_SCALE_STATUS -> fontScaleLabel(context.applicationContext.resources.configuration.fontScale)
             PhoneTask.Action.NIGHT_THEME_STATUS -> nightThemeLabel(context.applicationContext.resources.configuration.uiMode)
             else -> null
