@@ -10,6 +10,7 @@ class PhoneTaskTest {
     @Test fun replayPhoneRequestsAndParaphrases() {
         val goals = mapOf(
             Action.WIFI_STATUS to listOf("Wi-Fi açık mı?", "WI-FI AÇIK MI?", "Wi‑Fi durumunu göster", "Kablosuz ağ kapalı mı?"),
+            Action.INTERNET_STATUS to listOf("İnternet var mı?", "İnternete bağlı mıyım?"),
             Action.STORAGE_FREE to listOf("Telefonumda ne kadar boş yer var?", "Ne kadar boş alan kaldı?", "Boş alan ne kadar?"),
             Action.HOME to listOf("Ana ekrana dön", "Lütfen ana ekrana git"),
             Action.CAMERA to listOf("Kamerayı aç", "Kamerayı  açar mısın?"),
@@ -29,7 +30,7 @@ class PhoneTaskTest {
     }
 
     @Test fun neverInterpretSideEffectsAsLaunchOrStatus() {
-        listOf("Wi-Fi aç", "Wi-Fi açık mı kontrol et ve kapat", "İnternet var mı?",
+        listOf("Wi-Fi aç", "Wi-Fi açık mı kontrol et ve kapat", "İnterneti paylaş",
             "Wi-Fi ayarlarını aç", "Depolama ayarlarını aç", "Boş alan aç", "Ana ekrana dönme",
             "Kamerayı açma", "Kamerayı aç ve fotoğraf çek", "Fotoğraflarımı paylaş",
             "Son çektiğim fotoğrafı paylaşmadan göster", "Rehberi aç ve ara", "Kişilerimi sil",

@@ -64,6 +64,8 @@ class LightModeDeviceTest {
             56 to "Kurulu alarmları bir gösterir misin?",
             57 to "Wi-Fi açık mı? Ardından fotoğrafları gönder",
             58 to "Boş alanı gösterme",
+            60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
+            62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
             1 to "Ayarları aç", 2 to "Ekran ayarlarını aç", 3 to "Wi-Fi ayarlarını aç", 4 to "Bluetooth ayarlarını aç",
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
@@ -79,7 +81,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 if (id in setOf(14,53)) {
@@ -150,6 +152,22 @@ class LightModeDeviceTest {
                 assertEquals(0,run.getInt("apiRequests"))
                 assertEquals(calls,settings.requests)
                 when (id) {
+                    60,62 -> {
+                        val expectedLink = InstrumentationRegistry.getArguments().getString("expectLink")
+                        val expectedText = if (expectedLink == "on") "Bir Wi-Fi ağına bağlısın" else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+                        assertTrue(expectedLink == "on" || expectedLink == "off")
+                        if (result != "SUCCESS" || count != (if (id == 60) 1 else 2) || !status.contains(expectedText) ||
+                            (id == 62 && !status.contains(if (expectedLink == "on") "Wi-Fi açık" else "Wi-Fi kapalı"))) failed.add(id)
+                    }
+                    61 -> {
+                        val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+                        val active = network.activeNetwork
+                        val expected = if (active == null) "Android etkin bir internet bağlantısı görmüyor"
+                            else if (network.getNetworkCapabilities(active)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+                                "Android internet erişimini doğruladı"
+                            else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+                        if (result != "SUCCESS" || count != 1 || !status.contains(expected)) failed.add(id)
+                    }
                     35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)

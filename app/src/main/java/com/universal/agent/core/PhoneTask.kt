@@ -2,6 +2,8 @@ package com.universal.agent.core
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
@@ -17,7 +19,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, INTERNET_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -37,6 +39,8 @@ internal object PhoneTask {
     private val namedWifi = "(?:w[iı][ ‑-]?f[iı]|kablosuz (?:ağ|bağlantı))"
     private val wifiQuestion = Regex("""$namedWifi (?:açık olup olmadığını|kapalı olup olmadığını) (?:bana )?$answer""")
     private val wifiStatus = Regex("""${namedWifi}(?:nın|ın|'nın|'ın)? durumunu (?:bana )?$answer""")
+    private val wifiLink = Regex("""(?:(?:telefon|telefonum) )?(?:w[iı][ ‑-]?f[iı]'?(?:ye|ya)|(?:bir )?kablosuz ağa|kablosuz internete) (?:bağlı mı(?:yım|yız)?|bağlı olup olmadığını (?:bana )?$answer)""")
+    private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları|alarm listesini) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)""")
@@ -47,6 +51,8 @@ internal object PhoneTask {
             .removeSuffix(" lütfen")
         if (text in setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")) return Action.HOME
         if (wifi.matches(text) || wifiQuestion.matches(text) || wifiStatus.matches(text)) return Action.WIFI_STATUS
+        if (wifiLink.matches(text)) return Action.WIFI_LINK
+        if (internet.matches(text)) return Action.INTERNET_STATUS
         if (storage.matches(text) || storageQuestion.matches(text)) return Action.STORAGE_FREE
         if (alarmQuestion.matches(text)) return Action.ALARMS
         val app = launch.matchEntire(text)?.groupValues?.get(1) ?: return null
@@ -58,6 +64,15 @@ internal object PhoneTask {
             else -> null
         }
     }
+
+    // Snapshot only transport/capability flags. No network names or addresses; never start a network request.
+    @Suppress("DEPRECATION")
+    private fun wifiPresent(connectivity: ConnectivityManager): Boolean =
+        connectivity.allNetworks.any { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return@any false
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
 
     private fun resolve(pm: PackageManager, action: Action): String {
         val intent = when (action) {
@@ -89,6 +104,20 @@ internal object PhoneTask {
                 WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi kapanıyor"
                 else -> error("Wi-Fi durumu okunamadı")
             }
+        }
+        if (action == Action.WIFI_LINK || action == Action.INTERNET_STATUS) {
+            val connectivity = service.getSystemService(ConnectivityManager::class.java)
+                ?: error("Android bağlantı durumu okunamadı.")
+            if (action == Action.WIFI_LINK) {
+                return if (wifiPresent(connectivity)) "Bir Wi-Fi ağına bağlısın"
+                else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+            }
+            val network = connectivity.activeNetwork
+                ?: return "Android etkin bir internet bağlantısı görmüyor"
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            return if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+                "Android internet erişimini doğruladı"
+            else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
         }
         if (action == Action.STORAGE_FREE) {
             val info = executor.execute("get_device_info", JSONObject())
