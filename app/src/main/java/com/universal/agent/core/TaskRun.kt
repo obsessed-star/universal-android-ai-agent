@@ -9,6 +9,7 @@ enum class TaskResult(val label: String) {
     PARTIAL_SUCCESS("Kısmi sonuç"),
     FAILED("Başarısız"),
     TIMEOUT("Süre doldu"),
+    APPROVAL_EXPIRED("Onay süresi doldu"),
     UNSAFE_STATE("Güvenlik engeli"),
     HUMAN_INTERVENTION_REQUIRED("İnsan onayı gerekli"),
     PERMISSION_REVOKED("Yetki değişti"),

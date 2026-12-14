@@ -38,6 +38,49 @@ class LightModeDeviceTest {
         return false
     }
 
+    private fun verifyApprovalDeadline(expectTaskDeadline: Boolean) {
+        val settings = SecureSettings(ctx)
+        val oldSetup = settings.setupDone
+        val calls = settings.requests
+        val runs = TaskRunStore(ctx)
+        val controller = com.universal.agent.core.AgentController
+        val allow = By.text("Bu işlemi onayla")
+        fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
+        val before = fontScale()
+        try {
+            settings.setupDone = true
+            device.wakeUp()
+            AospAccessibilityTestSetup.connect(ctx, device)
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.desc("Görevi başlat")), 8000))
+            val prior = runs.recent().firstOrNull()?.optString("runId")
+            i.runOnMainSync { controller.start(ctx, "Telefonun yazı boyutunu bir kademe büyüt",
+                cloud = false, timeoutMillis = if (expectTaskDeadline) 14_000 else 90_000) }
+            assertTrue("Approval was not shown", device.wait(Until.hasObject(allow), 10000))
+            val shownAt = SystemClock.elapsedRealtime()
+            assertEquals(before, fontScale(), 0f)
+            assertTrue("An unanswered approval did not close", until(55_000) {
+                !AgentState.running.value && !device.hasObject(allow) &&
+                    runs.recent().firstOrNull()?.optString("runId") != prior
+            })
+            val result = runs.recent().first()
+            assertEquals("Deadline types must not be confused",
+                if (expectTaskDeadline) "TIMEOUT" else "APPROVAL_EXPIRED", result.getString("result"))
+            assertEquals(0, result.getInt("verifiedSteps"))
+            assertEquals(0, result.getInt("apiRequests"))
+            assertEquals(calls, settings.requests)
+            assertEquals(before, fontScale(), 0f)
+            if (!expectTaskDeadline) assertTrue("Approval closed too early", SystemClock.elapsedRealtime() - shownAt >= 40_000)
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.text(if (expectTaskDeadline) "Süre doldu" else "Onay süresi doldu")), 8000))
+            if (!expectTaskDeadline) assertTrue(device.wait(Until.hasObject(By.textContains("Onay gelmediği için")), 5000))
+        } finally {
+            i.runOnMainSync { controller.stop() }
+            settings.setupDone = oldSetup
+            device.pressHome()
+        }
+    }
+
     private fun verifyStopIsolation() {
         val settings = SecureSettings(ctx)
         val savedSetup = settings.setupDone
@@ -118,6 +161,11 @@ class LightModeDeviceTest {
 
     @Test fun typedRequestsOnAosp() {
         assumeTrue(Build.MODEL.startsWith("Android SDK") && Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val deadlineProbe = InstrumentationRegistry.getArguments().getString("verifyDeadline")
+        if (deadlineProbe in setOf("approval", "task")) {
+            verifyApprovalDeadline(deadlineProbe == "task")
+            return
+        }
         if (InstrumentationRegistry.getArguments().getString("verifyStopIsolation") == "yes") {
             verifyStopIsolation()
             return
@@ -222,6 +270,8 @@ class LightModeDeviceTest {
             222 to "Telefonun yazı boyutunu bir kademe büyüt",
             226 to "Telefonum şarjda mı?; Bugün günlerden ne?",
             227 to "Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?",
+            230 to "Pil tasarrufu açık mı; telefon hangi saat diliminde?",
+            231 to "Kurulu alarm var mı, sonra Wi-Fi'ye bağlı mıyım?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -602,6 +652,13 @@ class LightModeDeviceTest {
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
                         !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                    230,231 -> {
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(2, count)
+                        if (id == 230) assertTrue(status, status.contains("Pil tasarrufu") && status.indexOf("saat dilimi") > status.indexOf("Pil tasarrufu"))
+                        if (id == 231) assertTrue(status, status.contains("alarm") && status.indexOf("Wi-Fi") > status.indexOf("alarm"))
+                    }
                     226,227 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
