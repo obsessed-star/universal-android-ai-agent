@@ -54,7 +54,7 @@ class AutoRoutingSmokeTest {
             assertEquals("SUCCESS", report.getString("result"))
             assertEquals(2, report.getInt("verifiedSteps"))
             assertEquals(0, report.getInt("apiRequests"))
-            submit("Wi-Fi açık olup olmadığını söyle ve dahili depolamada ne kadar boş yer kaldığını bildir")
+            submit("Wi-Fi açık olup olmadığını öğrenmek istiyorum ve dahili depolamamda ne kadar boş yer kaldığını öğrenmek istiyorum")
             awaitState("Text approval") { AgentState.status.value.contains("Onay bekleniyor: Komut doğrudan Groq") }
             assertEquals(calls, settings.requests)
             i.runOnMainSync { AgentController.stop() }

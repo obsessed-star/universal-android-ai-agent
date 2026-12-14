@@ -31,12 +31,24 @@ internal object PhoneTask {
     private val storage = Regex("""(?:(?:telefonumda|telefonda|cihazda) )?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)|boş (?:alan|yer) ne kadar|(?:boş (?:alanı|yeri)|kalan depolama alanını) göster)""")
     private val launch = Regex("""(alarm listesi(?:ni)?|alarmlar(?:ımı|ı)?|kamera(?:yı)?|fotoğraflar(?:ımı|ı)?|galeri(?:yi)?|kişiler(?:imi|i)?|rehber(?:imi|i)?) (?:aç|göster|açar mısın)""")
 
+    // Combine a named read-only fact with the user's question, not one list of full phrases.
+    // "Connected to a network" is not equivalent to "Wi-Fi is switched on."
+    private val answer = "(?:söyle(?:r misin|yebilir misin)?|bildir(?:ir misin)?|göster(?:ir misin)?)"
+    private val namedWifi = "(?:w[iı][ ‑-]?f[iı]|kablosuz (?:ağ|bağlantı))"
+    private val wifiQuestion = Regex("""$namedWifi (?:açık olup olmadığını|kapalı olup olmadığını) (?:bana )?$answer""")
+    private val wifiStatus = Regex("""${namedWifi}(?:nın|ın|'nın|'ın)? durumunu (?:bana )?$answer""")
+    private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
+    private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
+    private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları|alarm listesini) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)""")
+
     fun parse(command: String): Action? {
         val text = command.trim().trimEnd('.', '!', '?').lowercase(tr)
-            .replace(spaces, " ").removePrefix("lütfen ")
+            .replace('’', '\'').replace(spaces, " ").removePrefix("lütfen ").removePrefix("bana ")
+            .removeSuffix(" lütfen")
         if (text in setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")) return Action.HOME
-        if (wifi.matches(text)) return Action.WIFI_STATUS
-        if (storage.matches(text)) return Action.STORAGE_FREE
+        if (wifi.matches(text) || wifiQuestion.matches(text) || wifiStatus.matches(text)) return Action.WIFI_STATUS
+        if (storage.matches(text) || storageQuestion.matches(text)) return Action.STORAGE_FREE
+        if (alarmQuestion.matches(text)) return Action.ALARMS
         val app = launch.matchEntire(text)?.groupValues?.get(1) ?: return null
         return when {
             app.startsWith("alarm") -> Action.ALARMS

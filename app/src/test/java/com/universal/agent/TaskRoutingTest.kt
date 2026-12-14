@@ -16,7 +16,7 @@ class TaskRoutingTest {
     }
 
     @Test fun paraphrasesPreferTextEvenWithFullAgentAvailable() {
-        val goal = "Wi-Fi açık olup olmadığını söyle ve dahili depolamada ne kadar boş yer kaldığını bildir"
+        val goal = "Wi-Fi açık olup olmadığını öğrenmek istiyorum ve dahili depolamamda ne kadar boş yer kaldığını öğrenmek istiyorum"
         assertEquals(TEXT_PLAN, TaskRouting.choose(goal, true, true))
         assertEquals(TEXT_PLAN, TaskRouting.choose(goal, true, false))
         assertEquals(UNAVAILABLE, TaskRouting.choose(goal, false, false))

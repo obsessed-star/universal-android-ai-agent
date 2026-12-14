@@ -59,6 +59,11 @@ class LightModeDeviceTest {
             14 to "Ekran görüntüsü al", 53 to "Ekran resmini çek",
             30 to "WhatsApp'ta görüntülü arama nasıl yapılır?",
             34 to "Klavye harflerini büyüt",
+            54 to "Kablosuz ağ açık olup olmadığını söyler misin? Ardından dahili depolamada ne kadar boş yer kaldığını söyle.",
+            55 to "Kablosuz bağlantının durumunu bildir ve telefondaki boş alanı bana göster",
+            56 to "Kurulu alarmları bir gösterir misin?",
+            57 to "Wi-Fi açık mı? Ardından fotoğrafları gönder",
+            58 to "Boş alanı gösterme",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
             1 to "Ayarları aç", 2 to "Ekran ayarlarını aç", 3 to "Wi-Fi ayarlarını aç", 4 to "Bluetooth ayarlarını aç",
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
@@ -100,9 +105,10 @@ class LightModeDeviceTest {
                 val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id == 37) {
+                if (id in setOf(37,57,58)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
+                    assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
                     assertEquals(calls, settings.requests)
                     continue
@@ -144,7 +150,7 @@ class LightModeDeviceTest {
                 assertEquals(0,run.getInt("apiRequests"))
                 assertEquals(calls,settings.requests)
                 when (id) {
-                    35 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
+                    35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
                     8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Yazı boyutu")) failed.add(id)
@@ -160,7 +166,7 @@ class LightModeDeviceTest {
                     48,51,52 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName) failed.add(id)
                     49 -> if (result != "SUCCESS" || count != 1 || fontScale() <= fontBefore) failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
-                    16,44 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
+                    16,44,56 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
                     38 -> if (result != "SUCCESS" || count != 1 || !status.contains("Wi-Fi")) failed.add(id)
                     39,40 -> if (result != "SUCCESS" || count != 1 || !status.contains("boş alan")) failed.add(id)
                     42 -> if (result != "SUCCESS" || !pkg.contains("launcher")) failed.add(id)
