@@ -99,6 +99,9 @@ class LightModeDeviceTest {
             131 to "Dahili depolama durumunu göster",
             132 to "1. Toplam depolama alanı ne kadar?\n2. Boş alanı göster",
             133 to "Toplam depolama alanı ne kadar?; Eski dosyaları sil",
+            140 to "Ekran kaç saniyede kapanıyor?", 141 to "Otomatik döndürme açık mı?",
+            142 to "1. Ekran zaman asimi ne kadar?\n2. Otomatik dondurme acik mi?",
+            143 to "Ekran ne zaman kapanıyor?; Otomatik döndürmeyi aç",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -126,7 +129,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (selected.keys.any { it in 110..114 }) {
                 assertTrue("Disposable audio fixture must be confirmed",
@@ -191,12 +194,17 @@ class LightModeDeviceTest {
                 fun level() = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
                 val originalMode = mode()
                 val originalLevel = level()
+                fun displayPrefs() = listOf(
+                    Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1),
+                    Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, -1))
+                val beforePrefs = if (id in 140..143) displayPrefs() else emptyList()
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114,123,133)) {
+                if (id in setOf(93,97,105,114,123,133,143)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
+                    if (id == 143) assertEquals(beforePrefs, displayPrefs())
                     if (id == 123) {
                         assertEquals(originalMode, mode())
                         if (originalMode == 0) assertEquals(originalLevel, level())
@@ -385,6 +393,23 @@ class LightModeDeviceTest {
                         }
                         if (!correct || result != "SUCCESS" || count != (if (id == 132) 2 else 1) ||
                             pkg != ctx.packageName) failed.add(id)
+                    }
+                    140,141,142 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val expectedTime = when (args.getString("screenFixture")) {
+                            "short" -> "30 saniye"
+                            "long" -> "1 dakika 30 saniye"
+                            else -> error("Missing screen fixture")
+                        }
+                        val expectedRotate = when (args.getString("screenFixture")) {
+                            "short" -> "Otomatik döndürme kapalı"
+                            "long" -> "Otomatik döndürme açık"
+                            else -> error("Missing rotation fixture")
+                        }
+                        if (result != "SUCCESS" || count != (if (id == 142) 2 else 1) ||
+                            pkg != ctx.packageName || beforePrefs != displayPrefs() ||
+                            (id != 141 && !status.contains(expectedTime)) ||
+                            (id != 140 && !status.contains(expectedRotate))) failed.add(id)
                     }
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
