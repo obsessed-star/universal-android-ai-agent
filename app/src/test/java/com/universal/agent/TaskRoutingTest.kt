@@ -32,8 +32,8 @@ class TaskRoutingTest {
     }
 
     @Test fun inAppWorkRequiresScopedApprovalAndCannotUseTextOnlyRelay() {
-        for (goal in listOf("YouTube'da caz listesi ara", "Chrome'da haber başlıklarını özetle",
-            "Kamerayı aç sonra bir mesaj gönder", "Wi-Fi şifresini göster")) {
+        assertEquals(FORMAT_REJECTED, TaskRouting.choose("Kamerayı aç sonra bir mesaj gönder", true, true))
+        for (goal in listOf("YouTube'da caz listesi ara", "Chrome'da haber başlıklarını özetle", "Wi-Fi şifresini göster")) {
             assertEquals(goal, SCOPED_APP, TaskRouting.choose(goal, true, true))
             assertEquals(goal, UNAVAILABLE, TaskRouting.choose(goal, true, false))
         }

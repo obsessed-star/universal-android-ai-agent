@@ -17,7 +17,7 @@ internal object TaskRouting {
 
     fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false): Route {
         if (LocalTaskPlanner.supports(command)) return Route.DEVICE
-        if (LightPlan.isFormatted(command)) return Route.FORMAT_REJECTED
+        if (LightPlan.expectsCompleteLocalPlan(command)) return Route.FORMAT_REJECTED
         val goal = command.lowercase(Locale.forLanguageTag("tr"))
         if (plannerReady && RemotePlan.eligible(command)) {
             // The direct planner recognizes intent from the whole sentence, including requests

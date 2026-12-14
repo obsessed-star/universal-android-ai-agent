@@ -37,8 +37,11 @@ class Dev87CommandProbesTest {
     }
 
     @Test fun doesNotPartiallyExecuteAnUnsupportedFollowUpOrInventSettingsValues() {
-        for (goal in listOf("Kalan depolama alanını göster sonra mesaj gönder", "Sesi fulle sonra satın al",
-            "Parlaklığı %72 yap", "Sesi azalt", "Wi-Fi şifresini göster", "Zil sesini fulleme")) {
+        for (goal in listOf("Kalan depolama alanını göster sonra mesaj gönder", "Sesi fulle sonra satın al")) {
+            assertNull(goal, LightPlan.parse(goal))
+            assertEquals(goal, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(goal, false, false))
+        }
+        for (goal in listOf("Parlaklığı %72 yap", "Sesi azalt", "Wi-Fi şifresini göster", "Zil sesini fulleme")) {
             assertNull(goal, LightPlan.parse(goal))
             assertEquals(goal, TaskRouting.Route.UNAVAILABLE, TaskRouting.choose(goal, false, false))
         }

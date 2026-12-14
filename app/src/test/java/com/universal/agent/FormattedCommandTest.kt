@@ -31,8 +31,38 @@ class FormattedCommandTest {
             assertEquals(text, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(text, true, true, true))
             val route = TaskRouter.resolve(text, null, null, false, true, false, true, true)
             assertFalse(text, route.askPlanner)
+            assertTrue(text, route.rejectList)
             assertFalse(text, TaskRouter.resolve(text, null, null, false, true, true, true, true).usesCloud)
         }
+    }
+
+    @Test fun incompleteInlineCommandsDoNotOfferToSendTheWholeRequestToAnotherPlanner() {
+        for (text in listOf(
+            "Wi-Fi açık mı, sonra fotoğrafları gönder",
+            "Arşivi sıkıştır, sonra boş alanı göster",
+            "Toplam ve boş alanı göster ve dosyaları sil",
+            "Lütfen, ekran ne zaman kapanıyor, sonra otomatik döndürmeyi aç",
+            "Wi-Fi açık mı, boş alanı göster, ana ekrana dön ve Bluetooth açık mı",
+            "Kamerayı aç sonra sesi kapat"
+        )) {
+            assertNull(text, LightPlan.parse(text))
+            assertEquals(text, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(text, false, false))
+            assertEquals(text, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(text, true, true, true))
+            val route = TaskRouter.resolve(text, null, null, false, true, false, true, true)
+            assertFalse(text, route.askPlanner)
+            assertTrue(text, route.rejectList)
+            assertFalse(text, TaskRouter.resolve(text, null, null, false, true, true, true, true).usesCloud)
+        }
+    }
+
+    @Test fun intactSearchesAndStandaloneRequestsRetainTheirRoutes() {
+        val text = "Chrome'da kedi ve köpek dostluğu, bakım ara"
+        assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose(text, true, true, true))
+        assertEquals("kedi ve köpek dostluğu, bakım", (LightPlan.parse(text)?.single() as LightStep.Chrome).request.value)
+        assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose("Lütfen, Wi-Fi açık mı?", true, true, true))
+        assertEquals(TaskRouting.Route.SCOPED_APP, TaskRouting.choose("Spotify'da caz ve blues çal", true, true, true))
+        assertEquals(TaskRouting.Route.TEXT_PLAN, TaskRouting.choose("Ekran karanlık, parlaklığı artır", true, true, true))
+        assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose("Toplam ve boş alanı göster ve Wi-Fi açık mı?", true, true, true))
     }
 
     @Test fun semicolonInAnExplicitChromeSearchRemainsInTheSearch() {

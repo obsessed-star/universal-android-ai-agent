@@ -115,12 +115,19 @@ class MainActivity : ComponentActivity() {
         SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
         var pendingScope by remember { mutableStateOf<String?>(null) }
         var needsConnection by remember { mutableStateOf(false) }
+        var rejectedList by remember { mutableStateOf(false) }
         pendingScope?.let { task ->
             com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
                 pendingScope = null
                 AgentController.start(this@MainActivity, task, cloud = true, targetPackage = pkg)
             }
         }
+        if (rejectedList) AlertDialog(
+            onDismissRequest = { rejectedList = false },
+            title = { Text(com.universal.agent.core.LightPlan.rejectedListTitle) },
+            text = { Text(com.universal.agent.core.LightPlan.listInstructions) },
+            confirmButton = { TextButton(onClick = { rejectedList = false }) { Text("Komutu düzenle") } }
+        )
         if (needsConnection) AlertDialog(
             onDismissRequest = { needsConnection = false },
             title = { Text("Bu görev için bağlantı gerekiyor") },
@@ -134,8 +141,7 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.DEVICE -> AgentController.start(this@MainActivity, command, cloud = false)
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
                     TaskRouting.Route.SCOPED_APP -> pendingScope = command
-                    TaskRouting.Route.FORMAT_REJECTED -> AgentState.log(
-                        "Listeyi çalıştırmadım. Bir satıra bir komut yaz; birlikte en fazla üç yerel durum sorgusu veya ayar ekranı açma komutu çalışır.")
+                    TaskRouting.Route.FORMAT_REJECTED -> rejectedList = true
                     TaskRouting.Route.UNAVAILABLE -> needsConnection = true
                 }
             },

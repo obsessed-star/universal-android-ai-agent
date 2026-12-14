@@ -52,6 +52,29 @@ internal object LightPlan {
 
     fun isFormatted(command: String): Boolean = command.any { it == '\n' || it == '\r' || it == ';' }
 
+    const val rejectedListTitle = "Listeyi çalıştırmadım"
+    const val listInstructions =
+        "Her adımı ayrı satıra yaz. En fazla üç tanınan durum sorgusu veya ayar ekranı açma komutu birlikte çalışır."
+    const val rejectedListMessage = "$rejectedListTitle. $listInstructions"
+
+    /** Called only after full local parsing failed. Recognized fragments are evidence of a list, never steps to run. */
+    fun expectsCompleteLocalPlan(command: String): Boolean {
+        if (isFormatted(command)) return true
+        if (command.length > 480) return false
+        val text = command.trim().replace(words, " ")
+        val breaks = separator.findAll(text).map { it.range }.toList()
+        if (breaks.isEmpty()) return false
+        var previousEnd = 0
+        for (range in breaks) {
+            val explicitConnector = range.any { text[it].isLetter() }
+            if (single(text.substring(0, range.first).trim()) != null ||
+                single(text.substring(previousEnd, range.first).trim()) != null ||
+                (explicitConnector && single(text.substring(range.last + 1).trim()) != null)) return true
+            previousEnd = range.last + 1
+        }
+        return false
+    }
+
     fun parse(command: String): List<LightStep>? {
         if (command.isBlank() || command.length > 480) return null
         val normalized = command.replace("\r\n", "\n")

@@ -121,6 +121,10 @@ class LightModeDeviceTest {
             182 to "1. Yazi boyutu kacta?\n2. Koyu tema acik mi?",
             183 to "Yazı boyutu kaç; koyu temayı aç",
             184 to "Karanlık mod açık mı, sonra yazı boyutu yüzde kaç?",
+            190 to "Telefon koyu temada mı, sonra dosyaları sil",
+            191 to "Arşivi sıkıştır, sonra boş alanı göster",
+            192 to "Telefon koyu temada mı, sonra boş alanı göster",
+            193 to "Kamerayı aç, sonra ekran görüntüsü al",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -227,8 +231,10 @@ class LightModeDeviceTest {
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114,123,133,143,153,174,183)) {
-                    assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193)) {
+                    assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
+                    device.findObject(By.text("Komutu düzenle")).click()
+                    assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
@@ -242,7 +248,7 @@ class LightModeDeviceTest {
                     assertEquals(calls, settings.requests)
                     continue
                 }
-                if (id in setOf(37,57,58,76,84,88,163)) {
+                if (id in setOf(58,76)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
                     assertEquals(ctx.packageName, device.currentPackageName)
@@ -439,6 +445,8 @@ class LightModeDeviceTest {
                             (id !in setOf(141,151) && !status.contains(expectedTime)) ||
                             (id !in setOf(140,150) && !status.contains(expectedRotate))) failed.add(id)
                     }
+                    192 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
+                        !status.contains("Koyu tema") || status.indexOf("boş alan") <= status.indexOf("Koyu tema")) failed.add(id)
                     180,181,182,184 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val expectedFont = args.getString("fontFixture")?.toInt() ?: error("Missing font fixture")

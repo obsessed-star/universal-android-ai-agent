@@ -99,10 +99,11 @@ object AgentController {
         if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
         require(command.isNotBlank() && command.length <= 3000)
         val settings = SecureSettings(context)
-        val (steps,localRewardRun,askPlanner,usesCloud) = TaskRouter.resolve(
+        val (steps,localRewardRun,askPlanner,usesCloud,rejectList) = TaskRouter.resolve(
             command, targetPackage, workflow, allowLocalRewards, allowTextPlan, cloud,
             settings.cloudConsent && settings.billingConfirmed, settings.plannerReady
         )
+        if (rejectList) { AgentState.log(LightPlan.rejectedListMessage); return }
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
             AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
             return
