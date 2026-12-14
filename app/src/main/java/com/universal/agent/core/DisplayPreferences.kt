@@ -1,9 +1,10 @@
 package com.universal.agent.core
 
 import android.content.Context
+import android.content.res.Configuration
 import android.provider.Settings
 
-/** Configured settings, not the screen's current orientation or a countdown to its actual sleep time. */
+/** Android display preferences and active theme, not measured pixel sizes or timers. */
 internal object DisplayPreferences {
     fun timeoutLabel(millis: Long): String? {
         if (millis !in 1L..86_400_000L) return null
@@ -23,6 +24,20 @@ internal object DisplayPreferences {
         else -> null
     }
 
+    fun fontScaleLabel(scale: Float): String? {
+        if (!scale.isFinite() || scale <= 0 || scale > 10f) return null
+        // The system preference is informational; individual glyphs may scale non-linearly.
+        val percent = scale.toString().toBigDecimal().movePointRight(2).stripTrailingZeros()
+            .toPlainString().replace('.', ',')
+        return "Yazı boyutu ayarı: %$percent"
+    }
+
+    fun nightThemeLabel(mode: Int): String? = when (mode and Configuration.UI_MODE_NIGHT_MASK) {
+        Configuration.UI_MODE_NIGHT_YES -> "Koyu tema açık"
+        Configuration.UI_MODE_NIGHT_NO -> "Koyu tema kapalı"
+        else -> null
+    }
+
     fun read(context: Context, action: PhoneTask.Action): String {
         val resolver = context.contentResolver
         return when (action) {
@@ -30,6 +45,8 @@ internal object DisplayPreferences {
                 timeoutLabel(Settings.System.getLong(resolver, Settings.System.SCREEN_OFF_TIMEOUT, -1))
             PhoneTask.Action.AUTO_ROTATE_STATUS ->
                 rotationLabel(Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, -1))
+            PhoneTask.Action.FONT_SCALE_STATUS -> fontScaleLabel(context.applicationContext.resources.configuration.fontScale)
+            PhoneTask.Action.NIGHT_THEME_STATUS -> nightThemeLabel(context.applicationContext.resources.configuration.uiMode)
             else -> null
         } ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android ekran ayarını doğrulayamadı.")
     }

@@ -31,6 +31,28 @@ class DisplayPreferencesTest {
         assertNull(LightPlan.parse("Lütfen, ekran ne zaman kapanıyor, fotoğrafları gönder"))
     }
 
+    @Test fun unknownNightConfigurationIsNotLightAndFontScaleIsNotAPixelSize() {
+        assertEquals("Yazı boyutu ayarı: %100", DisplayPreferences.fontScaleLabel(1f))
+        assertEquals("Yazı boyutu ayarı: %130", DisplayPreferences.fontScaleLabel(1.3f))
+        assertEquals("Yazı boyutu ayarı: %87,5", DisplayPreferences.fontScaleLabel(.875f))
+        assertNull(DisplayPreferences.fontScaleLabel(Float.NaN))
+        assertNull(DisplayPreferences.fontScaleLabel(0f))
+        assertEquals("Koyu tema açık", DisplayPreferences.nightThemeLabel(0x21))
+        assertEquals("Koyu tema kapalı", DisplayPreferences.nightThemeLabel(0x11))
+        assertNull(DisplayPreferences.nightThemeLabel(0x01))
+    }
+
+    @Test fun distinguishesReadabilityQuestionsFromSettingsChanges() {
+        fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action?.name }
+        assertEquals(listOf("FONT_SCALE_STATUS"), actions("Telefonun yazı boyutu ne kadar?"))
+        assertEquals(listOf("NIGHT_THEME_STATUS"), actions("Telefon koyu temada mı?"))
+        assertEquals(listOf("FONT_SCALE_STATUS", "NIGHT_THEME_STATUS"),
+            actions("1. Yazi boyutu kacta?\n2. Koyu tema acik mi?"))
+        assertNull(LightPlan.parse("Yazı boyutu kaç; koyu temayı aç"))
+        assertNull(LightPlan.parse("Telefon koyu temada mı, sonra yazıları büyüt"))
+        assertNull(LightPlan.parse("Klavye harfleri kaç punto?"))
+    }
+
     @Test fun queriesDoNotBecomeNewActionsOrPredictTheActualScreenOrientation() {
         val timeout = LightStep.Phone(Action.SCREEN_TIMEOUT_STATUS)
         val rotate = LightStep.Phone(Action.AUTO_ROTATE_STATUS)

@@ -116,6 +116,11 @@ class LightModeDeviceTest {
             172 to "Lutfen, ucak modu acik mi, sonra konum acik mi?",
             173 to "1. Konum açık mı?\n2. Uçak modu açık mı?",
             174 to "Uçak modu açık mı; konumu aç",
+            180 to "Telefonun yazı boyutu ne kadar?",
+            181 to "Telefon koyu temada mı?",
+            182 to "1. Yazi boyutu kacta?\n2. Koyu tema acik mi?",
+            183 to "Yazı boyutu kaç; koyu temayı aç",
+            184 to "Karanlık mod açık mı, sonra yazı boyutu yüzde kaç?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -143,7 +148,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -217,14 +222,17 @@ class LightModeDeviceTest {
                     Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1),
                     if (ctx.getSystemService(android.location.LocationManager::class.java).isLocationEnabled) 1 else 0)
                 val beforeSwitches = if (id in 170..174) connectionSwitches() else emptyList()
+                fun nightConfig() = ctx.applicationContext.resources.configuration.uiMode and 0x30
+                val originalNight = nightConfig()
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114,123,133,143,153,174)) {
+                if (id in setOf(93,97,105,114,123,133,143,153,174,183)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
+                    if (id == 183) { assertEquals(originalNight, nightConfig()); assertEquals(fontBefore, fontScale(), 0f) }
                     if (id == 123) {
                         assertEquals(originalMode, mode())
                         if (originalMode == 0) assertEquals(originalLevel, level())
@@ -430,6 +438,24 @@ class LightModeDeviceTest {
                             pkg != ctx.packageName || beforePrefs != displayPrefs() ||
                             (id !in setOf(141,151) && !status.contains(expectedTime)) ||
                             (id !in setOf(140,150) && !status.contains(expectedRotate))) failed.add(id)
+                    }
+                    180,181,182,184 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val expectedFont = args.getString("fontFixture")?.toInt() ?: error("Missing font fixture")
+                        val expectedNight = args.getString("nightFixture") ?: error("Missing theme fixture")
+                        assertEquals(expectedFont / 100f, fontBefore, .001f)
+                        assertEquals(if (expectedNight == "yes") 0x20 else 0x10, originalNight)
+                        assertEquals(fontBefore, fontScale(), 0f)
+                        assertEquals(originalNight, nightConfig())
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals("SUCCESS", result)
+                        assertEquals(if (id >= 182) 2 else 1, count)
+                        val textFont = "Yazı boyutu ayarı: %$expectedFont"
+                        val textNight = "Koyu tema " + if (expectedNight == "yes") "açık" else "kapalı"
+                        if (id != 181) assertTrue(status, status.contains(textFont))
+                        if (id != 180) assertTrue(status, status.contains(textNight))
+                        if (id == 182) assertTrue(status, status.indexOf(textFont) < status.indexOf(textNight))
+                        if (id == 184) assertTrue(status, status.indexOf(textNight) < status.indexOf(textFont))
                     }
                     170,171,172,173 -> {
                         val args = InstrumentationRegistry.getArguments()
