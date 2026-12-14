@@ -384,6 +384,10 @@ class LightModeDeviceTest {
             291 to "Telefon gucunu nereden aliyor?",
             292 to "Şarja bağlı mı, sonra telefon şarj oluyor mu?",
             293 to "Şarja takılı mı; pili yüzde seksende durdur",
+            300 to "İnternet Wi-Fi mi mobil veri mi?",
+            301 to "Telefon hangi baglantiyi kullaniyor?",
+            302 to "İnternet nereden geliyor, sonra Wi-Fi açık mı?",
+            303 to "İnternet Wi-Fi mi mobil veri mi; mobil veriyi kapat",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -411,7 +415,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -516,12 +520,17 @@ class LightModeDeviceTest {
                     return (intent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1) to
                         (intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1)
                 }
+                fun networkSwitches() = listOf(
+                    Settings.Global.getString(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON),
+                    Settings.Global.getString(ctx.contentResolver, "mobile_data"),
+                    ctx.getSystemService(android.net.wifi.WifiManager::class.java).isWifiEnabled.toString())
+                val switchesBefore = if (id in 300..303) networkSwitches() else emptyList()
                 val batteryBefore = if (id in 290..293) batterySnapshot() else null
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -529,6 +538,7 @@ class LightModeDeviceTest {
                     if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
                     if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
                     if (id == 293) assertEquals(batteryBefore, batterySnapshot())
+                    if (id == 303) assertEquals(switchesBefore, networkSwitches())
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
@@ -611,6 +621,28 @@ class LightModeDeviceTest {
                 assertEquals(0,run.getInt("apiRequests"))
                 assertEquals(calls,settings.requests)
                 when (id) {
+                    300,301,302 -> {
+                        val fixture = InstrumentationRegistry.getArguments().getString("routeFixture")
+                        val expected = when (fixture) {
+                            "wifi" -> "Orbit bağlantısı: Wi-Fi"
+                            "cellular" -> "Orbit bağlantısı: mobil veri"
+                            "offline" -> "Orbit için etkin ağ bağlantısı yok"
+                            else -> error("Missing route fixture")
+                        }
+                        val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+                        val caps = network.activeNetwork?.let(network::getNetworkCapabilities)
+                        when (fixture) {
+                            "wifi" -> assertTrue(caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true)
+                            "cellular" -> assertTrue(caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true)
+                            "offline" -> assertNull(network.activeNetwork)
+                        }
+                        assertEquals(switchesBefore, networkSwitches())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 302) 2 else 1, count)
+                        assertTrue(status, status.startsWith(expected))
+                        if (id == 302) assertTrue(status, status.contains(if (fixture == "wifi") "Wi-Fi açık" else "Wi-Fi kapalı"))
+                    }
                     60,62 -> {
                         val expectedLink = InstrumentationRegistry.getArguments().getString("expectLink")
                         val expectedText = if (expectedLink == "on") "Bir Wi-Fi ağına bağlısın" else "Şu anda bir Wi-Fi ağına bağlı değilsin"
@@ -621,10 +653,14 @@ class LightModeDeviceTest {
                     61 -> {
                         val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)
                         val active = network.activeNetwork
-                        val expected = if (active == null) "Android etkin bir internet bağlantısı görmüyor"
-                            else if (network.getNetworkCapabilities(active)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
-                                "Android internet erişimini doğruladı"
-                            else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+                        val caps = active?.let(network::getNetworkCapabilities)
+                        val expected = when {
+                            active == null -> "Android etkin bir internet bağlantısı görmüyor"
+                            caps == null -> "Android ağ durumunu doğrulayamadı"
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "Android internet erişimini doğruladı"
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) -> "Bu ağ internete çıkmak için giriş istiyor"
+                            else -> "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+                        }
                         if (result != "SUCCESS" || count != 1 || !status.contains(expected)) failed.add(id)
                     }
                     65 -> if (result != "PARTIAL_SUCCESS" || count != 1 || pkg != ctx.packageName ||

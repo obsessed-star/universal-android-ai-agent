@@ -23,6 +23,33 @@ class PhoneTaskTest {
         }
     }
 
+    @Test fun networkSnapshotsAreCautiousWhenInformationIsMissing() {
+        val wifi = android.net.NetworkCapabilities.TRANSPORT_WIFI
+        val cellular = android.net.NetworkCapabilities.TRANSPORT_CELLULAR
+        val vpn = android.net.NetworkCapabilities.TRANSPORT_VPN
+        val label = com.universal.agent.core.ConnectionStatus
+        assertEquals("Orbit bağlantısı: Wi-Fi", label.routeLabel(true, setOf(wifi)))
+        assertEquals("Orbit bağlantısı: mobil veri", label.routeLabel(true, setOf(cellular)))
+        assertEquals("Orbit bağlantısı: VPN", label.routeLabel(true, setOf(vpn, wifi)))
+        assertEquals("Android birden fazla bağlantı türü bildirdi", label.routeLabel(true, setOf(wifi, cellular)))
+        assertEquals("Android etkin ağın türünü doğrulayamadı", label.routeLabel(true, null))
+        assertEquals("Orbit için etkin ağ bağlantısı yok", label.routeLabel(false, null))
+        assertEquals("Android ağ durumunu doğrulayamadı", label.internetLabel(true, null))
+        assertEquals("Bu ağ internete çıkmak için giriş istiyor", label.internetLabel(true, false, requiresLogin = true))
+    }
+
+    @Test fun activeRouteIsDifferentFromWifiStateAndInternetValidation() {
+        assertEquals("ACTIVE_CONNECTION", PhoneTask.parse("İnternet Wi-Fi mi mobil veri mi?")?.name)
+        assertEquals("ACTIVE_CONNECTION", PhoneTask.spellingFallback("Telefon hangi baglantiyi kullaniyor?")?.name)
+        assertEquals("ACTIVE_CONNECTION", PhoneTask.parse("İnternet mobil veri mi Wi-Fi mı?")?.name)
+        val plan = com.universal.agent.core.LightPlan.parse("İnternet nereden geliyor, sonra Wi-Fi açık mı?")
+        assertEquals(listOf(com.universal.agent.core.LightStep.Phone(Action.ACTIVE_CONNECTION),
+            com.universal.agent.core.LightStep.Phone(Action.WIFI_STATUS)), plan)
+        assertEquals(Action.INTERNET_STATUS, PhoneTask.parse("İnternet çalışıyor mu?"))
+        assertEquals(Action.WIFI_STATUS, PhoneTask.parse("Wi-Fi açık mı?"))
+        assertNull(com.universal.agent.core.LightPlan.parse("İnternet Wi-Fi mi mobil veri mi; mobil veriyi kapat"))
+    }
+
     @Test fun onlyKnownPermissionControllerWindowsCauseHandoff() {
         assertEquals(true, PhoneTask.permissionPromptVisible(listOf("com.android.contacts", "com.android.permissioncontroller")))
         assertEquals(true, PhoneTask.permissionPromptVisible(listOf(null, "com.google.android.packageinstaller")))
