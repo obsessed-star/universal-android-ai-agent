@@ -1,5 +1,7 @@
 package com.universal.agent.core
 
+import android.app.NotificationManager
+import android.os.PowerManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
@@ -21,7 +23,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -46,17 +48,20 @@ internal object PhoneTask {
     private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
     private val batteryLevel = Regex("""(?:(?:telefonun|telefonumun|cihazın) )?(?:pil(?:in)? (?:seviyesi(?:ni)?|yüzdesi(?:ni)?|durumu(?:nu)?)|(?:şarj|pil)(?:ım|ı|im)?) (?:(?:yüzde|ne kadar) kaç|yüzde kaç|ne kadar(?: kaldı)?|kaç|(?:bana )?$answer)""")
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
+    private val saver = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:(?:pil|güç|enerji) tasarrufu(?: modu)?|düşük güç modu) (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
+    private val dnd = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?rahatsız etme(?:yin)?(?: modu)? (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, internet, batteryLevel, charging, storageQuestion, alarmQuestion)
+        bluetooth, internet, batteryLevel, charging, saver, dnd, storageQuestion, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS,
-        Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.STORAGE_FREE, Action.ALARMS)
+        Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.POWER_SAVER_STATUS,
+        Action.DND_STATUS, Action.STORAGE_FREE, Action.ALARMS)
 
     internal fun isSafeListAction(action: Action): Boolean = action in tolerated
 
@@ -78,6 +83,8 @@ internal object PhoneTask {
         if (grammar(internet).matches(text)) return Action.INTERNET_STATUS
         if (grammar(batteryLevel).matches(text)) return Action.BATTERY_LEVEL
         if (grammar(charging).matches(text)) return Action.CHARGE_STATUS
+        if (grammar(saver).matches(text)) return Action.POWER_SAVER_STATUS
+        if (grammar(dnd).matches(text)) return Action.DND_STATUS
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
         if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
         val app = grammar(launch).matchEntire(text)?.groupValues?.get(1) ?: return null
@@ -104,6 +111,14 @@ internal object PhoneTask {
         BluetoothAdapter.STATE_OFF -> "Bluetooth kapalı"
         BluetoothAdapter.STATE_TURNING_ON -> "Bluetooth açılıyor"
         BluetoothAdapter.STATE_TURNING_OFF -> "Bluetooth kapanıyor"
+        else -> null
+    }
+
+    internal fun dndStatus(filter: Int): String? = when (filter) {
+        NotificationManager.INTERRUPTION_FILTER_ALL -> "Rahatsız etmeyin kapalı"
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "Rahatsız etmeyin açık (öncelikli bildirimler)"
+        NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Rahatsız etmeyin açık (yalnızca alarmlar)"
+        NotificationManager.INTERRUPTION_FILTER_NONE -> "Rahatsız etmeyin açık (kesinti yok)"
         else -> null
     }
 
@@ -162,6 +177,17 @@ internal object PhoneTask {
             return if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
                 "Android internet erişimini doğruladı"
             else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+        }
+        if (action == Action.POWER_SAVER_STATUS) {
+            val power = service.getSystemService(PowerManager::class.java)
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Pil tasarrufu durumu okunamadı.")
+            return if (power.isPowerSaveMode) "Pil tasarrufu açık" else "Pil tasarrufu kapalı"
+        }
+        if (action == Action.DND_STATUS) {
+            val notifications = service.getSystemService(NotificationManager::class.java)
+            val filter = try { notifications?.currentInterruptionFilter } catch (_: SecurityException) { null }
+            return filter?.let(::dndStatus)
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Rahatsız etmeyin durumu doğrulanamadı.")
         }
         if (action == Action.BATTERY_LEVEL || action == Action.CHARGE_STATUS) {
             return BatteryStatus.read(service, includeLevel = action == Action.BATTERY_LEVEL)

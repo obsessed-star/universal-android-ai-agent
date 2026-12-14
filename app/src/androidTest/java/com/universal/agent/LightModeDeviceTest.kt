@@ -81,6 +81,9 @@ class LightModeDeviceTest {
             91 to "1. Pil seviyesi kaç?\n2. Ses ayarlarını aç\n3. Ana ekrana dön",
             92 to "İnternet var mı; boş alanı göster; ana ekrana dön",
             93 to "- Wi-Fi açık mı?\n- Fotoğrafları gönder",
+            94 to "Rahatsız etmeyin açık mı?", 95 to "Düşük güç modu etkin mi?",
+            96 to "1. Rahatsiz etme modu acik mi?\n2. Pil tasarrufu açık mı?",
+            97 to "Pil tasarrufu açık mı; rahatsız etmeyin modunu kapat",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -103,7 +106,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 val deskClock = "com.android.deskclock"
@@ -142,7 +145,7 @@ class LightModeDeviceTest {
                 val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id == 93) {
+                if (id in setOf(93,97)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
@@ -253,6 +256,22 @@ class LightModeDeviceTest {
                         !status.contains("Pil yüzde") || !status.contains("Ses ayarları açıldı")) failed.add(id)
                     92 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    94,95,96 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val dnd = when (args.getString("dndFixture")) {
+                            "all" -> "Rahatsız etmeyin kapalı"
+                            "priority" -> "Rahatsız etmeyin açık (öncelikli bildirimler)"
+                            "alarms" -> "Rahatsız etmeyin açık (yalnızca alarmlar)"
+                            else -> error("Missing DND fixture")
+                        }
+                        val saver = when (args.getString("saverFixture")) {
+                            "on" -> "Pil tasarrufu açık"
+                            "off" -> "Pil tasarrufu kapalı"
+                            else -> error("Missing saver fixture")
+                        }
+                        if (result != "SUCCESS" || count != (if (id == 96) 2 else 1) || pkg != ctx.packageName ||
+                            (id != 95 && !status.contains(dnd)) || (id != 94 && !status.contains(saver))) failed.add(id)
+                    }
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
