@@ -25,6 +25,9 @@ internal object WhatsAppCalls {
 
     suspend fun open(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): Nothing {
         ensureActive()
+        if (service.packageManager.getLaunchIntentForPackage(pkg) == null) {
+            handoff("WhatsApp yüklü veya etkin değil. Arama yapılmadı.")
+        }
         check(executor.execute("launch_app", JSONObject().put("package", pkg)).optBoolean("ok")) {
             "WhatsApp açılamadı. Görüntülü arama başlatılmadı."
         }

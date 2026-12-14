@@ -61,7 +61,7 @@ internal object KeyboardSizeTask {
         val ime = activeId()
         val info = service.getSystemService(InputMethodManager::class.java).enabledInputMethodList
             .singleOrNull { it.id == ime && it.packageName == pkg }
-            ?: throw MenuUnavailable("keyboard","Etkin klavye ayarları bulunamadı.")
+            ?: handoff("Etkin klavye Gboard değil. Bu klavyenin harf boyutu Orbit tarafından değiştirilemiyor; telefonun yazı boyutu da değişmedi.")
         val activity = info.settingsActivity?.takeIf { it.isNotBlank() } ?: handoff("Gboard ayarları bulunamadı.")
         approve("launch_app", "Gboard klavye ayarları açılsın mı?")
         if (!service.agentInForeground() || activeId() != ime) handoff("Ekran veya klavye değişti.")

@@ -56,6 +56,9 @@ class LightModeDeviceTest {
             8 to "Yazı boyutu ayarlarını aç", 45 to "Metin boyutu ayarlarını göster",
             46 to "Batarya ayarlarını aç", 47 to "Bildirimleri nereden ayarlarım",
             48 to "Pil ayarlarını bul", 49 to "Telefonun yazı boyutunu bir kademe büyüt",
+            14 to "Ekran görüntüsü al", 53 to "Ekran resmini çek",
+            30 to "WhatsApp'ta görüntülü arama nasıl yapılır?",
+            34 to "Klavye harflerini büyüt",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
             1 to "Ayarları aç", 2 to "Ekran ayarlarını aç", 3 to "Wi-Fi ayarlarını aç", 4 to "Bluetooth ayarlarını aç",
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
@@ -71,9 +74,13 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(46,47,48,49,51,52) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
+                if (id in setOf(14,53)) {
+                    ctx.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    assertTrue("Test target Settings unavailable", until(5000) { device.currentPackageName == "com.android.settings" })
+                }
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 val selector = By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
                 check(device.wait(Until.hasObject(selector),8000)) { "Orbit input unavailable at $id" }
@@ -100,13 +107,14 @@ class LightModeDeviceTest {
                     assertEquals(calls, settings.requests)
                     continue
                 }
-                if (id in setOf(46,47,48,49,51,52)) {
-                    val accept = id in setOf(46,47,49)
+                if (id in setOf(14,46,47,48,49,51,52,53)) {
+                    val accept = id in setOf(14,46,47,49)
                     val button = By.text(if (accept) "Bu işlemi onayla" else "Reddet ve durdur")
                     if (until(12000) {
                             device.hasObject(button) || store.recent().firstOrNull()?.optString("runId") != prior
                         } && device.hasObject(button)) {
                         val expected = when (id) {
+                            14,53 -> "Uygulama: com.android.settings"
                             49 -> "Telefonun yazı boyutu"
                             51 -> "https://mhrs.gov.tr/vatandas/"
                             52 -> "https://enabiz.gov.tr/"
@@ -142,6 +150,13 @@ class LightModeDeviceTest {
                     8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Yazı boyutu")) failed.add(id)
                     46,47 -> if (result != "SUCCESS" || pkg != "com.android.settings" ||
                         !status.contains(if (id == 46) "Pil" else "Bildirimler")) failed.add(id)
+                    14 -> if (result != "SUCCESS" || count != 1 || !status.contains("Pictures/Orbit/Orbit-") ||
+                        pkg != "com.android.settings") failed.add(id)
+                    53 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != "com.android.settings") failed.add(id)
+                    30 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
+                        !status.contains("WhatsApp yüklü veya etkin değil")) failed.add(id)
+                    34 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
+                        !status.contains("Etkin klavye Gboard değil") || fontScale() != fontBefore) failed.add(id)
                     48,51,52 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName) failed.add(id)
                     49 -> if (result != "SUCCESS" || count != 1 || fontScale() <= fontBefore) failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)

@@ -34,7 +34,17 @@ internal object LocalScreenshot {
         }
     }
 
+    internal fun canCaptureApprovedWindow(api: Int): Boolean = api >= 34
+
+    internal fun requireWindowCapture() {
+        if (!canCaptureApprovedWindow(Build.VERSION.SDK_INT)) {
+            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Orbit bu Android sürümünde yalnızca onaylanan pencereyi kaydedemiyor. Telefonun ekran görüntüsü kısayolunu kullanabilirsin.")
+        }
+    }
+
     suspend fun capture(service: AgentAccessibilityService, ensureActive: () -> Unit): String {
+        requireWindowCapture()
         fun target(): JSONObject {
             ensureActive()
             val screen = service.snapshot()
@@ -82,7 +92,9 @@ internal object LocalScreenshot {
         }
         delay(250)
         verifyTarget()
-        val bitmap = if (Build.VERSION.SDK_INT >= 34) windowCapture(service, id) else service.screenshot()
+        // Never replace approved-window capture with whole-display capture.
+        @Suppress("NewApi")
+        val bitmap = windowCapture(service, id)
         try {
             verifyTarget()
             val name = "Orbit-" + UUID.randomUUID() + ".png"

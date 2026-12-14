@@ -148,6 +148,7 @@ object AgentController {
                             error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
                         }
                         if (plan.singleOrNull() == LightStep.Local(LocalAction.SCREENSHOT) && service.agentInForeground()) {
+                            LocalScreenshot.requireWindowCapture()
                             check((context as? android.app.Activity)?.moveTaskToBack(true) == true) {
                                 "Önceki ekran açılamadı. Görüntü kaydedilmedi."
                             }
