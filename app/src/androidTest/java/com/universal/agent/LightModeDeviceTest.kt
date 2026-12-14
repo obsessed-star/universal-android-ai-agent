@@ -70,6 +70,9 @@ class LightModeDeviceTest {
             73 to "Alarm ekranına gider misin?", 74 to "Kurulu alarmlarımı açabilir misin?",
             75 to "İnternet var mı, sonra alarm sekmesine geç, ardından ana ekrana dön",
             76 to "Alarmı kapatma",
+            80 to "Bluetooth açık mı?", 81 to "Mavi dişin durumunu söyle",
+            82 to "Telefonumun Bluetooth’u açık olup olmadığını söyler misin?",
+            83 to "Mavi diş ayarlarını aç", 84 to "Bluetooth açık mı, sonra hoparlörü eşleştir",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -92,7 +95,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 val deskClock = "com.android.deskclock"
@@ -131,7 +134,7 @@ class LightModeDeviceTest {
                 val fontBefore = fontScale()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,58,76)) {
+                if (id in setOf(37,57,58,76,84)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
                     assertEquals(ctx.packageName, device.currentPackageName)
@@ -222,6 +225,15 @@ class LightModeDeviceTest {
                         (id == 73 && previousSwitches != device.findObjects(switches).map { it.isChecked })) failed.add(id)
                     75 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("Alarm listesi açıldı") || !status.contains("internet")) failed.add(id)
+                    80,81,82 -> {
+                        val mode = InstrumentationRegistry.getArguments().getString("bluetoothFixture")
+                        assertTrue(mode == "on" || mode == "off")
+                        val expected = if (mode == "on") "Bluetooth açık" else "Bluetooth kapalı"
+                        if (result != "SUCCESS" || count != 1 || pkg != ctx.packageName || !status.contains(expected))
+                            failed.add(id)
+                    }
+                    83 -> if (result != "SUCCESS" || count != 1 || pkg != "com.android.settings" ||
+                        !status.contains("Bluetooth ayarları açıldı")) failed.add(id)
                     35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)

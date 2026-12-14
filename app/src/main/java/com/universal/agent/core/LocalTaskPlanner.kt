@@ -22,7 +22,7 @@ object LocalTaskPlanner {
         val subject = settingsPage.matchEntire(page)?.groupValues?.get(1) ?: return null
         return when (subject) {
             "" -> "general"
-            "bluetooth" -> "bluetooth"
+            "bluetooth", "mavi diş" -> "bluetooth"
             "wifi", "wi-fi", "wi fi", "wıfı", "wı-fı", "wı fı", "kablosuz", "kablosuz ağ", "internet" -> "wifi"
             "ekran", "görüntü" -> "display"
             "ses", "ses ve titreşim", "sesler ve titreşim" -> "sound"

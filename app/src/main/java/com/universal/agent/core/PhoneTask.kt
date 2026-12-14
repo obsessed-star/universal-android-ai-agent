@@ -1,5 +1,7 @@
 package com.universal.agent.core
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -19,7 +21,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -40,6 +42,7 @@ internal object PhoneTask {
     private val wifiQuestion = Regex("""$namedWifi (?:açık olup olmadığını|kapalı olup olmadığını) (?:bana )?$answer""")
     private val wifiStatus = Regex("""${namedWifi}(?:nın|ın|'nın|'ın)? durumunu (?:bana )?$answer""")
     private val wifiLink = Regex("""(?:(?:telefon|telefonum) )?(?:w[iı][ ‑-]?f[iı]'?(?:ye|ya)|(?:bir )?kablosuz ağa|kablosuz internete) (?:bağlı mı(?:yım|yız)?|bağlı olup olmadığını (?:bana )?$answer)""")
+    private val bluetooth = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:bluetooth(?:'u|'un)?|mavi diş(?:in)?) (?:açık mı|kapalı mı|(?:açık|kapalı) olup olmadığını (?:bana )?$answer|durumunu (?:bana )?$answer)""")
     private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
     private val batteryLevel = Regex("""(?:(?:telefonun|telefonumun|cihazın) )?(?:pil(?:in)? (?:seviyesi(?:ni)?|yüzdesi(?:ni)?|durumu(?:nu)?)|(?:şarj|pil)(?:ım|ı|im)?) (?:(?:yüzde|ne kadar) kaç|yüzde kaç|ne kadar(?: kaldı)?|kaç|(?:bana )?$answer)""")
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
@@ -54,6 +57,7 @@ internal object PhoneTask {
         if (text in setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")) return Action.HOME
         if (wifi.matches(text) || wifiQuestion.matches(text) || wifiStatus.matches(text)) return Action.WIFI_STATUS
         if (wifiLink.matches(text)) return Action.WIFI_LINK
+        if (bluetooth.matches(text)) return Action.BLUETOOTH_STATUS
         if (internet.matches(text)) return Action.INTERNET_STATUS
         if (batteryLevel.matches(text)) return Action.BATTERY_LEVEL
         if (charging.matches(text)) return Action.CHARGE_STATUS
@@ -77,6 +81,14 @@ internal object PhoneTask {
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
                 !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
         }
+
+    internal fun bluetoothStatus(state: Int): String? = when (state) {
+        BluetoothAdapter.STATE_ON -> "Bluetooth açık"
+        BluetoothAdapter.STATE_OFF -> "Bluetooth kapalı"
+        BluetoothAdapter.STATE_TURNING_ON -> "Bluetooth açılıyor"
+        BluetoothAdapter.STATE_TURNING_OFF -> "Bluetooth kapanıyor"
+        else -> null
+    }
 
     private fun resolve(pm: PackageManager, action: Action): String {
         val intent = when (action) {
@@ -108,6 +120,17 @@ internal object PhoneTask {
                 WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi kapanıyor"
                 else -> error("Wi-Fi durumu okunamadı")
             }
+        }
+        if (action == Action.BLUETOOTH_STATUS) {
+            // Radio state only. Do not request Nearby Devices access, scan, pair or enumerate devices.
+            val adapter = service.getSystemService(BluetoothManager::class.java)?.adapter
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Bu cihazda Bluetooth bulunamadı.")
+            val state = try { adapter.state } catch (_: SecurityException) {
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                    "Android Bluetooth durumunun okunmasına izin vermedi. Bluetooth ayarlarından kontrol edebilirsin.")
+            }
+            return bluetoothStatus(state) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Bluetooth durumu doğrulanamadı.")
         }
         if (action == Action.WIFI_LINK || action == Action.INTERNET_STATUS) {
             val connectivity = service.getSystemService(ConnectivityManager::class.java)
