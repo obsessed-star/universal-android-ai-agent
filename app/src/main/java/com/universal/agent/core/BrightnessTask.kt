@@ -71,8 +71,6 @@ internal object BrightnessTask {
 
     suspend fun raise(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit, located: Boolean = false): String {
         ensureActive()
-        if (!located) AgentController.local("display", executor, service, allowReuse = false)
-        val pkg = executor.settingsPackage("display") ?: handoff("Ekran ayarları doğrulanamadı.")
         fun manualLevel(): Int {
             ensureActive()
             val resolver = service.contentResolver
@@ -83,6 +81,10 @@ internal object BrightnessTask {
             return Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1)
                 .takeIf { it >= 0 } ?: handoff("Mevcut parlaklık okunamadı.")
         }
+        val before = manualLevel()
+        if (!located) AgentController.local("display", executor, service, allowReuse = false)
+        val pkg = executor.settingsPackage("display") ?: handoff("Ekran ayarları doğrulanamadı.")
+        if (before != manualLevel()) handoff("Ekran ayarları açılırken parlaklık değişti.")
         var dialog = false
         fun slider(): AccessibilityNodeInfo? {
             ensureActive()
@@ -103,7 +105,6 @@ internal object BrightnessTask {
                     it.rangeInfo != null
             }
         }
-        val before = manualLevel()
         if (!located) DisplayRows.seek(service,pkg,ensureActive) { page ->
             sliderId(page,pkg) != null || listOf("Brightness level","Parlaklık düzeyi","Parlaklık seviyesi").any {
                 DeviceMenuPlan.row(page,pkg,it) != null

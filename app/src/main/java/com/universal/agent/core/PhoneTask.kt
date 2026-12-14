@@ -23,7 +23,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -57,19 +57,22 @@ internal object PhoneTask {
     private val mediaVolumeStatus = Regex("""(?:(?:telefonun|telefonumun) )?(?:medya|müzik|video) sesi $volumeQuestion""")
     private val ringVolumeStatus = Regex("""(?:(?:telefonun|telefonumun) )?(?:zil|arama zili) sesi $volumeQuestion""")
     private val ringerModeStatus = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:sessizde mi|titreşimde mi|zil modu (?:ne|nedir)|zil modunu (?:bana )?$answer)""")
+    private val brightnessLevelStatus = Regex("""(?:ekran(?:ın)? )?(?:parlaklık|parlaklığı|parlaklığının) (?:kaç(?:ta)?|ne kadar|seviyesi kaç|yüzde kaç|seviyesini (?:bana )?$answer)|ekran ne kadar parlak""")
+    private val autoBrightnessStatus = Regex("""(?:otomatik|uyarlanabilir|adaptif) parlaklık (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, storageQuestion, alarmQuestion)
+        bluetooth, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, storageQuestion, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS,
         Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.POWER_SAVER_STATUS,
         Action.DND_STATUS, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
-        Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.STORAGE_FREE, Action.ALARMS)
+        Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
+        Action.STORAGE_FREE, Action.ALARMS)
 
     internal fun isSafeListAction(action: Action): Boolean = action in tolerated
 
@@ -99,6 +102,8 @@ internal object PhoneTask {
         if (grammar(mediaVolumeStatus).matches(text)) return Action.MEDIA_VOLUME_STATUS
         if (grammar(ringVolumeStatus).matches(text)) return Action.RING_VOLUME_STATUS
         if (grammar(ringerModeStatus).matches(text)) return Action.RINGER_MODE_STATUS
+        if (grammar(brightnessLevelStatus).matches(text)) return Action.BRIGHTNESS_LEVEL_STATUS
+        if (grammar(autoBrightnessStatus).matches(text)) return Action.AUTO_BRIGHTNESS_STATUS
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
         if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
         val app = grammar(launch).matchEntire(text)?.groupValues?.get(1) ?: return null
@@ -197,6 +202,9 @@ internal object PhoneTask {
         }
         if (action in setOf(Action.MEDIA_VOLUME_STATUS, Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS)) {
             return AudioStatus.read(service, action)
+        }
+        if (action == Action.BRIGHTNESS_LEVEL_STATUS || action == Action.AUTO_BRIGHTNESS_STATUS) {
+            return DisplayStatus.read(service, action == Action.BRIGHTNESS_LEVEL_STATUS)
         }
         if (action == Action.POWER_SAVER_STATUS) {
             val power = service.getSystemService(PowerManager::class.java)

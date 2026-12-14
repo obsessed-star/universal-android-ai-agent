@@ -91,6 +91,10 @@ class LightModeDeviceTest {
             110 to "Muzik sesi kacta?", 111 to "Zil sesi kaçta?",
             112 to "Telefon sessizde mi?", 113 to "Medya sesi kaç?\nZil sesi kaçta?",
             114 to "Medya sesi kaç?; Zil sesini fulle",
+            120 to "Parlaklık kaçta?", 121 to "Uyarlanabilir parlaklık etkin mi?",
+            122 to "1. Ekran parlakligi ne kadar?\n2. Otomatik parlaklik acik mi?",
+            123 to "Parlaklık kaçta?; Otomatik parlaklığı kapat",
+            124 to "Ekran parlaklığını artır",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -118,7 +122,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (selected.keys.any { it in 110..114 }) {
                 assertTrue("Disposable audio fixture must be confirmed",
@@ -179,12 +183,20 @@ class LightModeDeviceTest {
                 fun audioSnapshot() = listOf(audio.getStreamVolume(media), audio.getStreamVolume(ring), audio.ringerMode,
                     if (audio.isStreamMute(media)) 1 else 0, if (audio.isStreamMute(ring)) 1 else 0)
                 val beforeAudio = if (id in 110..114) audioSnapshot() else emptyList()
+                fun mode() = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1)
+                fun level() = Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+                val originalMode = mode()
+                val originalLevel = level()
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114)) {
+                if (id in setOf(93,97,105,114,123)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
+                    if (id == 123) {
+                        assertEquals(originalMode, mode())
+                        if (originalMode == 0) assertEquals(originalLevel, level())
+                    }
                     assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
                     assertEquals(calls, settings.requests)
@@ -342,6 +354,21 @@ class LightModeDeviceTest {
                             (id in setOf(111,113) && !status.contains(expectedRing)) ||
                             (id == 112 && !status.contains(expectedMode)) || beforeAudio != audioSnapshot()) failed.add(id)
                     }
+                    120,121,122 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val auto = args.getString("brightnessFixture") == "auto"
+                        assertEquals(if (auto) 1 else 0, originalMode)
+                        val expectedMode = if (auto) "Otomatik parlaklık açık" else "Otomatik parlaklık kapalı"
+                        val expectedLevel = if (auto) "Anlık parlaklık düzeyi bu ayardan okunamıyor."
+                            else "Ekran parlaklığı ayarı: $originalLevel/255"
+                        if (!auto) assertEquals(args.getString("brightnessLevel")?.toInt(), originalLevel)
+                        if (result != "SUCCESS" || count != (if (id == 122) 2 else 1) || pkg != ctx.packageName ||
+                            (id != 120 && !status.contains(expectedMode)) || (id != 121 && !status.contains(expectedLevel)) ||
+                            (auto && status.contains("/255")) || originalMode != mode() ||
+                            (!auto && originalLevel != level())) failed.add(id)
+                    }
+                    124 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
+                        originalMode != 1 || mode() != 1 || !status.contains("Otomatik parlaklık ayarına dokunulmadı")) failed.add(id)
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
