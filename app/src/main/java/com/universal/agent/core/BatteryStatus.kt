@@ -22,7 +22,16 @@ internal object BatteryStatus {
         else -> "Android şarj durumunu doğrulayamadı"
     }
 
-    fun read(context: Context, includeLevel: Boolean): String {
+    fun powerSourceText(plugged: Int): String? = when (plugged) {
+        0 -> "Güç kaynağı bağlı değil; telefon pille çalışıyor."
+        BatteryManager.BATTERY_PLUGGED_AC -> "Güç kaynağı bağlı: priz adaptörü."
+        BatteryManager.BATTERY_PLUGGED_USB -> "Güç kaynağı bağlı: USB."
+        BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Güç kaynağı bağlı: kablosuz şarj."
+        BatteryManager.BATTERY_PLUGGED_DOCK -> "Güç kaynağı bağlı: şarj istasyonu."
+        else -> if (plugged > 0) "Güç kaynağı bağlı; türü bilinmiyor." else null
+    }
+
+    fun read(context: Context, action: PhoneTask.Action): String {
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android pil bilgisi vermedi.")
         if (!battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) {
@@ -30,7 +39,11 @@ internal object BatteryStatus {
         }
         val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
         val plugged = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
-        if (!includeLevel) {
+        if (action == PhoneTask.Action.POWER_SOURCE_STATUS) {
+            return powerSourceText(plugged)
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android güç kaynağını doğrulayamadı.")
+        }
+        if (action == PhoneTask.Action.CHARGE_STATUS) {
             val message = chargingText(status, plugged)
             if (message.startsWith("Android şarj durumunu doğrulayamadı")) {
                 throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, message)

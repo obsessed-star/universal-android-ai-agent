@@ -30,6 +30,19 @@ class BatteryStatusTest {
             BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_UNKNOWN, 0))
     }
 
+    @Test fun pluggedInQuestionsAreNotChargingQuestions() {
+        fun action(goal: String) = (LightPlan.parse(goal)?.singleOrNull() as? LightStep.Phone)?.action?.name
+        assertEquals("POWER_SOURCE_STATUS", action("Telefon şarja takılı mı?"))
+        assertEquals("POWER_SOURCE_STATUS", action("Telefon gucunu nereden aliyor?"))
+        assertEquals("CHARGE_STATUS", action("Telefon şarj oluyor mu?"))
+        assertNull(LightPlan.parse("Şarja takılı mı; pili yüzde seksende durdur"))
+        assertEquals("Güç kaynağı bağlı değil; telefon pille çalışıyor.", BatteryStatus.powerSourceText(0))
+        assertEquals("Güç kaynağı bağlı: USB.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_USB))
+        assertEquals("Güç kaynağı bağlı: kablosuz şarj.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_WIRELESS))
+        assertEquals("Güç kaynağı bağlı; türü bilinmiyor.", BatteryStatus.powerSourceText(64))
+        assertNull(BatteryStatus.powerSourceText(-1))
+    }
+
     @Test fun explicitReadOnlyQuestionsNeverBecomeSettingsChanges() {
         val level = LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL)
         val charging = LightStep.Phone(PhoneTask.Action.CHARGE_STATUS)

@@ -380,6 +380,10 @@ class LightModeDeviceTest {
             282 to "Telefonun ekranı dikey mi?",
             283 to "Ekran hangi yönde, sonra otomatik döndürme açık mı?",
             284 to "Ekran yatay mı; ekranı döndür",
+            290 to "Telefon şarja takılı mı?",
+            291 to "Telefon gucunu nereden aliyor?",
+            292 to "Şarja bağlı mı, sonra telefon şarj oluyor mu?",
+            293 to "Şarja takılı mı; pili yüzde seksende durdur",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -407,7 +411,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -507,17 +511,24 @@ class LightModeDeviceTest {
                 val originalNight = nightConfig()
                 val formatBefore = Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24)
                 val orientationBefore = ctx.resources.configuration.orientation
+                fun batterySnapshot(): Pair<Int,Int> {
+                    val intent = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                    return (intent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, -1) ?: -1) to
+                        (intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1)
+                }
+                val batteryBefore = if (id in 290..293) batterySnapshot() else null
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
                     if (id == 284) assertEquals(orientationBefore, ctx.resources.configuration.orientation)
+                    if (id == 293) assertEquals(batteryBefore, batterySnapshot())
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
@@ -626,6 +637,21 @@ class LightModeDeviceTest {
                         !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
                     68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    290,291,292 -> {
+                        val (source, charge, sourceLabel, chargeLabel) = when (InstrumentationRegistry.getArguments().getString("powerFixture")) {
+                            "usbPaused" -> listOf(2, 4, "Güç kaynağı bağlı: USB.", "Güç kaynağı bağlı ama telefon şarj olmuyor")
+                            "acFull" -> listOf(1, 5, "Güç kaynağı bağlı: priz adaptörü.", "Pil dolu")
+                            "battery" -> listOf(0, 3, "Güç kaynağı bağlı değil; telefon pille çalışıyor.", "Telefon şarjda değil")
+                            else -> error("Missing power fixture")
+                        }
+                        assertEquals(source to charge, batteryBefore)
+                        assertEquals(batteryBefore, batterySnapshot())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(ctx.packageName, pkg)
+                        assertEquals(if (id == 292) 2 else 1, count)
+                        assertTrue(status, status.startsWith(sourceLabel.toString()))
+                        if (id == 292) assertTrue(status, status.contains(" • $chargeLabel"))
+                    }
                     70,71,72 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val level = args.getString("batteryLevel")?.toIntOrNull()
