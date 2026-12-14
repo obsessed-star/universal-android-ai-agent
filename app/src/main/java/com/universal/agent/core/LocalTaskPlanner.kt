@@ -36,7 +36,7 @@ object LocalTaskPlanner {
         "general" to setOf("settings", "ayarlar"),
         "bluetooth" to setOf("bluetooth", "connected devices", "bağlı cihazlar"),
         "wifi" to setOf("wi-fi", "wi‑fi", "wifi", "wlan", "internet", "kablosuz"),
-        "display" to setOf("display", "display & touch", "ekran", "ekran ve dokunma"),
+        "display" to setOf("display", "display & touch", "display & brightness", "display and brightness", "ekran", "ekran ve dokunma", "ekran ve parlaklık"),
         "sound" to setOf("sound", "sound & vibration", "sound and vibration", "sounds and vibration", "ses", "ses ve titreşim", "sesler ve titreşim"),
         "accessibility" to setOf("accessibility", "erişilebilirlik"),
         "storage" to setOf("storage", "depolama"),

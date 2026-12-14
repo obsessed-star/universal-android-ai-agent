@@ -10,6 +10,7 @@ import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -102,14 +103,23 @@ internal object BrightnessTask {
                     it.rangeInfo != null
             }
         }
-        delay(350)
         val before = manualLevel()
         if (!located) DisplayRows.seek(service,pkg,ensureActive) { page ->
             sliderId(page,pkg) != null || listOf("Brightness level","Parlaklık düzeyi","Parlaklık seviyesi").any {
                 DeviceMenuPlan.row(page,pkg,it) != null
             }
         }
-        val embedded = slider()
+        // After opening Settings or dismissing a consent overlay, Android may briefly have no
+        // readable window. Reacquire the verified native control; never repeat a write.
+        suspend fun awaitSlider(): AccessibilityNodeInfo? = withTimeoutOrNull(2_000) {
+            var found = slider()
+            while (found == null) {
+                delay(120)
+                found = slider()
+            }
+            found
+        }
+        val embedded = awaitSlider()
         if (embedded == null && service.foregroundPackage()==pkg) {
             fun brightnessRow(): String? {
                 val screen = service.snapshot()
@@ -123,9 +133,8 @@ internal object BrightnessTask {
             if (before!=manualLevel() || service.foregroundPackage()!=pkg || brightnessRow()!=row) handoff("Parlaklık seçeneği değişti.")
             if (!executor.execute("tap", JSONObject().put("id",row)).optBoolean("ok")) handoff("Parlaklık denetimi açılamadı.")
             dialog = true
-            delay(350)
         }
-        val initial = embedded ?: slider() ?: throw MenuUnavailable("brightness", "Parlaklık çubuğu doğrulanamadı.")
+        val initial = embedded ?: awaitSlider() ?: throw MenuUnavailable("brightness", "Parlaklık çubuğu doğrulanamadı.")
         val range = initial.rangeInfo ?: handoff("Parlaklık aralığı okunamadı.")
         val discrete = range.type == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT
         val progress = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS
@@ -135,10 +144,10 @@ internal object BrightnessTask {
         val info = if (visual) "\nÇubuk bu cihazda görüntüden okunur. Görüntü kaydedilmez veya gönderilmez." else ""
         if (!dialog || visual) {
             if (!service.approval.confirm("Ekran parlaklığı küçük bir adım artırılsın mı?$info")) throw ActionDeclined()
-            delay(280)
+            delay(120)
         }
         currentCoroutineContext().ensureActive()
-        val live = slider()
+        val live = awaitSlider()
         val now = live?.rangeInfo
         if (live == null || live != initial || now == null || range.min != now.min || range.max != now.max ||
             range.current != now.current || range.type != now.type || manualLevel() != before) {

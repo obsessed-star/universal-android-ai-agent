@@ -21,6 +21,13 @@ class BrightnessTaskTest {
         assertNull(BrightnessTask.sliderId(screen("Otomatik parlaklık"), pkg))
         assertNull(BrightnessTask.sliderId(screen(control = "font_seek_bar"), pkg))
         assertNull(BrightnessTask.sliderId(screen().put("package", "other"), pkg))
+        for (heading in listOf("Ekran ve parlaklık", "Display & brightness")) {
+            val oemPage = screen()
+            oemPage.getJSONArray("nodes").getJSONObject(0).put("text", heading)
+            assertEquals("0.3.1", BrightnessTask.sliderId(oemPage, pkg))
+            oemPage.getJSONArray("nodes").getJSONObject(0).put("clickable", true)
+            assertNull(BrightnessTask.sliderId(oemPage, pkg))
+        }
         val otherPage = screen()
         otherPage.getJSONArray("nodes").getJSONObject(0).put("text", "Ses")
         assertNull(BrightnessTask.sliderId(otherPage, pkg))

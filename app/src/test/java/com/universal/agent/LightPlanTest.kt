@@ -47,6 +47,31 @@ class LightPlanTest {
             "Tahlil sonuçlarımı gönder", "WhatsApp'ta en son arayanı ara").forEach { assertNull(it, LightPlan.parse(it)) }
     }
 
+    @Test fun brightnessVariantsStayLocalAndRequireAWholePositiveRequest() {
+        val expected = listOf(LightStep.Local(LocalAction.BRIGHTNESS_UP))
+        for (goal in listOf("parlaklığı arttır", "Parlakligi arttir!", "Lütfen ekran parlaklığını artır",
+            "Telefonumun ekran parlaklığını bir kademe yükselt", "Parlaklığı biraz artırır mısın?")) {
+            assertEquals(goal, expected, LightPlan.parse(goal))
+        }
+        for (goal in listOf("parlaklığı artırma", "parlaklığı arttır ve ekran görüntüsü al",
+            "otomatik parlaklığı artır", "parlaklığı azalt", "parlaklığı artır sonra kamerayı aç")) {
+            assertNull(goal, LightPlan.parse(goal))
+        }
+    }
+
+    @Test fun volumeVariantsKeepMediaAndRingerSeparate() {
+        mapOf("sesi fulle" to LocalAction.MEDIA_MAX, "Lütfen müzik sesini maksimuma çıkar" to LocalAction.MEDIA_MAX,
+            "zil sesini sonuna kadar aç" to LocalAction.RING_MAX, "telefonun sesini bir tık yükselt" to LocalAction.MEDIA_UP,
+            "Zil sesi artır" to LocalAction.RING_UP, "medya sesini en yükseğe getir lütfen" to LocalAction.MEDIA_MAX)
+            .forEach { (goal, action) ->
+                assertEquals(goal, listOf(LightStep.Local(action)), LightPlan.parse(goal))
+                assertNull(LightPlan.suggestion(action.name))
+            }
+        for (goal in listOf("sesi fulleme", "mikrofon sesini fulle", "sesi fulle sonra mesaj at")) {
+            assertNull(goal, LightPlan.parse(goal))
+        }
+    }
+
     @Test fun portalCheckRequiresTheCorrectBrowserDestination() {
         assertTrue(LocalAction.MHRS.atPortal("mhrs.gov.tr/vatandas/#/"))
         assertTrue(LocalAction.LAB_RESULTS.atPortal("https://enabiz.gov.tr/"))

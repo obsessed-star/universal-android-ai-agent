@@ -23,7 +23,7 @@ class RingVolumeTest {
     }
 
     @Test fun refusesToUnmuteOrOverrideRestrictedModes() = runBlocking {
-        for (level in listOf(normal.copy(muted = true), normal.copy(current = 0), normal.copy(current = 7),
+        for (level in listOf(normal.copy(muted = true), normal.copy(current = 0), normal.copy(restricted = true),
             normal.copy(fixed = true), normal.copy(dnd = true))) {
             val failure = runCatching {
                 RingVolume.raise({ level }, { throw AssertionError("unexpected prompt") }, {}) { fail() }
@@ -45,6 +45,38 @@ class RingVolumeTest {
             RingVolume.raise({ normal }, { active = false; true }, { check(active) }) { fail() }
         }
         assertTrue(lost.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test fun maxVolumeNeedsApprovalAndRefusesExternalOutput() = runBlocking {
+        var level = normal
+        val writes = mutableListOf<Int>()
+        fun write(target: Int) { writes += target; level = level.copy(current = target) }
+        val declined = runCatching { RingVolume.raise({ level }, { false }, {}, "Medya sesi", maximum = true, media = true, write = ::write) }
+        assertTrue(declined.exceptionOrNull() is ActionDeclined)
+        val switched = runCatching {
+            RingVolume.raise({ level }, { level = level.copy(externalOutput = true); true },
+                {}, "Medya sesi", maximum = true, media = true, write = ::write)
+        }
+        assertTrue(switched.isFailure)
+        assertTrue(writes.isEmpty())
+        val refused = runCatching { RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Medya sesi", maximum = true, media = true, write = ::write) }
+        assertTrue(refused.isFailure)
+        level = normal
+        val result = RingVolume.raise({ level }, { it.contains("3/7 → 7/7") }, {}, "Medya sesi", maximum = true, media = true, write = ::write)
+        assertTrue(result.contains("7/7"))
+        assertEquals(listOf(7), writes)
+        assertTrue(RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Medya sesi", maximum = true, media = true, write = ::write).contains("zaten"))
+        assertEquals(listOf(7), writes)
+    }
+
+    @Test fun explicitMediaRequestCanRaiseZeroWithoutChangingRingerOrDnd() = runBlocking {
+        var level = normal.copy(current = 0, muted = true)
+        val result = RingVolume.raise({ level }, { it.contains("0/7 → 1/7") }, {},
+            label = "Medya sesi", media = true) { target ->
+            level = level.copy(current = target, muted = false)
+        }
+        assertEquals(1, level.current)
+        assertTrue(result.contains("1/7"))
     }
 
     @Test fun ignoredWriteNeverReportsSuccess() = runBlocking {

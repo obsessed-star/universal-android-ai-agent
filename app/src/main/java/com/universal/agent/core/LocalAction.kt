@@ -13,7 +13,7 @@ import java.util.Locale
 
 /** Single, user-initiated requests. Never compose them or accept them from a model. */
 internal enum class LocalAction {
-    RING_UP, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS,
+    RING_UP, RING_MAX, MEDIA_UP, MEDIA_MAX, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS,
     BRIGHTNESS_UP, SCREENSHOT, PAGE_ZOOM, KEYBOARD_UP, RECENT_PHOTO, BATTERY_MENU, NOTIFICATIONS_MENU;
 
     companion object {
@@ -26,7 +26,18 @@ internal enum class LocalAction {
         private val fontPage = Regex("""(?:yazı(?: tipi)? boyutu|yazı tipi|metin boyutu) ayarlarını (?:aç|göster)""")
 
         private val increase = "(?:artır|arttır|yükselt|büyüt)"
-        private val brightness = Regex("""(?:ekran )?parlaklığ[ıi](?:nı)? (?:biraz )?$increase""")
+        private val maxVolume = Regex("(?:fulle|ful yap|full yap|son ses yap|sonuna kadar ac|en yuksege (?:al|getir|cikar)|maksimuma (?:al|getir|cikar)|yuzde yuz yap)")
+        private val oneStepVolume = Regex("(?:(?:biraz |bir kademe |bir tik )?(?:artir|arttir|yukselt|ac))")
+        private val volume = Regex("(?:(?:telefonun|telefonumun) )?(zil sesi(?:ni)?|medya sesi(?:ni)?|muzik sesi(?:ni)?|sesi(?:ni)?) (.+?)(?: lutfen)?")
+        private fun volumeAction(goal: String): LocalAction? {
+            val (subject, verb) = volume.matchEntire(goal)?.destructured ?: return null
+            return when {
+                maxVolume.matches(verb) -> if (subject.startsWith("zil")) RING_MAX else MEDIA_MAX
+                oneStepVolume.matches(verb) -> if (subject.startsWith("zil")) RING_UP else MEDIA_UP
+                else -> null
+            }
+        }
+        private val brightness = Regex("""(?:(?:ekran|telefonun|telefonumun)(?: ekran)? )?parlak(?:lik|ligi|ligini) (?:biraz |bir kademe |bir tik )?(?:artir|arttir|yukselt)(?:ir misin)?(?: lutfen)?""")
         private val screenshot = Regex("""(?:ekran görüntüsü(?:nü)?|ekran resmi(?:ni)?|screenshot) (?:al|çek|kaydet)""")
         private val zoom = Regex("""(?:chrome'?da|tarayıcıda) (?:bu )?(?:sayfadaki (?:yazıyı|yazıları|metni)|sayfayı|yazıları) (?:büyüt|yakınlaştır)""")
         private val keyboard = Regex("""(?:klavye(?:deki)? (?:harflerini|harfleri|yazılarını|yazıları|yazı boyutunu)|klavyenin yazı boyutunu) $increase""")
@@ -34,10 +45,13 @@ internal enum class LocalAction {
 
         fun parse(text: String): LocalAction? {
             val goal = text.lowercase(tr).replace('’', '\'').trimEnd('?', '.', '!').removePrefix("lütfen ")
+            val localGoal = goal.replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u').replace('ö', 'o')
+                .replace('ş', 's').replace('ç', 'c').removePrefix("lutfen ")
+            volumeAction(localGoal)?.let { return it }
             return when {
                 goal in setOf("pil ayarlarını aç","batarya ayarlarını aç","pil ayarlarını bul") -> BATTERY_MENU
                 goal in setOf("bildirim ayarlarını aç","bildirimleri nereden ayarlarım","bildirim ayarlarını bul") -> NOTIFICATIONS_MENU
-                brightness.matches(goal) -> BRIGHTNESS_UP
+                brightness.matches(localGoal) -> BRIGHTNESS_UP
                 screenshot.matches(goal) -> SCREENSHOT
                 zoom.matches(goal) -> PAGE_ZOOM
                 keyboard.matches(goal) -> KEYBOARD_UP
@@ -62,8 +76,9 @@ internal enum class LocalAction {
             PAGE_ZOOM -> ChromeZoom.enlarge(service, executor, ensureActive)
             KEYBOARD_UP -> KeyboardSizeTask.raise(service, executor, ensureActive)
             RECENT_PHOTO -> CameraReview.open(service, executor, ensureActive)
-            RING_UP -> try {
-                RingVolume.raise(service, ensureActive)
+            MEDIA_UP, MEDIA_MAX -> RingVolume.raise(service, ensureActive, media = true, maximum = this == MEDIA_MAX)
+            RING_UP, RING_MAX -> try {
+                RingVolume.raise(service, ensureActive, maximum = this == RING_MAX)
             } catch (stop: TaskFailure) {
                 if (stop.result != TaskResult.HUMAN_INTERVENTION_REQUIRED) throw stop
                 ensureActive()
