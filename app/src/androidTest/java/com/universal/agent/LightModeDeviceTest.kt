@@ -106,6 +106,11 @@ class LightModeDeviceTest {
             151 to "Telefonu çevirince ekran da dönüyor mu, lütfen?",
             152 to "1. Lutfen, ekran zaman asimi ne kadar ?\n2. Otomatik dondurme acik mi, lutfen ?",
             153 to "Lütfen, ekran ne zaman kapanıyor; Otomatik döndürmeyi aç",
+            160 to "Ses ve titreşim ayarlarını aç, sonra Wi-Fi açık mı?",
+            161 to "Toplam ve boş alanı göster ve Wi-Fi açık mı?",
+            162 to "Lütfen, Wi-Fi açık mı,sonra boş alanı göster, lütfen?",
+            163 to "Toplam ve boş alanı göster ve Wi-Fi açık mı ve dosyaları sil",
+            164 to "1. Toplam ve boş alanı göster\n2. Wi-Fi açık mı?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -218,7 +223,7 @@ class LightModeDeviceTest {
                     assertEquals(calls, settings.requests)
                     continue
                 }
-                if (id in setOf(37,57,58,76,84,88)) {
+                if (id in setOf(37,57,58,76,84,88,163)) {
                     check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
                     device.findObject(By.text("Vazgeç")).click()
                     assertEquals(ctx.packageName, device.currentPackageName)
@@ -415,6 +420,13 @@ class LightModeDeviceTest {
                             (id !in setOf(141,151) && !status.contains(expectedTime)) ||
                             (id !in setOf(140,150) && !status.contains(expectedRotate))) failed.add(id)
                     }
+                    160 -> if (result != "SUCCESS" || count != 2 || pkg != "com.android.settings" ||
+                        !status.contains("Ses ayarları açıldı") || !status.contains("Wi-Fi")) failed.add(id)
+                    161,164 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
+                        !status.contains("toplam kapasite") || !status.contains("boş alan") ||
+                        status.indexOf("Wi-Fi") <= status.indexOf("toplam kapasite")) failed.add(id)
+                    162 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
+                        !status.contains("Wi-Fi") || status.indexOf("boş alan") <= status.indexOf("Wi-Fi")) failed.add(id)
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)

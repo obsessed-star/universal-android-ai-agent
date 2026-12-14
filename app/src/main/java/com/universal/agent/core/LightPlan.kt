@@ -9,7 +9,7 @@ internal sealed interface LightStep {
 }
 
 internal object LightPlan {
-    private val separator = Regex("""(?:,?\s+(?:ve sonra|sonra|ardından|daha sonra)\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
+    private val separator = Regex("""(?:(?:,\s*|\s+)(?:ve sonra|sonra|ardından|daha sonra)\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
     private val words = Regex("""\s+""")
     private val cloudIds = mapOf(
         "SETTINGS" to "general", "DISPLAY" to "display", "WIFI" to "wifi", "BLUETOOTH" to "bluetooth",
@@ -67,13 +67,33 @@ internal object LightPlan {
 
     private fun ordinarySequence(text: String): List<LightStep>? {
         if (containsPayloadMarker(text)) return null
-        val parts = separator.split(text)
-        if (parts.size !in 2..3) return null
-        return parts.map { part ->
-            val step = single(part) ?: return null
-            if (step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())) return null
-            step
+        val breaks = separator.findAll(text).map { it.range }.toList()
+        var result: List<LightStep>? = null
+
+        fun stepBetween(start: Int, end: Int): LightStep? =
+            single(text.substring(start, end).trim())?.takeUnless { step ->
+                step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())
+            }
+
+        // A conjunction or comma can be part of a complete command. Accept only a full,
+        // unambiguous plan, keeping the existing three-step cap and action restrictions.
+        fun search(start: Int, steps: List<LightStep>): Boolean {
+            if (steps.isNotEmpty()) {
+                stepBetween(start, text.length)?.let { last ->
+                    val candidate = steps + last
+                    if (result != null && result != candidate) return false
+                    result = candidate
+                }
+            }
+            if (steps.size == 2) return true
+            for (range in breaks) {
+                if (range.first <= start) continue
+                val next = stepBetween(start, range.first) ?: continue
+                if (!search(range.last + 1, steps + next)) return false
+            }
+            return true
         }
+        return if (search(0, emptyList())) result else null
     }
 
     private val number = Regex("""^([1-9]\d?)[.)] +(.+)$""")

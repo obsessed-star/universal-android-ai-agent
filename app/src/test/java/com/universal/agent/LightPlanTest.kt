@@ -18,6 +18,29 @@ class LightPlanTest {
             .forEach {assertNull(it,LightPlan.parse(it))}
     }
 
+    @Test fun keepsConjunctionsAndPolitenessInsideTheMatchingCommand() {
+        val wifi = LightStep.Phone(PhoneTask.Action.WIFI_STATUS)
+        val free = LightStep.Phone(PhoneTask.Action.STORAGE_FREE)
+        val summary = LightStep.Phone(PhoneTask.Action.STORAGE_SUMMARY)
+        assertEquals(listOf(LightStep.Settings("sound"), wifi),
+            LightPlan.parse("Ses ve titreşim ayarlarını aç, sonra Wi-Fi açık mı?"))
+        assertEquals(listOf(summary, wifi),
+            LightPlan.parse("Toplam ve boş alanı göster ve Wi-Fi açık mı?"))
+        assertEquals(listOf(wifi, free),
+            LightPlan.parse("Lütfen, Wi-Fi açık mı, sonra boş alanı göster, lütfen?"))
+        assertEquals(listOf(wifi, free),
+            LightPlan.parse("Wi-Fi açık mı,sonra boş alanı göster"))
+    }
+
+    @Test fun neverDropsUnrecognizedTextOrStartsPartOfARejectedSequence() {
+        listOf("Toplam ve boş alanı göster ve dosyaları sil",
+            "Lütfen, Wi-Fi açık mı, sonra fotoğrafları gönder",
+            "Wi-Fi açık mı,, boş alanı göster",
+            "Wi-Fi açık mı, boş alanı göster ve sonra fotoğrafları gönder",
+            "Toplam ve boş alanı göster ve Wi-Fi açık mı ve ana ekrana dön ve alarm listesini aç")
+            .forEach { assertNull(it, LightPlan.parse(it)) }
+    }
+
     @Test fun formerGuidesAreSingleLocalActions() {
         mapOf(
             "Telefonun zil sesini nasıl yükseltirim?" to LocalAction.RING_UP,
