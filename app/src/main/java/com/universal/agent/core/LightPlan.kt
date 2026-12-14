@@ -52,7 +52,13 @@ internal object LightPlan {
         }
     }
 
-    fun isFormatted(command: String): Boolean = command.any { it == '\n' || it == '\r' || it == ';' }
+    private val numberPrefix = Regex("""^[0-9]{1,2}[.)](?:\s|$)""")
+    private val inlineNumberBoundary = Regex(""" +(?=[0-9]{1,2}[.)](?: |$))""")
+
+    private fun startsNumbered(command: String): Boolean = numberPrefix.containsMatchIn(command.trimStart())
+
+    fun isFormatted(command: String): Boolean =
+        startsNumbered(command) || command.any { it == '\n' || it == '\r' || it == ';' }
 
     const val rejectedListTitle = "Listeyi çalıştırmadım"
     const val listInstructions =
@@ -133,7 +139,11 @@ internal object LightPlan {
 
     private fun formattedSequence(text: String): List<LightStep>? {
         if (containsPayloadMarker(text)) return null
-        val parts = text.split('\n', ';').map(String::trim)
+        val rows = text.split('\n', ';').map(String::trim)
+        // Messages pasted as a single numbered line still use the regular list validation below.
+        val parts = if (rows.size == 1 && startsNumbered(text))
+            text.replace(words, " ").split(inlineNumberBoundary)
+        else rows
         if (parts.size !in 2..3 || parts.any(String::isBlank)) return null
         val numbers = parts.map(number::matchEntire)
         val bullets = parts.map(bullet::matchEntire)

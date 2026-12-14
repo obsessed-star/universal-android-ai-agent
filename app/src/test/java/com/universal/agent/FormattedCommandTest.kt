@@ -81,6 +81,25 @@ class FormattedCommandTest {
         assertEquals("ne zaman? saat kaç", search.request.value)
     }
 
+    @Test fun inlineNumberedListsKeepTheSameRulesAsNumberedRows() {
+        val wifi = LightStep.Phone(PhoneTask.Action.WIFI_STATUS)
+        val day = LightStep.Phone(PhoneTask.Action.CALENDAR_DATE)
+        val format = LightStep.Phone(PhoneTask.Action.CLOCK_FORMAT_24)
+        assertEquals(listOf(wifi, day), LightPlan.parse("1. Wi-Fi açık mı? 2. Bugün hangi gün?"))
+        assertEquals(listOf(wifi, format, day), LightPlan.parse("1) Wi-Fi açık mı 2) Telefon 24 saat biçiminde mi 3) Bugün hangi gün"))
+        assertEquals(listOf(wifi, day), LightPlan.parse("1. Wi-Fi açık mı?; 2. Bugün hangi gün?"))
+        for (bad in listOf("1. Wi-Fi açık mı? 3. Bugün hangi gün?", "2. Wi-Fi açık mı? 3. Bugün hangi gün?",
+            "1. Wi-Fi açık mı? 2. Wi-Fi açık mı? 2. Bugün hangi gün?", "1. Wi-Fi açık mı? 02. Bugün hangi gün?",
+            "1. Wi-Fi açık mı? 2. Wi-Fi'yi kapat", "1. Wi-Fi açık mı? 2. Saat kaç? 3. Bugün hangi gün? 4. Pil yüzde kaç?",
+            "1. Wi-Fi açık mı? 2.", "1. Wi-Fi açık mı? 2. Chrome'da maç ara")) {
+            assertNull(bad, LightPlan.parse(bad))
+            assertEquals(bad, TaskRouting.Route.FORMAT_REJECTED, TaskRouting.choose(bad, true, true, true))
+            assertTrue(bad, TaskRouter.resolve(bad, null, null, false, true, false, true, true).rejectList)
+        }
+        val search = LightPlan.parse("Chrome'da 1. bölüm 2. bölüm ara")?.single() as LightStep.Chrome
+        assertEquals("1. bölüm 2. bölüm", search.request.value)
+    }
+
     @Test fun newPairsKeepDeviceFactsInTheOrderRequested() {
         fun actions(goal: String) = LightPlan.parse(goal)?.map { (it as? LightStep.Phone)?.action }
         assertEquals(listOf(PhoneTask.Action.CHARGE_STATUS, PhoneTask.Action.CALENDAR_DATE),
