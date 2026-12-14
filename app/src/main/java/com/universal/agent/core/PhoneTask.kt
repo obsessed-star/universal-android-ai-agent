@@ -19,7 +19,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, INTERNET_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -41,6 +41,8 @@ internal object PhoneTask {
     private val wifiStatus = Regex("""${namedWifi}(?:nın|ın|'nın|'ın)? durumunu (?:bana )?$answer""")
     private val wifiLink = Regex("""(?:(?:telefon|telefonum) )?(?:w[iı][ ‑-]?f[iı]'?(?:ye|ya)|(?:bir )?kablosuz ağa|kablosuz internete) (?:bağlı mı(?:yım|yız)?|bağlı olup olmadığını (?:bana )?$answer)""")
     private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
+    private val batteryLevel = Regex("""(?:(?:telefonun|telefonumun|cihazın) )?(?:pil(?:in)? (?:seviyesi(?:ni)?|yüzdesi(?:ni)?|durumu(?:nu)?)|(?:şarj|pil)(?:ım|ı|im)?) (?:(?:yüzde|ne kadar) kaç|yüzde kaç|ne kadar(?: kaldı)?|kaç|(?:bana )?$answer)""")
+    private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları|alarm listesini) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)""")
@@ -53,6 +55,8 @@ internal object PhoneTask {
         if (wifi.matches(text) || wifiQuestion.matches(text) || wifiStatus.matches(text)) return Action.WIFI_STATUS
         if (wifiLink.matches(text)) return Action.WIFI_LINK
         if (internet.matches(text)) return Action.INTERNET_STATUS
+        if (batteryLevel.matches(text)) return Action.BATTERY_LEVEL
+        if (charging.matches(text)) return Action.CHARGE_STATUS
         if (storage.matches(text) || storageQuestion.matches(text)) return Action.STORAGE_FREE
         if (alarmQuestion.matches(text)) return Action.ALARMS
         val app = launch.matchEntire(text)?.groupValues?.get(1) ?: return null
@@ -118,6 +122,9 @@ internal object PhoneTask {
             return if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
                 "Android internet erişimini doğruladı"
             else "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+        }
+        if (action == Action.BATTERY_LEVEL || action == Action.CHARGE_STATUS) {
+            return BatteryStatus.read(service, includeLevel = action == Action.BATTERY_LEVEL)
         }
         if (action == Action.STORAGE_FREE) {
             val info = executor.execute("get_device_info", JSONObject())

@@ -65,6 +65,8 @@ class LightModeDeviceTest {
             57 to "Wi-Fi açık mı? Ardından fotoğrafları gönder",
             58 to "Boş alanı gösterme",
             68 to "İnternet var mı, ardından boş alanı göster, sonra ana ekrana dön",
+            70 to "Şarjım yüzde kaç?", 71 to "Telefon şarj oluyor mu?",
+            72 to "Pil seviyesi kaç, sonra telefon şarjda mı?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -87,7 +89,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             for ((id, goal) in selected) {
                 if (id in setOf(14,53)) {
@@ -184,6 +186,20 @@ class LightModeDeviceTest {
                         !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
                     68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    70,71,72 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val level = args.getString("batteryLevel")?.toIntOrNull()
+                        val mode = args.getString("chargeMode")
+                        val chargeText = when (mode) {
+                            "charging" -> "Telefon şarj oluyor"
+                            "unplugged" -> "Telefon şarjda değil"
+                            "paused" -> "Güç kaynağı bağlı ama telefon şarj olmuyor"
+                            else -> error("Missing battery fixture")
+                        }
+                        if (result != "SUCCESS" || count != (if (id == 72) 2 else 1) || pkg != ctx.packageName ||
+                            (id != 71 && (level == null || !status.contains("Pil yüzde $level"))) ||
+                            (id != 70 && !status.contains(chargeText))) failed.add(id)
+                    }
                     35,54,55 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
