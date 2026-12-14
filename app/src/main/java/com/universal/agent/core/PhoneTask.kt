@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.Settings
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
@@ -23,7 +25,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -47,6 +49,9 @@ internal object PhoneTask {
     private val wifiStatus = Regex("""${namedWifi}(?:nın|ın|'nın|'ın)? durumunu (?:bana )?$answer""")
     private val wifiLink = Regex("""(?:(?:telefon|telefonum) )?(?:w[iı][ ‑-]?f[iı]'?(?:ye|ya)|(?:bir )?kablosuz ağa|kablosuz internete) (?:bağlı mı(?:yım|yız)?|bağlı olup olmadığını (?:bana )?$answer)""")
     private val bluetooth = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:bluetooth(?:'u|'un)?|mavi diş(?:in)?) (?:açık mı|kapalı mı|(?:açık|kapalı) olup olmadığını (?:bana )?$answer|durumunu (?:bana )?$answer)""")
+    private val switchQuestion = "(?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer|(?:açık|kapalı) olup olmadığını (?:bana )?$answer)"
+    private val airplane = Regex("""(?:(?:telefon|telefonum|telefonda|cihaz) )?(?:uçak modu $switchQuestion|uçak modunda mı(?:yım)?)""")
+    private val location = Regex("""(?:(?:telefonun|telefonumun|telefonda) )?(?:konum(?: servisi| hizmetleri)?|konum ayarı) $switchQuestion""")
     private val internet = Regex("""(?:(?:telefonumda|telefonda) )?(?:internet (?:var mı|çalışıyor mu|bağlantısı var mı)|internete bağlı mı(?:yım|yız)?|internet bağlantısının durumunu (?:bana )?$answer)""")
     private val batteryLevel = Regex("""(?:(?:telefonun|telefonumun|cihazın) )?(?:pil(?:in)? (?:seviyesi(?:ni)?|yüzdesi(?:ni)?|durumu(?:nu)?)|(?:şarj|pil)(?:ım|ı|im)?) (?:(?:yüzde|ne kadar) kaç|yüzde kaç|ne kadar(?: kaldı)?|kaç|(?:bana )?$answer)""")
     private val charging = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:şarj oluyor mu|şarjda mı|şarja (?:takılı|bağlı) mı|şarj olmaya devam ediyor mu)""")
@@ -70,16 +75,22 @@ internal object PhoneTask {
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, storageQuestion, storageTotal, storageSummary, alarmQuestion)
+        bluetooth, airplane, location, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, storageQuestion, storageTotal, storageSummary, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
-    private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS,
+    private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS, Action.AIRPLANE_STATUS, Action.LOCATION_STATUS,
         Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.POWER_SAVER_STATUS,
         Action.DND_STATUS, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
         Action.STORAGE_SUMMARY, Action.ALARMS)
+
+    internal fun airplaneStatus(state: Int): String? = when (state) {
+        0 -> "Uçak modu kapalı"
+        1 -> "Uçak modu açık"
+        else -> null
+    }
 
     internal fun isSafeListAction(action: Action): Boolean = action in tolerated
 
@@ -99,6 +110,8 @@ internal object PhoneTask {
         if (grammar(wifi).matches(text) || grammar(wifiQuestion).matches(text) || grammar(wifiStatus).matches(text)) return Action.WIFI_STATUS
         if (grammar(wifiLink).matches(text)) return Action.WIFI_LINK
         if (grammar(bluetooth).matches(text)) return Action.BLUETOOTH_STATUS
+        if (grammar(airplane).matches(text)) return Action.AIRPLANE_STATUS
+        if (grammar(location).matches(text)) return Action.LOCATION_STATUS
         if (grammar(internet).matches(text)) return Action.INTERNET_STATUS
         if (grammar(batteryLevel).matches(text)) return Action.BATTERY_LEVEL
         if (grammar(charging).matches(text)) return Action.CHARGE_STATUS
@@ -194,6 +207,21 @@ internal object PhoneTask {
             }
             return bluetoothStatus(state) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                 "Bluetooth durumu doğrulanamadı.")
+        }
+        if (action == Action.AIRPLANE_STATUS) {
+            val state = try { Settings.Global.getInt(service.contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1) }
+            catch (_: SecurityException) { -1 }
+            return airplaneStatus(state) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Android uçak modu durumunu doğrulayamadı.")
+        }
+        if (action == Action.LOCATION_STATUS) {
+            // This is only Android's location switch, not a position, GPS fix or permission check.
+            val location = service.getSystemService(LocationManager::class.java)
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android konum ayarını okuyamadı.")
+            val enabled = try { location.isLocationEnabled } catch (_: SecurityException) {
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android konum ayarının okunmasına izin vermedi.")
+            }
+            return if (enabled) "Konum ayarı açık" else "Konum ayarı kapalı"
         }
         if (action == Action.WIFI_LINK || action == Action.INTERNET_STATUS) {
             val connectivity = service.getSystemService(ConnectivityManager::class.java)

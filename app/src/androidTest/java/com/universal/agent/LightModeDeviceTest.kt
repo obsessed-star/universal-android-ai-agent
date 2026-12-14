@@ -111,6 +111,11 @@ class LightModeDeviceTest {
             162 to "Lütfen, Wi-Fi açık mı,sonra boş alanı göster, lütfen?",
             163 to "Toplam ve boş alanı göster ve Wi-Fi açık mı ve dosyaları sil",
             164 to "1. Toplam ve boş alanı göster\n2. Wi-Fi açık mı?",
+            170 to "Telefon uçak modunda mı?",
+            171 to "Telefonda konum servisi açık mı?",
+            172 to "Lutfen, ucak modu acik mi, sonra konum acik mi?",
+            173 to "1. Konum açık mı?\n2. Uçak modu açık mı?",
+            174 to "Uçak modu açık mı; konumu aç",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -138,8 +143,9 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
+            if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
                 assertTrue("Disposable audio fixture must be confirmed",
                     InstrumentationRegistry.getArguments().getString("audioFixture") in setOf("normal","vibrate"))
@@ -207,13 +213,18 @@ class LightModeDeviceTest {
                     Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1),
                     Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, -1))
                 val beforePrefs = if (id in 140..143 || id in 150..153) displayPrefs() else emptyList()
+                fun connectionSwitches() = listOf(
+                    Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1),
+                    if (ctx.getSystemService(android.location.LocationManager::class.java).isLocationEnabled) 1 else 0)
+                val beforeSwitches = if (id in 170..174) connectionSwitches() else emptyList()
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114,123,133,143,153)) {
+                if (id in setOf(93,97,105,114,123,133,143,153,174)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 143 || id == 153) assertEquals(beforePrefs, displayPrefs())
+                    if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
                     if (id == 123) {
                         assertEquals(originalMode, mode())
                         if (originalMode == 0) assertEquals(originalLevel, level())
@@ -419,6 +430,22 @@ class LightModeDeviceTest {
                             pkg != ctx.packageName || beforePrefs != displayPrefs() ||
                             (id !in setOf(141,151) && !status.contains(expectedTime)) ||
                             (id !in setOf(140,150) && !status.contains(expectedRotate))) failed.add(id)
+                    }
+                    170,171,172,173 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val airborne = args.getString("airplaneFixture")?.toInt() ?: error("Missing airplane fixture")
+                        val located = args.getString("locationFixture")?.toInt() ?: error("Missing location fixture")
+                        assertEquals(listOf(airborne, located), beforeSwitches)
+                        assertEquals(beforeSwitches, connectionSwitches())
+                        assertEquals("SUCCESS", result)
+                        assertEquals(if (id >= 172) 2 else 1, count)
+                        assertEquals(ctx.packageName, pkg)
+                        val expectedAir = "Uçak modu " + if (airborne == 1) "açık" else "kapalı"
+                        val expectedLocation = "Konum ayarı " + if (located == 1) "açık" else "kapalı"
+                        if (id != 171) assertTrue(status, status.contains(expectedAir))
+                        if (id != 170) assertTrue(status, status.contains(expectedLocation))
+                        if (id == 172) assertTrue(status, status.indexOf(expectedAir) < status.indexOf(expectedLocation))
+                        if (id == 173) assertTrue(status, status.indexOf(expectedLocation) < status.indexOf(expectedAir))
                     }
                     160 -> if (result != "SUCCESS" || count != 2 || pkg != "com.android.settings" ||
                         !status.contains("Ses ayarları açıldı") || !status.contains("Wi-Fi")) failed.add(id)

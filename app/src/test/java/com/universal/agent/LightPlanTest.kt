@@ -41,6 +41,25 @@ class LightPlanTest {
             .forEach { assertNull(it, LightPlan.parse(it)) }
     }
 
+    @Test fun airplaneAndLocationSwitchQuestionsStayReadOnly() {
+        val airplane = LightStep.Phone(PhoneTask.Action.AIRPLANE_STATUS)
+        val location = LightStep.Phone(PhoneTask.Action.LOCATION_STATUS)
+        assertEquals(listOf(airplane), LightPlan.parse("Telefon uçak modunda mı?"))
+        assertEquals(listOf(location), LightPlan.parse("Telefonda konum servisi açık mı?"))
+        assertEquals(listOf(airplane, location), LightPlan.parse("Lutfen, ucak modu acik mi, sonra konum acik mi?"))
+        assertEquals(listOf(location, airplane), LightPlan.parse("1. Konum açık mı?\n2. Uçak modu açık mı?"))
+        listOf("Konumumu bul", "Neredeyim?", "GPS beni görüyor mu?", "Konumumu gönder",
+            "Uçak modu açık mı; konumu aç", "Konum açık mı; uçak modunu kapat")
+            .forEach { assertNull(it, LightPlan.parse(it)) }
+    }
+
+    @Test fun invalidAirplaneModeIsNotReportedAsOff() {
+        assertEquals("Uçak modu açık", PhoneTask.airplaneStatus(1))
+        assertEquals("Uçak modu kapalı", PhoneTask.airplaneStatus(0))
+        assertNull(PhoneTask.airplaneStatus(-1))
+        assertNull(PhoneTask.airplaneStatus(2))
+    }
+
     @Test fun formerGuidesAreSingleLocalActions() {
         mapOf(
             "Telefonun zil sesini nasıl yükseltirim?" to LocalAction.RING_UP,
