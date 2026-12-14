@@ -41,6 +41,7 @@ internal object LightPlan {
         }
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Ekran parlaklığını küçük bir adım artır"
+            LocalAction.FONT_UP -> "Telefon yazılarını bir kademe büyüt"
             LocalAction.MEDIA_UP -> "Medya sesini bir kademe yükselt"
             LocalAction.MEDIA_MAX -> "Medya sesini en yüksek seviyeye çıkar"
             LocalAction.RING_UP -> "Zil sesini bir kademe yükselt"

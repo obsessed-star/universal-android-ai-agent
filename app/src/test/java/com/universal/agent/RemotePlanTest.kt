@@ -45,11 +45,16 @@ class RemotePlanTest {
     }
 
     @Test fun newPhrasingUsesDirectSemanticPlanWithoutLooseningActionValidation() = runBlocking {
-        val cases = linkedMapOf(
+        val cases = linkedMapOf<String, String?>(
             "Çalan parçayı çok zor duyuyorum biraz daha belirgin olsun" to "MEDIA_UP",
             "Müzik ne kadar yükselebiliyorsa o kadar yükselsin" to "MEDIA_MAX",
             "Arandığımda çalan zil daha yüksek olsun" to "RING_UP",
-            "Ekran loş kaldı biraz daha aydınlık olsun" to "BRIGHTNESS_UP"
+            "Ekran loş kaldı biraz daha aydınlık olsun" to "BRIGHTNESS_UP",
+            "Telefon çok karanlık kaldı biraz daha aydınlık olsa iyi olur" to "BRIGHTNESS_UP",
+            "Kızım aradığında duymuyorum zil daha güçlü çalsın" to "RING_UP",
+            "Videonun sesini duymakta zorlanıyorum biraz yükselsin" to "MEDIA_UP",
+            "Ekranı göremiyorum" to null,
+            "Yazılar çok küçük kaldı" to "FONT_UP"
         )
         val seen = mutableListOf<String>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -60,7 +65,9 @@ class RemotePlanTest {
             seen += goal
             assertTrue(messages.getJSONObject(0).getString("content").contains("BRIGHTNESS_UP"))
             assertFalse(body.has("tools"))
-            val text = JSONObject().put("steps", org.json.JSONArray().put(cases.getValue(goal))).toString()
+            val codes = org.json.JSONArray()
+            cases.getValue(goal)?.let { codes.put(it) }
+            val text = JSONObject().put("steps", codes).toString()
             val msg = JSONObject().put("role", "assistant").put("content", text)
             val choice = JSONObject().put("finish_reason", "stop").put("message", msg)
             val payload = JSONObject().put("choices", org.json.JSONArray().put(choice)).toString()
@@ -76,6 +83,10 @@ class RemotePlanTest {
             assertTrue(goal, route.askPlanner)
             assertFalse(goal, route.usesCloud)
             val result = RemotePlan(client).groq(fakeKey, goal)
+            if (code == null) {
+                assertTrue(goal, result.isEmpty())
+                continue
+            }
             assertEquals(listOf(LightStep.Local(LocalAction.valueOf(code))), result)
             assertTrue(LightPlan.preview(result.single()).isNotBlank())
             assertTrue(runCatching { RemotePlan.decode("""{"steps":["$code"]}""") }.isFailure)

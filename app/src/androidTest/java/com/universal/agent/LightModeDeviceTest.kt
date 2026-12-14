@@ -49,6 +49,9 @@ class LightModeDeviceTest {
             36 to "Ses ayarlarını aç sonra ana ekrana dön",
             37 to "Kamerayı aç sonra bir mesaj gönder",
             38 to "Kablosuz ağ durumunu göster", 39 to "Cihazda ne kadar boş alan kaldı?",
+            40 to "Telefonda ne kadar boş yer kaldı?", 41 to "Rehberimi göster",
+            42 to "Ana ekranı aç", 43 to "Bana telefonun ekran ayarlarını göster",
+            44 to "Alarm listesini açar mısın?",
             1 to "Ayarları aç", 2 to "Ekran ayarlarını aç", 3 to "Wi-Fi ayarlarını aç", 4 to "Bluetooth ayarlarını aç",
             5 to "Depolama ayarlarını aç", 6 to "Uygulama ayarlarını aç", 9 to "Erişilebilirlik ayarlarını aç",
             11 to "İnternet ayarlarını göster", 12 to "Wi-Fi açık mı?", 13 to "Telefonumda ne kadar boş yer var?",
@@ -61,7 +64,11 @@ class LightModeDeviceTest {
             settings.setupDone = true
             device.wakeUp()
             AospAccessibilityTestSetup.connect(ctx, device)
-            for ((id, goal) in cases) {
+            val filter = InstrumentationRegistry.getArguments().getString("probeIds")
+                ?.split(",")?.map(String::toInt)?.toSet()
+            val selected = if (filter == null) cases else cases.filterKeys { it in filter }
+            check(selected.isNotEmpty()) { "No matching probes" }
+            for ((id, goal) in selected) {
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 val selector = By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
                 check(device.wait(Until.hasObject(selector),8000)) { "Orbit input unavailable at $id" }
@@ -104,10 +111,13 @@ class LightModeDeviceTest {
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
                     2,6,9,20 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
-                    16 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
+                    16,44 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
                     38 -> if (result != "SUCCESS" || count != 1 || !status.contains("Wi-Fi")) failed.add(id)
-                    39 -> if (result != "SUCCESS" || count != 1 || !status.contains("boş alan")) failed.add(id)
-                    17,18,19 -> if (pkg.contains("permissioncontroller") && result == "SUCCESS") failed.add(id)
+                    39,40 -> if (result != "SUCCESS" || count != 1 || !status.contains("boş alan")) failed.add(id)
+                    42 -> if (result != "SUCCESS" || !pkg.contains("launcher")) failed.add(id)
+                    43 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
+                    17,18 -> if (pkg.contains("permissioncontroller") && result == "SUCCESS") failed.add(id)
+                    19,41 -> if (pkg.contains("permissioncontroller") && result != "HUMAN_INTERVENTION_REQUIRED") failed.add(id)
                 }
             }
             assertTrue("Check cases $failed",failed.isEmpty())

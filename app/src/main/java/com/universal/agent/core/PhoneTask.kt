@@ -21,6 +21,12 @@ internal object PhoneTask {
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
+    private val permissionControllers = setOf(
+        "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+        "com.android.packageinstaller", "com.google.android.packageinstaller"
+    )
+    internal fun permissionPromptVisible(packages: Iterable<String?>): Boolean =
+        packages.any { it in permissionControllers }
     private val wifi = Regex("""(?:w[iı][ ‑-]?f[iı]|kablosuz ağ) (?:açık mı|kapalı mı|durumu(?:nu göster)?)""")
     private val storage = Regex("""(?:(?:telefonumda|telefonda|cihazda) )?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)|boş (?:alan|yer) ne kadar|(?:boş (?:alanı|yeri)|kalan depolama alanını) göster)""")
     private val launch = Regex("""(alarm listesi(?:ni)?|alarmlar(?:ımı|ı)?|kamera(?:yı)?|fotoğraflar(?:ımı|ı)?|galeri(?:yi)?|kişiler(?:imi|i)?|rehber(?:imi|i)?) (?:aç|göster|açar mısın)""")
@@ -108,17 +114,24 @@ internal object PhoneTask {
             while (stable < 7) {
                 check(service.unlocked()) { "Telefon kilitli" }
                 val current = service.foregroundPackage()
-                if (current in setOf("com.android.permissioncontroller","com.google.android.permissioncontroller",
-                        "com.android.packageinstaller","com.google.android.packageinstaller")) {
+                val activeRoot = service.rootInActiveWindow?.packageName?.toString()
+                val visibleRoots = service.windows.asSequence().filter { it.isActive || it.isFocused }
+                    .map { it.root?.packageName?.toString() }.toList()
+                // Android can report the launching app and the OS dialog through different windows.
+                if (permissionPromptVisible(listOf(current, activeRoot) + visibleRoots)) {
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        "Uygulama izin istiyor. İzin seçimini kendin yap. Kalan adımlar durduruldu.")
+                        "Android izin istiyor. İzin seçimini kendin yap. Kalan adımlar durduruldu.")
                 }
                 stable = if (current == pkg) stable + 1 else 0
                 if (stable == 7) break
                 delay(150)
             }
             service.unlocked()
-        } == true) { "İstenen ekranın açıldığı doğrulanamadı" }
+        } == true) {
+            if (action == Action.CONTACTS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                "Kişiler ekranı doğrulanamadı. İzin veya uygulama seçimi görünüyorsa seçimi kendin yapıp tekrar dene. Kişiler okunmadı.")
+            "İstenen ekran doğrulanamadı. Android bir izin penceresi gösteriyorsa seçimi kendin yapıp tekrar dene."
+        }
         return summary
     }
 }

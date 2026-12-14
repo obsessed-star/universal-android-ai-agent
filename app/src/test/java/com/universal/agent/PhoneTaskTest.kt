@@ -22,6 +22,12 @@ class PhoneTaskTest {
         }
     }
 
+    @Test fun onlyKnownPermissionControllerWindowsCauseHandoff() {
+        assertEquals(true, PhoneTask.permissionPromptVisible(listOf("com.android.contacts", "com.android.permissioncontroller")))
+        assertEquals(true, PhoneTask.permissionPromptVisible(listOf(null, "com.google.android.packageinstaller")))
+        assertEquals(false, PhoneTask.permissionPromptVisible(listOf(null, "com.android.contacts", "test.permissioncontroller")))
+    }
+
     @Test fun neverInterpretSideEffectsAsLaunchOrStatus() {
         listOf("Wi-Fi aç", "Wi-Fi açık mı kontrol et ve kapat", "İnternet var mı?",
             "Wi-Fi ayarlarını aç", "Depolama ayarlarını aç", "Boş alan aç", "Ana ekrana dönme",

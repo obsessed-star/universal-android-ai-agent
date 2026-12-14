@@ -143,6 +143,8 @@ object AgentController {
                         } else emptyList()
                         if (plan.isEmpty()) {
                             run.event("route", SystemClock.elapsedRealtime(), "unsupported")
+                            if (askPlanner) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                                "Ne yapmak istediğinden emin olamadım, bir şeyi değiştirmedim. Örneğin “Ekran karanlık, parlaklığı artır” veya “Yazılar küçük, büyüt” diye yazabilirsin.")
                             error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
                         }
                         if (plan.singleOrNull() == LightStep.Local(LocalAction.SCREENSHOT) && service.agentInForeground()) {
