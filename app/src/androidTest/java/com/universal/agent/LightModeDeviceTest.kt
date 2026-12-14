@@ -418,6 +418,11 @@ class LightModeDeviceTest {
             361 to "Pil kaç derece? Pil yüzde kaç?",
             362 to "1. Pil yüzde kaç? 2. Pil kaç derece? 3. Ana ekrana dön",
             363 to "Saat kaç? Pil yüzde kaç? Pil kaç derece?",
+            370 to "Otomatik tarih ve saat açık mı?",
+            371 to "Saat dilimi otomatik mi?",
+            372 to "1. Otomatik tarih ve saat açık mı? 2. Otomatik saat dilimi acik mi?",
+            373 to "Saat dilimi otomatik mi? Otomatik saati kapat",
+            374 to "Telefon saati kendi kendine ayarlaniyor mu?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -445,7 +450,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353,360,361,362,363) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353,360,361,362,363,370,371,372,373,374) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -556,6 +561,10 @@ class LightModeDeviceTest {
                 fun nightConfig() = ctx.applicationContext.resources.configuration.uiMode and 0x30
                 val originalNight = nightConfig()
                 val formatBefore = Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24)
+                fun autoDateTime() = listOf(
+                    Settings.Global.getInt(ctx.contentResolver, Settings.Global.AUTO_TIME, -1),
+                    Settings.Global.getInt(ctx.contentResolver, Settings.Global.AUTO_TIME_ZONE, -1))
+                val autoBefore = if (id in 370..374) autoDateTime() else emptyList()
                 val orientationBefore = ctx.resources.configuration.orientation
                 fun batterySnapshot(): Pair<Int,Int> {
                     val intent = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
@@ -575,7 +584,7 @@ class LightModeDeviceTest {
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353)) {
+                if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353,373)) {
                     assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
                     device.findObject(By.text("Komutu düzenle")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
@@ -586,6 +595,7 @@ class LightModeDeviceTest {
                     if (id == 333) assertEquals(temperatureBefore, rawTemperature())
                     if (id == 303 || id in 313..316 || id in 322..326) assertEquals(switchesBefore, networkSwitches())
                     if (id in setOf(253,273)) assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
+                    if (id == 373) assertEquals(autoBefore, autoDateTime())
                     if (id == 203) assertEquals(previousAlarm, alarmManager.nextAlarmClock?.triggerTime)
                     if (id == 174) assertEquals(beforeSwitches, connectionSwitches())
                     if (id == 183) { assertEquals(originalNight, nightConfig()); assertEquals(fontBefore, fontScale(), 0f) }
@@ -750,6 +760,27 @@ class LightModeDeviceTest {
                         !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
                     68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    370,371,372,374 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val autoTime = args.getString("autoTimeFixture")?.toInt() ?: error("Missing automatic time fixture")
+                        val autoZone = args.getString("autoZoneFixture")?.toInt() ?: error("Missing automatic zone fixture")
+                        assertEquals(listOf(autoTime, autoZone), autoBefore)
+                        assertEquals(autoBefore, autoDateTime())
+                        assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
+                        assertEquals(ctx.packageName, pkg)
+                        if (autoZone == -1 && id == 371) {
+                            assertEquals("HUMAN_INTERVENTION_REQUIRED", result)
+                            assertEquals(0, count)
+                            assertTrue(status, status.contains("Android otomatik saat dilimi ayarını doğrulayamadı."))
+                        } else {
+                            assertEquals("SUCCESS", result)
+                            assertEquals(if (id == 372) 2 else 1, count)
+                            val time = "Otomatik tarih ve saat ayarı: " + if (autoTime == 1) "açık" else "kapalı"
+                            val zone = "Otomatik saat dilimi ayarı: " + if (autoZone == 1) "açık" else "kapalı"
+                            val expected = when (id) { 371 -> zone; 372 -> "$time • $zone"; else -> time }
+                            assertTrue(status, status.startsWith(expected))
+                        }
+                    }
                     360,361,362,363 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val invalid = args.getString("tempLabel") == "invalid"

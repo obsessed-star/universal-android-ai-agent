@@ -49,6 +49,24 @@ class DeviceClockTest {
         assertEquals("Evet, telefon 24 saat biçiminde.", answer("Yirmi dort saat bicimi acik mi?", true))
     }
 
+    @Test fun automaticClockAndTimeZoneAreTwoSeparatePreferences() {
+        fun action(text: String) = (LightPlan.parse(text)?.singleOrNull() as? LightStep.Phone)?.action?.name
+        assertEquals("AUTO_CLOCK_STATUS", action("Otomatik tarih ve saat açık mı?"))
+        assertEquals("AUTO_CLOCK_STATUS", action("Telefon saati kendi kendine ayarlaniyor mu?"))
+        assertEquals("AUTO_ZONE_STATUS", action("Saat dilimi otomatik mi?"))
+        assertEquals("AUTO_ZONE_STATUS", action("Otomatik saat dilimi acik mi?"))
+        assertEquals("CLOCK_ZONE", action("Saat dilimi ne?"))
+        assertEquals("CLOCK_TIME", action("Saat kaç?"))
+        assertNull(LightPlan.parse("Saat dilimi otomatik mi? Otomatik saati kapat"))
+        assertNull(LightPlan.parse("Telefonun saati doğru mu?"))
+        assertEquals(listOf(LightStep.Phone(Action.AUTO_CLOCK_STATUS), LightStep.Phone(Action.AUTO_ZONE_STATUS)),
+            LightPlan.parse("1. Otomatik tarih ve saat açık mı? 2. Saat dilimi otomatik mi?"))
+        assertEquals("Otomatik tarih ve saat ayarı: açık", DeviceClock.automaticPreferenceLabel(1, zone = false))
+        assertEquals("Otomatik saat dilimi ayarı: kapalı", DeviceClock.automaticPreferenceLabel(0, zone = true))
+        assertNull(DeviceClock.automaticPreferenceLabel(-1, zone = true))
+        assertNull(DeviceClock.automaticPreferenceLabel(5, zone = false))
+    }
+
     @Test fun localFactsAreDifferentFromChangingTheTimeOrAskingAboutOtherCities() {
         val time = LightStep.Phone(Action.CLOCK_TIME)
         val date = LightStep.Phone(Action.CALENDAR_DATE)

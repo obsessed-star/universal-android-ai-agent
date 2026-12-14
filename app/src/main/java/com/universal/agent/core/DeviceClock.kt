@@ -1,5 +1,7 @@
 package com.universal.agent.core
 
+import android.content.ContentResolver
+import android.provider.Settings
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -16,6 +18,25 @@ internal object DeviceClock {
         if (clock24) time.format(time24) else time.format(time12) + if (time.hour < 12) " ÖÖ" else " ÖS"
     private val date = DateTimeFormatter.ofPattern("d MMMM uuuu EEEE", tr)
     private val offset = DateTimeFormatter.ofPattern("xxx", Locale.ROOT)
+
+    fun automaticPreferenceLabel(state: Int, zone: Boolean): String? {
+        val label = if (zone) "Otomatik saat dilimi ayarı" else "Otomatik tarih ve saat ayarı"
+        return when (state) {
+            0 -> "$label: kapalı"
+            1 -> "$label: açık"
+            else -> null
+        }
+    }
+
+    fun readAutomaticPreference(resolver: ContentResolver, zone: Boolean): String {
+        // The stored preference does not verify effective detection, synchronization, or clock accuracy.
+        val key = if (zone) Settings.Global.AUTO_TIME_ZONE else Settings.Global.AUTO_TIME
+        val state = try { Settings.Global.getInt(resolver, key, -1) } catch (_: SecurityException) { -1 }
+        return automaticPreferenceLabel(state, zone)
+            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                if (zone) "Android otomatik saat dilimi ayarını doğrulayamadı."
+                else "Android otomatik tarih ve saat ayarını doğrulayamadı.")
+    }
 
     fun nextAlarm(triggerMillis: Long?, zone: ZoneId = ZoneId.systemDefault(), clock24: Boolean = true): String {
         if (triggerMillis == null) return "Android planlanmış bir alarm bildirmiyor"
