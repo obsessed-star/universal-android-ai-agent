@@ -414,6 +414,10 @@ class LightModeDeviceTest {
             351 to "Ekran olcegi yuzde kac?",
             352 to "1. Ekran boyutu ayarı kaç? 2. Yazı boyutu kaç?",
             353 to "Ekran boyutu ayarı kaç? Ekranı büyüt",
+            360 to "Pil yüzde kaç? Pil kaç derece? Saat kaç?",
+            361 to "Pil kaç derece? Pil yüzde kaç?",
+            362 to "1. Pil yüzde kaç? 2. Pil kaç derece? 3. Ana ekrana dön",
+            363 to "Saat kaç? Pil yüzde kaç? Pil kaç derece?",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -441,7 +445,7 @@ class LightModeDeviceTest {
             AospAccessibilityTestSetup.connect(ctx, device)
             val filter = InstrumentationRegistry.getArguments().getString("probeIds")
                 ?.split(",")?.map(String::toInt)?.toSet()
-            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353) } else cases.filterKeys { it in filter }
+            val selected = if (filter == null) cases.filterKeys { it !in setOf(14,30,34,46,47,48,49,51,52,53,60,61,62,70,71,72,80,81,82,94,95,96,97,101,102,103,104,105,110,111,112,113,114,120,121,122,123,124,140,141,142,143,150,151,152,153,170,171,172,173,174,180,181,182,183,184,200,201,202,203,204,205,222,290,291,292,293,300,301,302,303,330,331,332,333,340,341,342,343,350,351,352,353,360,361,362,363) } else cases.filterKeys { it in filter }
             check(selected.isNotEmpty()) { "No matching probes" }
             if (filter != null) assertEquals("Missing requested probes", filter, selected.keys)
             if (selected.keys.any { it in 110..114 }) {
@@ -566,7 +570,7 @@ class LightModeDeviceTest {
                 val batteryBefore = if (id in 290..293 || id in 330..333) batterySnapshot() else null
                 fun rawTemperature() = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
                     ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-                val temperatureBefore = if (id in 330..333) rawTemperature() else null
+                val temperatureBefore = if (id in 330..333 || id in 360..363) rawTemperature() else null
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
@@ -746,6 +750,32 @@ class LightModeDeviceTest {
                         !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
                     68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
                         !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                    360,361,362,363 -> {
+                        val args = InstrumentationRegistry.getArguments()
+                        val invalid = args.getString("tempLabel") == "invalid"
+                        val raw = args.getString("tempRaw")?.toInt() ?: error("Missing temperature fixture")
+                        assertEquals(raw, temperatureBefore)
+                        assertEquals(temperatureBefore, rawTemperature())
+                        assertEquals(ctx.packageName, pkg)
+                        val firstCount = if (id == 361) 0 else if (id == 363) 2 else 1
+                        val attempted = firstCount + 1
+                        if (invalid) {
+                            assertEquals(if (id == 361) "HUMAN_INTERVENTION_REQUIRED" else "PARTIAL_SUCCESS", result)
+                            assertEquals(firstCount, count)
+                            assertTrue(status, status.contains("$attempted. adım tamamlanmadı: Android pil sıcaklığını doğrulayamadı."))
+                            assertFalse(status, status.contains(" °C"))
+                            assertEquals(id != 361, status.contains("Pil yüzde " + args.getString("batteryLevel")))
+                            assertEquals(id == 363, status.contains("Telefon saati:"))
+                            if (id != 363) assertTrue(status, status.contains("1 adım başlatılmadı"))
+                            else assertFalse(status, status.contains("adım başlatılmadı"))
+                        } else {
+                            assertEquals("SUCCESS", result)
+                            assertEquals(if (id == 361) 2 else 3, count)
+                            assertTrue(status, status.contains("Pil sıcaklığı: " + args.getString("tempLabel") + " °C"))
+                            assertTrue(status, status.contains("Pil yüzde " + args.getString("batteryLevel")))
+                            if (id == 360) assertTrue(status, status.contains("Telefon saati:"))
+                        }
+                    }
                     330,331,332 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val label = args.getString("tempLabel")

@@ -33,6 +33,14 @@ internal data class TaskCompletion(val result: TaskResult, val summary: String) 
 }
 
 internal class TaskFailure(val result: TaskResult, message: String) : IllegalStateException(message)
+
+/** A recoverable stop after verified local steps is partial; security and session outcomes keep their labels. */
+internal fun resultAfterTaskFailure(explicit: TaskResult?, verifiedSteps: Int, isLocalSequence: Boolean): TaskResult = when {
+    explicit == TaskResult.HUMAN_INTERVENTION_REQUIRED && isLocalSequence && verifiedSteps > 0 -> TaskResult.PARTIAL_SUCCESS
+    explicit != null -> explicit
+    verifiedSteps > 0 -> TaskResult.PARTIAL_SUCCESS
+    else -> TaskResult.FAILED
+}
 internal class ActionDeclined : kotlinx.coroutines.CancellationException("Kullanıcı işlemi reddetti")
 
 /** UI-only results for one multi-step local run. The diagnostic report still stores counts and event codes only. */

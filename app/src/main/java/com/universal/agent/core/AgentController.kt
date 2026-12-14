@@ -192,10 +192,10 @@ object AgentController {
                     else "Görev kullanıcı tarafından durduruldu"
                 ))
             } catch (e: Exception) {
-                outcome = when {
-                    e is TaskFailure -> e.result
-                    run.verifiedSteps > 0 -> TaskResult.PARTIAL_SUCCESS
-                    else -> TaskResult.FAILED
+                val explicit = (e as? TaskFailure)?.result
+                outcome = resultAfterTaskFailure(explicit, run.verifiedSteps, run.localProgress != null)
+                if (explicit == TaskResult.HUMAN_INTERVENTION_REQUIRED && outcome == TaskResult.PARTIAL_SUCCESS) {
+                    run.event("localStepBlocked", SystemClock.elapsedRealtime(), explicit.name)
                 }
                 if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Görev hatası"))
             } finally {
