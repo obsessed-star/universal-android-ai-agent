@@ -4,7 +4,8 @@ import android.app.UiAutomation
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Bundle
-import android.os.StatFs
+import android.app.usage.StorageStatsManager
+import android.os.storage.StorageManager
 import android.os.SystemClock
 import android.text.format.Formatter
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -61,7 +62,8 @@ class QuickTasksDeviceTest {
         assertEquals(calls, settings.requests)
 
         val wifi = checkNotNull(ctx.applicationContext.getSystemService(WifiManager::class.java))
-        fun space() = Formatter.formatShortFileSize(ctx, StatFs(ctx.filesDir.path).availableBytes)
+        val storage = checkNotNull(ctx.getSystemService(StorageStatsManager::class.java))
+        fun space() = Formatter.formatShortFileSize(ctx, storage.getFreeBytes(StorageManager.UUID_DEFAULT))
         for ((label, goal) in listOf(
             "Wi-Fi açık mı?" to "Wi-Fi açık mı?",
             "Ne kadar boş yer kaldı?" to "Telefonumda ne kadar boş yer var?"

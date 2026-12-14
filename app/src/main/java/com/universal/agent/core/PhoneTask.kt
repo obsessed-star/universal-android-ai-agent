@@ -11,7 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
-import android.text.format.Formatter
+
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,7 +23,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, STORAGE_FREE, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, INTERNET_STATUS, BATTERY_LEVEL, CHARGE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CALENDAR_DATE, CLOCK_ZONE, MEDIA_VOLUME_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -59,12 +59,14 @@ internal object PhoneTask {
     private val ringerModeStatus = Regex("""(?:(?:telefon|telefonum|cihaz) )?(?:sessizde mi|titreşimde mi|zil modu (?:ne|nedir)|zil modunu (?:bana )?$answer)""")
     private val brightnessLevelStatus = Regex("""(?:ekran(?:ın)? )?(?:parlaklık|parlaklığı|parlaklığının) (?:kaç(?:ta)?|ne kadar|seviyesi kaç|yüzde kaç|seviyesini (?:bana )?$answer)|ekran ne kadar parlak""")
     private val autoBrightnessStatus = Regex("""(?:otomatik|uyarlanabilir|adaptif) parlaklık (?:açık mı|kapalı mı|etkin mi|durumunu (?:bana )?$answer)""")
+    private val storageTotal = Regex("""(?:(?:telefonun|telefonumun|cihazın|dahili) )?(?:depolama kapasitesi|hafızası|depolaması|toplam depolama(?: alanı)?|toplam kapasitesi) (?:toplam )?(?:kaç(?: gb)?|ne kadar|nedir)|(?:toplam depolama kapasitesini|telefonun depolama kapasitesini) (?:bana )?$answer""")
+    private val storageSummary = Regex("""(?:(?:dahili|telefonun|telefonumdaki) )?depolama durumunu (?:bana )?$answer|(?:dahili depolamada )?toplam ve boş alanı (?:bana )?$answer""")
     private val storagePlace = "(?:dahili depolamada|telefonumun hafızasında|telefonun hafızasında|telefonumda|telefonda|cihazda|telefonumdaki|telefondaki|cihazdaki) "
     private val storageQuestion = Regex("""(?:$storagePlace)?(?:ne kadar boş (?:yer|alan) (?:var|kaldı)(?: (?:bana )?$answer)?|ne kadar boş (?:yer|alan) (?:kaldığını|olduğunu) (?:bana )?$answer|boş (?:alanı|yeri) (?:bana )?$answer)""")
     private val alarmQuestion = Regex("""(?:kurulu )?(?:alarmları(?:mı)?|alarm (?:listesini|sekmesini|ekranını)) (?:bir )?(?:göster(?:ir misin)?|aç(?:ar mısın|abilir misin)?)|alarm (?:sekmesine|ekranına) (?:git|gider misin|geç|geçer misin)""")
 
     private val foldedPatterns = listOf(wifi, storage, launch, wifiQuestion, wifiStatus, wifiLink,
-        bluetooth, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, storageQuestion, alarmQuestion)
+        bluetooth, internet, batteryLevel, charging, saver, dnd, clockTime, calendarDate, clockZone, mediaVolumeStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, storageQuestion, storageTotal, storageSummary, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
@@ -72,7 +74,7 @@ internal object PhoneTask {
         Action.INTERNET_STATUS, Action.BATTERY_LEVEL, Action.CHARGE_STATUS, Action.POWER_SAVER_STATUS,
         Action.DND_STATUS, Action.CLOCK_TIME, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.MEDIA_VOLUME_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
-        Action.STORAGE_FREE, Action.ALARMS)
+        Action.STORAGE_FREE, Action.STORAGE_TOTAL, Action.STORAGE_SUMMARY, Action.ALARMS)
 
     internal fun isSafeListAction(action: Action): Boolean = action in tolerated
 
@@ -105,6 +107,8 @@ internal object PhoneTask {
         if (grammar(brightnessLevelStatus).matches(text)) return Action.BRIGHTNESS_LEVEL_STATUS
         if (grammar(autoBrightnessStatus).matches(text)) return Action.AUTO_BRIGHTNESS_STATUS
         if (grammar(storage).matches(text) || grammar(storageQuestion).matches(text)) return Action.STORAGE_FREE
+        if (grammar(storageTotal).matches(text)) return Action.STORAGE_TOTAL
+        if (grammar(storageSummary).matches(text)) return Action.STORAGE_SUMMARY
         if (grammar(alarmQuestion).matches(text)) return Action.ALARMS
         val app = grammar(launch).matchEntire(text)?.groupValues?.get(1) ?: return null
         return when {
@@ -220,11 +224,8 @@ internal object PhoneTask {
         if (action == Action.BATTERY_LEVEL || action == Action.CHARGE_STATUS) {
             return BatteryStatus.read(service, includeLevel = action == Action.BATTERY_LEVEL)
         }
-        if (action == Action.STORAGE_FREE) {
-            val info = executor.execute("get_device_info", JSONObject())
-            val bytes = info.optLong("appStorageFreeBytes", -1L)
-            check(info.optBoolean("ok") && bytes >= 0) { "Boş alan okunamadı" }
-            return "Dahili depolamada " + Formatter.formatShortFileSize(service, bytes) + " boş alan var"
+        if (action in setOf(Action.STORAGE_FREE, Action.STORAGE_TOTAL, Action.STORAGE_SUMMARY)) {
+            return DeviceStorage.read(service, action)
         }
         val pkg = resolve(service.packageManager, action)
         val summary = when (action) {

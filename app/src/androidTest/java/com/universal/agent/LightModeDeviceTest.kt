@@ -95,6 +95,10 @@ class LightModeDeviceTest {
             122 to "1. Ekran parlakligi ne kadar?\n2. Otomatik parlaklik acik mi?",
             123 to "Parlaklık kaçta?; Otomatik parlaklığı kapat",
             124 to "Ekran parlaklığını artır",
+            130 to "Telefonun hafızası toplam kaç GB?",
+            131 to "Dahili depolama durumunu göster",
+            132 to "1. Toplam depolama alanı ne kadar?\n2. Boş alanı göster",
+            133 to "Toplam depolama alanı ne kadar?; Eski dosyaları sil",
             60 to "Kablosuz ağa bağlı mıyım?", 61 to "Telefonda internet var mı?",
             62 to "Wi-Fi açık mı, ardından Wi-Fi'ye bağlı mıyım?",
             51 to "MHRS'den nasıl randevu alırım", 52 to "Tahlillerimi göster",
@@ -190,7 +194,7 @@ class LightModeDeviceTest {
                 val beforeRun = java.time.Instant.now()
                 val prior = store.recent().firstOrNull()?.optString("runId")
                 device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
-                if (id in setOf(93,97,105,114,123)) {
+                if (id in setOf(93,97,105,114,123,133)) {
                     assertTrue(device.wait(Until.hasObject(By.textContains("Listeyi çalıştırmadım")), 5000))
                     if (id in 110..114) assertEquals(beforeAudio, audioSnapshot())
                     if (id == 123) {
@@ -369,6 +373,19 @@ class LightModeDeviceTest {
                     }
                     124 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
                         originalMode != 1 || mode() != 1 || !status.contains("Otomatik parlaklık ayarına dokunulmadı")) failed.add(id)
+                    130,131,132 -> {
+                        val cache = ctx.getSystemService(android.app.usage.StorageStatsManager::class.java)
+                        val uuid = android.os.storage.StorageManager.UUID_DEFAULT
+                        val total = android.text.format.Formatter.formatShortFileSize(ctx, cache.getTotalBytes(uuid))
+                        val free = android.text.format.Formatter.formatShortFileSize(ctx, cache.getFreeBytes(uuid))
+                        val correct = when (id) {
+                            130 -> status.contains("Toplam dahili depolama: $total") && !status.contains("boş alan")
+                            131 -> status.contains("$free boş alan") && status.contains("$total toplam kapasite")
+                            else -> status.contains("Toplam dahili depolama: $total") && status.contains("$free boş alan")
+                        }
+                        if (!correct || result != "SUCCESS" || count != (if (id == 132) 2 else 1) ||
+                            pkg != ctx.packageName) failed.add(id)
+                    }
                     35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
