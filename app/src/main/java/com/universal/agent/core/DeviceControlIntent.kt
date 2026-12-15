@@ -21,6 +21,7 @@ internal object DeviceControlIntent {
             put(root, Target.MEDIA)
         for (root in listOf("zil ses", "zil sesi", "zil sesini")) put(root, Target.RINGER)
     }
+    private val brighter = Regex("""(?:ekrani|telefonun ekranini) (?:biraz |bir tik )?(?:daha )?(?:aydinlik|parlak) (?:yap|yapar misin|yapabilir misin)""")
     private val changes = buildMap {
         for (modifier in listOf("", "biraz ", "bir kademe ", "bir tik ", "bir seviye ")) {
             for (verb in listOf("artir", "arttir", "yukselt", "ac", "artirir", "arttirir", "yukseltir",
@@ -48,6 +49,7 @@ internal object DeviceControlIntent {
     fun resolve(input: String): LocalAction? {
         if (input.length > 120 || input.any { it.isISOControl() }) return null
         val text = normalize(input)
+        if (brighter.matches(text) || brighter.matches("$text misin")) return LocalAction.BRIGHTNESS_UP
         val matches = buildSet {
             for ((noun, target) in targets) {
                 val verb = when {

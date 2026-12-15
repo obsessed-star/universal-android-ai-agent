@@ -1,0 +1,78 @@
+package com.universal.agent.core
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import java.util.Locale
+
+/** Reads only the named app's requested category. Opens Settings; never changes permissions. */
+internal object AppPermissionHelp {
+    enum class Kind(val label:String,val permissions:List<String>){
+        CAMERA("Kamera",listOf(Manifest.permission.CAMERA)),
+        MICROPHONE("Mikrofon",listOf(Manifest.permission.RECORD_AUDIO)),
+        LOCATION("Konum",listOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    data class Request(val app:String,val kind:Kind)
+    data class Report(val target:AppNotificationHelp.Target,val request:Request,val state:String,val guidance:String)
+    private val tr=Locale.forLanguageTag("tr")
+    private val variants=listOf(
+        Regex("""(.+?) (?:uygulamasinin )?(kamera|mikrofon|konum) iz(?:nini|inlerini)(?: kontrol et| goster| ayarini ac)?""") to null,
+        Regex("""(.+?) (?:uygulamasinda )?(?:kamera(?:yi)? (?:acmiyor|acilmiyor|calismiyor|kullanamiyorum)|goruntulu aramada kamera acilmiyor)""") to Kind.CAMERA,
+        Regex("""(.+?) (?:uygulamasinda )?(?:mikrofon(?:u)? (?:calismiyor|acilmiyor|kullanmiyor)|sesim karsiya gitmiyor|ses kaydedemiyorum)""") to Kind.MICROPHONE,
+        Regex("""(.+?) (?:uygulamasinda )?(?:konum(?:u)? (?:bulamiyor|goremiyor|calismiyor|alamiyor)|yerimi bulamiyorum)""") to Kind.LOCATION
+    )
+    fun parse(s:String):Request? {
+        if(s.length>145 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
+        val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
+            .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        for((matcher,kind) in variants){
+            val m=matcher.matchEntire(v) ?: continue
+            val app=m.groupValues[1].replace(Regex("'(?:ta|te|da|de|nin|nun|in|un|n)$"),"")
+            if(app.length !in 2..55 || !Regex("""[\p{L}\p{N}][\p{L}\p{N} .&+!-]*""").matches(app) ||
+                app.split(' ').any{it in setOf("ve","sonra","ile","ayrica")})return null
+            // Keep the established Chrome microphone command on its previously tested route.
+            if(app=="chrome" && EverydayTask.parse(s)==EverydayTask.ChromeMic)return null
+            return Request(app,kind ?: when(m.groupValues[2]){"kamera"->Kind.CAMERA;"mikrofon"->Kind.MICROPHONE;else->Kind.LOCATION})
+        }
+        return null
+    }
+    fun resolve(c:Context,q:Request)=AppNotificationHelp.resolve(AppNotificationHelp.Request(q.app,false),AppNotificationHelp.visibleApps(c))
+    internal fun state(kind:Kind,requested:Set<String>?,granted:Set<String>?):String = when{
+        requested==null || granted==null -> "Okunamadı"
+        kind.permissions.none{it in requested} -> "Uygulama bu izni istemiyor"
+        kind==Kind.LOCATION && Manifest.permission.ACCESS_FINE_LOCATION in granted -> "Hassas konum izni var"
+        kind==Kind.LOCATION && Manifest.permission.ACCESS_COARSE_LOCATION in granted -> "Yalnızca yaklaşık konum izni var"
+        kind.permissions.any{it in requested && it in granted} -> "İzin var"
+        else -> "İzin verilmemiş"
+    }
+    fun read(c:Context,q:Request,target:AppNotificationHelp.Target):Report {
+        val status=runCatching{
+            val pm=c.packageManager
+            @Suppress("DEPRECATION")
+            val requested=pm.getPackageInfo(target.packageName,PackageManager.GET_PERMISSIONS)
+                .requestedPermissions.orEmpty().filter{it in q.kind.permissions}.toSet()
+            val granted=requested.filter{pm.checkPermission(it,target.packageName)==PackageManager.PERMISSION_GRANTED}.toSet()
+            state(q.kind,requested,granted)
+        }.getOrDefault("Okunamadı")
+        val extra=when(q.kind){
+            Kind.CAMERA->"İzin varsa telefonun genel Kamera erişimi anahtarını da kontrol et."
+            Kind.MICROPHONE->"İzin varsa telefonun genel Mikrofon erişimi anahtarını da kontrol et."
+            Kind.LOCATION->"İzin varsa Konum hizmetinin açık olduğuna da bak."
+        }
+        return Report(target,q,status,"Uygulama bilgisi → İzinler → ${q.kind.label}. "+extra)
+    }
+    fun open(c:Context,report:Report):Boolean{
+        if(resolve(c,report.request).singleOrNull()?.packageName!=report.target.packageName)return false
+        return runCatching{
+            val intent=Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",report.target.packageName,null))
+            val target=c.packageManager.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
+                ?.activityInfo?.takeIf{it.packageName=="com.android.settings" && it.exported && it.permission.isNullOrEmpty()} ?: return false
+            c.startActivity(intent.setComponent(ComponentName(target.packageName,target.name)))
+            true
+        }.getOrDefault(false)
+    }
+}

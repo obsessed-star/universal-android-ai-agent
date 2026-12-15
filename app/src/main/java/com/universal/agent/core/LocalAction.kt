@@ -32,6 +32,7 @@ internal enum class LocalAction {
 
         private val increase = "(?:artır|arttır|yükselt|büyüt)"
         private val screenshot = Regex("""(?:ekran görüntüsü(?:nü)?|ekran resmi(?:ni)?|screenshot) (?:al|çek|kaydet)""")
+            private val plainScreenCapture = Regex("""(?:ekranın|ekranın üzerindekinin) (?:bir )?(?:resmini|fotoğrafını|görüntüsünü) (?:çek|çeker misin|çekebilir misin|alır mısın)""")
         private val zoom = Regex("""(?:chrome'?da|tarayıcıda) (?:bu )?(?:sayfadaki (?:yazıyı|yazıları|metni)|sayfayı|yazıları) (?:büyüt|yakınlaştır)""")
         private val keyboard = Regex("""(?:klavye(?:deki)? (?:harflerini|harfleri|yazılarını|yazıları|yazı boyutunu)|klavyenin yazı boyutunu) $increase""")
         private val recentPhoto = Regex("""(?:son çektiğim|en son çektiğim|çektiğim son) fotoğrafı (?:paylaşmadan )?(?:göster|aç)""")
@@ -42,7 +43,7 @@ internal enum class LocalAction {
             return when {
                 goal in setOf("pil ayarlarını aç","batarya ayarlarını aç","pil ayarlarını bul") -> BATTERY_MENU
                 goal in setOf("bildirim ayarlarını aç","bildirimleri nereden ayarlarım","bildirim ayarlarını bul") -> NOTIFICATIONS_MENU
-                screenshot.matches(goal) -> SCREENSHOT
+                screenshot.matches(goal) || plainScreenCapture.matches(goal) -> SCREENSHOT
                 zoom.matches(goal) -> PAGE_ZOOM
                 keyboard.matches(goal) -> KEYBOARD_UP
                 recentPhoto.matches(goal) -> RECENT_PHOTO

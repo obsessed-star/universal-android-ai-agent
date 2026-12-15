@@ -18,6 +18,9 @@ internal object BatteryStatus {
         return "Pil sıcaklığı: $degrees °C"
     }
 
+    fun temperatureSnapshot(present: Boolean, tenthsCelsius: Int?): String? =
+        if (present) temperatureText(tenthsCelsius) else null
+
     fun chargingText(status: Int, plugged: Int): String = when (status) {
         BatteryManager.BATTERY_STATUS_FULL -> "Pil dolu"
         BatteryManager.BATTERY_STATUS_CHARGING -> if (plugged > 0) "Telefon şarj oluyor"
@@ -46,7 +49,10 @@ internal object BatteryStatus {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android bu cihazda pil durumunu doğrulayamadı.")
         }
         if (action == PhoneTask.Action.BATTERY_TEMPERATURE) {
-            return temperatureText(battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE))
+            return temperatureSnapshot(
+                true,
+                battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            )
                 ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android pil sıcaklığını doğrulayamadı.")
         }
         val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)

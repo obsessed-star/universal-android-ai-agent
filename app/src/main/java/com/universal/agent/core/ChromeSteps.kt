@@ -51,10 +51,36 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
 
     private suspend fun menu() = tap("Chrome menüsü bulunamadı") { it.chrome("menu_button") && it.optBoolean("enabled") }
 
+    /** The find toolbar can replace Chrome's address and overflow controls. */
+    private suspend fun leaveFindPanel() {
+        val initial = nodes()
+        if (initial.none { it.chrome("find_query") || it.chrome("close_find_button") }) return
+        tap("Chrome'un Sayfada bul çubuğu kapatılamadı") {
+            it.chrome("close_find_button") && it.optBoolean("enabled") &&
+                it.optBoolean("clickable") && !it.optBoolean("editable")
+        }
+        check(await(3000) { list -> list.none { it.chrome("find_query") || it.chrome("close_find_button") } } != null) {
+            "Chrome'un Sayfada bul çubuğu hâlâ açık"
+        }
+    }
+
+    private suspend fun visibleHistoryAddress(): String? {
+        location()?.let { return it }
+        val visible = nodes()
+        if (visible.none { it.optBoolean("scrollable") && it.optString("viewId").isEmpty() } ||
+            visible.any { it.chrome("find_query") || it.chrome("app_menu_list") }) return null
+        val dm = service.resources.displayMetrics
+        val x = dm.widthPixels / 2
+        val h = dm.heightPixels
+        call("swipe",JSONObject().put("x",x).put("endX",x).put("y",h*44/100).put("endY",h*61/100).put("milliseconds",250))
+        return await(1800) { location() != null }?.let { location() }
+    }
+
     suspend fun perform(request: Request): String = when (request.action) {
         Action.OPEN -> "Google Chrome açık"
         Action.NEW_TAB -> {
-            menu()
+            leaveFindPanel()
+            if (nodes().none(ChromeTask::isNewTabItem)) menu()
             tap("Chrome'da Yeni sekme seçeneği bulunamadı", ChromeTask::isNewTabItem)
             check(await(check = ChromeTask::newTabVisible) != null) { "Chrome'da yeni sekme açıldığı doğrulanamadı" }
             "Chrome'da yeni sekme açık"
@@ -154,8 +180,9 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
 
     private suspend fun navigate(request: Request): String {
         delay(350)
-        val before = location()
         val back = request.action == Action.BACK
+        if (back) leaveFindPanel()
+        val before = if (back) visibleHistoryAddress() else location()
         if (back) check(before != null) { "Adres görünmüyor. Önce sayfanın üstüne dön." }
         val prompt = when (request.action) {
             Action.SEARCH -> "Chrome bu sorguyu arama motoruna gönderecek.\n" + request.value

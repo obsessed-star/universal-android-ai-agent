@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** Only explicit launches and read-only device facts. No app content is collected. */
 internal object PhoneTask {
-    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, MOBILE_DATA_STATUS, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, AUTO_CLOCK_STATUS, AUTO_ZONE_STATUS, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, DISPLAY_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
+    enum class Action { HOME, WIFI_STATUS, WIFI_LINK, BLUETOOTH_STATUS, AIRPLANE_STATUS, LOCATION_STATUS, INTERNET_STATUS, ACTIVE_CONNECTION, MOBILE_DATA_STATUS, BATTERY_LEVEL, BATTERY_TEMPERATURE, CHARGE_STATUS, POWER_SOURCE_STATUS, POWER_SAVER_STATUS, DND_STATUS, CLOCK_TIME, CLOCK_FORMAT, CLOCK_FORMAT_12, CLOCK_FORMAT_24, CALENDAR_DATE, CLOCK_ZONE, AUTO_CLOCK_STATUS, AUTO_ZONE_STATUS, MEDIA_VOLUME_STATUS, MEDIA_MUTE_STATUS, RING_VOLUME_STATUS, RINGER_MODE_STATUS, BRIGHTNESS_LEVEL_STATUS, AUTO_BRIGHTNESS_STATUS, SCREEN_TIMEOUT_STATUS, AUTO_ROTATE_STATUS, SCREEN_ORIENTATION, SCREEN_IS_LANDSCAPE, SCREEN_IS_PORTRAIT, FONT_SCALE_STATUS, DISPLAY_SCALE_STATUS, NIGHT_THEME_STATUS, STORAGE_FREE, STORAGE_TOTAL, STORAGE_SUMMARY, STORAGE_FREE_PERCENT, NEXT_ALARM_STATUS, DEVICE_BRAND, DEVICE_MODEL, ANDROID_RELEASE, ANDROID_PATCH_LEVEL, CAMERA, ALARMS, PHOTOS, CONTACTS }
 
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
@@ -105,10 +105,12 @@ internal object PhoneTask {
         bluetooth, airplane, location, internet, activeConnection, mobileData, batteryLevel, batteryTemperature, charging, powerSource, saver, dnd, deviceModel, androidRelease, patchLevel, clockTime, clockFormat, clockFormat12, clockFormat24, calendarDate, clockZone, autoClock, autoZone, mediaVolumeStatus, mediaMuteStatus, ringVolumeStatus, ringerModeStatus, brightnessLevelStatus, autoBrightnessStatus, screenTimeout, autoRotate, orientation, landscape, portrait, fontScale, displayScale, nightTheme, storageQuestion, storageTotal, storageSummary, storagePercent, nextAlarm, alarmQuestion)
         .associateWith { Regex(LocalSpelling.foldLetters(it.pattern)) }
     private val homeCommands = setOf("ana ekrana dön", "ana ekrana git", "ana ekranı aç", "go home")
+    private val homeRequest = Regex("""(?:beni )?(?:ana ekrana|başlangıç ekranına) (?:geri )?(?:götür|götürür müsün|dön|döner misin)""")
+    private val foldedHomeRequest = Regex(LocalSpelling.foldLetters(homeRequest.pattern))
     private val foldedHomeCommands = homeCommands.map(LocalSpelling::fold).toSet()
     private val tolerated = setOf(Action.HOME, Action.WIFI_STATUS, Action.WIFI_LINK, Action.BLUETOOTH_STATUS, Action.AIRPLANE_STATUS, Action.LOCATION_STATUS,
         Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION, Action.MOBILE_DATA_STATUS, Action.BATTERY_LEVEL, Action.BATTERY_TEMPERATURE, Action.CHARGE_STATUS, Action.POWER_SOURCE_STATUS, Action.POWER_SAVER_STATUS,
-        Action.DND_STATUS, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CLOCK_FORMAT_12, Action.CLOCK_FORMAT_24, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.AUTO_CLOCK_STATUS, Action.AUTO_ZONE_STATUS, Action.MEDIA_VOLUME_STATUS, Action.MEDIA_MUTE_STATUS,
+        Action.DND_STATUS, Action.DEVICE_BRAND, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL, Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CLOCK_FORMAT_12, Action.CLOCK_FORMAT_24, Action.CALENDAR_DATE, Action.CLOCK_ZONE, Action.AUTO_CLOCK_STATUS, Action.AUTO_ZONE_STATUS, Action.MEDIA_VOLUME_STATUS, Action.MEDIA_MUTE_STATUS,
         Action.RING_VOLUME_STATUS, Action.RINGER_MODE_STATUS, Action.BRIGHTNESS_LEVEL_STATUS, Action.AUTO_BRIGHTNESS_STATUS,
         Action.SCREEN_TIMEOUT_STATUS, Action.AUTO_ROTATE_STATUS, Action.SCREEN_ORIENTATION, Action.SCREEN_IS_LANDSCAPE, Action.SCREEN_IS_PORTRAIT, Action.FONT_SCALE_STATUS, Action.DISPLAY_SCALE_STATUS, Action.NIGHT_THEME_STATUS, Action.STORAGE_FREE, Action.STORAGE_TOTAL,
         Action.STORAGE_SUMMARY, Action.STORAGE_FREE_PERCENT, Action.NEXT_ALARM_STATUS, Action.ALARMS)
@@ -133,7 +135,9 @@ internal object PhoneTask {
             .removeSuffix(" lütfen")
         val text = if (tolerant) LocalSpelling.fold(raw).removePrefix("lutfen ").removeSuffix(" lutfen") else raw
         fun grammar(pattern: Regex) = if (tolerant) foldedPatterns.getValue(pattern) else pattern
-        if (text in (if (tolerant) foldedHomeCommands else homeCommands)) return Action.HOME
+        EverydayReadQuestions.parse(raw)?.let { return it }
+        if (text in (if (tolerant) foldedHomeCommands else homeCommands) ||
+            (if (tolerant) foldedHomeRequest else homeRequest).matches(text)) return Action.HOME
         if (grammar(wifi).matches(text) || grammar(wifiQuestion).matches(text) || grammar(wifiStatus).matches(text)) return Action.WIFI_STATUS
         if (grammar(wifiLink).matches(text)) return Action.WIFI_LINK
         if (grammar(bluetooth).matches(text)) return Action.BLUETOOTH_STATUS
@@ -283,7 +287,7 @@ internal object PhoneTask {
             }
             return ConnectionStatus.read(connectivity, reportRoute = action == Action.ACTIVE_CONNECTION)
         }
-        if (action in setOf(Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL)) {
+        if (action in setOf(Action.DEVICE_BRAND, Action.DEVICE_MODEL, Action.ANDROID_RELEASE, Action.ANDROID_PATCH_LEVEL)) {
             return DeviceAbout.read(action)
         }
         if (action in setOf(Action.CLOCK_TIME, Action.CLOCK_FORMAT, Action.CLOCK_FORMAT_12, Action.CLOCK_FORMAT_24, Action.CALENDAR_DATE, Action.CLOCK_ZONE)) {
@@ -329,6 +333,7 @@ internal object PhoneTask {
             return DeviceClock.nextAlarm(next, clock24 = DateFormat.is24HourFormat(service))
         }
         val pkg = resolve(service.packageManager, action)
+        val authorization = AgentController.accessSession.current.value
         val summary = when (action) {
             Action.HOME -> {
                 check(executor.execute("press_home", JSONObject()).optBoolean("ok")) { "Ana ekrana dönülemedi" }
@@ -355,6 +360,7 @@ internal object PhoneTask {
         }
         check(withTimeoutOrNull(8_000) {
             var stable = 0
+            var switchedAlarmTab = false
             while (stable < 7) {
                 check(service.unlocked()) { "Telefon kilitli" }
                 val current = service.foregroundPackage()
@@ -368,6 +374,19 @@ internal object PhoneTask {
                 }
                 val destinationVerified = current == pkg && (action != Action.ALARMS ||
                     AlarmDestination.verify(service.rootInActiveWindow, pkg))
+                if (!destinationVerified && action == Action.ALARMS && current == AlarmDestination.zte &&
+                    pkg == current && !switchedAlarmTab && AgentController.accessSession.current.value == authorization) {
+                    val target = AlarmDestination.zteAlarmTab(service.rootInActiveWindow)
+                    if (target != null) {
+                        currentCoroutineContext().ensureActive()
+                        val fresh = AlarmDestination.zteAlarmTab(service.rootInActiveWindow)
+                        if (fresh == target && service.unlocked() && service.foregroundPackage() == pkg &&
+                            AgentController.accessSession.current.value == authorization) {
+                            switchedAlarmTab = true
+                            fresh.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                        }
+                    }
+                }
                 stable = if (destinationVerified) stable + 1 else 0
                 if (stable == 7) break
                 delay(150)

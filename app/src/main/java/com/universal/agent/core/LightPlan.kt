@@ -6,6 +6,7 @@ internal sealed interface LightStep {
     data class Phone(val action: PhoneTask.Action) : LightStep
     data class Chrome(val request: ChromeTask.Request) : LightStep
     data class Local(val action: LocalAction) : LightStep
+    data class Utility(val task: EverydayTask) : LightStep
 }
 
 internal object LightPlan {
@@ -35,7 +36,21 @@ internal object LightPlan {
         is LightStep.Phone -> when (step.action) {
             PhoneTask.Action.HOME -> "Ana ekrana dön"
             PhoneTask.Action.WIFI_STATUS -> "Wi-Fi durumunu göster"
+            PhoneTask.Action.WIFI_LINK -> "Bir Wi-Fi ağına bağlı olup olmadığını göster"
+            PhoneTask.Action.ACTIVE_CONNECTION -> "Orbit’in şu anda kullandığı ağ türünü göster"
+            PhoneTask.Action.DND_STATUS -> "Rahatsız Etmeyin durumunu göster"
+            PhoneTask.Action.STORAGE_FREE_PERCENT -> "Dahili depolamanın boş yüzdesini göster"
             PhoneTask.Action.BATTERY_LEVEL -> "Pil yüzdesini göster"
+            PhoneTask.Action.AUTO_ROTATE_STATUS -> "Ekranın otomatik dönme durumunu göster"
+            PhoneTask.Action.AUTO_BRIGHTNESS_STATUS -> "Otomatik parlaklık ayarının durumunu göster"
+            PhoneTask.Action.CHARGE_STATUS -> "Pilin şu anda şarj olup olmadığını göster"
+            PhoneTask.Action.RINGER_MODE_STATUS -> "Telefonun zil, sessiz veya titreşim durumunu göster"
+            PhoneTask.Action.SCREEN_TIMEOUT_STATUS -> "Ekranın boşta kapanma süresi ayarını göster"
+            PhoneTask.Action.DEVICE_BRAND -> "Telefonun markasını söyle"
+            PhoneTask.Action.DEVICE_MODEL -> "Telefonun modelini söyle"
+            PhoneTask.Action.ANDROID_RELEASE -> "Yüklü Android sürümünü söyle"
+            PhoneTask.Action.ANDROID_PATCH_LEVEL -> "Yüklü Android güvenlik yamasının tarihini söyle"
+            PhoneTask.Action.AUTO_CLOCK_STATUS -> "Otomatik saat ayarının durumunu göster"
             PhoneTask.Action.STORAGE_FREE -> "Boş alanı göster"
             PhoneTask.Action.ALARMS -> "Kurulu alarmların listesini aç"
             PhoneTask.Action.CAMERA -> "Kamerayı aç (fotoğraf çekilmez)"
@@ -52,6 +67,7 @@ internal object LightPlan {
             ChromeTask.Action.FIND -> "Chrome’da bu sayfada bul: ${step.request.value}"
             else -> error("Bu tarayıcı işlemi önerilemez")
         }
+        is LightStep.Utility -> EverydayTaskRunner.preview(step.task)
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Ekran parlaklığını küçük bir adım artır"
             LocalAction.FONT_UP -> "Telefon yazılarını bir kademe büyüt"
@@ -78,7 +94,7 @@ internal object LightPlan {
 
     const val rejectedListTitle = "Listeyi çalıştırmadım"
     const val listInstructions =
-        "Her adımı ayrı satıra yaz. En fazla üç tanınan durum sorgusu veya ayar ekranı açma komutu birlikte çalışır."
+        "Her adımı ayrı satıra yaz. En fazla üç tanınan durum sorgusu veya ayar ekranı açma komutu birlikte çalışır. Doğrudan açılan özel ayar ekranını son adım olarak yaz."
     const val rejectedListMessage = "$rejectedListTitle. $listInstructions"
 
     /** Called only after full local parsing failed. Recognized fragments are evidence of a list, never steps to run. */
@@ -113,6 +129,17 @@ internal object LightPlan {
         return formattedSequence(normalized.trim())
     }
 
+    // Read-only diagnosis can end at a verified Settings page, but cannot
+    // resume actions from that page or carry other utilities in the same plan.
+    private fun isReadOnlyQuestion(step: LightStep): Boolean =
+        step is LightStep.Phone && PhoneTask.isSafeListAction(step.action) && step.action !in setOf(PhoneTask.Action.ALARMS, PhoneTask.Action.HOME)
+
+    private fun isDirectPage(step: LightStep): Boolean =
+        step is LightStep.Utility && (step.task as? EverydayTask.Page)?.settingsAction != null
+
+    internal fun readThenVerifiedPage(plan: List<LightStep>): Boolean =
+        plan.size in 2..3 && isDirectPage(plan.last()) && plan.dropLast(1).all(::isReadOnlyQuestion)
+
     private fun ordinarySequence(text: String): List<LightStep>? {
         if (containsPayloadMarker(text)) return null
         val breaks = separator.findAll(text).map { it.range }.toList()
@@ -121,10 +148,12 @@ internal object LightPlan {
 
         fun stepBetween(start: Int, end: Int): LightStep? =
             single(text.substring(start, end).trim())?.takeUnless { step ->
-                if (separateQuestions) {
+                if (isDirectPage(step)) {
+                    start == 0 || end != text.length
+                } else if (separateQuestions) {
                     step !is LightStep.Settings && (step !is LightStep.Phone || !PhoneTask.isSafeListAction(step.action))
                 } else {
-                    step is LightStep.Local || (step is LightStep.Chrome && step.request.value.isNotEmpty())
+                    step is LightStep.Local || step is LightStep.Utility || (step is LightStep.Chrome && step.request.value.isNotEmpty())
                 }
             }
 
@@ -134,8 +163,10 @@ internal object LightPlan {
             if (steps.isNotEmpty()) {
                 stepBetween(start, text.length)?.let { last ->
                     val candidate = steps + last
-                    if (result != null && result != candidate) return false
-                    result = candidate
+                    if (!candidate.any(::isDirectPage) || readThenVerifiedPage(candidate)) {
+                        if (result != null && result != candidate) return false
+                        result = candidate
+                    }
                 }
             }
             if (steps.size == 2) return true
@@ -174,18 +205,25 @@ internal object LightPlan {
             else -> parts
         }
         // New list syntax is limited to local facts and safe navigation, never content or changes.
-        return commands.map { command ->
+        val plan = commands.map { command ->
             val step = single(command.replace(words, " ")) ?: return null
             when (step) {
                 is LightStep.Settings -> step
                 is LightStep.Phone -> step.takeIf { PhoneTask.isSafeListAction(it.action) } ?: return null
+                is LightStep.Utility -> step.takeIf(::isDirectPage) ?: return null
                 else -> return null
             }
         }
+        return plan.takeIf { it.none(::isDirectPage) || readThenVerifiedPage(it) }
     }
 
     private fun single(text: String): LightStep? {
         LocalTaskPlanner.section(text)?.let { return LightStep.Settings(it) }
+        EverydayTask.parse(text)?.let { task ->
+            if ((task == EverydayTask.Page.ACCESSIBILITY || task == EverydayTask.Page.DISPLAY) && LocalSpelling.eligible(text))
+                LocalTaskPlanner.spellingFallback(text)?.let { return LightStep.Settings(it) }
+            return LightStep.Utility(task)
+        }
         PhoneTask.parse(text)?.let { return LightStep.Phone(it) }
         ChromeTask.request(text)?.let { return LightStep.Chrome(it) }
         LocalAction.parse(text)?.let { return LightStep.Local(it) }

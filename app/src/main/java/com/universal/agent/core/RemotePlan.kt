@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal class RemotePlanUnavailable(message: String) : IllegalStateException(message)
+
 /** Paired planners return a short legacy plan. Groq returns one bounded intent. */
 internal class RemotePlan(private val client: OkHttpClient = transport) {
     data class Link(val url: HttpUrl, val token: String) {
@@ -19,7 +21,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
     }
 
     companion object {
-        const val GROQ_MODEL = "openai/gpt-oss-20b"
+        const val GROQ_MODEL = "qwen/qwen3.8-27b"
         private const val GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
         private val transport by lazy {
             OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)
@@ -33,8 +35,10 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             return Link(base.newBuilder().addPathSegments(".netlify/functions/orbit-plan").build(),token)
         }
 
-        private val sensitive = Regex("""\b(?:(?:şifre|parola|password|otp|banka|kart|mhrs|tahlil|sağlık|kimlik|e-?nabız|telefon numara|doğrulama kodu|ödeme|satın|gönder|sil|açma|yapma|istemiyorum)\p{L}*)\b""")
-        fun eligible(command: String): Boolean = command.isNotBlank() && command.length <= 240 &&
+        private val sensitive = Regex("""\b(?:(?:şifre|parola|password|otp|banka|kart|mhrs|tahlil|sağlık|kimlik|e-?nabız|telefon numara|[iı]me[iı]|seri numara|serial number|doğrulama kodu|ödeme|satın|gönder|sil|açma|yapma|istemiyorum)\p{L}*)\b""")
+        fun eligible(command: String): Boolean = eligibleNormalized(EverydayWording.rewrite(command))
+
+        private fun eligibleNormalized(command: String): Boolean =!TextQr.isRequest(command) && (PhotoPair.parse(command)==null) && !ShiftLedger.isRequest(command) && !ParcelTracking.isRequest(command) && !LocalReminder.isRequest(command) && PhotoPrivacy.parse(command)==null && !GroceryList.isRequest(command) && !ZipPreview.matches(command) && !CalendarInvite.matches(command) && !MapLookup.isRequest(command) && !PhotoText.matches(command) && !AudioClip.isRequest(command) && !ScreenDimming.matches(command) && !BatteryTemperatureRequest.matches(command) && !CurrentKeyboard.matches(command) && !ScreenshotQr.matches(command) && !FileCompare.matches(command) && InstalledAppVersion.parse(command)==null && !ContactDraft.isRequest(command) && !LinkQr.isRequest(command) && LockNoticePrivacy.parse(command)==null && !PhotoTakenTime.matches(command) && BackupCheck.parse(command)==null && AppPermissionHelp.parse(command)==null && !HeadphoneHelp.matches(command) && PhotoRotation.parse(command)==null && DownloadFinder.parse(command)==null && TrashGuide.parse(command)==null && !DialDraft.isRequest(command) && !DailyAlarm.isRequest(command) && AppNotificationHelp.parse(command)==null && !DailyTimer.isRequest(command) && !PdfSlice.isRequest(command) && !PhotoPdf.matchesMultiple(command) && !PhotoPdf.matches(command) && !PhotoCopy.isRequest(command) && !AttachmentLimit.isRequest(command) && !ImageFacts.isRequest(command) && !TextFileReader.isRequest(command) && !TextFileExport.isRequest(command) && !RandomChoice.isRequest(command) && !TextRedaction.isRequest(command) && !SmsDraftCommand.isRequest(command) && !CalendarDraftCommand.isRequest(command) && !CommandCatalog.isRequest(command) && !NoteCommand.isRequest(command) && !LargePrintCommand.isRequest(command) && !RingerHelp.matches(command) && !ChargeHelp.matches(command) && !InternetHelp.matches(command) && !DeviceStatusSummary.matches(command) && !SpeechCommand.isRequest(command) && !LocalTextTools.isRequest(command) && DirectSettingsPages.parse(command) == null && command.isNotBlank() && command.length <= 240 &&
             command.all { it.isLetter() || it in " .,!?'’-" } &&
             !sensitive.containsMatchIn(command.lowercase(java.util.Locale.forLanguageTag("tr"))) &&
             !command.contains(Regex("""[a-zA-Z]\.[a-zA-Z]"""))
@@ -66,7 +70,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
                 "\nTrusted application signal: exact local plan available = $localPlanAvailable."))
             .put(JSONObject().put("role","user").put("content",command))
         val body = JSONObject().put("model",GROQ_MODEL).put("messages",messages)
-            .put("temperature",0).put("reasoning_effort","low").put("max_completion_tokens",384)
+            .put("temperature",0).put("reasoning_effort","none").put("max_completion_tokens",384)
             .put("response_format", GroqIntent.format())
         val request = Request.Builder().url(GROQ_ENDPOINT).header("Authorization","Bearer $key")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
@@ -90,19 +94,19 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
-                private fun fail() = continuation.resumeWithException(IllegalStateException(
+                private fun fail() = continuation.resumeWithException(RemotePlanUnavailable(
                     "Sunucu yanıtı doğrulanamadı. Telefonunda işlem yapılmadı."))
                 override fun onFailure(call: Call, e: IOException) = fail()
                 override fun onResponse(call: Call, response: Response) {
                     if (response.code == 429) {
                         response.close()
-                        continuation.resumeWithException(IllegalStateException(
+                        continuation.resumeWithException(RemotePlanUnavailable(
                             "Groq veya sunucu istek sınırına ulaştı. Desteklenen telefon görevleri çalışmaya devam eder."))
                         return
                     }
                     if (response.code != 200) {
                         response.close()
-                        continuation.resumeWithException(IllegalStateException(
+                        continuation.resumeWithException(RemotePlanUnavailable(
                             "Plan alınamadı (HTTP ${response.code}). Telefonda işlem yapılmadı."))
                         return
                     }

@@ -11,6 +11,14 @@ import org.json.JSONObject
 internal class ScopedGroqHandoff : Exception()
 
 internal object LocalPlanRunner {
+    // Only these deterministic facts may fall back after a transport/response failure.
+    // A model's decision to clarify or stop never triggers fallback.
+    private val readOnlyFallback = setOf(PhoneTask.Action.AUTO_ROTATE_STATUS,
+        PhoneTask.Action.AUTO_BRIGHTNESS_STATUS, PhoneTask.Action.CHARGE_STATUS,
+        PhoneTask.Action.RINGER_MODE_STATUS, PhoneTask.Action.SCREEN_TIMEOUT_STATUS, PhoneTask.Action.AUTO_CLOCK_STATUS,
+        PhoneTask.Action.WIFI_LINK, PhoneTask.Action.ACTIVE_CONNECTION, PhoneTask.Action.DND_STATUS, PhoneTask.Action.STORAGE_FREE_PERCENT,
+        PhoneTask.Action.DEVICE_MODEL, PhoneTask.Action.DEVICE_BRAND, PhoneTask.Action.ANDROID_RELEASE,
+        PhoneTask.Action.ANDROID_PATCH_LEVEL)
     suspend fun remoteSuggestion(
         command: String, settings: SecureSettings, service: AgentAccessibilityService,
         authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun,
@@ -27,21 +35,38 @@ internal object LocalPlanRunner {
             "Kotan kullanılır. Ekran paylaşılmaz. Kişisel veya gizli bilgi gönderme.\n\n$command"
         if (!service.approval.confirm(disclosure)) throw ActionDeclined()
         active()
-        if (link == null) check(if (groqFirst) settings.directGroqAvailableForResearch else settings.directGroqPlanner)
+        if (link == null) check(if (groqFirst) settings.groqTextReady else settings.directGroqPlanner)
         else check(!settings.directGroqPlanner && settings.plannerLink() == link)
         AgentState.log("Komut için adımlar isteniyor")
         run.requests++
         settings.requests++
         var exactLocal = false
         val plan = if (link == null) {
-            val modelIntent = RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty())
+            val modelIntent = try {
+                RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty())
+            } catch (unavailable: RemotePlanUnavailable) {
+                val reading = (localSteps?.singleOrNull() as? LightStep.Phone)
+                    ?.takeIf { it.action in readOnlyFallback }
+                if (!groqFirst || reading == null) throw unavailable
+                active()
+                check(settings.groqTextReady)
+                if (!service.approval.confirm("Groq yanıtı alınamadı. Yalnızca telefonda devam edilsin mi?\n" + LightPlan.preview(reading))) {
+                    throw ActionDeclined()
+                }
+                active()
+                return listOf(reading)
+            }
             active()
-            check(settings.directGroqAvailableForResearch)
+            check(settings.groqTextReady)
             val intent = if (LocalAction.asksFontHelp(command)) GroqIntent.HELP_FONT else modelIntent
             when (val decision = intent.resolve(localSteps, groqFirst, command)) {
                 is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                     "${decision.message} Telefonda bir işlem yapılmadı.")
-                GroqDecision.Scope -> throw ScopedGroqHandoff()
+                GroqDecision.Scope -> {
+                    if (settings.directGroqAvailableForResearch) throw ScopedGroqHandoff()
+                    throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        "Yalnızca komut metni izni açık. Uygulama ekranı paylaşılmadı.")
+                }
                 is GroqDecision.Device -> {
                     exactLocal = decision.exactLocal
                     decision.steps
@@ -93,6 +118,11 @@ internal object LocalPlanRunner {
                     ChromeTask.run(step.request, scoped, service).also {
                         run.event("chrome", SystemClock.elapsedRealtime(), step.request.action.name)
                     }
+                }
+                is LightStep.Utility -> {
+                    check(!workflow && (plan.size == 1 || (index == plan.lastIndex && LightPlan.readThenVerifiedPage(plan))))
+                    run.event("device", SystemClock.elapsedRealtime(), "everyday")
+                    EverydayTaskRunner.run(step.task, service, executor, ::validateSession, priorReadings = results.toList())
                 }
                 is LightStep.Local -> {
                     check(plan.size == 1)

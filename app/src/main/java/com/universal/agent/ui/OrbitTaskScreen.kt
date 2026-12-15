@@ -68,6 +68,9 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
             NavigationDrawerItem(label={Text("İş akışları")},selected=false,onClick={
                 scope.launch { drawer.close(); workflowLibrary = true }
             })
+            NavigationDrawerItem(label={Text("Komut rehberi")},selected=false,onClick={
+                if(!running) scope.launch{drawer.close(); onStart("Orbit neler yapabilir?")}
+            })
             NavigationDrawerItem(label={Text("Araçlar")},selected=false,onClick=onTools)
             Spacer(Modifier.weight(1f))
             NavigationDrawerItem(label={Text("Sunucu bağlantısı")},selected=false,onClick={
@@ -164,7 +167,76 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                         Spacer(Modifier.weight(1f))
                         Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
                             .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
-                                if(running) onStop() else submit { onStart(command) }
+                                val normalized=com.universal.agent.core.EverydayWording.rewrite(command)
+                                if(running) onStop()
+                                else if(com.universal.agent.core.TextQr.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoPair.parse(normalized)!=null ||
+                                    com.universal.agent.core.ShiftLedger.isRequest(normalized) ||
+                                    com.universal.agent.core.ParcelTracking.isRequest(normalized) ||
+                                    com.universal.agent.core.LocalReminder.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoPrivacy.parse(normalized)!=null ||
+                                    com.universal.agent.core.GroceryList.isRequest(normalized) ||
+                                    com.universal.agent.core.ZipPreview.matches(normalized) ||
+                                    com.universal.agent.core.CalendarInvite.matches(normalized) ||
+                                    com.universal.agent.core.MapLookup.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoText.matches(normalized) ||
+                                    com.universal.agent.core.AudioClip.isRequest(normalized) ||
+                                    com.universal.agent.core.ScreenDimming.matches(normalized) ||
+                                    com.universal.agent.core.BatteryTemperatureRequest.matches(normalized) ||
+                                    com.universal.agent.core.CurrentKeyboard.matches(normalized) ||
+                                    com.universal.agent.core.ScreenshotQr.matches(normalized) ||
+                                    com.universal.agent.core.FileCompare.matches(normalized) ||
+                                    com.universal.agent.core.InstalledAppVersion.parse(normalized)!=null ||
+                        com.universal.agent.core.ContactDraft.isRequest(normalized) ||
+                        com.universal.agent.core.LinkQr.isRequest(normalized) ||
+                        com.universal.agent.core.PhotoRotation.parse(normalized)!=null ||
+                        com.universal.agent.core.DownloadFinder.parse(normalized)!=null ||
+                        com.universal.agent.core.TrashGuide.parse(normalized)!=null ||
+                        com.universal.agent.core.DialDraft.isRequest(normalized) ||
+                        com.universal.agent.core.DailyAlarm.isRequest(normalized) ||
+                        com.universal.agent.core.AppNotificationHelp.parse(normalized)!=null ||
+                        com.universal.agent.core.DailyTimer.isRequest(normalized) ||
+                                    com.universal.agent.core.PdfSlice.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoPdf.matchesMultiple(normalized) ||
+                                    com.universal.agent.core.PhotoPdf.matches(normalized) ||
+                                    com.universal.agent.core.PhotoCopy.isRequest(normalized) ||
+                                    com.universal.agent.core.AttachmentLimit.isRequest(normalized) ||
+                                    com.universal.agent.core.ImageFacts.isRequest(normalized) ||
+                                    com.universal.agent.core.TextFileReader.isRequest(normalized)){
+                                    onStart(normalized)
+                                } else if(com.universal.agent.core.TextFileExport.isRequest(normalized)){
+                                    val input=normalized
+                                    if(com.universal.agent.core.TextFileExport.parse(input)!=null)command=""
+                                    onStart(input)
+                                } else if(com.universal.agent.core.RandomChoice.isRequest(normalized)){
+                                    onStart(normalized)
+                                } else if(com.universal.agent.core.TextRedaction.isRequest(normalized)){
+                                    val input=normalized
+                                    if(com.universal.agent.core.TextRedaction.mask(input)!=null)command=""
+                                    onStart(input)
+                                } else if(com.universal.agent.core.SmsDraftCommand.isRequest(normalized) ||
+                                    com.universal.agent.core.CalendarDraftCommand.isRequest(normalized) ||
+                                    com.universal.agent.core.CommandCatalog.isRequest(normalized) ||
+                                    com.universal.agent.core.NoteCommand.isRequest(normalized) ||
+                                    com.universal.agent.core.LargePrintCommand.isRequest(normalized) ||
+                                    com.universal.agent.core.SpeechCommand.isRequest(normalized)){
+                                    onStart(normalized)
+                                } else if(com.universal.agent.core.LocalTextTools.isRequest(normalized)){
+                                    val input=normalized
+                                    if(com.universal.agent.core.LocalTextTools.transform(input)!=null)command=""
+                                    onStart(input)
+                                } else if(com.universal.agent.core.LockNoticePrivacy.parse(normalized)!=null ||
+                                    com.universal.agent.core.PhotoTakenTime.matches(normalized) ||
+                                    com.universal.agent.core.BackupCheck.parse(normalized)!=null ||
+                                    com.universal.agent.core.AppPermissionHelp.parse(normalized)!=null ||
+                                    com.universal.agent.core.HeadphoneHelp.matches(normalized) ||
+                                    com.universal.agent.core.RingerHelp.matches(normalized) ||
+                                    com.universal.agent.core.ChargeHelp.matches(normalized) ||
+                                    com.universal.agent.core.InternetHelp.matches(normalized) ||
+                                    com.universal.agent.core.DeviceStatusSummary.matches(normalized) ||
+                                    com.universal.agent.core.DirectSettingsPages.parse(normalized)!=null){
+                                    onStart(normalized)
+                                } else submit { onStart(normalized) }
                             }
                             .semantics {contentDescription=if(running) "Durdur" else "Görevi başlat"},contentAlignment=Alignment.Center) {
                             Text(if(running) "■" else "↑",fontSize=23.sp,fontWeight=FontWeight.Bold,color=if(running||command.isNotBlank())Color(0xFF161616) else Color(0xFF737373),modifier=Modifier.clearAndSetSemantics{})

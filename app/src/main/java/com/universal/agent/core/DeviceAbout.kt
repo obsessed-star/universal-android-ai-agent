@@ -18,6 +18,8 @@ internal object DeviceAbout {
         return label.takeIf { it.isNotBlank() && it.lowercase(Locale.ROOT) !in setOf("unknown", "null", "n/a") }
     }
 
+    fun brandLabel(brand: String): String? = clean(brand)?.let { "Telefon markası: $it" }
+
     fun modelLabel(manufacturer: String, model: String): String? {
         val name = clean(model) ?: return null
         val maker = clean(manufacturer)
@@ -36,6 +38,7 @@ internal object DeviceAbout {
     }
 
     fun read(action: PhoneTask.Action): String = when (action) {
+        PhoneTask.Action.DEVICE_BRAND -> brandLabel(Build.BRAND)
         PhoneTask.Action.DEVICE_MODEL -> modelLabel(Build.MANUFACTURER, Build.MODEL)
         PhoneTask.Action.ANDROID_RELEASE -> androidLabel(Build.VERSION.RELEASE)
         PhoneTask.Action.ANDROID_PATCH_LEVEL -> patchLabel(Build.VERSION.SECURITY_PATCH)

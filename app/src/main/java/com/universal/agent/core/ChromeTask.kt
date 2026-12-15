@@ -15,14 +15,15 @@ internal object ChromeTask {
     fun request(command: String): Request? = ChromeCommand.request(command)
     private val tr = Locale.forLanguageTag("tr")
     private val spaces = Regex("\\s+")
-    private val open = Regex("""(?:(?:google )?chrome(?:'?[ui])?|(?:(?:internet|web) )?taray[ıi]c[ıi](?:y[ıi]|s[ıi]n[ıi])?|browser) (?:aç|başlat)|open (?:google chrome|chrome|(?:the )?browser)""")
-    private val tab = Regex("""(?:(?:(?:google )?chrome'?da|taray[ıi]c[ıi]da) )?yeni (?:bir )?sekme aç|open (?:a )?new tab(?: in chrome)?""")
+    private val open = Regex("""(?:(?:google )?chrome(?:'?[ui]| tarayıcısını)?|(?:(?:internet|web) )?taray[ıi]c[ıi](?:y[ıi]|s[ıi]n[ıi])?|browser) (?:aç|başlat|açar mısın|açabilir misin)|open (?:google chrome|chrome|(?:the )?browser)""")
+    private val tab = Regex("""(?:(?:(?:google )?chrome'?da|taray[ıi]c[ıi]da) )?(?:bir )?yeni (?:bir )?sekme (?:aç|açar mısın|açabilir misin)|open (?:a )?new tab(?: in chrome)?""")
 
     fun parse(command: String): Action? {
         val text = command.trim().trimEnd('.', '!').replace('’', '\'').lowercase(tr).replace(spaces, " ")
+        val request = if (text.endsWith(" mısın?")) text.dropLast(1) else text
         return when {
-            open.matches(text) -> Action.OPEN
-            tab.matches(text) -> Action.NEW_TAB
+            open.matches(request) -> Action.OPEN
+            tab.matches(request) -> Action.NEW_TAB
             else -> null
         }
     }

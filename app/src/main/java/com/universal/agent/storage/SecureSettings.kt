@@ -36,7 +36,13 @@ class SecureSettings(context: Context) {
     val agentReady: Boolean get() = cloudConsent && billingConfirmed &&
         (prefs.contains("secret_$providerId") || prefs.contains("secret"))
     val directGroqAvailableForResearch: Boolean get() = providerId == "groq" && agentReady
-    val directGroqPlanner: Boolean get() = directGroqAvailableForResearch && plannerSite.isBlank()
+    /** Text opt-in never grants access to application screens or images. */
+    var groqTextFirst: Boolean
+        get() = prefs.getBoolean("groq_text_first", cloudConsent)
+        set(value) { prefs.edit().putBoolean("groq_text_first", value).apply() }
+    val groqTextReady: Boolean get() = providerId == "groq" && groqTextFirst && billingConfirmed &&
+        (prefs.contains("secret_groq") || prefs.contains("secret"))
+    val directGroqPlanner: Boolean get() = groqTextReady && plannerSite.isBlank()
     val plannerReady: Boolean get() = directGroqPlanner || plannerSite.isNotBlank()
 
     fun clearPlanner() {

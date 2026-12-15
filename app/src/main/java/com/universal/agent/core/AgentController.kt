@@ -118,7 +118,7 @@ object AgentController {
             settings.cloudConsent && settings.billingConfirmed, settings.plannerReady
         )
         if (rejectList) { AgentState.log(LightPlan.rejectedListMessage); return }
-        if (groqFirst && (!settings.directGroqAvailableForResearch || !RemotePlan.eligible(command) ||
+        if (groqFirst && (!settings.groqTextReady || !RemotePlan.eligible(command) ||
                 cloud || targetPackage != null || workflow != null || allowLocalRewards)) {
             AgentState.log("Groq metin yorumu kullanılamıyor. Görev başlatılmadı.")
             return

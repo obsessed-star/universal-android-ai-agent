@@ -9,8 +9,8 @@ android {
         applicationId = "com.universal.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 148
-        versionName = "0.2.15-dev.133"
+        versionCode = 242
+        versionName = "0.2.15-dev.227"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -27,6 +27,7 @@ val rewardTeachingResources by tasks.registering(Copy::class) {
 android.sourceSets.getByName("main").resources.srcDir(layout.buildDirectory.dir("generated/rewardTeachingResources").get().asFile)
 tasks.named("preBuild").configure { dependsOn(rewardTeachingResources) }
 dependencies {
+    implementation("com.google.zxing:core:3.5.4")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")

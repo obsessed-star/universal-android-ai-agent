@@ -30,7 +30,7 @@ internal object ChromeCommand {
     fun request(command: String): Request? {
         if (controls.containsMatchIn(command)) return null
         ChromeTask.parse(command)?.let { return Request(it) }
-        val original = command.trim().replace(Regex(" +")," ")
+        val original = command.trim().trimEnd('.', '!', '?').trimEnd().replace(Regex(" +")," ")
         val folded = original.lowercase(tr)
         // No guessing offsets after a length-changing Unicode case fold.
         if (folded.length != original.length || compound.containsMatchIn(folded)) return null
