@@ -2,6 +2,19 @@
 
 Orbit is an early-stage Android AI agent built around typed requests. The goal is to let you find hard-to-find phone settings and control mobile apps by typing what you want done, without navigating the menus yourself.
 
+## Android preview and development updates
+
+- [Orbit dev.228 Android test build](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228)
+- [Development source and setup instructions](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
+
+This default branch preserves the earlier prototype. Use the development links above for the newer public preview.
+
+### Phone test results
+
+The [original 34-command study](https://github.com/obsessed-star/universal-android-ai-agent/blob/c74ff50fec73343a6fcf8846da21f07c0a1ead96/docs/PHONE_TASKS_2026-12-13.md) verified **23 of 34 outcomes** on dev.81. One further retry opened the intended page without Orbit reporting success, so it was not counted.
+
+A separate dev.140 follow-up on a RedMagic 11 Air running Android 16 verified **34 of 34 tested scenarios**: 30 completed device actions and four on-screen guides. Live Caption was outside the test scope. This was a single-device check, not a claim about every prompt, app or phone.
+
 ## First use case: mobile game rewards
 
 Orbit is designed to collect available event rewards and free daily rewards in mobile games. It focuses on rewards players are already eligible to claim, without spending money or premium currency. It does not play matches or complete gameplay objectives.
