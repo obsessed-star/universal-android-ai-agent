@@ -35,12 +35,13 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             return Link(base.newBuilder().addPathSegments(".netlify/functions/orbit-plan").build(),token)
         }
 
-        private val sensitive = Regex("""\b(?:(?:şifre|parola|password|otp|banka|kart|mhrs|tahlil|sağlık|kimlik|e-?nabız|telefon numara|[iı]me[iı]|seri numara|serial number|doğrulama kodu|ödeme|satın|gönder|sil|açma|yapma|istemiyorum)\p{L}*)\b""")
+        private val sensitive = Regex("""\b(?:(?:şifre|sifre|parola|password|otp|banka|kart|p[iı]n|[iı]ban|kred[iı]|hesabım|adresim|kimliğim|gizli|mesaj|sms|e-?posta|notlarım|rehberim|pasaport|hasta|saglik|konumum|mhrs|tahlil|sağlık|kimlik|e-?nabız|telefon numara|[iı]me[iı]|seri numara|serial number|doğrulama kodu|ödeme|satın|gönder|sil|açma|yapma|istemiyorum)\p{L}*)\b""")
         fun eligible(command: String): Boolean = eligibleNormalized(EverydayWording.rewrite(command))
 
         private fun eligibleNormalized(command: String): Boolean =!TextQr.isRequest(command) && (PhotoPair.parse(command)==null) && !ShiftLedger.isRequest(command) && !ParcelTracking.isRequest(command) && !LocalReminder.isRequest(command) && PhotoPrivacy.parse(command)==null && !GroceryList.isRequest(command) && !ZipPreview.matches(command) && !CalendarInvite.matches(command) && !MapLookup.isRequest(command) && !PhotoText.matches(command) && !AudioClip.isRequest(command) && !ScreenDimming.matches(command) && !BatteryTemperatureRequest.matches(command) && !CurrentKeyboard.matches(command) && !ScreenshotQr.matches(command) && !FileCompare.matches(command) && InstalledAppVersion.parse(command)==null && !ContactDraft.isRequest(command) && !LinkQr.isRequest(command) && LockNoticePrivacy.parse(command)==null && !PhotoTakenTime.matches(command) && BackupCheck.parse(command)==null && AppPermissionHelp.parse(command)==null && !HeadphoneHelp.matches(command) && PhotoRotation.parse(command)==null && DownloadFinder.parse(command)==null && TrashGuide.parse(command)==null && !DialDraft.isRequest(command) && !DailyAlarm.isRequest(command) && AppNotificationHelp.parse(command)==null && !DailyTimer.isRequest(command) && !PdfSlice.isRequest(command) && !PhotoPdf.matchesMultiple(command) && !PhotoPdf.matches(command) && !PhotoCopy.isRequest(command) && !AttachmentLimit.isRequest(command) && !ImageFacts.isRequest(command) && !TextFileReader.isRequest(command) && !TextFileExport.isRequest(command) && !RandomChoice.isRequest(command) && !TextRedaction.isRequest(command) && !SmsDraftCommand.isRequest(command) && !CalendarDraftCommand.isRequest(command) && !CommandCatalog.isRequest(command) && !NoteCommand.isRequest(command) && !LargePrintCommand.isRequest(command) && !RingerHelp.matches(command) && !ChargeHelp.matches(command) && !InternetHelp.matches(command) && !DeviceStatusSummary.matches(command) && !SpeechCommand.isRequest(command) && !LocalTextTools.isRequest(command) && DirectSettingsPages.parse(command) == null && command.isNotBlank() && command.length <= 240 &&
             command.all { it.isLetter() || it in " .,!?'’-" } &&
             !sensitive.containsMatchIn(command.lowercase(java.util.Locale.forLanguageTag("tr"))) &&
+            !sensitive.containsMatchIn(command.lowercase(java.util.Locale.ROOT)) &&
             !command.contains(Regex("""[a-zA-Z]\.[a-zA-Z]"""))
 
         fun decode(raw: String): List<LightStep> {
@@ -66,11 +67,11 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         require(eligible(command))
         require(key.startsWith("gsk_") && key.none(Char::isWhitespace)) { "Groq API anahtarını kontrol et." }
         val messages = JSONArray()
-            .put(JSONObject().put("role","system").put("content", GroqIntent.INSTRUCTIONS +
+            .put(JSONObject().put("role","system").put("content", GroqIntent.INSTRUCTIONS + "\n" + GroqIntent.catalog +
                 "\nTrusted application signal: exact local plan available = $localPlanAvailable."))
             .put(JSONObject().put("role","user").put("content",command))
         val body = JSONObject().put("model",GROQ_MODEL).put("messages",messages)
-            .put("temperature",0).put("reasoning_effort","none").put("max_completion_tokens",384)
+            .put("temperature",0).put("reasoning_effort","none").put("max_completion_tokens",96)
             .put("response_format", GroqIntent.format())
         val request = Request.Builder().url(GROQ_ENDPOINT).header("Authorization","Bearer $key")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()

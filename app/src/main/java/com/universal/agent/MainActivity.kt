@@ -1773,13 +1773,17 @@ class MainActivity : ComponentActivity() {
             confirmButton = { TextButton(onClick = { needsConnection = false; page = 1 }) { Text("Ayarlar") } },
             dismissButton = { TextButton(onClick = { needsConnection = false }) { Text("Vazgeç") } }
         )
-        com.universal.agent.ui.OrbitTaskScreen(settings,
-            onStart = { rawCommand ->
+        fun submitOrbitCommand(rawCommand: String, previewOnly: Boolean = false) {
                 val command=com.universal.agent.core.EverydayWording.rewrite(rawCommand)
-                when (TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner,
-                    groqFirst = settings.groqTextReady)) {
+                val route = if (previewOnly) TaskRouting.previewRoute(command) ?: return
+                    else TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner,
+                        groqFirst = settings.groqTextReady)
+                when (route) {
                     TaskRouting.Route.GROQ_FIRST -> AgentController.start(this@MainActivity, command, cloud = false,
-                        groqFirst = true, onScopedGroqTask = {
+                        groqFirst = true, onLocalPreview = { example ->
+                            if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
+                                submitOrbitCommand(example, previewOnly = true)
+                        }, onScopedGroqTask = {
                             if (!isFinishing && !isDestroyed && settings.directGroqAvailableForResearch) pendingScope = command
                         })
                     TaskRouting.Route.LOCAL_SPEECH -> {
@@ -2034,7 +2038,9 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.FORMAT_REJECTED -> rejectedList = true
                     TaskRouting.Route.UNAVAILABLE -> needsConnection = true
                 }
-            },
+        }
+        com.universal.agent.ui.OrbitTaskScreen(settings,
+            onStart = { submitOrbitCommand(it) },
             onCollectDailyRewards={useModel->AgentController.startDailyRewards(this@MainActivity,useModel)},
             onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
@@ -2080,6 +2086,7 @@ class MainActivity : ComponentActivity() {
                                         val removed = withContext(Dispatchers.IO) {
                                             val app = this@MainActivity.applicationContext
                                             runCatching {
+                                                com.universal.agent.core.VerifiedPhrases.clear(app)
                                                 settings.clear()
                                                 com.universal.agent.storage.WorkflowStore(app).clear()
                                                 com.universal.agent.storage.TaskRunStore(app).clear()
@@ -2158,7 +2165,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.semantics { contentDescription = "Groq metin yorumlayıcısı" })
                 Text("Groq metin yorumlayıcısı (Qwen 3.8 27B)")
             }
-            Text("Yalnızca uygun yazılı komutlar, onaydan sonra gönderilir. Bu ayar ekran veya görüntü paylaşımını açmaz.", style = MaterialTheme.typography.bodySmall)
+            Text("Önce telefon dener. Anlaşılmayan uygun komutların yalnızca metni onayınla Groq’a gider. Ekran ve dosyalar paylaşılmaz. En fazla 64 doğrulanmış durum sorgusunun özeti cihazda hatırlanır. Tekrarda da onay istenir.", style = MaterialTheme.typography.bodySmall)
+            TextButton(enabled = !taskRunning && !busy, onClick = {
+                com.universal.agent.core.VerifiedPhrases.clear(this@MainActivity)
+                AgentState.api.value = "Hatırlanan sorgular silindi."
+            }) { Text("Hatırlanan sorguları sil") }
         }
         OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "Yeni anahtar (mevcut anahtar saklı)" else "${settings.providerLabel} API anahtarı")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
         OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model değişti • yeniden test edin"}, label={Text("Model")}, enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())

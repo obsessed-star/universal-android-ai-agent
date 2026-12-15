@@ -4,6 +4,12 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 ## Install and try it
 
+**[Download Orbit dev.228 for Android](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.228/Orbit-dev.228.apk)** · [Release notes](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228) · Debug APK for Android 11 and later
+
+Orbit tries supported commands on the phone first. When Groq text interpretation is enabled, Orbit asks before sending an eligible unmatched command. For up to 64 verified device status queries, it stores a hash of the phrase and an intent on the device. Repeating one of these queries still requires confirmation. You can clear the saved queries in Settings.
+
+### Build from source
+
 1. Build the debug APK with JDK 17 and Android SDK 36. Run `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on Linux or macOS.
 2. Install `app/build/outputs/apk/debug/app-debug.apk` on Android 11 or later, then enable the Orbit service in Android Accessibility settings and complete Orbit's setup.
 3. Choose **Open display settings** or **Open Wi-Fi settings**. Orbit confirms which Settings page opened without requiring an API key.
@@ -15,7 +21,7 @@ The [13 December phone study](docs/PHONE_TASKS_2026-12-13.md) tested all 34 Turk
 
 The [dev.82 follow-up](docs/DEVICE_MENU_RESEARCH.md) covers device-specific Settings menus, Chrome, brightness, screenshots and Gboard. It keeps the original study results separate.
 
-In `0.2.15-dev.82`, type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
+Type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
 | Type this in Orbit | Expected result |
 | --- | --- |

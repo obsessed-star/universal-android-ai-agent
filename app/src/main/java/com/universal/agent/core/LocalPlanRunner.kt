@@ -8,6 +8,7 @@ import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
+internal class LocalPreviewHandoff(val example: String) : Exception()
 internal class ScopedGroqHandoff : Exception()
 
 internal object LocalPlanRunner {
@@ -29,6 +30,16 @@ internal object LocalPlanRunner {
             "Orbit ekranı veya oturum değişti. İstek durduruldu."
         }
         active()
+        if (groqFirst && localSteps == null && settings.groqTextReady) {
+            val known = VerifiedPhrases.restore(command, VerifiedPhrases.lookup(service, command))
+            if (known != null) {
+                if (!service.approval.confirm("Hatırlanan sorgu telefonda çalıştırılsın mı?\n" + LightPlan.preview(known)))
+                    throw ActionDeclined()
+                active()
+                check(settings.groqTextReady)
+                return listOf(known)
+            }
+        }
         val link = if (groqFirst || settings.directGroqPlanner) null else settings.plannerLink()
         val route = if (link == null) "doğrudan" else "${link.url.host} üzerinden"
         val disclosure = "Komut $route Groq API’ye (${RemotePlan.GROQ_MODEL}) gönderilecek.\n" +
@@ -62,6 +73,13 @@ internal object LocalPlanRunner {
             when (val decision = intent.resolve(localSteps, groqFirst, command)) {
                 is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                     "${decision.message} Telefonda bir işlem yapılmadı.")
+                is GroqDecision.Preview -> {
+                    if (!service.approval.confirm("Orbit bu adımın önizlemesini açsın mı?\n" + decision.example))
+                        throw ActionDeclined()
+                    active()
+                    check(settings.groqTextReady)
+                    throw LocalPreviewHandoff(decision.example)
+                }
                 GroqDecision.Scope -> {
                     if (settings.directGroqAvailableForResearch) throw ScopedGroqHandoff()
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,

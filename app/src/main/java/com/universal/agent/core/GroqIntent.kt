@@ -5,12 +5,14 @@ import org.json.JSONObject
 
 internal sealed interface GroqDecision {
     data class Device(val steps: List<LightStep>, val exactLocal: Boolean = false) : GroqDecision
+    data class Preview(val example: String) : GroqDecision
     data object Scope : GroqDecision
     data class Stop(val message: String) : GroqDecision
 }
 
 /** Text-only routing. No model output can supply an Android action, coordinates, or package. */
-internal enum class GroqIntent(val step: LightStep? = null, val guidance: String? = null) {
+internal enum class GroqIntent(val step: LightStep? = null, val guidance: String? = null,
+                               val example: String? = null) {
     BATTERY_LEVEL(LightStep.Phone(PhoneTask.Action.BATTERY_LEVEL)),
     WIFI_STATUS(LightStep.Phone(PhoneTask.Action.WIFI_STATUS)),
     WIFI_LINK(LightStep.Phone(PhoneTask.Action.WIFI_LINK)),
@@ -58,6 +60,24 @@ internal enum class GroqIntent(val step: LightStep? = null, val guidance: String
     CHROME_NEW_TAB(LightStep.Chrome(ChromeTask.Request(ChromeTask.Action.NEW_TAB))),
     CHROME_SCROLL_DOWN(LightStep.Chrome(ChromeTask.Request(ChromeTask.Action.SCROLL_DOWN))),
     CHROME_BACK(LightStep.Chrome(ChromeTask.Request(ChromeTask.Action.BACK))),
+    CLOCK_ZONE(LightStep.Phone(PhoneTask.Action.CLOCK_ZONE)),
+    INTERNET_STATUS(LightStep.Phone(PhoneTask.Action.INTERNET_STATUS)),
+    BLUETOOTH_STATUS(LightStep.Phone(PhoneTask.Action.BLUETOOTH_STATUS)),
+    AIRPLANE_STATUS(LightStep.Phone(PhoneTask.Action.AIRPLANE_STATUS)),
+    MOBILE_DATA_STATUS(LightStep.Phone(PhoneTask.Action.MOBILE_DATA_STATUS)),
+    POWER_SAVER_STATUS(LightStep.Phone(PhoneTask.Action.POWER_SAVER_STATUS)),
+    TIMER_TAB(LightStep.Utility(EverydayTask.ClockView(ClockTabs.Tab.TIMERS))),
+    PHOTO_PAIR_SIDE(example = "İki fotoğrafı yan yana koy"),
+    PHOTO_PAIR_STACK(example = "İki fotoğrafı alt alta koy"),
+    PHOTO_PDF(example = "Bu fotoğrafı PDF yap"),
+    PHOTOS_PDF(example = "İki fotoğrafı tek PDF yap"),
+    PHOTO_TEXT(example = "Fotoğraftaki yazıyı oku"),
+    PHOTO_NO_GPS(example = "Fotoğrafı konum bilgisi olmadan kaydet"),
+    DOWNLOAD_PDF(example = "İndirdiğim PDF nerede?"),
+    NIGHT_LIGHT_MENU(example = "Gece ışığı ayarını aç"),
+    HEADPHONE_HELP(example = "Kulaklığı taktım ama ses gelmiyor"),
+    INTERNET_HELP(example = "Wi-Fi’ye bağlıyım ama internet yok, neden?"),
+    DEVICE_STATUS(example = "Telefonumun durum özetini göster"),
     CHROME_SEARCH,
     CHROME_FIND,
     EXACT_LOCAL,
@@ -77,6 +97,11 @@ internal enum class GroqIntent(val step: LightStep? = null, val guidance: String
     fun resolve(local: List<LightStep>?, first: Boolean, command: String = ""): GroqDecision {
         val clarify = GroqDecision.Stop(checkNotNull(CLARIFY.guidance))
         if (first) OrbitTaskHelp.forCommand(command)?.let { return GroqDecision.Stop(checkNotNull(it.guidance)) }
+        if (example != null) {
+            if (!first || !local.isNullOrEmpty() || !RemotePlan.eligible(command) ||
+                LightPlan.expectsCompleteLocalPlan(command)) return clarify
+            return GroqDecision.Preview(example)
+        }
         if (this == EXACT_LOCAL) return if (first && !local.isNullOrEmpty())
             GroqDecision.Device(local, exactLocal = true) else clarify
         if (this == SCOPED_APP) return if (first && local.isNullOrEmpty()) GroqDecision.Scope else clarify
@@ -97,7 +122,7 @@ internal enum class GroqIntent(val step: LightStep? = null, val guidance: String
             return GroqDecision.Device(local)
         if (step != null) {
             if (!first && this !in legacy) return clarify
-            if (step is LightStep.Utility && local != listOf(step)) return clarify
+            if (step is LightStep.Utility && this != TIMER_TAB && local != listOf(step)) return clarify
             if (!local.isNullOrEmpty() && local != listOf(step)) return clarify
             return GroqDecision.Device(listOf(step))
         }
@@ -116,8 +141,16 @@ BRIGHTNESS_UP: make the display a bit brighter, e.g. 'güneşte ekran görünmü
 CHROME_OPEN: open Chrome. CHROME_NEW_TAB: new tab. CHROME_SCROLL_DOWN: scroll down. CHROME_BACK: previous page. CHROME_SEARCH: explicitly search for the public words in the command. CHROME_FIND: find the specified literal text in the current page, not a web search. No model-supplied arguments.
 Help is read-only text: HELP_FONT (phone text size), HELP_ACCESSIBILITY, HELP_WIFI, HELP_BATTERY, HELP_RING (how to change ringtone volume), HELP_WHATSAPP (how to start a WhatsApp video call). Plain directives 'yazıyı büyüt' or 'ayarını aç' are actions, not how-to. CLARIFY_VOLUME only for ambiguous audio target. Never interpret private or health requests; the device handles those without disclosure.
 EXACT_LOCAL: when the trusted signal says an exact local plan exists, the request is to act or answer, and no more specific intent applies. No exact step may be invented. SCOPED_APP only for clear app-specific work outside these known actions (e.g. structure of a public page) and no local plan; separate user authorization still required. CLARIFY if uncertain. UNSUPPORTED for negated execution, quoted/reported commands, mixed actions, hidden content, payments, permission changes, or unsafe actions."""
+        // The only source of actions is this enum. Preview parameters are fixed on-device.
+        private val exposed by lazy { entries.filter { it != HELP_MHRS && it != HELP_LAB } }
+        val catalog by lazy {
+            exposed.filter { it.example != null }.joinToString("\n") { it.name + ": " + it.example } +
+                "\nTIMER_TAB: open countdown tab only, never start a timer. INTERNET_STATUS: validated internet access. " +
+                "CLOCK_ZONE, BLUETOOTH_STATUS, AIRPLANE_STATUS, MOBILE_DATA_STATUS, POWER_SAVER_STATUS: read only. " +
+                "Use CLARIFY if count, layout, direction or destination is ambiguous. Do not infer extra steps."
+        }
         fun format(): JSONObject {
-            val property = JSONObject().put("type", "string").put("enum", JSONArray(entries.filter { it !in setOf(HELP_MHRS, HELP_LAB) }.map { it.name }))
+            val property = JSONObject().put("type", "string").put("enum", JSONArray(exposed.map { it.name }))
             val schema = JSONObject().put("type", "object").put("additionalProperties", false)
                 .put("required", JSONArray(listOf("intent"))).put("properties", JSONObject().put("intent", property))
             return JSONObject().put("type", "json_schema").put("json_schema",

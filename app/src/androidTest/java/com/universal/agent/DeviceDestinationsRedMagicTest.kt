@@ -110,31 +110,23 @@ class DeviceDestinationsRedMagicTest {
                     } catch (_: StaleObjectException) {false}
                 }
                 val route=TaskRouting.choose(goal,cfg.plannerReady,cfg.agentReady,cfg.directGroqPlanner,cfg.groqTextReady)
-                assertEquals(if(cloud) TaskRouting.Route.GROQ_FIRST else TaskRouting.Route.DEVICE,route)
+                assertEquals(TaskRouting.Route.DEVICE,route)
                 val previous=store.recent().firstOrNull()?.optString("runId")
                 val original=systemState()
                 val requests=cfg.requests
                 checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
                 var menuApproved=false
-                var textApproved=false
-                var planApproved=false
                 val deadline=SystemClock.elapsedRealtime()+40000L
                 while(SystemClock.elapsedRealtime()<deadline) {
                     val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("İşlem onayı"))?.text }.getOrNull()
                     val menuText=page.label+" ayarını aç (ayar değişmez)"
-                    val matchesText=cloud && !textApproved && body?.contains(RemotePlan.GROQ_MODEL)==true &&
-                        body.contains("Ekran paylaşılmaz") && body.contains(goal)
-                    val matchesPlan=cloud && textApproved && !planApproved && body?.contains("Bu adımlar uygulansın mı?")==true &&
-                        (body.contains(menuText) || (body.contains("yalnızca telefonda uygulayacak") && body.contains(goal)))
                     val matchesMenu=!menuApproved && (body?.contains(menuText)==true ||
                         (goal=="Erişebilirlik menüsünü aç." && body?.contains("Görev için Android Ayarlar ekranı açılacak: accessibility")==true)) &&
                         body?.contains("Bu adımlar uygulansın mı?") == false
-                    if(matchesText || matchesPlan || matchesMenu) {
+                    if(matchesMenu) {
                         val button=device.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla"))
                         if(button!=null && runCatching { button.click() }.isSuccess) {
-                            if(matchesText)textApproved=true
-                            if(matchesPlan)planApproved=true
-                            if(matchesMenu)menuApproved=true
+                            menuApproved=true
                         }
                     }
                     if(!AgentState.running.value && store.recent().firstOrNull()?.optString("runId")!=previous)break
@@ -146,7 +138,7 @@ class DeviceDestinationsRedMagicTest {
                 val same=original==systemState()
                 val count=cfg.requests-requests
                 val ok=verdict?.optString("result")=="SUCCESS" && heading && (menuApproved || goal=="Erişebilirlik menüsünü aç.") && same &&
-                    (if(cloud) textApproved && planApproved && count==1 else count==0)
+                    count==0
                 i.sendStatus(2,Bundle().apply { putString("deviceDestination",JSONObject().put("page",page.name)
                     .put("prompt",goal).put("pass",ok).put("heading",heading).put("unchanged",same).put("api",count).put("approved",menuApproved)
                     .put("result",verdict?.optString("result")).put("status",AgentState.status.value.take(150)).toString()) })

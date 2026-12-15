@@ -28,7 +28,7 @@ internal object ShiftLedger {
     }
     enum class Result { SAVED, EXISTS, OVERLAP, FULL, DELETED, MISSING, ERROR }
     private val tr=Locale.forLanguageTag("tr")
-    private val prefix=Regex("""^(?:(?:lutfen )?(?:vard(?:i)?ya (?:kaydi|kayit defteri|kayitlarim|kaydet)|vardiyami kaydet|vardiya defterime isle|(?:bu ay|bu ayki) (?:toplam )?(?:vardiya|mesai|kac saat calistim)))(?=[: ?!.,]|$)""")
+    private val prefix=Regex("""^(?:(?:lutfen )?(?:vard(?:i)?ya (?:kaydi|kayit defteri|kayitlarim|kaydet)|vardiyami kaydet|vardiya defterime isle|(?:bu ay|bu ayki) (?:toplam )?(?:vardiya(?:larimi)?|mesai(?:mi)?|kac saat calistim)))(?=[: ?!.,]|$)""")
     private val add=Regex("""(?:vardiya (?:kaydi|kaydet)|vardiyami kaydet|vardiya defterime isle) *: *(\d{4}-\d{2}-\d{2}) +(.+)""")
     private val month=Regex("""vard(?:i)?ya (?:kayitlarim|kayit defteri)(?: *: *(\d{4}-\d{2}))?""")
     private val current=Regex("""(?:bu ay|bu ayki) (?:toplam )?(?:vardiya(?:larimi goster)?|mesai(?:mi goster)?|kac saat calistim)""")

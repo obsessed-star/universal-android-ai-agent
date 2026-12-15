@@ -56,6 +56,12 @@ internal object LightPlan {
             PhoneTask.Action.CAMERA -> "Kamerayı aç (fotoğraf çekilmez)"
             PhoneTask.Action.PHOTOS -> "Galeriyi aç (fotoğraf paylaşılmaz)"
             PhoneTask.Action.CONTACTS -> "Kişiler uygulamasını aç"
+            PhoneTask.Action.CLOCK_ZONE -> "Saat dilimini göster"
+            PhoneTask.Action.INTERNET_STATUS -> "İnternet erişimini kontrol et"
+            PhoneTask.Action.BLUETOOTH_STATUS -> "Bluetooth durumunu göster"
+            PhoneTask.Action.AIRPLANE_STATUS -> "Uçak modunun durumunu göster"
+            PhoneTask.Action.MOBILE_DATA_STATUS -> "Mobil veri tercihini göster"
+            PhoneTask.Action.POWER_SAVER_STATUS -> "Pil tasarrufu durumunu göster"
             else -> error("Bu telefon işlemi önerilemez")
         }
         is LightStep.Chrome -> when(step.request.action) {

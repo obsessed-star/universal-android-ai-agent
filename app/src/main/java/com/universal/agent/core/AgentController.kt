@@ -106,7 +106,7 @@ object AgentController {
     fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
         requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
         targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false,
-        allowTextPlan: Boolean = false, groqFirst: Boolean = false, onScopedGroqTask: (() -> Unit)? = null) {
+        allowTextPlan: Boolean = false, groqFirst: Boolean = false, onLocalPreview: ((String) -> Unit)? = null, onScopedGroqTask: (() -> Unit)? = null) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
@@ -146,13 +146,14 @@ object AgentController {
             val startedAt=SystemClock.elapsedRealtime()
             var outcome = TaskResult.FAILED
             var screenAgent: ScreenAgent? = null
+            var preview: String? = null
             var wantsScopedGroq = false
             try {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     val route = when {
                         localRewardRun -> "Yerel ödül kontrolü"
-                        groqFirst -> "Önce Groq metin yorumu"
+                        groqFirst -> "Komut yorumlama"
                         askPlanner -> "Groq komut önerisi"
                         usesCloud -> settings.providerLabel
                         else -> "Telefonda"
@@ -163,7 +164,7 @@ object AgentController {
                         rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
                     )
                     if (steps != null || (!localRewardRun && !cloud)) {
-                        val plan = if (groqFirst) {
+                        val plan = if (groqFirst && steps == null) {
                             LocalPlanRunner.remoteSuggestion(command, settings, service, authorization, run, groqFirst = true, localSteps = steps)
                         } else steps ?: if (askPlanner) {
                             LocalPlanRunner.remoteSuggestion(command, settings, service, authorization, run)
@@ -181,6 +182,13 @@ object AgentController {
                             }
                         }
                         LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null)
+                        if (groqFirst && steps == null && run.requests == 1 && run.verifiedSteps == 1 &&
+                            settings.groqTextReady && taskGeneration == generation && accessSession.current.value == authorization) {
+                            currentCoroutineContext().ensureActive()
+                            VerifiedPhrases.fact(command, plan)?.let {
+                                runCatching { VerifiedPhrases.remember(service, command, it.name) }
+                            }
+                        }
                         outcome = TaskResult.SUCCESS
                         return@withTimeout
                     }
@@ -191,6 +199,10 @@ object AgentController {
                     screenAgent = agent
                     outcome = agent.execute(providerOverride)
                 }
+            } catch (handoff: LocalPreviewHandoff) {
+                preview = handoff.example
+                outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
+                if (taskGeneration == generation) AgentState.log("Önizleme için onay alındı. İşlem kullanıcıda.")
             } catch (_: ScopedGroqHandoff) {
                 wantsScopedGroq = true
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
@@ -224,6 +236,10 @@ object AgentController {
                     TaskExecutionService.stopWhenIdle()
                     AgentState.persist()
                     service.getSystemService(NotificationManager::class.java).cancel(42)
+                    preview?.let { example ->
+                        if (service.unlocked() && service.agentInForeground() && AgentAccessibilityService.instance === service &&
+                            accessSession.current.value == authorization && settings.groqTextReady) onLocalPreview?.invoke(example)
+                    }
                     if (wantsScopedGroq && service.agentInForeground() &&
                         accessSession.current.value == authorization && settings.directGroqAvailableForResearch) {
                         onScopedGroqTask?.invoke()

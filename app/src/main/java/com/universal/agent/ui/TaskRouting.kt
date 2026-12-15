@@ -1,6 +1,5 @@
 package com.universal.agent.ui
 
-import com.universal.agent.core.LocalTaskPlanner
 import com.universal.agent.core.LightPlan
 import com.universal.agent.core.LocalAction
 import com.universal.agent.core.RemotePlan
@@ -16,6 +15,15 @@ internal object TaskRouting {
     private val needsApp = Regex("""\b(?:değiştir|yükselt|azalt|art[ıi]r|büyüt|küçült|kapat|etkinleştir|devre dışı|ayarla(?:yabil|yıver)?|ara|bul|oku|özetle|yaz|izle|oynat|indir|düzenle|change|increase|decrease|disable|enable|search|find|read|summarize|write|play|download)\b|\p{L}['’](?:da|de|ta|te)\b""")
 
     private val appContentRequest = Regex("""\b(?:youtube|spotify|whatsapp|instagram|tiktok|gmail|chrome|tarayıcı|oyun|mail|mesaj|search|find|read|summarize|play|download|ara|oku|özetle|yaz|izle|oynat|indir)\b|\p{L}['’](?:da|de|ta|te)\b""")
+
+    fun previewRoute(example: String): Route? {
+        if (com.universal.agent.core.GroqIntent.entries.none { it.example == example }) return null
+        return choose(example, false, false).takeIf { it in setOf(
+            Route.PHOTO_PAIR, Route.PHOTO_PDF, Route.MULTI_PHOTO_PDF, Route.PHOTO_TEXT,
+            Route.PHOTO_PRIVACY, Route.DOWNLOAD_FINDER, Route.DIRECT_SETTINGS,
+            Route.HEADPHONE_HELP, Route.INTERNET_HELP, Route.DEVICE_STATUS
+        ) }
+    }
 
     fun choose(command: String, plannerReady: Boolean, agentReady: Boolean, directGroq: Boolean = false,
                groqFirst: Boolean = false): Route {
@@ -76,28 +84,11 @@ internal object TaskRouting {
         if (com.universal.agent.core.InternetHelp.matches(command)) return Route.INTERNET_HELP
         if (com.universal.agent.core.DeviceStatusSummary.matches(command)) return Route.DEVICE_STATUS
         val plan = LightPlan.parse(command)
-        if (plan != null && LightPlan.readThenVerifiedPage(plan)) return Route.DEVICE
-        val utility = plan?.singleOrNull() as? com.universal.agent.core.LightStep.Utility
-        if (utility != null) {
-            val directPage = (utility.task as? com.universal.agent.core.EverydayTask.Page)?.settingsAction != null
-            return if (directPage && groqFirst && RemotePlan.eligible(command)) Route.GROQ_FIRST else Route.DEVICE
-        }
-        val help = OrbitTaskHelp.forCommand(command)
-        if (help != null && (!groqFirst || !RemotePlan.eligible(command))) return Route.LOCAL_HELP
-        if (groqFirst) {
-            // Privacy and invalid list checks precede any disclosure; a local match alone
-            // does not bypass Groq for a regular submitted task.
-            if (LocalTaskPlanner.supports(command) || !LightPlan.expectsCompleteLocalPlan(command)) {
-                if (RemotePlan.eligible(command)) return Route.GROQ_FIRST
-                if (LocalAction.asksFontHelp(command)) return Route.FONT_HELP
-                if (LocalTaskPlanner.supports(command)) return Route.DEVICE
-                return Route.PRIVATE_STOP
-            }
-            return Route.FORMAT_REJECTED
-        }
+        if (OrbitTaskHelp.forCommand(command) != null) return Route.LOCAL_HELP
         if (LocalAction.asksFontHelp(command)) return Route.FONT_HELP
-        if (LocalTaskPlanner.supports(command)) return Route.DEVICE
+        if (plan != null) return Route.DEVICE
         if (LightPlan.expectsCompleteLocalPlan(command)) return Route.FORMAT_REJECTED
+        if (groqFirst) return if (RemotePlan.eligible(command)) Route.GROQ_FIRST else Route.PRIVATE_STOP
         val goal = command.lowercase(Locale.forLanguageTag("tr"))
         if (plannerReady && RemotePlan.eligible(command)) {
             // The direct planner recognizes intent from the whole sentence, including requests

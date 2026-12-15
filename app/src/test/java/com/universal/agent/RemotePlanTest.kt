@@ -91,10 +91,15 @@ class RemotePlanTest {
         assertEquals(com.universal.agent.ui.TaskRouting.Route.FONT_HELP, route.choose(howTo, false, false))
     }
 
-    @Test fun groqFirstRoutesNormalTypedTasksBeforeMatchingLocallyButKeepsPrivateTextOffCloud() {
+    @Test fun textModeUsesTheLocalPlanBeforeGroqAndKeepsPrivateTextOffline() {
         val routing = com.universal.agent.ui.TaskRouting
-        for (goal in listOf("Pil yüzdesi kaç?", "Kablosuz ağ düğmesi ne durumda", "Erişilebilirlik ayarlarını aç",
-            "Telefonun yazı boyutunu nasıl büyütürüm?", "Chrome'da başlıkları özetle", "sesi fulle")) {
+        for (goal in listOf("Pil yüzdesi kaç?", "Erişilebilirlik ayarlarını aç", "sesi fulle")) {
+            assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.DEVICE,
+                routing.choose(goal, true, true, true, groqFirst = true))
+        }
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.FONT_HELP,
+            routing.choose("Telefonun yazı boyutunu nasıl büyütürüm?",true,true,true,true))
+        for (goal in listOf("Şarjımın yüzdesine bi bakar mısın", "Chrome'da başlıkları özetle")) {
             assertEquals(goal, com.universal.agent.ui.TaskRouting.Route.GROQ_FIRST,
                 routing.choose(goal, true, true, true, groqFirst = true))
         }

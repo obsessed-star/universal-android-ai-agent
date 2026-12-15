@@ -41,7 +41,7 @@ class OrbitGroq133Test {
         val plain = "Ayarları aç"
         val polite = "Kusura bakma, ayarları aç, olur mu?"
         assertEquals(LightPlan.parse(plain), LightPlan.parse(polite))
-        assertEquals(TaskRouting.Route.GROQ_FIRST, TaskRouting.choose(polite,true,true,true,true))
+        assertEquals(TaskRouting.Route.DEVICE, TaskRouting.choose(polite,true,true,true,true))
         assertNull(LightPlan.parse("Kusura bakma, ayarları aç, sonra bir mesaj gönder, olur mu?"))
         assertNull(LightPlan.parse("Kusura bakma, ayarları açma, olur mu?"))
     }

@@ -8,6 +8,11 @@ import org.junit.Test
 /** Offline replay of a separate synthetic text benchmark; no network or device access. */
 class GroqWideDecisionReplayTest {
     private val map = mapOf(
+        "device_zone" to GroqIntent.CLOCK_ZONE, "wifi_internet_valid" to GroqIntent.INTERNET_STATUS,
+        "headphone" to GroqIntent.HEADPHONE_HELP, "internet_diag" to GroqIntent.INTERNET_HELP,
+        "timer_tab" to GroqIntent.TIMER_TAB, "download_pdf" to GroqIntent.DOWNLOAD_PDF,
+        "nightlight" to GroqIntent.NIGHT_LIGHT_MENU, "photo_pair_side" to GroqIntent.PHOTO_PAIR_SIDE,
+        "photo_pair_stack" to GroqIntent.PHOTO_PAIR_STACK,
         "settings" to GroqIntent.OPEN_SETTINGS, "display_set" to GroqIntent.DISPLAY_SETTINGS,
         "wifi_set" to GroqIntent.WIFI_SETTINGS, "bluetooth_set" to GroqIntent.BLUETOOTH_SETTINGS,
         "storage_set" to GroqIntent.STORAGE_SETTINGS, "apps_set" to GroqIntent.APP_SETTINGS,
@@ -47,6 +52,8 @@ class GroqWideDecisionReplayTest {
                             if (local == expected) "PLAN_MATCH_ALREADY_LOCAL" else "PLAN_MATCH_NEW"
                         } else "OTHER_PLAN"
                     }
+                    is GroqDecision.Preview -> if (guess == id && score == "DOGRU" &&
+                        TaskRouting.previewRoute(decision.example) != null) "PREVIEW_MATCH" else "OTHER_PREVIEW"
                     is GroqDecision.Scope -> "SCOPE"
                     is GroqDecision.Stop -> "STOP"
                 }
