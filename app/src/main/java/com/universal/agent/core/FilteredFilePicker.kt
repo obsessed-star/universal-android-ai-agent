@@ -12,7 +12,7 @@ import java.util.Locale
 
 internal object FilteredFilePicker {
     enum class Kind(val title:String,val mime:String){
-        PDF("PDF","application/pdf"), IMAGE("Resim","image/*"), TEXT("Metin","text/plain")
+        PDF("PDF","application/pdf"), IMAGE("Image","image/*"), TEXT("Text","text/plain")
     }
     const val extraKind="orbit.picker.kind"
     private val tr=Locale.forLanguageTag("tr")
@@ -32,8 +32,8 @@ internal object FilteredFilePicker {
     }
 
     fun preview(kind:Kind,albums:Boolean=false):String =
-        if(albums) "Fotoğraf seçicinin Koleksiyonlar bölümünü aç (fotoğraf seçilmez)" else
-        "${kind.title} dosyaları için Android dosya seçicisini aç (dosyayı sen seçersin; Orbit içeriğini okumaz)"
+        if(albums) "Open Collections in the photo picker without selecting a photo" else
+        "Open the Android file picker (${kind.title}). You choose the file. Orbit won't read it."
 
     fun build(kind:Kind,pm:PackageManager):Intent? {
         if(kind==Kind.IMAGE && android.os.Build.VERSION.SDK_INT>=33){
@@ -65,17 +65,17 @@ internal object FilteredFilePicker {
     suspend fun run(kind:Kind,service:AgentAccessibilityService,active:()->Unit,albums:Boolean=false):String {
         val intent=build(kind,service.packageManager)
         val target=intent?.component?.packageName
-            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Bu cihazda doğrulanmış Android dosya seçicisi bulunamadı.")
+            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't verify the Android file picker on this device.")
         if(albums && (android.os.Build.VERSION.SDK_INT<33 || intent.action!=android.provider.MediaStore.ACTION_PICK_IMAGES))
-            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Bu cihazda doğrulanmış Koleksiyonlar bölümü bulunamadı.")
+            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't verify Collections on this device.")
         if(!service.approval.confirm(preview(kind,albums))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Orbit ekranı değişti; dosya seçici açılmadı.")
+        if(!service.agentInForeground()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The Orbit screen changed. The file picker stayed closed.")
         try{
             service.startActivity(Intent(service,FilteredPickerActivity::class.java)
                 .putExtra(extraKind,kind.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }catch(_:RuntimeException){
-            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Dosya seçici açılamadı.")
+            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't open the file picker.")
         }
         val visible=withTimeoutOrNull(6500){
             while (service.foregroundPackage()!=target){
@@ -84,7 +84,7 @@ internal object FilteredFilePicker {
             active()
             true
         }
-        if(visible!=true)throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Android dosya seçicisi ekranda doğrulanamadı.")
+        if(visible!=true)throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't verify the Android file picker.")
         if(albums){
             val collectionLabels=setOf("Koleksiyonlar","Collections","Albümler","Albums")
             val photoLabels=setOf("Fotoğraflar","Photos")
@@ -113,17 +113,17 @@ internal object FilteredFilePicker {
                 var found=tabs()
                 while(found==null){delay(100);found=tabs()}
                 found
-            } ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Fotoğraf seçicinin sekmeleri doğrulanamadı.")
+            } ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't verify the photo picker tabs.")
             if(!first.first.isSelected && !(first.first.isEnabled && first.first.isClickable &&
                 first.first.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)))
-                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Koleksiyonlar sekmesi açılamadı.")
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't open Collections.")
             val verified=withTimeoutOrNull(4500){
                 while(tabs()?.let{it.first.isSelected && !it.second.isSelected}!=true)delay(100)
                 true
             }
-            if(verified!=true)throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Koleksiyonlar sekmesi doğrulanamadı.")
-            return "Fotoğraf seçicide Koleksiyonlar açıldı; fotoğraf seçilmedi"
+            if(verified!=true)throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't confirm the Collections tab.")
+            return "Opened Collections in the photo picker. No photo selected."
         }
-        return "${kind.title} dosya seçicisi açıldı; Orbit dosya seçmedi veya okumadı"
+        return "Opened the ${kind.title} picker. Orbit did not select or read a file."
     }
 }

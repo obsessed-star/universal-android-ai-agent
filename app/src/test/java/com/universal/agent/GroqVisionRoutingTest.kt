@@ -401,7 +401,7 @@ class GroqVisionRoutingTest {
         val server=MockWebServer();server.start()
         try {
             val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'))
-            try {provider.respond(image(),JSONArray(),"");fail("No vision model")} catch(e:IllegalStateException) {assertTrue(e.message.orEmpty().contains("görüntü modeli"))}
+            try {provider.respond(image(),JSONArray(),"");fail("No vision model")} catch(e:IllegalStateException) {assertTrue(e.message.orEmpty().contains("vision model"))}
             assertEquals(0,server.requestCount)
         } finally {server.shutdown()}
     }

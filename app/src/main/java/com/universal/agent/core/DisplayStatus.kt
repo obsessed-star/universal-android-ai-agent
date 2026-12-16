@@ -7,10 +7,10 @@ import android.provider.Settings
 internal object DisplayStatus {
     fun summary(mode: Int, level: Int?, includeLevel: Boolean): String? = when (mode) {
         Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC -> if (includeLevel)
-            "Otomatik parlaklık açık. Anlık parlaklık düzeyi bu ayardan okunamıyor."
-            else "Otomatik parlaklık açık"
-        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL -> if (!includeLevel) "Otomatik parlaklık kapalı"
-            else level?.takeIf { it in 1..255 }?.let { "Ekran parlaklığı ayarı: $it/255" }
+            "Adaptive brightness is on. This setting doesn't show the current brightness."
+            else "Adaptive brightness is on"
+        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL -> if (!includeLevel) "Adaptive brightness is off"
+            else level?.takeIf { it in 1..255 }?.let { "Brightness setting: $it/255" }
         else -> null
     }
 
@@ -21,6 +21,6 @@ internal object DisplayStatus {
             Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1) else null
         val stillCurrent = initial == mode()
         return (if (stillCurrent) summary(initial, level, includeLevel) else null)
-            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Parlaklık durumu doğrulanamadı.")
+            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Couldn't check the brightness setting.")
     }
 }

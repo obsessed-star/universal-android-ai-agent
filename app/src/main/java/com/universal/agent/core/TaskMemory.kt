@@ -18,11 +18,11 @@ class TaskMemory {
     fun acceptPlan(name:String,args:JSONObject) {
         val current=args.getString("task_step")
         val remaining=args.getJSONArray("remaining_steps")
-        require(current.isNotBlank() && current.length<=400) { "Geçerli alt görev planı gerekli" }
+        require(current.isNotBlank() && current.length<=400) { "A valid subtask plan is required" }
         require(remaining.length()<=12 && (0 until remaining.length()).all {
             remaining.get(it) is String && remaining.getString(it).isNotBlank() && remaining.getString(it).length<=300
-        }) { "Kalan alt görev planı geçersiz" }
-        require(name!="finish_task" || !args.optBoolean("verified") || remaining.length()==0) { "Doğrulanmamış alt görevler varken başarı bildirilemez" }
+        }) { "Invalid remaining subtasks" }
+        require(name!="finish_task" || !args.optBoolean("verified") || remaining.length()==0) { "Cannot report success until all subtasks are verified" }
         proposedPlan=JSONObject().put("currentSubgoal",current).put("remainingAfterCurrent",JSONArray(remaining.toString()))
         args.remove("task_step");args.remove("remaining_steps")
     }

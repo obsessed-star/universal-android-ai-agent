@@ -35,7 +35,7 @@ internal class DeviceMenuResearch(
     private suspend fun active() {
         currentCoroutineContext().ensureActive()
         if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
-            AgentAccessibilityService.instance !== service) throw TaskFailure(TaskResult.PERMISSION_REVOKED,"Oturum değişti.")
+            AgentAccessibilityService.instance !== service) throw TaskFailure(TaskResult.PERMISSION_REVOKED,"The session changed.")
     }
 
     suspend fun locate(target: String) {
@@ -43,13 +43,13 @@ internal class DeviceMenuResearch(
         check(DeviceMenuPlan.supported(target))
         val profile = profile()
         val title = DeviceMenuPlan.title(target)
-        val pkg = executor.settingsPackage("general") ?: error("Sistem ayarları bulunamadı.")
+        val pkg = executor.settingsPackage("general") ?: error("Could not find system settings.")
         val start = service.foregroundPackage()
-        check(start == pkg || service.agentInForeground()) { "Uygulama değişti. Araştırma durduruldu." }
+        check(start == pkg || service.agentInForeground()) { "The active app changed. Lookup stopped." }
         val cacheKey = Verified(authorization.sessionId, profile, target)
         val known = recent.remove(cacheKey)
         if (known != null) {
-            if (!service.approval.confirm("Bu telefonda daha önce doğrulanan menü açılsın mı?\nAyarlar → " +
+            if (!service.approval.confirm("Open the menu previously verified on this phone?\nSettings → " +
                     known.joinToString(" → "))) throw ActionDeclined()
             active()
             check(service.foregroundPackage()==start && profile()==profile)
@@ -60,31 +60,31 @@ internal class DeviceMenuResearch(
         // They still require normal approval and verified destination; no switches are touched.
         val localRoute = DeviceMenuPlan.route(target, profile.language, null)
         if (localRoute != null) {
-            if (!service.approval.confirm("Bu ayar telefonda açılsın mı?\nAyarlar → " +
-                    localRoute.labels.joinToString(" → ") + "\nHiçbir ayar değeri değiştirilmeyecek.")) throw ActionDeclined()
+            if (!service.approval.confirm("Open this setting on your phone?\nSettings → " +
+                    localRoute.labels.joinToString(" → ") + "\nNo settings will be changed.")) throw ActionDeclined()
             active()
-            check(service.foregroundPackage()==start && profile()==profile) { "Cihaz veya ekran değişti." }
+            check(service.foregroundPackage()==start && profile()==profile) { "The device or screen changed." }
             run.event("menuSource", android.os.SystemClock.elapsedRealtime(), "local")
             if (target == "battery" && openBatteryOverview(pkg)) return
             recent[cacheKey] = open(pkg, target, localRoute.labels)
             return
         }
         if (!settings.directGroqAvailableForResearch) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-            "$title yolu bulunamadı. Web araştırması için Groq anahtarı, veri izni ve kota onayı gerekiyor.")
-        if (!service.approval.confirm("Groq bu telefonun menülerini web’de araştırsın mı?\n" +
-            "${profile.description}\nAyar: $title\nYalnızca bu cihaz bilgileri ve ayar adı kullanılır. Ekran gönderilmez. Groq kotan kullanılır.")) {
+            "Could not find the path to $title. Web lookup requires a Groq key, permission to share data and approval to use your quota.")
+        if (!service.approval.confirm("Let Groq search the web for this phone's settings menus?\n" +
+            "${profile.description}\nSetting: $title\nOnly these device details and the setting name will be sent. Your screen stays private. This uses your Groq quota.")) {
             throw ActionDeclined()
         }
         suspend fun unchanged() {
             active()
             check(service.foregroundPackage()==start && settings.directGroqAvailableForResearch && profile()==profile) {
-                "Cihaz, ekran veya veri izni değişti."
+                "The device, screen or data sharing permissions changed."
             }
         }
         unchanged()
         val key = settings.readKey()
-        check(key.isNotBlank()) { "Groq anahtarı bulunamadı." }
-        AgentState.log("$title için cihaz menüsü araştırılıyor")
+        check(key.isNotBlank()) { "Groq key not found." }
+        AgentState.log("Looking up the menu for $title on this device")
         run.requests++
         settings.requests++
         val reply = try {
@@ -95,13 +95,13 @@ internal class DeviceMenuResearch(
         }
         unchanged()
         val route = DeviceMenuPlan.route(target, profile.language, reply)
-            ?: error("Bu model için güvenilir bir menü yolu bulunamadı. İşlem yapılmadı.")
+            ?: error("Could not find a reliable menu path for this model. No action was taken.")
         val path = route.labels
-        val reason = if (!route.fromWeb) "Web sonucu yetersiz. Ayar adı cihazda aransın mı?"
-            else "Bu menü yolu telefonda kontrol edilsin mi?"
+        val reason = if (!route.fromWeb) "Web results were inconclusive. Search for the setting on your phone?"
+            else "Check this menu path on your phone?"
         run.event("menuSource", android.os.SystemClock.elapsedRealtime(), if (route.fromWeb) "web" else "local")
-        if (!service.approval.confirm("$reason\nAyarlar → " +
-                path.joinToString(" → ") + "\nDeğer değişikliği ayrıca onaylanır.")) throw ActionDeclined()
+        if (!service.approval.confirm("$reason\nSettings → " +
+                path.joinToString(" → ") + "\nChanging a setting requires separate approval.")) throw ActionDeclined()
         unchanged()
         recent[cacheKey] = open(pkg, target, path)
     }
@@ -126,13 +126,13 @@ internal class DeviceMenuResearch(
                     DeviceMenuPlan.verifiedPage(screen, pkg, "battery")) return true
             }
         }
-        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Pil ayarları açıldı ancak hedef ekran doğrulanamadı.")
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Battery settings opened, but Orbit could not verify the target screen.")
     }
 
     private suspend fun open(pkg: String, target: String, path: List<String>): List<String> {
         val opened = executor.execute("open_settings",JSONObject().put("section","general"))
         check(opened.optBoolean("ok") && opened.optString("requestedSection")=="general" &&
-            opened.optString("expectedPackage")==pkg) { "Ayarlar açılmadı veya hedef değişti." }
+            opened.optString("expectedPackage")==pkg) { "Settings did not open or the destination changed." }
         repeat(20) {
             if (service.foregroundPackage() != pkg) delay(100)
         }
@@ -142,9 +142,9 @@ internal class DeviceMenuResearch(
     private suspend fun follow(pkg: String, target: String, path: List<String>): List<String> {
         suspend fun screen(): JSONObject {
             active()
-            check(service.foregroundPackage()==pkg) { "Sistem ayarlarından çıkıldı." }
+            check(service.foregroundPackage()==pkg) { "You left system settings." }
             val s = service.snapshot()
-            check(s.optString("package")==pkg && !CloudPrivacy.blockedScreen(s)) { "Ekran doğrulanamadı." }
+            check(s.optString("package")==pkg && !CloudPrivacy.blockedScreen(s)) { "Could not verify the screen." }
             return s
         }
         var traversed = path
@@ -157,7 +157,7 @@ internal class DeviceMenuResearch(
                 val exact = DeviceMenuPlan.row(snapshot, pkg, label)
                 val alternative = if (index == 0 && exact == null) DeviceMenuPlan.alternative(snapshot, pkg, target) else null
                 if (alternative != null) {
-                    if (!service.approval.confirm("Bu telefonda farklı bir menü bulundu. Açılsın mı?\nAyarlar → $alternative"))
+                    if (!service.approval.confirm("Orbit found a different menu on this phone. Open it?\nSettings → $alternative"))
                         throw ActionDeclined()
                     traversed = listOf(alternative)
                     delay(250)
@@ -166,25 +166,25 @@ internal class DeviceMenuResearch(
                 val id = exact ?: alternative?.let { DeviceMenuPlan.row(snapshot, pkg, it) }
                 if (id != null) {
                     val live = screen()
-                    check(live.getInt("windowId")==window && id==DeviceMenuPlan.row(live,pkg,selected)) { "Menü değişti." }
+                    check(live.getInt("windowId")==window && id==DeviceMenuPlan.row(live,pkg,selected)) { "The menu changed." }
                     val node = service.resolve(id)
                     check(node.packageName==pkg && node.windowId==window && node.isVisibleToUser &&
                         node.isEnabled && node.isClickable && !node.isCheckable && !node.isEditable &&
                         node.className?.toString() !in setOf("android.widget.Switch","android.widget.Button","android.widget.CheckBox"))
-                    check(executor.execute("tap",JSONObject().put("id",id)).optBoolean("ok")) { "Menü açılmadı." }
+                    check(executor.execute("tap",JSONObject().put("id",id)).optBoolean("ok")) { "Could not open the menu." }
                     found = true
                     break
                 }
                 val scroll = DeviceMenuPlan.scrollId(snapshot) ?: break
                 if (attempt == 4) break
-                if (authorization.mode == AgentAccessMode.HUMAN && !service.approval.confirm("Ayarlar listesinde aşağı kaydırılsın mı?")) throw ActionDeclined()
+                if (authorization.mode == AgentAccessMode.HUMAN && !service.approval.confirm("Scroll down in Settings?")) throw ActionDeclined()
                 if (!screen().let { it.optInt("windowId")==window && DeviceMenuPlan.scrollId(it)==scroll }) break
                 val node = service.resolve(scroll)
                 if (node.packageName!=pkg || node.windowId!=window || !node.isScrollable ||
                     !node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break
             }
             if (!found) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Önerilen “$label” menüsü bu telefonda doğrulanamadı.")
+                "Could not verify the suggested menu “$label” on this phone.")
             if (traversed != path) break
         }
         // Only verify the final heading in a separate OEM panel. Never perform a tap there.
@@ -206,6 +206,6 @@ internal class DeviceMenuResearch(
                     !n.optBoolean("clickable") && !n.has("source") && DeviceMenuPlan.key(n.optString("text"))==DeviceMenuPlan.key(traversed.last())
             }) return traversed
         }
-        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Menü açıldı ancak hedef başlığı doğrulanamadı.")
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The menu opened, but Orbit could not verify the target heading.")
     }
 }

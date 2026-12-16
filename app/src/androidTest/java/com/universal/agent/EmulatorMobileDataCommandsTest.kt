@@ -36,24 +36,24 @@ class EmulatorMobileDataCommandsTest {
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
         fun submit(s:String,title:String){
             a(field).text=s
-            a(By.desc("Görevi başlat").enabled(true)).click()
+            a(By.desc("Start task").enabled(true)).click()
             a(t(title))
         }
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        submit("İnternet paketimi hangi uygulama bitiriyor?","Mobil veri kullanımı")
-        a(t("Vazgeç")).click()
+        submit("İnternet paketimi hangi uygulama bitiriyor?","Mobile data usage")
+        a(t("Cancel")).click()
         a(field)
         assertEquals(c.packageName,d.currentPackageName)
         mark("1 PASS cancellation")
         val cases=listOf(
-            Triple("İnternet paketimi hangi uygulama bitiriyor?","Mobil veri kullanımı","DataUsageSummaryActivity"),
-            Triple("Bu ay hangi uygulama en çok internet harcamış?","Mobil veri kullanımı","DataUsageSummaryActivity"),
-            Triple("Veri tasarrufu ayarını aç","Veri tasarrufu ayarları","DataSaverSummaryActivity"))
+            Triple("İnternet paketimi hangi uygulama bitiriyor?","Mobile data usage","DataUsageSummaryActivity"),
+            Triple("Bu ay hangi uygulama en çok internet harcamış?","Mobile data usage","DataUsageSummaryActivity"),
+            Triple("Veri tasarrufu ayarını aç","Data Saver settings","DataSaverSummaryActivity"))
         for((k,row) in cases.withIndex()){
             val (prompt,title,activity)=row
             submit(prompt,title)
-            a(t("Ayarları aç")).click()
+            a(t("Open settings")).click()
             val end=SystemClock.elapsedRealtime()+9500
             var foreground=""
             var matched=false

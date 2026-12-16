@@ -51,7 +51,7 @@ class EmulatorFileCompareTest {
             fun t(s:String)=By.pkg(c.packageName).text(s)
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-            fun begin(s:String){node(field).text=s;node(By.desc("Görevi başlat").enabled(true)).click();node(t("İlk dosyayı seç")).click()}
+            fun begin(s:String){node(field).text=s;node(By.desc("Start task").enabled(true)).click();node(t("Choose first file")).click()}
             fun pick(s:String){node(By.pkg("com.android.documentsui").text(s)).click()}
             launch()
             if(!d.wait(Until.hasObject(field),6500)){
@@ -60,24 +60,24 @@ class EmulatorFileCompareTest {
             }
             begin("Bu iki dosya aynı mı?")
             pick(aName)
-            node(t("İkinci dosyayı seç")).click()
+            node(t("Choose second file")).click()
             pick(bName)
-            node(t("İki dosyanın içeriği aynı"))
-            node(t("Kapat")).click()
+            node(t("The two files have identical contents"))
+            node(t("Close")).click()
             mark("1 PASS independent files with identical bytes")
             begin("İki dosayayı karsilastir")
             pick(aName)
-            node(t("İkinci dosyayı seç")).click()
+            node(t("Choose second file")).click()
             pick(cName)
-            node(t("İki dosyanın içeriği farklı"))
-            node(t("Kapat")).click()
+            node(t("The two files have different contents"))
+            node(t("Close")).click()
             mark("2 PASS same length does not imply identical")
             begin("Kopya dosya kontrolü")
             pick(aName)
-            node(t("İkinci dosyayı seç")).click()
+            node(t("Choose second file")).click()
             d.pressBack()
-            node(t("Karşılaştırma iptal edildi"))
-            node(t("Kapat")).click()
+            node(t("Comparison canceled"))
+            node(t("Close")).click()
             for((uri,original) in created)assertEquals(original,checkNotNull(r.openInputStream(uri)).bufferedReader().use{it.readText()})
             assertEquals(calls,cfg.requests)
             mark("3 PASS cancelled safely; all fixtures unchanged")

@@ -17,23 +17,23 @@ internal fun PlannerPairingDialog(settings: SecureSettings, dismiss: () -> Unit,
     var error by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("Sunucu bağlantısı") },
+        title = { Text("Server connection") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("İsteğe bağlı deneme bağlantısı. Tanınan komutlar telefonda kalır. Diğer komutlar için önce metni göndermeni, sonra önerilen adımları onaylamanı isteriz.")
-                Text("Ekip sunucusu isteğe bağlıdır. Boş bırakırsan Orbit kayıtlı Groq anahtarını kullanabilir. Komut metni yalnızca onayınla gönderilir.")
-                OutlinedTextField(site, { site = it.take(220) }, label={Text("HTTPS site adresi")},singleLine=true)
-                OutlinedTextField(code, { code = it.trim().take(65) }, label={Text("Eşleştirme kodu")},
+                Text("Recognized commands stay on your device. For other eligible commands, Orbit asks before sending the text and again before running the suggested steps.")
+                Text("The team server is optional. Leave these fields blank to let Orbit use your saved Groq key.")
+                OutlinedTextField(site, { site = it.take(220) }, label={Text("HTTPS site address")},singleLine=true)
+                OutlinedTextField(code, { code = it.trim().take(65) }, label={Text("Pairing code")},
                     singleLine=true, visualTransformation=PasswordVisualTransformation())
-                if (error) Text("Site adresini ve 64 haneli kodu kontrol et.", color=MaterialTheme.colorScheme.error)
+                if (error) Text("Check the site address and the 64-character code.", color=MaterialTheme.colorScheme.error)
                 if (settings.plannerSite.isNotBlank()) TextButton(onClick={settings.clearPlanner();saved()}) {
-                    Text("Bağlantıyı kaldır")
+                    Text("Disconnect")
                 }
             }
         },
         confirmButton = { TextButton(onClick = {
             if (runCatching { settings.savePlanner(site, code) }.isSuccess) saved() else error = true
-        }) { Text("Kaydet") } },
-        dismissButton = { TextButton(onClick=dismiss) { Text("Vazgeç") } }
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick=dismiss) { Text("Cancel") } }
     )
 }

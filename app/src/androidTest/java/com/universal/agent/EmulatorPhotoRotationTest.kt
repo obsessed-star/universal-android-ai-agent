@@ -36,7 +36,7 @@ class EmulatorPhotoRotationTest {
         val requests=cfg.requests
         val r=c.contentResolver
         val name="orbit-qa-sideways.jpg"
-        val result="orbit-fotograf-cevrilmis.jpg"
+        val result="orbit-rotated-photo.jpg"
         val original=Bitmap.createBitmap(400,260,Bitmap.Config.ARGB_8888)
         Canvas(original).apply{
             drawColor(Color.BLUE)
@@ -92,20 +92,20 @@ class EmulatorPhotoRotationTest {
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             checkNotNull(f(By.pkg(c.packageName).clazz("android.widget.EditText"),11000)).text=
                 if(left)"Belge fotoğrafı yan duruyor, düzelt" else "Bu fotoğrafı sağa çevir"
-            tap(By.desc("Görevi başlat").enabled(true))
-            if(left)tap(t("Sola 90°"))
-            tap(t("JPEG seç"))
+            tap(By.desc("Start task").enabled(true))
+            if(left)tap(t("Rotate left 90°"))
+            tap(t("Choose JPEG"))
             selectRoot("Downloads")
             val label=By.text(Pattern.compile("^orbit-qa-sideways(?:\\.jpg)?$",Pattern.CASE_INSENSITIVE))
             f(By.desc(Pattern.compile("(?i)^(?:switch to )?list view$")),1200)?.let {
                 try{it.click()}catch(_:StaleObjectException){}
             }
             tap(label,9500)
-            tap(t("Çevrilmiş kopyayı kaydet"),12000)
+            tap(t("Save rotated copy"),12000)
             // Choose a known synthetic destination, then verify actual saved pixels through emulator shell.
             selectRoot("Downloads")
             tap(By.text(Pattern.compile("(?i)^save$")))
-            checkNotNull(f(t("Çevrilmiş kopya kaydedildi."),11000))
+            checkNotNull(f(t("Rotated copy saved."),11000))
             val data=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("cat /sdcard/Download/"+result)).use{it.readBytes()}
             verify(data,if(left)PhotoRotation.Turn.LEFT else PhotoRotation.Turn.RIGHT)
             mark("2 PASS saved JPEG dimensions and direction")

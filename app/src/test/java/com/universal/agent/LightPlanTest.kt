@@ -54,8 +54,8 @@ class LightPlanTest {
     }
 
     @Test fun invalidAirplaneModeIsNotReportedAsOff() {
-        assertEquals("Uçak modu açık", PhoneTask.airplaneStatus(1))
-        assertEquals("Uçak modu kapalı", PhoneTask.airplaneStatus(0))
+        assertEquals("Airplane mode is on", PhoneTask.airplaneStatus(1))
+        assertEquals("Airplane mode is off", PhoneTask.airplaneStatus(0))
         assertNull(PhoneTask.airplaneStatus(-1))
         assertNull(PhoneTask.airplaneStatus(2))
     }

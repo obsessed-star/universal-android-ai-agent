@@ -22,12 +22,12 @@ class LocalMcpServer {
     private val busy = AtomicBoolean(false)
     var token: String = ""; private set
     fun start() {
-        check(active == null) { "MCP zaten açık" }
-        check(AgentAccessibilityService.instance != null) { "Önce erişilebilirlik servisini açın" }
+        check(active == null) { "MCP is already running" }
+        check(AgentAccessibilityService.instance != null) { "Enable the Orbit accessibility service first." }
         token = ByteArray(32).apply { SecureRandom().nextBytes(this) }.joinToString("") { "%02x".format(it) }
         server = ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1"))
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        active = this; AgentState.mcp.value = "Açık • 127.0.0.1:$PORT/mcp"
+        active = this; AgentState.mcp.value = "On • 127.0.0.1:$PORT/mcp"
         AgentAccessibilityService.instance?.let { service -> service.mainExecutor.execute { service.showStop() } }
         scope!!.launch {
             while(isActive) {
@@ -40,22 +40,22 @@ class LocalMcpServer {
         server?.close(); scope?.cancel(); server = null; token = ""
         if (active === this) active = null
         AgentAccessibilityService.instance?.let { service -> service.mainExecutor.execute { if(!AgentState.running.value) service.hideStop(); service.approval.cancel() } }
-        AgentState.mcp.value = "Kapalı • Yalnızca yerel bağlantı"
+        AgentState.mcp.value = "Off • Local connections only"
     }
     private suspend fun serve(socket: Socket) {
         socket.soTimeout = 8000
         val input = socket.getInputStream().buffered()
         fun line(): String {
             val bytes = ArrayList<Byte>()
-            while(bytes.size < 8192) { val b = input.read(); if(b == -1) error("Bağlantı kapandı"); if(b == 10) return bytes.toByteArray().toString(Charsets.US_ASCII).trimEnd('\r'); bytes.add(b.toByte()) }
-            error("Başlık çok uzun")
+            while(bytes.size < 8192) { val b = input.read(); if(b == -1) error("Connection closed"); if(b == 10) return bytes.toByteArray().toString(Charsets.US_ASCII).trimEnd('\r'); bytes.add(b.toByte()) }
+            error("Header too long")
         }
         val first = line().split(' ')
         val headers = mutableMapOf<String,String>()
         var count = 0
         while(true) {
             val header = line(); if (header.isEmpty()) break
-            require(++count <= 40) { "Çok fazla başlık" }
+            require(++count <= 40) { "Too many headers" }
             val pair = header.split(':', limit=2); require(pair.size == 2); headers[pair[0].lowercase()] = pair[1].trim()
         }
         if (first.size != 3 || first[1] != "/mcp") { reply(socket, 404); return }
@@ -68,7 +68,7 @@ class LocalMcpServer {
         val length = headers["content-length"]?.toIntOrNull() ?: 0
         if (length !in 1..65536) { reply(socket, 400); return }
         val bytes = ByteArray(length); var read = 0
-        while(read < length) { val n = input.read(bytes, read, length-read); if(n < 0) error("Eksik istek"); read += n }
+        while(read < length) { val n = input.read(bytes, read, length-read); if(n < 0) error("Missing request"); read += n }
         val request = try { JSONObject(bytes.toString(Charsets.UTF_8)) } catch (_: Exception) { reply(socket, 400); return }
         if (request.optString("method") == "tools/call" && request.optJSONObject("params")?.optString("name") == "stop_task") {
             withContext(Dispatchers.Main) { com.universal.agent.core.AgentController.stop(); AgentAccessibilityService.instance?.approval?.cancel() }
@@ -94,10 +94,10 @@ class LocalMcpServer {
         }
     }
     suspend fun dispatch(request: JSONObject): JSONObject? {
-        require(request.optString("jsonrpc") == "2.0") { "JSON-RPC 2.0 gerekli" }
+        require(request.optString("jsonrpc") == "2.0") { "JSON-RPC 2.0 required" }
         val method = request.getString("method")
         if (!request.has("id")) {
-            require(method == "notifications/initialized" || method == "notifications/cancelled") { "Desteklenmeyen bildirim" }
+            require(method == "notifications/initialized" || method == "notifications/cancelled") { "Unsupported notification" }
             return null
         }
         val response = JSONObject().put("jsonrpc", "2.0").put("id", request.get("id"))
@@ -109,8 +109,8 @@ class LocalMcpServer {
             "tools/call" -> {
                 val params = request.getJSONObject("params")
                 val name = params.getString("name"); val args = params.optJSONObject("arguments") ?: JSONObject()
-                val service = AgentAccessibilityService.instance ?: error("Erişilebilirlik servisi kapalı")
-                check(!AgentState.running.value) { "Grok görevi sürerken MCP kontrolü kullanılamaz" }
+                val service = AgentAccessibilityService.instance ?: error("Accessibility service is off")
+                check(!AgentState.running.value) { "MCP controls are unavailable during a Grok task" }
                 val executed = AndroidToolExecutor(service).execute(name, args)
                 val content = JSONArray()
                 val image = executed.optString("image"); executed.remove("image")

@@ -22,7 +22,7 @@ class BackupCheckTest {
     @Test fun statusDoesNotClaimSuccessOrStartAWrite(){
         for(s in listOf("Şimdi telefonumu yedekle","Yedeklemeyi aç","WhatsApp yedeğimi geri yükle",
             "Yedekleme ayarlarını göster ve yedekle","Telefonumu sıfırla"))assertNull(s,BackupCheck.parse(s))
-        assertTrue(BackupCheck.Scope.PHONE.guide.contains("doğrulayamaz"))
-        assertTrue(BackupCheck.Scope.PHOTOS.guide.contains("tek başına göstermez"))
+        assertTrue(BackupCheck.Scope.PHONE.guide.contains("cannot verify"))
+        assertTrue(BackupCheck.Scope.PHOTOS.guide.contains("separately"))
     }
 }

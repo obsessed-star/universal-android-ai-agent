@@ -5,9 +5,9 @@ import java.util.Locale
 /** Distinguishes hiding preview content from hiding notifications. Changes neither. */
 internal object LockNoticePrivacy {
     enum class Goal(val hint:String){
-        CONTENT("Bildirimler kalsın ama ayrıntılar görünmesin istiyorsan Hassas içerik seçeneğini kontrol et."),
-        ALL("Kilit ekranında hiç bildirim istemiyorsan Bildirimleri gösterme seçeneğini ara."),
-        VIEW("Kilit ekranındaki bildirimleri veya yalnızca hassas içeriği burada yönetebilirsin.")
+        CONTENT("To show notifications without details, check the Sensitive notifications setting."),
+        ALL("To hide all lock screen notifications, select the option to hide notifications."),
+        VIEW("Choose whether to hide notifications or just sensitive details here.")
     }
     private val tr=Locale.forLanguageTag("tr")
     private val rules=mapOf(
@@ -22,8 +22,8 @@ internal object LockNoticePrivacy {
         return rules.entries.singleOrNull{it.value.matches(v)}?.key
     }
     fun guidance(goal:Goal,fallback:Boolean):String {
-        val navigation=if(fallback)"Bu cihazda doğrudan kısayol yok. Bildirim ayarları açılacak; Kilit ekranında bildirimler bölümüne bak."
-            else "Android’in kilit ekranı bildirim ayarları açılacak."
-        return "$navigation ${goal.hint} Orbit bu seçimi senin yerine değiştirmez."
+        val navigation=if(fallback)"No direct shortcut on this phone. Look for Lock screen notifications in Notification settings."
+            else "Open Android lock screen notification settings."
+        return "$navigation ${goal.hint} Orbit will leave the choice to you."
     }
 }

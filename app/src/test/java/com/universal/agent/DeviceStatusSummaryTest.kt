@@ -24,12 +24,12 @@ class DeviceStatusSummaryTest {
         assertFalse(DeviceStatusSummary.matches("Telefonu şarj et"))
     }
     @Test fun displaysUnknownValuesAndUnvalidatedNetworkHonestly(){
-        assertEquals("Seviye bilinmiyor",DeviceStatusSummary.battery(-1,100,0,0))
-        assertEquals("%60 • Güç bağlı, şarj olmuyor",DeviceStatusSummary.battery(3,5,2,BatteryManager.BATTERY_STATUS_NOT_CHARGING))
-        assertEquals("1,0 GB boş / 2,0 GB",DeviceStatusSummary.storage(1000000000,2000000000))
-        assertEquals("Boş alan bilinmiyor",DeviceStatusSummary.storage(3,2))
-        assertEquals("Etkin ağ yok",DeviceStatusSummary.connection(true,false,null,false))
-        assertEquals("Wi‑Fi • İnternet doğrulanmadı",DeviceStatusSummary.connection(true,true,"Wi‑Fi",false))
-        assertEquals("Mobil ağ • İnternet doğrulandı",DeviceStatusSummary.connection(true,true,"Mobil ağ",true))
+        assertEquals("Battery level unknown",DeviceStatusSummary.battery(-1,100,0,0))
+        assertEquals("60% • Plugged in, not charging",DeviceStatusSummary.battery(3,5,2,BatteryManager.BATTERY_STATUS_NOT_CHARGING))
+        assertEquals("1.0 GB free / 2.0 GB",DeviceStatusSummary.storage(1000000000,2000000000))
+        assertEquals("Free space unknown",DeviceStatusSummary.storage(3,2))
+        assertEquals("No active network",DeviceStatusSummary.connection(true,false,null,false))
+        assertEquals("Wi‑Fi • Internet access unverified",DeviceStatusSummary.connection(true,true,"Wi‑Fi",false))
+        assertEquals("Mobile network • Internet access verified",DeviceStatusSummary.connection(true,true,"Mobile network",true))
     }
 }

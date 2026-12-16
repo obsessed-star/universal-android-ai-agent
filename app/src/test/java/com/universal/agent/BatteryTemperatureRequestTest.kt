@@ -20,9 +20,9 @@ class BatteryTemperatureRequestTest {
             "Pil sıcaklığını göster ve telefonu soğut","Şarj oluyor mu?"))assertFalse(s,BatteryTemperatureRequest.matches(s))
     }
     @Test fun usesTenthsOfADegreeAndDoesNotInventMissingReadings() {
-        assertEquals("Pil sıcaklığı: 37,4 °C",BatteryStatus.temperatureSnapshot(true,374))
-        assertEquals("Pil sıcaklığı: 26 °C",BatteryStatus.temperatureSnapshot(true,260))
-        assertEquals("Pil sıcaklığı: -1,2 °C",BatteryStatus.temperatureSnapshot(true,-12))
+        assertEquals("Battery temperature: 37.4 °C",BatteryStatus.temperatureSnapshot(true,374))
+        assertEquals("Battery temperature: 26 °C",BatteryStatus.temperatureSnapshot(true,260))
+        assertEquals("Battery temperature: -1.2 °C",BatteryStatus.temperatureSnapshot(true,-12))
         assertNull(BatteryStatus.temperatureSnapshot(true,null))
         assertNull(BatteryStatus.temperatureSnapshot(true,Int.MIN_VALUE))
         assertNull(BatteryStatus.temperatureSnapshot(false,374))

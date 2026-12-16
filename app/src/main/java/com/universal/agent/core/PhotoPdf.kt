@@ -40,7 +40,7 @@ internal object PhotoPdf {
         r.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
             if(it.moveToFirst())it.getString(0)?.take(100)?.filterNot{c->c.isISOControl() || Character.getType(c)==Character.FORMAT.toInt()} else null
         }
-    }.getOrNull()?.takeIf(String::isNotBlank) ?: "JPEG fotoğraf"
+    }.getOrNull()?.takeIf(String::isNotBlank) ?: "JPEG photo"
 
     fun create(r:ContentResolver, source:Uri):Copy?=createPages(r,listOf(source))
     fun createPages(r:ContentResolver, sources:List<Uri>):Copy? {

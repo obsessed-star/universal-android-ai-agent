@@ -2,6 +2,7 @@ package com.universal.agent.core
 
 import android.os.SystemClock
 import com.universal.agent.control.AgentAccessibilityService
+import com.universal.agent.ui.QuickTask
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.storage.WorkflowRecording
 import com.universal.agent.tools.AndroidToolExecutor
@@ -27,13 +28,13 @@ internal object LocalPlanRunner {
     ): List<LightStep> {
         fun active() = check(service.unlocked() && AgentController.accessSession.current.value == authorization &&
             AgentAccessibilityService.instance === service && service.agentInForeground()) {
-            "Orbit ekranı veya oturum değişti. İstek durduruldu."
+            "The Orbit screen or session changed. Request stopped."
         }
         active()
         if (groqFirst && localSteps == null && settings.groqTextReady) {
             val known = VerifiedPhrases.restore(command, VerifiedPhrases.lookup(service, command))
             if (known != null) {
-                if (!service.approval.confirm("Hatırlanan sorgu telefonda çalıştırılsın mı?\n" + LightPlan.preview(known)))
+                if (!service.approval.confirm("Run this remembered query on your phone?\n" + LightPlan.preview(known)))
                     throw ActionDeclined()
                 active()
                 check(settings.groqTextReady)
@@ -41,14 +42,14 @@ internal object LocalPlanRunner {
             }
         }
         val link = if (groqFirst || settings.directGroqPlanner) null else settings.plannerLink()
-        val route = if (link == null) "doğrudan" else "${link.url.host} üzerinden"
-        val disclosure = "Komut $route Groq API’ye (${RemotePlan.GROQ_MODEL}) gönderilecek.\n" +
-            "Kotan kullanılır. Ekran paylaşılmaz. Kişisel veya gizli bilgi gönderme.\n\n$command"
+        val route = if (link == null) "directly" else "via ${link.url.host}"
+        val disclosure = "Orbit will send your command $route to the Groq API (${RemotePlan.GROQ_MODEL}).\n" +
+            "This uses your quota. Your screen stays private. Do not send personal or confidential information.\n\n$command"
         if (!service.approval.confirm(disclosure)) throw ActionDeclined()
         active()
         if (link == null) check(if (groqFirst) settings.groqTextReady else settings.directGroqPlanner)
         else check(!settings.directGroqPlanner && settings.plannerLink() == link)
-        AgentState.log("Komut için adımlar isteniyor")
+        AgentState.log("Requesting a plan for this command")
         run.requests++
         settings.requests++
         var exactLocal = false
@@ -61,7 +62,7 @@ internal object LocalPlanRunner {
                 if (!groqFirst || reading == null) throw unavailable
                 active()
                 check(settings.groqTextReady)
-                if (!service.approval.confirm("Groq yanıtı alınamadı. Yalnızca telefonda devam edilsin mi?\n" + LightPlan.preview(reading))) {
+                if (!service.approval.confirm("Groq did not respond. Continue on this device only?\n" + LightPlan.preview(reading))) {
                     throw ActionDeclined()
                 }
                 active()
@@ -72,9 +73,9 @@ internal object LocalPlanRunner {
             val intent = if (LocalAction.asksFontHelp(command)) GroqIntent.HELP_FONT else modelIntent
             when (val decision = intent.resolve(localSteps, groqFirst, command)) {
                 is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                    "${decision.message} Telefonda bir işlem yapılmadı.")
+                    "${decision.message} No action was taken on your phone.")
                 is GroqDecision.Preview -> {
-                    if (!service.approval.confirm("Orbit bu adımın önizlemesini açsın mı?\n" + decision.example))
+                    if (!service.approval.confirm("Preview this step in Orbit?\n" + checkNotNull(intent.previewLabel)))
                         throw ActionDeclined()
                     active()
                     check(settings.groqTextReady)
@@ -83,7 +84,7 @@ internal object LocalPlanRunner {
                 GroqDecision.Scope -> {
                     if (settings.directGroqAvailableForResearch) throw ScopedGroqHandoff()
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        "Yalnızca komut metni izni açık. Uygulama ekranı paylaşılmadı.")
+                        "Only command text is permitted. No app screen was shared.")
                 }
                 is GroqDecision.Device -> {
                     exactLocal = decision.exactLocal
@@ -93,9 +94,9 @@ internal object LocalPlanRunner {
         } else RemotePlan().request(link, command)
         if (plan.isEmpty()) return plan
         active()
-        val summary = if (exactLocal) "Orbit bu komutu yalnızca telefonda uygulayacak:\n$command"
+        val summary = if (exactLocal) "Orbit will run this command on your phone only.\n${QuickTask.display(CommandCatalog.display(command))}"
             else plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
-        if (!service.approval.confirm("Bu adımlar uygulansın mı?\n$summary")) throw ActionDeclined()
+        if (!service.approval.confirm("Run these steps?\n$summary")) throw ActionDeclined()
         active()
         return plan
     }
@@ -111,14 +112,14 @@ internal object LocalPlanRunner {
             currentCoroutineContext().ensureActive()
             if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                 AgentAccessibilityService.instance !== service) {
-                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti. Kalan adımlar durduruldu.")
+                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Your session or permissions changed. Remaining steps stopped.")
             }
             progress?.begin()
-            if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Adım uygulanıyor")
+            if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Running step")
             fun validateSession() {
                 if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                     AgentAccessibilityService.instance !== service) {
-                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Oturum veya erişim değişti.")
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Your session or permissions changed.")
                 }
             }
             val summary = try { when (step) {
@@ -126,7 +127,7 @@ internal object LocalPlanRunner {
                     local(step.section, executor, service, allowReuse = workflow)
                     if (!workflow) WorkflowRecording.verified(step.section)
                     run.event("settings", SystemClock.elapsedRealtime(), step.section)
-                    LocalTaskPlanner.label(step.section) + " ayarları açıldı"
+                    LocalTaskPlanner.label(step.section) + " settings opened"
                 }
                 is LightStep.Phone -> PhoneTask.run(step.action, executor, service).also {
                     run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
@@ -161,16 +162,16 @@ internal object LocalPlanRunner {
                         localAction == LocalAction.FONT_UP, ::validateSession, located = true)
                     LocalAction.BRIGHTNESS_UP -> BrightnessTask.raise(service, executor, ::validateSession, located = true)
                     LocalAction.KEYBOARD_UP, LocalAction.RING_UP -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        "Menü doğrulandı. Değer değişikliği yapılmadı.")
-                    else -> DeviceMenuPlan.title(target) + " ayarları açıldı"
+                        "Menu verified. No setting was changed.")
+                    else -> DeviceMenuPlan.title(target) + " settings opened"
                 }
             }
             run.verifiedSteps++
             results.add(summary)
             progress?.complete(summary)
         }
-        val label = if (workflow) "Akış doğrulandı • ${plan.size}/${plan.size} adım" else results.joinToString(" • ")
-        AgentState.log("$label • API isteği: ${run.requests}")
+        val label = if (workflow) "Workflow verified • ${plan.size}/${plan.size} steps" else results.joinToString(" • ")
+        AgentState.log("$label • API requests: ${run.requests}")
     }
 
     internal suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService, allowReuse: Boolean) {
@@ -183,7 +184,7 @@ internal object LocalPlanRunner {
             val chosen = result.getString("requestedSection")
             verifyLocalSection(chosen, result.getString("expectedPackage"), service)
             if (chosen != section) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
-                "${LocalTaskPlanner.label(chosen)} ayarları doğrulandı. Kullanıcı hedefi değiştirdiği için akış durdu.")
+                "${LocalTaskPlanner.label(chosen)} settings verified. The workflow stopped because you changed the destination.")
         }
     }
 
@@ -200,6 +201,6 @@ internal object LocalPlanRunner {
             }
             true
         }
-        if (verified != true) throw MenuUnavailable(section, "${LocalTaskPlanner.label(section)} ayarlar ekranı doğrulanamadı")
+        if (verified != true) throw MenuUnavailable(section, "Could not verify the ${LocalTaskPlanner.label(section)} settings page.")
     }
 }

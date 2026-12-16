@@ -89,7 +89,7 @@ class EmulatorMultiPhotoPdfTest {
             }
             fun root(label:String){tap(By.descContains("Show roots"));tap(By.text(label))}
             fun choose(name:String){
-                assertTrue(tap(t("Sayfa ekle"),7000))
+                assertTrue(tap(t("Add page"),7000))
                 tap(By.desc(Pattern.compile("(?i)^(?:switch to )?list view$")),1300)
                 if(!tap(By.text(name),2400)){
                     root("Images")
@@ -102,20 +102,20 @@ class EmulatorMultiPhotoPdfTest {
             }
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             checkNotNull(node(By.pkg(c.packageName).clazz("android.widget.EditText").enabled(true),10000)).text="İki fotoğrafı tek PDF yap"
-            assertTrue(tap(By.desc("Görevi başlat").enabled(true)))
-            assertTrue("prepare disabled with zero pages",d.wait(Until.hasObject(t("PDF hazırlamak için en az iki fotoğraf ekle.")),5500))
+            assertTrue(tap(By.desc("Start task").enabled(true)))
+            assertTrue("prepare disabled with zero pages",d.wait(Until.hasObject(t("Add at least two photos to create the PDF.")),5500))
             choose(bName)
             assertTrue(d.wait(Until.hasObject(t("Sayfa 1: "+bName)),6100))
-            assertTrue("prepare disabled with one page",d.wait(Until.hasObject(t("PDF hazırlamak için en az iki fotoğraf ekle.")),5500))
+            assertTrue("prepare disabled with one page",d.wait(Until.hasObject(t("Add at least two photos to create the PDF.")),5500))
             choose(aName)
             assertTrue(d.wait(Until.hasObject(t("Sayfa 2: "+aName)),6100))
             i.sendStatus(2,Bundle().apply{putString("profileCase","1 PASS two files in manual order")})
-            assertTrue(tap(t("PDF’yi hazırla").enabled(true)))
-            assertTrue(d.wait(Until.hasObject(t("2 sayfa • A4")),13000))
-            assertTrue(tap(t("PDF’yi kaydet")))
+            assertTrue(tap(t("Create PDF").enabled(true)))
+            assertTrue(d.wait(Until.hasObject(t("2 pages • A4")),13000))
+            assertTrue(tap(t("Save PDF")))
             val save=By.text(Pattern.compile("^save$",Pattern.CASE_INSENSITIVE))
             if(!tap(save,5500)){root("Downloads");assertTrue(tap(save,6000))}
-            assertTrue("successful write",d.wait(Until.hasObject(t("PDF kaydedildi.")),9500))
+            assertTrue("successful write",d.wait(Until.hasObject(t("PDF saved.")),9500))
             for((uri,expected) in made) assertArrayEquals(expected,checkNotNull(r.openInputStream(uri)).use{it.readBytes()})
             assertEquals(calls,cfg.requests)
             i.sendStatus(2,Bundle().apply{putString("profileCase","2 PASS 2-page PDF saved, both inputs unchanged")})

@@ -24,12 +24,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.universal.agent.core.CommandCatalog
+import com.universal.agent.routine.DailyGoal
 import com.universal.agent.core.AgentState
 import com.universal.agent.core.AgentController
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.storage.WorkflowRecording
 import kotlinx.coroutines.launch
+
+private fun displayGoal(goal: String): String = when (goal) {
+    DailyGoal.text -> "Collect free daily rewards in Mobile Legends. Do not spend diamonds or money."
+    DailyGoal.withMailRead -> "Collect free daily rewards and mark all MLBB mail as read. Do not spend diamonds or money."
+    "Tüm günlük görev ödüllerini topla. Ücretsiz elmaslar dahil kazanılmış ödülleri al. Elmas harcama veya gerçek parayla satın alma." ->
+        "Collect free daily rewards. Do not spend diamonds or money."
+    else -> CommandCatalog.display(QuickTask.display(goal))
+}
 
 @Composable
 fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
@@ -59,35 +69,35 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
             Text("Orbit",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
-            NavigationDrawerItem(label={Text("＋  Yeni görev")},selected=false,onClick={
+            NavigationDrawerItem(label={Text("＋  New task")},selected=false,onClick={
                 if(!running) { command = ""; AgentState.clearTaskView() }
                 scope.launch{drawer.close()}
             })
-            Text("ÇALIŞMA ALANI",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
-            NavigationDrawerItem(label={Text("Görevler")},selected=true,onClick={scope.launch{drawer.close()}})
-            NavigationDrawerItem(label={Text("İş akışları")},selected=false,onClick={
+            Text("WORKSPACE",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
+            NavigationDrawerItem(label={Text("Tasks")},selected=true,onClick={scope.launch{drawer.close()}})
+            NavigationDrawerItem(label={Text("Workflows")},selected=false,onClick={
                 scope.launch { drawer.close(); workflowLibrary = true }
             })
-            NavigationDrawerItem(label={Text("Komut rehberi")},selected=false,onClick={
-                if(!running) scope.launch{drawer.close(); onStart("Orbit neler yapabilir?")}
+            NavigationDrawerItem(label={Text("Command guide")},selected=false,onClick={
+                if(!running) scope.launch{drawer.close(); onStart("What can Orbit do?")}
             })
-            NavigationDrawerItem(label={Text("Araçlar")},selected=false,onClick=onTools)
+            NavigationDrawerItem(label={Text("Tools")},selected=false,onClick=onTools)
             Spacer(Modifier.weight(1f))
-            NavigationDrawerItem(label={Text("Sunucu bağlantısı")},selected=false,onClick={
+            NavigationDrawerItem(label={Text("Server connection")},selected=false,onClick={
                 scope.launch { drawer.close(); plannerDialog=true }
             })
-            NavigationDrawerItem(label={Text("Ayarlar")},selected=false,onClick=onSettings)
-            Text("Orbit · Android ajanı",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
+            NavigationDrawerItem(label={Text("Settings")},selected=false,onClick=onSettings)
+            Text("Orbit · Android agent",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
         }
     }) {
         Column(Modifier.fillMaxSize().background(Color(0xFF1B1B1B)).safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={scope.launch {drawer.open()}},modifier=Modifier.semantics{contentDescription="Menüyü aç"}) {Text("☰",fontSize=21.sp,color=Color(0xFFBEBEBE))}
+                IconButton(onClick={scope.launch {drawer.open()}},modifier=Modifier.semantics{contentDescription="Open menu"}) {Text("☰",fontSize=21.sp,color=Color(0xFFBEBEBE))}
                 Column(Modifier.weight(1f).padding(start=6.dp)) {
                     Text("Orbit",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
                     Text("Android AI Agent",fontSize=10.sp,color=Color(0xFF8E8E8E))
                 }
-                TextButton(onClick=onSettings) {Text("Ayarlar",color=Color(0xFFAAAAAA),fontSize=12.sp)}
+                TextButton(onClick=onSettings) {Text("Settings",color=Color(0xFFAAAAAA),fontSize=12.sp)}
             }
             HorizontalDivider(color=Color(0xFF292929),thickness=0.5.dp)
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +116,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                     }
                 }
                 if (accessMode != AgentAccessMode.DEFAULT || running) {
-                    TextButton(onClick = AgentController::endAccessSession) { Text("Oturumu bitir", color = Color(0xFFBBBBBB)) }
+                    TextButton(onClick = AgentController::endAccessSession) { Text("End session", color = Color(0xFFBBBBBB)) }
                 }
             }
             val conversationScroll = rememberScrollState()
@@ -114,12 +124,12 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(conversationScroll).padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
                 if (!running) QuickTasks { task -> submit { onStart(task) } }
                 if(goal.isBlank()) {
-                    Text("Neler yapalım?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
-                    Text("Tek bir iş yaz veya en fazla üç işi “sonra” ile bağla.",fontSize=16.sp,color=Color(0xFFBBBBBB))
+                    Text("What would you like to do?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
+                    Text("Type a task or try a suggestion below.",fontSize=16.sp,color=Color(0xFFBBBBBB))
                     Spacer(Modifier.height(8.dp))
-                    listOf("Chrome'u aç", "Wi-Fi açık mı, sonra boş alanı göster", "Ses ayarlarını aç",
-                        "Ekran ayarlarını aç", "Wi-Fi ayarlarını aç", "Erişilebilirlik ayarlarını aç").forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(title) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
+                    listOf(QuickTask.BROWSER.label, QuickTask.CONNECTION_AND_STORAGE, QuickTask.SOUND.label,
+                        QuickTask.DISPLAY.label, QuickTask.WIFI_SETTINGS.label, QuickTask.ACCESSIBILITY.label).forEach { title ->
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(QuickTask.canonical(title)) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
                             Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text(title,Modifier.weight(1f),fontSize=16.sp,color=Color(0xFFE4E4E4));Text("↗",color=Color(0xFFBBBBBB))
                             }
@@ -128,19 +138,19 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                 } else {
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                         Surface(shape=RoundedCornerShape(18.dp),color=Color(0xFF303030),modifier=Modifier.widthIn(max=340.dp)) {
-                            Text(goal,Modifier.padding(16.dp),fontSize=14.sp,lineHeight=21.sp)
+                            Text(displayGoal(goal),Modifier.padding(16.dp),fontSize=14.sp,lineHeight=21.sp)
                         }
                     }
                     Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Text("⌘",fontSize=23.sp,color=Color(0xFFDDDDDD))
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text(if(running) "Çalışıyorum" else completion?.title ?: "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                            Text(if(running) "Working…" else completion?.title ?: "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
                             if(running) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFD4D4D4),trackColor=Color(0xFF343434))
                             Text(if (running) status else completion?.summary ?: status, modifier = Modifier.semantics {
                                 if (!running) liveRegion = LiveRegionMode.Polite
                             },fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
-                            if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Göreve dön ↗",color=Color(0xFFD3D3D3))}
-                            TextButton(onClick={details=!details},contentPadding=PaddingValues(0.dp)) {Text(if(details) "Ayrıntıları gizle ⌃" else "Çalışma ayrıntıları ⌄",fontSize=12.sp,color=Color(0xFF939393))}
+                            if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Return to task ↗",color=Color(0xFFD3D3D3))}
+                            TextButton(onClick={details=!details},contentPadding=PaddingValues(0.dp)) {Text(if(details) "Hide details ⌃" else "Task details ⌄",fontSize=12.sp,color=Color(0xFF939393))}
                             if(details) history.take(40).forEach {Text(it,fontSize=11.sp,lineHeight=17.sp,color=Color(0xFF898989))}
                         }
                     }
@@ -148,26 +158,28 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
             }
             workflowDraft?.let { steps ->
                 TextButton(onClick = { workflowLibrary = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text("Akış kaydı açık • ${steps.size} adım")
+                    Text("Recording workflow • Steps: ${steps.size}")
                 }
             }
-            if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Telefon kontrolünü etkinleştir",fontSize=12.sp,color=Color(0xFFB8B8B8))}
+            if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Enable phone control",fontSize=12.sp,color=Color(0xFFB8B8B8))}
             OutlinedButton(onClick={submit { rewardDialog=true }},enabled=!running,
                 modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp)) {
-                Text("Günlük ödülleri topla")
+                Text("Collect daily rewards")
             }
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),color=Color(0xFF272727),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF3B3B3B))) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     BasicTextField(value=command,onValueChange={if(it.length<=3000)command=it},enabled=!running,
-                        modifier=Modifier.fillMaxWidth().heightIn(min=46.dp).semantics{contentDescription="Telefonun için bir görev yaz"},
+                        modifier=Modifier.fillMaxWidth().heightIn(min=46.dp).semantics{contentDescription="Type a task for your phone"},
                         textStyle=LocalTextStyle.current.copy(color=Color(0xFFECECEC),fontSize=15.sp,lineHeight=22.sp),cursorBrush=SolidColor(Color.White),maxLines=5,
-                        decorationBox={inner->Box {if(command.isBlank())Text("Bir görev yaz…",color=Color(0xFF858585),fontSize=15.sp);inner()}})
+                        decorationBox={inner->Box {if(command.isBlank())Text("Type a task…",color=Color(0xFF858585),fontSize=15.sp);inner()}})
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick=onTools,contentPadding=PaddingValues(0.dp),modifier=Modifier.size(28.dp)){Text("＋",fontSize=25.sp,color=Color(0xFFAAAAAA))}
                         Spacer(Modifier.weight(1f))
                         Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
                             .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
-                                val normalized=com.universal.agent.core.EverydayWording.rewrite(command)
+                                val normalized=com.universal.agent.core.EverydayWording.rewrite(
+                                    CommandCatalog.canonical(QuickTask.canonical(command))
+                                )
                                 if(running) onStop()
                                 else if(com.universal.agent.core.TextQr.isRequest(normalized) ||
                                     com.universal.agent.core.PhotoPair.parse(normalized)!=null ||
@@ -238,43 +250,43 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                                     onStart(normalized)
                                 } else submit { onStart(normalized) }
                             }
-                            .semantics {contentDescription=if(running) "Durdur" else "Görevi başlat"},contentAlignment=Alignment.Center) {
+                            .semantics {contentDescription=if(running) "Stop" else "Start task"},contentAlignment=Alignment.Center) {
                             Text(if(running) "■" else "↑",fontSize=23.sp,fontWeight=FontWeight.Bold,color=if(running||command.isNotBlank())Color(0xFF161616) else Color(0xFF737373),modifier=Modifier.clearAndSetSemantics{})
                         }
                     }
                 }
             }
-            Text("120 adım  ·  Kontrol sende",Modifier.align(Alignment.CenterHorizontally).padding(vertical=10.dp),fontSize=10.sp,color=Color(0xFF737373))
+            Text("Up to 120 steps  ·  You’re in control",Modifier.align(Alignment.CenterHorizontally).padding(vertical=10.dp),fontSize=10.sp,color=Color(0xFF737373))
         }
     }
-    if(help) AlertDialog(onDismissRequest={help=false},title={Text("Android kontrolü gerekli")},text={Text("Erişilebilirlik hizmetini sistem ayarlarında aç. Hizmet hatalı çalışıyorsa kapatıp yeniden aç.")},
-        confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Hizmet ayarlarını aç")}},dismissButton={TextButton(onClick={help=false}){Text("Kapat")}})
+    if(help) AlertDialog(onDismissRequest={help=false},title={Text("Enable phone control")},text={Text("Turn on the Orbit accessibility service in Android settings. If it stops responding, turn it off and back on.")},
+        confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Open service settings")}},dismissButton={TextButton(onClick={help=false}){Text("Close")}})
     if (workflowLibrary) WorkflowLibrary { workflowLibrary = false }
     if (approveFullAccess) AlertDialog(
         onDismissRequest = { approveFullAccess = false },
-        title = { Text("Bu oturum için Full Access") },
-        text = { Text("Orbit, başlattığın görevin kapsamındaki olağan adımları tek tek sormadan uygulayabilir. Hassas işlemler ve görüntü aktarımı kendi izinlerine tabidir. İzni menüden iptal edebilir veya oturumu bitirebilirsin.") },
+        title = { Text("Full Access for this session") },
+        text = { Text("Orbit can take routine steps within your task without asking each time. Sensitive actions and image sharing still require separate permissions. You can change access in the menu or end the session.") },
         confirmButton = { TextButton(onClick = {
             AgentController.changeAccessMode(AgentAccessMode.FULL)
             approveFullAccess = false
-        }) { Text("Bu oturumda izin ver") } },
-        dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Vazgeç") } }
+        }) { Text("Allow for this session") } },
+        dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Cancel") } }
     )
     if (plannerDialog) PlannerPairingDialog(settings, dismiss = { plannerDialog=false }) { plannerDialog=false }
     val canAssist = settings.agentReady
     if (rewardDialog) AlertDialog(
         onDismissRequest = { rewardDialog = false },
-        title = { Text("Günlük ödülleri topla") },
+        title = { Text("Collect daily rewards") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Orbit ücretsiz ödülleri kontrol eder ve ücretsiz elmasları alabilir. Elmas harcama ve para ödemesi engellenir. Kırmızı nokta veya doğrulanmamış alan kalırsa sonuç eksik bildirilir.")
-                if (canAssist) Text("Önce telefonda kontrol edilir. Gerekirse görev ve izin verdiğin ekran verileri ${settings.providerLabel} ile paylaşılır ve kotan kullanılır.")
+                Text("Orbit checks for free rewards, including free diamonds. It blocks spending diamonds and making purchases. Any remaining red dot or unverified area makes the result incomplete.")
+                if (canAssist) Text("Orbit checks on your phone first. If needed, it shares the task and approved screen data with ${settings.providerLabel}. This uses your quota.")
             }
         },
         confirmButton = { TextButton(onClick = {
             rewardDialog = false
             onCollectDailyRewards(canAssist)
-        }) { Text("Ödülleri topla") } },
-        dismissButton = { TextButton(onClick = { rewardDialog = false }) { Text("Vazgeç") } }
+        }) { Text("Collect rewards") } },
+        dismissButton = { TextButton(onClick = { rewardDialog = false }) { Text("Cancel") } }
     )
 }

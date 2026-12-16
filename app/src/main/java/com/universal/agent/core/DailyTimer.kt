@@ -13,10 +13,10 @@ import java.util.Locale
 internal object DailyTimer {
     data class Draft(val seconds:Int,val label:String?){
         fun duration():String=listOfNotNull(
-            (seconds/60).takeIf{it>0}?.let{"$it dakika"},
-            (seconds%60).takeIf{it>0}?.let{"$it saniye"}
+            (seconds/60).takeIf{it>0}?.let{"$it min"},
+            (seconds%60).takeIf{it>0}?.let{"$it sec"}
         ).joinToString(" ")
-        fun clockLabel():String=if(label!=null)"Orbit: $label" else "Orbit geri sayım"
+        fun clockLabel():String=if(label!=null)"Orbit: $label" else "Orbit timer"
     }
     private val tr=Locale.forLanguageTag("tr")
     private const val number="""(?:[0-9]{1,4}|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|on bes|yirmi|otuz|kirk bes|altmis)"""
@@ -47,7 +47,7 @@ internal object DailyTimer {
         val total=first*(if(minutes)60 else 1)+seconds
         if(total !in 1..3600)return null
         val label=when(match.groups["task"]?.value){
-            "cay","cayi"->"Çay";"firin"->"Fırın";"yumurta"->"Yumurta";"makarna"->"Makarna";"mola","molam"->"Mola";else->null
+            "cay","cayi"->"Tea";"firin"->"Oven";"yumurta"->"Eggs";"makarna"->"Pasta";"mola","molam"->"Break";else->null
         }
         if(match.groups["verb"]!!.value.contains("hatirlat") && label==null)return null
         return Draft(total,label)

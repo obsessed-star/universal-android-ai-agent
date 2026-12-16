@@ -34,6 +34,6 @@ class DeviceFactPhrasingTest {
             assertNull(input, LightPlan.parse(input))
         }
         assertEquals(null, DeviceAbout.brandLabel("unknown"))
-        assertEquals("Telefon markası: nubia", DeviceAbout.brandLabel("nubia"))
+        assertEquals("Phone brand: nubia", DeviceAbout.brandLabel("nubia"))
     }
 }

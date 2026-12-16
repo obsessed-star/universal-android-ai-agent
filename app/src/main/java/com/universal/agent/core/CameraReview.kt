@@ -24,16 +24,16 @@ internal object CameraReview {
         val pm = service.packageManager
         val pkg = pm.resolveActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
             PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo?.packageName
-        if (pkg !in supported || pkg == null) handoff("Sistem kamerasının son fotoğraf düğmesi tanınmıyor.")
+        if (pkg !in supported || pkg == null) handoff("Couldn't identify the last photo button in the system camera.")
         val gallery = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY),
             PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo?.packageName
-        if (!service.approval.confirm("Kameranın son çekimi bu telefonda açılsın mı? Orbit görüntüyü okumaz veya paylaşmaz.")) {
+        if (!service.approval.confirm("Open the latest capture on this phone? Orbit will not read or share the image.")) {
             throw ActionDeclined()
         }
         currentCoroutineContext().ensureActive()
         ensureActive()
-        check(service.agentInForeground()) { "Onay sırasında ekran değişti." }
-        check(executor.execute("launch_app",JSONObject().put("package",pkg)).optBoolean("ok")) { "Kamera açılamadı." }
+        check(service.agentInForeground()) { "The screen changed during approval." }
+        check(executor.execute("launch_app",JSONObject().put("package",pkg)).optBoolean("ok")) { "Couldn't open the camera." }
         fun current() = service.rootInActiveWindow?.takeIf { it.packageName == pkg && service.foregroundPackage() == pkg }
         fun control() = current()?.let { root ->
             thumbnailIds.flatMap { root.findAccessibilityNodeInfosByViewId("$pkg:id/$it") }.singleOrNull {
@@ -49,7 +49,7 @@ internal object CameraReview {
             ensureActive()
             val live = control()
             if (live == null || live != item || live.windowId != item.windowId ||
-                !live.performAction(AccessibilityNodeInfo.ACTION_CLICK)) handoff("Kamera önizlemesi değişti.")
+                !live.performAction(AccessibilityNodeInfo.ACTION_CLICK)) handoff("The camera preview changed.")
             repeat(18) {
                 delay(200)
                 ensureActive()
@@ -60,13 +60,13 @@ internal object CameraReview {
                         fun visible(ids: List<String>) = ids.any { id ->
                             root.findAccessibilityNodeInfosByViewId("$viewer:id/$id").any { it.isVisibleToUser }
                         }
-                        if (visible(movie)) handoff("Son çekim video olabilir. Fotoğraf doğrulanamadı.")
-                        if (visible(stillViewer) && !visible(thumbnailIds)) return "Kameranın son çekimi açıldı. Paylaşım yapılmadı."
+                        if (visible(movie)) handoff("The latest capture might be a video. Couldn't confirm a photo.")
+                        if (visible(stillViewer) && !visible(thumbnailIds)) return "Opened the latest capture. Nothing was shared."
                     }
                 }
             }
-            handoff("Kamera önizlemesi istendi. Son çekimin fotoğraf olduğu doğrulanamadı.")
+            handoff("Requested the camera preview. Couldn't confirm the latest capture was a photo.")
         }
-        handoff("Son çekim düğmesi bulunamadı. İzinler değiştirilmedi.")
+        handoff("Couldn't find the latest capture button. Permissions stayed unchanged.")
     }
 }

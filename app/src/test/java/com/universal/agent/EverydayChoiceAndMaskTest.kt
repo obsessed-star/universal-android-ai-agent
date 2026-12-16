@@ -9,14 +9,14 @@ import kotlin.random.Random
 class EverydayChoiceAndMaskTest {
     @Test fun recognizesFreshPhrasings() {
         val list = listOf(
-            Triple("Şu isimlerden birini kurayla seç: Ece, Can",TaskRouting.Route.RANDOM_CHOICE,Regex("Seçilen: (Ece|Can)")),
-            Triple("Bunların arasından birini seçer misin: Ada; Deniz",TaskRouting.Route.RANDOM_CHOICE,Regex("Seçilen: (Ada|Deniz)")),
-            Triple("Listeyi eşit takımlara böl: 2 | Ece, Can, Ada, Deniz",TaskRouting.Route.RANDOM_CHOICE,Regex("Takım 1: .+, .+\\nTakım 2: .+, .+")),
-            Triple("Bana bu aralıktan rastgele bir sayı söyle: -3 ile -3",TaskRouting.Route.RANDOM_CHOICE,Regex("Seçilen sayı: -3")),
-            Triple("Bu yazıdaki telefon ve e-postaları gizler misin: qa@example.org / 05001234567",TaskRouting.Route.REDACT,Regex("\\[E-POSTA\\] / \\[TELEFON\\]")),
-            Triple("Şu yazıyı paylaşmadan önce kişisel bilgileri gizle: Test: qa@example.org",TaskRouting.Route.REDACT,Regex("Test: \\[E-POSTA\\]")),
-            Triple("Numara ve mail adreslerini maskele: tel: 500 123 45 67, qa@example.org",TaskRouting.Route.REDACT,Regex("tel: \\[TELEFON\\], \\[E-POSTA\\]")),
-            Triple("Yazıdaki kişisel bilgileri kapat: Başlık: Çay. qa@example.org",TaskRouting.Route.REDACT,Regex("Başlık: Çay. \\[E-POSTA\\]"))
+            Triple("Şu isimlerden birini kurayla seç: Ece, Can",TaskRouting.Route.RANDOM_CHOICE,Regex("Selected: (Ece|Can)")),
+            Triple("Bunların arasından birini seçer misin: Ada; Deniz",TaskRouting.Route.RANDOM_CHOICE,Regex("Selected: (Ada|Deniz)")),
+            Triple("Listeyi eşit takımlara böl: 2 | Ece, Can, Ada, Deniz",TaskRouting.Route.RANDOM_CHOICE,Regex("Team 1: .+, .+\\nTeam 2: .+, .+")),
+            Triple("Bana bu aralıktan rastgele bir sayı söyle: -3 ile -3",TaskRouting.Route.RANDOM_CHOICE,Regex("Selected number: -3")),
+            Triple("Bu yazıdaki telefon ve e-postaları gizler misin: qa@example.org / 05001234567",TaskRouting.Route.REDACT,Regex("\\[EMAIL\\] / \\[PHONE\\]")),
+            Triple("Şu yazıyı paylaşmadan önce kişisel bilgileri gizle: Test: qa@example.org",TaskRouting.Route.REDACT,Regex("Test: \\[EMAIL\\]")),
+            Triple("Numara ve mail adreslerini maskele: tel: 500 123 45 67, qa@example.org",TaskRouting.Route.REDACT,Regex("tel: \\[PHONE\\], \\[EMAIL\\]")),
+            Triple("Yazıdaki kişisel bilgileri kapat: Başlık: Çay. qa@example.org",TaskRouting.Route.REDACT,Regex("Başlık: Çay. \\[EMAIL\\]"))
         )
         val failures=list.mapNotNull { (input,route,expected) ->
             val canonical=EverydayWording.rewrite(input)

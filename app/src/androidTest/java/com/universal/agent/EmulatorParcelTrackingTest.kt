@@ -39,7 +39,7 @@ class EmulatorParcelTrackingTest {
         fun t(s:String)=By.pkg(c.packageName).text(s)
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-        fun submit(s:String){x(field).text=s;x(By.desc("Görevi başlat").enabled(true)).click();x(t("Kargo takibi"))}
+        fun submit(s:String){x(field).text=s;x(By.desc("Start task").enabled(true)).click();x(t("Track a package"))}
         i.addMonitor(intercept)
         try{
             launch()
@@ -48,26 +48,26 @@ class EmulatorParcelTrackingTest {
                 d.wakeUp();d.pressHome();launch()
             }
             submit("PTT kargo takip: https://example.org/12345678")
-            x(By.pkg(c.packageName).textContains("Taşıyıcıyı ve takip kodunu kontrol et."))
-            x(t("Kapat")).click()
+            x(By.pkg(c.packageName).textContains("Check the carrier and tracking code."))
+            x(t("Close")).click()
             assertNull(captured.get())
             mark("1 PASS pasted URL not accepted as a tracking identifier")
             submit("Aras Kargo takip: 00123-456789")
             x(t("Aras Kargo"))
-            x(t("Takip kodu: 00123456789"))
+            x(t("Tracking code: 00123456789"))
             x(t("www.araskargo.com.tr"))
-            x(t("Vazgeç")).click()
+            x(t("Cancel")).click()
             assertNull(captured.get())
             mark("2 PASS exact preview and cancel before any external request")
             submit("Yurtiçi Kargo takip numarası: 001234567890")
-            x(t("Kodu kopyala")).click()
-            x(t("Kod kopyalandı"))
+            x(t("Copy code")).click()
+            x(t("Code copied"))
             val clipboard=c.getSystemService(ClipboardManager::class.java)
             val copied=AtomicReference<String?>()
             i.runOnMainSync{copied.set(clipboard.primaryClip?.getItemAt(0)?.text?.toString())}
             assertEquals("001234567890",copied.get())
             assertNull(captured.get())
-            x(t("Resmî siteyi aç")).click()
+            x(t("Open official website")).click()
             i.waitForIdleSync()
             assertEquals("https://www.yurticikargo.com/tr/online-servisler/gonderi-sorgula",captured.get())
             assertFalse(captured.get()!!.contains("001234567890"))

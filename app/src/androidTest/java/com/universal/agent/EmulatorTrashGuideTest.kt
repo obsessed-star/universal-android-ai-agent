@@ -28,8 +28,8 @@ class EmulatorTrashGuideTest {
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
         fun submit(s:String){
             a(field).text=s
-            a(By.desc("Görevi başlat").enabled(true)).click()
-            a(t("Silinen fotoğrafı bul"))
+            a(By.desc("Start task").enabled(true)).click()
+            a(t("Find a deleted photo"))
         }
         val cases=listOf(
             "Sildiğim fotoğrafı nereden bulurum?" to null,
@@ -44,11 +44,11 @@ class EmulatorTrashGuideTest {
             for(s in expected)a(t("${s.app}: ${s.path}"))
             for(s in TrashGuide.Source.entries.filterNot{it in expected})assertFalse(d.hasObject(t("${s.app}: ${s.path}")))
             if(pair.second!=null && TrashGuide.launchIntent(c.packageManager,pair.second!!)==null){
-                assertFalse(d.hasObject(t("${pair.second!!.app} uygulamasını aç")))
-                a(By.pkg(c.packageName).textContains("Bu uygulama cihazda açılamıyor"))
+                assertFalse(d.hasObject(t("Open ${pair.second!!.app}")))
+                a(By.pkg(c.packageName).textContains("This app is unavailable on your device"))
             }
             assertEquals(c.packageName,d.currentPackageName)
-            a(t("Kapat")).click()
+            a(t("Close")).click()
             i.sendStatus(2,Bundle().apply{putString("profileCase","${index+1} PASS correct guide, nothing opened or restored")})
         }
         assertEquals(calls,cfg.requests)

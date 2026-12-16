@@ -64,9 +64,9 @@ class AdjustmentBehaviorDeviceTest {
             ui.waitForIdle(800)
             val old = store.recent().firstOrNull()?.optString("runId")
             val before = reading(); val otherBefore = other()
-            checkNotNull(ui.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)), 5000)).click()
+            checkNotNull(ui.wait(Until.findObject(By.desc("Start task").enabled(true)), 5000)).click()
             fun recent() = store.recent().firstOrNull()?.takeIf { it.optString("runId") != old }
-            val button = By.text(if (approve) "Bu işlemi onayla" else "Reddet ve durdur")
+            val button = By.text(if (approve) "Approve action" else "Reject and stop")
             var prompt: UiObject2? = null
             waitUntil(14_000) {
                 prompt = ui.findObject(button)
@@ -94,12 +94,12 @@ class AdjustmentBehaviorDeviceTest {
             ui.wakeUp()
             AospAccessibilityTestSetup.connect(ctx, ui)
             audio.setStreamVolume(media, 3.coerceAtMost(audio.getStreamMaxVolume(media)-1), 0)
-            runCase("media","Telefonun sesini bir tık yükselt", {level(media)}, {level(ring)}, "Medya sesi", { b,a -> a == b+1 })
-            runCase("deny","Fulle sesi", {level(media)}, {level(ring)}, "Medya sesi", { b,a -> a == b }, approve = false)
-            runCase("max","Ses fulle", {level(media)}, {level(ring)}, "Medya sesi", { b,a -> a > b && a == audio.getStreamMaxVolume(media) })
-            runCase("ring","Zil sesini bir kademe artır", {level(ring)}, {level(media)}, "Zil sesi", { b,a -> a == b+1 })
+            runCase("media","Telefonun sesini bir tık yükselt", {level(media)}, {level(ring)}, "Media volume", { b,a -> a == b+1 })
+            runCase("deny","Fulle sesi", {level(media)}, {level(ring)}, "Media volume", { b,a -> a == b }, approve = false)
+            runCase("max","Ses fulle", {level(media)}, {level(ring)}, "Media volume", { b,a -> a > b && a == audio.getStreamMaxVolume(media) })
+            runCase("ring","Zil sesini bir kademe artır", {level(ring)}, {level(media)}, "Ring volume", { b,a -> a == b+1 })
             runCase("brightness","Ekran parlaklığını biraz yükseltir misin?", ::brightness, {level(media)},
-                "Ekran parlaklığı", { b,a -> b >= 0 && a > b })
+                "Screen brightness", { b,a -> b >= 0 && a > b })
             assertTrue("Failed settings: $failed", failed.isEmpty())
         } finally {
             if (AgentState.running.value) i.runOnMainSync { AgentController.stop() }

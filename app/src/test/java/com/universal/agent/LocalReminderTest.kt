@@ -22,6 +22,6 @@ class LocalReminderTest{
         assertNull(LocalReminder.parse("25 saat sonra hatırlat: Test"))
         assertNull(LocalReminder.parse("20 dakika sonra hatırlat"))
         assertFalse(LocalReminder.isRequest("20 dakika sayaç kur"))
-        assertEquals("20 dakika",LocalReminder.duration(1200))
+        assertEquals("20 min",LocalReminder.duration(1200))
     }
 }

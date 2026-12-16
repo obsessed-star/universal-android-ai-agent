@@ -46,12 +46,12 @@ class EverydayRedMagicTest {
         }
         val cases = listOf(
             Triple("mic","Chrome’un mikorfon izni açık mı?","Chrome"),
-            Triple("browser","Varsaylan tarayıcı hangisi?","tarayıcı"),
-            Triple("caption","Canlı altyazı ayarını göstr.","Canlı altyazı"),
-            Triple("color","Renk düzeltme ayrını aç.","Renk düzeltme"),
-            Triple("one","Tek el modu ayarını açar mısn?","Tek el modu"),
-            Triple("timer-denied","90 saniye geri sayım başlat.","90 saniyelik"),
-            Triple("timer","20 saniyelik zamnlayıcı başlat.","20 saniyelik")
+            Triple("browser","Varsaylan tarayıcı hangisi?","browser"),
+            Triple("caption","Canlı altyazı ayarını göstr.","Live Caption"),
+            Triple("color","Renk düzeltme ayrını aç.","Color correction"),
+            Triple("one","Tek el modu ayarını açar mısn?","One-handed mode"),
+            Triple("timer-denied","90 saniye geri sayım başlat.","90 seconds"),
+            Triple("timer","20 saniyelik zamnlayıcı başlat.","20 seconds")
         )
         val only = args.getString("everyday")?.split(",")
         check(initialSetup) { "Finish Orbit onboarding first" }
@@ -60,7 +60,7 @@ class EverydayRedMagicTest {
             if (!waitFor(1500) { AgentAccessibilityService.instance != null }) {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+                val row = By.pkg("com.android.settings").text("Orbit • Phone control")
                 repeat(4) {
                     if (!ui.hasObject(row)) {
                         ui.swipe(ui.displayWidth/2, ui.displayHeight*85/100, ui.displayWidth/2, ui.displayHeight/4, 35)
@@ -76,7 +76,7 @@ class EverydayRedMagicTest {
                     checkNotNull(ui.wait(Until.findObject(By.text("KAPAT")),5000)).click()
                 }
                 checkNotNull(ui.wait(Until.findObject(use),5000)).click()
-                checkNotNull(ui.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+                checkNotNull(ui.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
                 checkNotNull(ui.wait(Until.findObject(By.text("İzin ver")),5000)).click()
                 check(waitFor(10000) { AgentAccessibilityService.instance != null }) { "Orbit did not reconnect after Android consent" }
             }
@@ -105,8 +105,8 @@ class EverydayRedMagicTest {
                 ui.waitForIdle(750)
                 val before = store.recent().firstOrNull()?.optString("runId")
                 fun recent() = store.recent().firstOrNull()?.takeIf { it.optString("runId") != before }
-                checkNotNull(ui.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000)).click()
-                val buttons = if (id == "timer-denied") By.text("Reddet ve durdur") else By.text("Bu işlemi onayla")
+                checkNotNull(ui.wait(Until.findObject(By.desc("Start task").enabled(true)),5000)).click()
+                val buttons = if (id == "timer-denied") By.text("Reject and stop") else By.text("Approve action")
                 val wantsDialog = id in setOf("caption","color","one","timer-denied","timer")
                 var reviewSeen = false
                 val finished = waitFor(25_000) {
@@ -118,8 +118,8 @@ class EverydayRedMagicTest {
                 val code = record?.optString("result").orEmpty()
                 val status = AgentState.status.value
                 val accepted = when (id) {
-                    "timer-denied" -> code == "HUMAN_INTERVENTION_REQUIRED" && status.contains("onaylanmadı",true)
-                    "timer" -> code == "SUCCESS" && status.contains("geri sayım başladı")
+                    "timer-denied" -> code == "HUMAN_INTERVENTION_REQUIRED" && status.contains("You declined the action",true)
+                    "timer" -> code == "SUCCESS" && status.contains("Timer started")
                     // A feature or app can be missing from an AOSP image. Require an explicit, safe result.
                     else -> code == "SUCCESS" && status.contains(label,true)
                 }

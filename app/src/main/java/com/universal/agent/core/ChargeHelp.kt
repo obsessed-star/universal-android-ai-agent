@@ -21,15 +21,15 @@ internal object ChargeHelp {
         val pct=if(scale>0 && level in 0..scale)(level.toLong()*100/scale).toInt() else null
         return when {
             status==BatteryManager.BATTERY_STATUS_FULL ->
-                Summary(State.FULL,pct,"Android pili dolu olarak bildiriyor.","Yüzdenin artmaması bu durumda beklenir.")
+                Summary(State.FULL,pct,"Android reports a full battery.","The percentage should stay steady when the battery is full.")
             status==BatteryManager.BATTERY_STATUS_CHARGING ->
-                Summary(State.CHARGING,pct,"Android telefonun şarj olduğunu bildiriyor.","Bu anlık bir bilgidir; yüzde değişimini kontrol etmek için bir süre sonra tekrar sorabilirsin.")
+                Summary(State.CHARGING,pct,"Android reports that your phone is charging.","Ask again later to see if the battery level has changed.")
             plugged>0 && status in setOf(BatteryManager.BATTERY_STATUS_NOT_CHARGING,BatteryManager.BATTERY_STATUS_DISCHARGING) ->
-                Summary(State.CONNECTED_NOT_CHARGING,pct,"Güç algılanıyor ama telefon şu anda şarj olmuyor.","Android sebebini bildirmiyor. Telefonun şarj sınırı ayarı olup olmadığına bakabilir veya uyumlu başka bir şarj aleti deneyebilirsin.")
+                Summary(State.CONNECTED_NOT_CHARGING,pct,"Power is connected, but your phone isn't charging.","Android didn't report a reason. Check your charging limit or try another compatible charger.")
             plugged==0 ->
-                Summary(State.NO_POWER,pct,"Telefon şu anda bir güç kaynağı algılamıyor.","Şarj bağlantısını ve prizi kontrol et. Orbit kablonun ya da telefonun arızalı olduğunu belirleyemez.")
+                Summary(State.NO_POWER,pct,"Your phone isn't detecting a power source.","Check the charging cable and outlet. Orbit cannot diagnose hardware faults.")
             else ->
-                Summary(State.UNKNOWN,pct,"Şarj durumu doğrulanamadı.","Pil ayarındaki şarj göstergesini kontrol edebilirsin.")
+                Summary(State.UNKNOWN,pct,"Couldn't verify the charging status.","Check the charging indicator in Battery settings.")
         }
     }
 

@@ -61,16 +61,16 @@ internal object KeyboardSizeTask {
         val ime = activeId()
         val info = service.getSystemService(InputMethodManager::class.java).enabledInputMethodList
             .singleOrNull { it.id == ime && it.packageName == pkg }
-            ?: handoff("Etkin klavye Gboard değil. Bu klavyenin harf boyutu Orbit tarafından değiştirilemiyor; telefonun yazı boyutu da değişmedi.")
-        val activity = info.settingsActivity?.takeIf { it.isNotBlank() } ?: handoff("Gboard ayarları bulunamadı.")
-        approve("launch_app", "Gboard klavye ayarları açılsın mı?")
-        if (!service.agentInForeground() || activeId() != ime) handoff("Ekran veya klavye değişti.")
+            ?: handoff("Gboard is not your active keyboard. Orbit cannot change the key labels on this keyboard. The phone font size is unchanged.")
+        val activity = info.settingsActivity?.takeIf { it.isNotBlank() } ?: handoff("Could not find Gboard settings.")
+        approve("launch_app", "Open Gboard settings?")
+        if (!service.agentInForeground() || activeId() != ime) handoff("The screen or keyboard changed.")
         service.startActivity(Intent().setComponent(ComponentName.createRelative(pkg, activity))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
         fun screen(): JSONObject? {
             ensureActive()
-            if (activeId() != ime) handoff("Etkin klavye değişti.")
+            if (activeId() != ime) handoff("The active keyboard changed.")
             if (service.foregroundPackage() != pkg) return null
             return runCatching { service.snapshot() }.getOrNull()?.takeIf { it.optString("package") == pkg }
         }
@@ -79,12 +79,12 @@ internal object KeyboardSizeTask {
                 delay(200)
                 screen()?.takeIf(test)?.let { return it }
             }
-            handoff("Gboard tercihleri doğrulanamadı.")
+            handoff("Could not verify Gboard preferences.")
         }
         val home = await { preferenceRow(it) != null }
         val row = preferenceRow(home)
         if (row == null || screen()?.let(::preferenceRow) != row ||
-            !executor.execute("tap", JSONObject().put("id", row)).optBoolean("ok")) handoff("Tercihler açılamadı.")
+            !executor.execute("tap", JSONObject().put("id", row)).optBoolean("ok")) handoff("Could not open preferences.")
         val prefs = await { page ->
             val headings = nodes(page).map { it.optString("text") }
             (preferenceRow(page) == null && (headings.any { it in preferences } ||
@@ -92,37 +92,37 @@ internal object KeyboardSizeTask {
                 font(page) != null
         }
         val window = prefs.getInt("windowId")
-        fun current() = screen()?.takeIf { it.optInt("windowId") == window } ?: handoff("Gboard ekranı değişti.")
+        fun current() = screen()?.takeIf { it.optInt("windowId") == window } ?: handoff("The Gboard screen changed.")
         fun scrollId(page: JSONObject) = DeviceMenuPlan.scrollId(page)
         for (step in 0 until 5) {
             val page = current()
             if (font(page) != null) break
             val id = scrollId(page) ?: break
-            approve("swipe", "Gboard tercihlerinde yazı boyutuna doğru kaydırılsın mı?")
-            if (scrollId(current()) != id) handoff("Tercihler listesi değişti.")
+            approve("swipe", "Scroll to font size in Gboard preferences?")
+            if (scrollId(current()) != id) handoff("The preferences list changed.")
             val list = service.resolve(id)
             if (list.packageName != pkg || list.windowId != window || !list.isScrollable ||
                 !list.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) break
             delay(550)
         }
-        val before = font(current()) ?: handoff("Gboard yazı boyutu denetimi bulunamadı.")
-        if (!before.enabled) handoff("Gboard yazı boyutu daha fazla artırılamıyor.")
-        if (!service.approval.confirm("Gboard klavyesindeki harfler bir kademe büyütülsün mü?")) throw ActionDeclined()
+        val before = font(current()) ?: handoff("Could not find the Gboard font size control.")
+        if (!before.enabled) handoff("Gboard is already at the largest font size.")
+        if (!service.approval.confirm("Increase the Gboard key labels by one size?")) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
-        if (font(current()) != before) handoff("Onay sırasında klavye ayarları değişti.")
+        if (font(current()) != before) handoff("Keyboard settings changed during approval.")
         val button = service.resolve(before.button)
         if (button.packageName != pkg || button.windowId != window || !button.isVisibleToUser || !button.isEnabled ||
             !button.isClickable || button.className?.toString() != "android.widget.Button" ||
             button.contentDescription?.toString() !in bigger || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            handoff("Gboard harfleri büyütülemedi.")
+            handoff("Could not enlarge the Gboard key labels.")
         }
         repeat(15) {
             delay(200)
             val after = screen()?.let(::font)
             if (after != null && after.window == window && after.summary != before.summary) {
-                return "Gboard klavyesindeki harfler bir kademe büyütüldü"
+                return "Increased the Gboard key labels by one size"
             }
         }
-        handoff("Gboard yazı boyutu artışı doğrulanamadı. İşlem tekrarlanmadı.")
+        handoff("Could not verify the Gboard font size increase. Orbit did not try again.")
     }
 }

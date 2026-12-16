@@ -48,7 +48,7 @@ class RewardCategoryPixelsTest {
         coverage.observe(screen)
         val categories=coverage.context().getJSONArray("outerCategories")
         assertTrue(categories.getJSONObject(1).getBoolean("visited"))
-        assertEquals(listOf("Etkinlik kategorisi 3"),coverage.remainingAttentionAreas())
+        assertEquals(listOf("Event category 3"),coverage.remainingAttentionAreas())
         assertTrue(coverage.completionIssue(true)!!.contains("Red attention"))
         rows.getJSONObject(7).put("attentionBadge",false)
         coverage.observe(screen)

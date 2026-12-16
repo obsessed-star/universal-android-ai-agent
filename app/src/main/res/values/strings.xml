@@ -1,10 +1,10 @@
 <resources>
-    <string name="approval_panel_prompt">İşlem onayı\n%1$s\nYalnızca bu adım için geçerli. %2$d saniye içinde yanıt verin.</string>
-    <string name="approval_suggested_target">Önerilen ekran</string>
-    <string name="approval_next_target">Sonraki hedef</string>
-    <string name="approval_accept">Bu işlemi onayla</string>
-    <string name="approval_reject">Reddet ve durdur</string>
-    <string name="service_description">Başlattığınız görevlerde ekran öğelerini okur ve telefonu kontrol eder. Seçtiğiniz erişim modu eylem onaylarını belirler. Bulut görevlerinde ekran metni seçtiğiniz sağlayıcıya gider. Görüntü aktarımı ayrı izne tabidir. Şifre alanları okunmaz. İstediğiniz anda görevi durdurabilir veya servisi kapatabilirsiniz.</string>
+    <string name="approval_panel_prompt">Review action\n%1$s\nApproval applies only to this step. Respond within %2$d seconds.</string>
+    <string name="approval_suggested_target">Suggested screen</string>
+    <string name="approval_next_target">Next screen</string>
+    <string name="approval_accept">Approve action</string>
+    <string name="approval_reject">Reject and stop</string>
+    <string name="service_description">Orbit reads screen elements and controls your phone for tasks you start. Your access mode determines when Orbit asks for approval. Cloud tasks send screen text to your chosen provider. Sharing images requires separate permission. Orbit skips password fields. You can stop a task or turn off the service at any time.</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>

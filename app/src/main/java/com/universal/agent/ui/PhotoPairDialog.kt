@@ -32,17 +32,17 @@ internal fun PhotoPairDialog(layout:PhotoPair.Layout?,close:()->Unit){
         if(layout!=null){
             val a=first
             when{
-                uri==null->{message="Fotoğraf seçimi iptal edildi.";busy=false}
+                uri==null->{message="Photo selection canceled.";busy=false}
                 a==null->{first=uri;busy=false}
-                PhotoPair.same(a,uri)->{message="Aynı dosya iki kez seçildi. İki farklı fotoğraf seç.";busy=false}
+                PhotoPair.same(a,uri)->{message="You selected the same file twice. Choose two different photos.";busy=false}
                 else->{
                     second=uri
                     scope.launch{
                         val result=withContext(Dispatchers.IO){PhotoPair.create(resolver,a,uri,layout)}
                         when(result){
                             is PhotoPair.Result.Ready->preview=result.copy
-                            PhotoPair.Result.Duplicate->message="Aynı dosya iki kez seçildi. İki farklı fotoğraf seç."
-                            PhotoPair.Result.Failed->message="Görseller okunamadı. En fazla 12 MB boyutunda JPEG veya PNG seç."
+                            PhotoPair.Result.Duplicate->message="You selected the same file twice. Choose two different photos."
+                            PhotoPair.Result.Failed->message="Could not read the images. Choose JPEG or PNG files up to 12 MB each."
                         }
                         busy=false
                     }
@@ -54,13 +54,13 @@ internal fun PhotoPairDialog(layout:PhotoPair.Layout?,close:()->Unit){
         val a=first;val b=second;val jpeg=preview?.jpeg
         if(dest==null||a==null||b==null||jpeg==null){
             busy=false
-            if(layout!=null)message="Kayıt iptal edildi."
+            if(layout!=null)message="Save canceled."
         }else{
             scope.launch{
                 val saved=withContext(Dispatchers.IO){
                     !PhotoPair.same(b,dest)&&PhotoCopy.writeBytes(resolver,a,dest,jpeg)
                 }
-                message=if(saved)"Birleştirilmiş fotoğraf kaydedildi." else "Yeni fotoğraf kaydedilemedi."
+                message=if(saved)"Combined photo saved." else "Could not save the new photo."
                 busy=false
             }
         }
@@ -68,33 +68,33 @@ internal fun PhotoPairDialog(layout:PhotoPair.Layout?,close:()->Unit){
     if(layout==null)return
     val ready=preview
     if(message!=null){
-        AlertDialog(onDismissRequest=close,title={Text("Fotoğraf birleştirme")},text={Text(message.orEmpty())},
-            confirmButton={TextButton(onClick=close){Text("Kapat")}})
+        AlertDialog(onDismissRequest=close,title={Text("Combine photos")},text={Text(message.orEmpty())},
+            confirmButton={TextButton(onClick=close){Text("Close")}})
     }else if(ready!=null){
-        AlertDialog(onDismissRequest={if(!busy)close()},title={Text("Birleştirilmiş fotoğraf")},text={Column{
-            Image(ready.preview.asImageBitmap(),"Birleştirilmiş fotoğraf önizlemesi",Modifier.fillMaxWidth().heightIn(max=240.dp))
-            Text(ready.plan.width.toString()+" × "+ready.plan.height+" piksel")
-            Text("Yeni JPEG oluşturulur. Orijinaller değişmez.")
+        AlertDialog(onDismissRequest={if(!busy)close()},title={Text("Combined photo")},text={Column{
+            Image(ready.preview.asImageBitmap(),"Preview of the combined photo",Modifier.fillMaxWidth().heightIn(max=240.dp))
+            Text(ready.plan.width.toString()+" × "+ready.plan.height+" pixels")
+            Text("Orbit will create a new JPEG and keep the originals unchanged.")
         }},confirmButton={TextButton(enabled=!busy,onClick={
             busy=true
-            if(runCatching{save.launch("orbit-birlestirilmis-fotograf.jpg")}.isFailure){
-                busy=false;message="Kayıt seçici açılamadı."
+            if(runCatching{save.launch("orbit-combined-photo.jpg")}.isFailure){
+                busy=false;message="Could not open the save dialog."
             }
-        }){Text("Yeni JPEG kaydet")}},dismissButton={TextButton(enabled=!busy,onClick=close){Text("Vazgeç")}})
+        }){Text("Save new JPEG")}},dismissButton={TextButton(enabled=!busy,onClick=close){Text("Cancel")}})
     }else{
         val instruction=if(first==null){
-            if(layout==PhotoPair.Layout.SIDE)"Solda duracak fotoğrafı seç." else "Üstte duracak fotoğrafı seç."
+            if(layout==PhotoPair.Layout.SIDE)"Choose the photo for the left side." else "Choose the top photo."
         }else{
-            if(layout==PhotoPair.Layout.SIDE)"Sağda duracak fotoğrafı seç." else "Altta duracak fotoğrafı seç."
+            if(layout==PhotoPair.Layout.SIDE)"Choose the photo for the right side." else "Choose the bottom photo."
         }
-        AlertDialog(properties=DialogProperties(dismissOnClickOutside=false),onDismissRequest={if(!busy)close()},title={Text("Fotoğrafları birleştir")},text={Column{
-            Text(layout.label);Text(if(busy)"Görseller hazırlanıyor…" else instruction)
+        AlertDialog(properties=DialogProperties(dismissOnClickOutside=false),onDismissRequest={if(!busy)close()},title={Text("Combine photos")},text={Column{
+            Text(layout.label);Text(if(busy)"Preparing images…" else instruction)
         }},confirmButton={TextButton(enabled=!busy,onClick={
             busy=true
             if(runCatching{open.launch(arrayOf("image/jpeg","image/png"))}.isFailure){
-                busy=false;message="Fotoğraf seçici açılamadı."
+                busy=false;message="Could not open the photo picker."
             }
-        }){Text(if(first==null)"İlk fotoğrafı seç" else "İkinci fotoğrafı seç")}},
-            dismissButton={TextButton(enabled=!busy,onClick=close){Text("Vazgeç")}})
+        }){Text(if(first==null)"Choose first photo" else "Choose second photo")}},
+            dismissButton={TextButton(enabled=!busy,onClick=close){Text("Cancel")}})
     }
 }

@@ -17,7 +17,7 @@ internal object AttachmentLimit {
         "kib" to 1_024L,"mib" to 1_048_576L,"gib" to 1_073_741_824L)
     data class Check(val bytes:Long,val strict:Boolean){
         fun actual(bytes:Long?):Boolean?=bytes?.takeIf{it>=0}?.let{if(strict)it<this.bytes else it<=this.bytes}
-        fun label():String=(if(strict)"Şundan küçük olmalı: " else "En fazla: ")+format(bytes)
+        fun label():String=(if(strict)"Must be under " else "Maximum size: ")+format(bytes)
     }
     private fun folded(s:String):String?{
         if(s.length>140 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
@@ -38,7 +38,7 @@ internal object AttachmentLimit {
         if(bytes !in 1..10_737_418_240L)return null
         return Check(bytes,natural?.groups?.get("question")?.value=="altinda mi")
     }
-    fun format(n:Long)=NumberFormat.getIntegerInstance(tr).format(n)+" bayt"
+    fun format(n:Long)=NumberFormat.getIntegerInstance(Locale.ENGLISH).format(n)+" bytes"
     fun size(resolver:ContentResolver, uri:Uri):Long?{
         if(uri.scheme!=ContentResolver.SCHEME_CONTENT)return null
         return runCatching {

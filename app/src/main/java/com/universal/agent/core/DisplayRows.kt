@@ -29,7 +29,7 @@ internal object DisplayRows {
             if (window != original || found(screen) || index == 5) return
             val id = scrollId(screen,pkg) ?: return
             if (AgentController.accessSession.current.value.mode == AgentAccessMode.HUMAN &&
-                !service.approval.confirm("Ekran ayarlarında aşağı kaydırılsın mı?")) throw ActionDeclined()
+                !service.approval.confirm("Scroll down in Display settings?")) throw ActionDeclined()
             ensure()
             if (service.foregroundPackage() != pkg) return
             val fresh = service.snapshot()

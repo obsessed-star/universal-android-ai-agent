@@ -41,9 +41,9 @@ internal object RecipeScale {
             val rounded=scaled.divide(by,3,RoundingMode.HALF_UP).stripTrailingZeros()
             if(rounded.signum()==0)return null
             val approximation=if(rounded.multiply(by).compareTo(scaled)==0)"" else "≈ "
-            output+=approximation+rounded.toPlainString().replace('.',',')+" "+name
+            output+=approximation+rounded.toPlainString()+" "+name
         }
-        return "$people kişilik:\n"+output.joinToString("\n")
+        return "Serves $people:\n"+output.joinToString("\n")
     }
 
     private fun number(q:String):Pair<BigDecimal,BigDecimal>? {

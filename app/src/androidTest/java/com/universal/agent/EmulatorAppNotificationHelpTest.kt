@@ -27,25 +27,25 @@ class EmulatorAppNotificationHelpTest {
         fun await(selector:BySelector)=checkNotNull(d.wait(Until.findObject(selector),11000)){"Missing selector: "+selector}
         fun submit(s:String){
             await(By.pkg(c.packageName).clazz("android.widget.EditText").enabled(true)).text=s
-            await(By.desc("Görevi başlat").enabled(true)).click()
+            await(By.desc("Start task").enabled(true)).click()
         }
         fun mark(n:String){i.sendStatus(2,Bundle().apply{putString("profileCase",n)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         submit("Orbit'ten bildirim gelmiyor")
-        await(t("Orbit bildirim ayarları"))
+        await(t("Notifications for Orbit"))
         await(By.pkg(c.packageName).textContains("bildirim kategorisine"))
-        await(t("Vazgeç")).click()
+        await(t("Cancel")).click()
         assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).clazz("android.widget.EditText")),5000))
         mark("1 PASS cancelled without Settings")
         submit("Olmayan Uygulama bildirim gelmiyo")
-        await(By.pkg(c.packageName).textContains("uygulama bulunamadı"))
-        await(t("Tamam")).click()
+        await(By.pkg(c.packageName).textContains("No matching app was found"))
+        await(t("OK")).click()
         mark("2 PASS unknown app stays in Orbit")
         for((k,pair) in listOf("Orbit bildirim ayarını aç" to "Orbit","Clock uygulamasından bildirmler gelmiyor" to "Clock").withIndex()){
             val (prompt,label)=pair
             submit(prompt)
-            await(t(label+" bildirim ayarları"))
-            await(t("Ayarları aç")).click()
+            await(t("Notifications for "+label))
+            await(t("Open settings")).click()
             try{
                 await(By.pkg("com.android.settings").textContains(label))
             }catch(e:IllegalStateException){

@@ -65,7 +65,7 @@ class EmulatorScreenshotQrTest {
             fun t(s:String)=By.pkg(c.packageName).text(s)
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-            fun pick(s:String){node(field).text=s;node(By.desc("Görevi başlat").enabled(true)).click();node(t("Görsel seç")).click()}
+            fun pick(s:String){node(field).text=s;node(By.desc("Start task").enabled(true)).click();node(t("Choose image")).click()}
             fun chooseImage(name:String){
                 val label=By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^"+Pattern.quote(name.removeSuffix(".png"))+"(?:\\.png)?$"))
                 fun optionalTap(s:BySelector){
@@ -102,19 +102,19 @@ class EmulatorScreenshotQrTest {
             }
             pick("Ekran göruntsündeki QR kodunu oku")
             chooseImage(withQr)
-            node(t("QR içeriği"))
+            node(t("QR code contents"))
             node(t(payload))
             assertEquals(c.packageName,d.currentPackageName)
-            node(t("Kapat")).click()
+            node(t("Close")).click()
             mark("1 PASS screenshot decoded; browser not launched")
             pick("Fotoğraftan QR tara")
             chooseImage(blank)
-            node(t("QR bulunamadı"))
-            node(t("Kapat")).click()
+            node(t("No QR code found"))
+            node(t("Close")).click()
             mark("2 PASS no false code for blank image")
             pick("Bu karekodu oku")
             d.pressBack()
-            node(t("QR okuma iptal edildi"))
+            node(t("QR scan canceled"))
             assertEquals(calls,cfg.requests)
             mark("3 PASS cancel without remote request")
         }finally{created.forEach{r.delete(it,null,null)}}

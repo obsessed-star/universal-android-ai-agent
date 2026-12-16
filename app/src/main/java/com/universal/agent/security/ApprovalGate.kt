@@ -30,7 +30,7 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
         suspend fun awaitReview(answer: CompletableDeferred<Review>, remainingMs: Long): Review =
             withTimeoutOrNull(remainingMs) { answer.await() }
                 ?: throw TaskFailure(TaskResult.APPROVAL_EXPIRED,
-                    "Onay gelmediği için bu adım uygulanmadı. Kalan adımlar başlatılmadı.")
+                    "Approval timed out. Orbit skipped this step and stopped the task.")
     }
 
     private var pending: CompletableDeferred<Review>? = null
@@ -48,7 +48,7 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
     suspend fun confirm(summary: String): Boolean = review(summary, emptyMap()).approved
 
     internal suspend fun review(summary: String, alternatives: Map<String, String>): Review {
-        check(pending == null) { "Başka bir işlem onay bekliyor" }
+        check(pending == null) { "Another action is awaiting approval." }
         val answer = CompletableDeferred<Review>()
         pending = answer
         try {
@@ -61,12 +61,12 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
             val height = minOf(dp(330), metrics.bounds.height() - insets.top - insets.bottom - dp(16))
             if (width < dp(120) || height < dp(100)) {
                 throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                    "Onay penceresi ekrana sığmadı. İşlem uygulanmadı.")
+                    "The approval dialog did not fit on the screen. No action was taken.")
             }
 
             var selected: String? = null
             val expiresAt = SystemClock.elapsedRealtime() + RESPONSE_WINDOW_MS
-            AgentState.log("Onay bekleniyor: ${summary.lineSequence().first().take(180)}")
+            AgentState.log("Waiting for approval: ${summary.lineSequence().first().take(180)}")
             fun column() = LinearLayout(service).apply { orientation = LinearLayout.VERTICAL }
             fun background() = column().apply {
                 setPadding(dp(12), dp(8), dp(12), dp(8))

@@ -27,12 +27,12 @@ class AppPermissionHelpTest {
     }
     @Test fun statusDoesNotTurnMissingPermissionIntoDenial(){
         val camera=Manifest.permission.CAMERA
-        assertEquals("Uygulama bu izni istemiyor",AppPermissionHelp.state(Kind.CAMERA,emptySet(),emptySet()))
-        assertEquals("İzin verilmemiş",AppPermissionHelp.state(Kind.CAMERA,setOf(camera),emptySet()))
-        assertEquals("İzin var",AppPermissionHelp.state(Kind.CAMERA,setOf(camera),setOf(camera)))
-        assertEquals("Okunamadı",AppPermissionHelp.state(Kind.CAMERA,null,null))
+        assertEquals("The app doesn't request this permission",AppPermissionHelp.state(Kind.CAMERA,emptySet(),emptySet()))
+        assertEquals("Not granted",AppPermissionHelp.state(Kind.CAMERA,setOf(camera),emptySet()))
+        assertEquals("Allowed",AppPermissionHelp.state(Kind.CAMERA,setOf(camera),setOf(camera)))
+        assertEquals("Unavailable",AppPermissionHelp.state(Kind.CAMERA,null,null))
         val coarse=Manifest.permission.ACCESS_COARSE_LOCATION
         val fine=Manifest.permission.ACCESS_FINE_LOCATION
-        assertEquals("Yalnızca yaklaşık konum izni var",AppPermissionHelp.state(Kind.LOCATION,setOf(coarse,fine),setOf(coarse)))
+        assertEquals("Only approximate location allowed",AppPermissionHelp.state(Kind.LOCATION,setOf(coarse,fine),setOf(coarse)))
     }
 }

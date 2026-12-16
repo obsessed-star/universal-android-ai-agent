@@ -73,7 +73,7 @@ class EmulatorPhotoTextTest {
             }
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-            fun open(s:String){node(field).text=s;tap(By.desc("Görevi başlat").enabled(true));tap(t("Görsel seç"))}
+            fun open(s:String){node(field).text=s;tap(By.desc("Start task").enabled(true));tap(t("Choose image"))}
             fun choose(name:String){
                 val row=By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^"+Pattern.quote(name.removeSuffix(".png"))+"(?:\\.png)?$"))
                 val list=By.desc(Pattern.compile("(?i)^(?:switch to )?list view$"))
@@ -95,19 +95,19 @@ class EmulatorPhotoTextTest {
             }
             open("Fotograftki yazıyı bana oku")
             choose(notice)
-            node(t("Fotoğraftan okunan yazı"))
+            node(t("Text from the photo"))
             node(By.pkg(c.packageName).textContains("KÜTÜPHANE"))
             node(By.pkg(c.packageName).textContains("ÇALIŞMA SALONU"))
-            tap(t("Kapat"))
+            tap(t("Close"))
             mark("1 PASS exact Turkish OCR in airplane mode")
             open("Bu resimde ne yazıyor?")
             choose(blank)
-            node(By.pkg(c.packageName).textContains("Okunabilir yazı bulunamadı."))
-            tap(t("Kapat"))
+            node(By.pkg(c.packageName).textContains("No readable text found."))
+            tap(t("Close"))
             mark("2 PASS no invented text on blank image")
             open("Fotoğrafı yazıya çevir")
             d.pressBack()
-            node(t("Görsel seçimi iptal edildi."))
+            node(t("Image selection canceled."))
             assertEquals(calls,cfg.requests)
             mark("3 PASS selected-image flow cancelled without remote interpreter")
         }finally{

@@ -13,6 +13,17 @@ import org.junit.Test
 import java.io.File
 
 class QuickTasksTest {
+    @Test fun englishChoicesRoundTripWithoutExposingInternalCommands() {
+        val examples = QuickTask.entries.map { it.label } + listOf(
+            QuickTask.CONNECTION_AND_STORAGE, "Read aloud: Gate: 03, İzmir."
+        )
+        for (label in examples) {
+            val internalCommand = QuickTask.canonical(label)
+            assertNotEquals(label, internalCommand)
+            assertEquals(label, QuickTask.display(internalCommand))
+        }
+    }
+
     @Test fun allStudyCommandsAreAvailableExactlyOnce() {
         val path = "docs/phone-tasks-2026-12-13.csv"
         val study = listOf(File(path), File("../$path")).first { it.isFile }

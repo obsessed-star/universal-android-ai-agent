@@ -27,12 +27,12 @@ class EmulatorRingerHelpTest {
         val before=state()
         assertEquals(if(priority)NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL,before[3])
         val mode=when(before[0]){
-            AudioManager.RINGER_MODE_SILENT -> "Sessiz"
-            AudioManager.RINGER_MODE_VIBRATE -> "Titreşim"
-            else -> "Sesli"
+            AudioManager.RINGER_MODE_SILENT -> "Silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+            else -> "Sound"
         }
-        val texts=listOf("Telefon neden çalmıyor?","Zil modu: "+mode,"Zil sesi: ${before[1]} / ${before[2]}",
-            "Rahatsız Etmeyin: "+if(priority)"Açık, yalnızca öncelikliler" else "Kapalı")
+        val texts=listOf("Why isn’t my phone ringing?","Ringer mode: "+mode,"Ring volume: ${before[1]} / ${before[2]}",
+            "Do Not Disturb: "+if(priority)"On, priority only" else "Off")
         val cfg=SecureSettings(c)
         cfg.setupDone=true
         val calls=cfg.requests
@@ -44,9 +44,9 @@ class EmulatorRingerHelpTest {
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         for((k,goal) in cases.withIndex()){
             checkNotNull(d.wait(Until.findObject(edit),11500)).text=goal
-            checkNotNull(d.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5500)).click()
+            checkNotNull(d.wait(Until.findObject(By.desc("Start task").enabled(true)),5500)).click()
             for(line in texts)assertTrue(line,d.wait(Until.hasObject(t(line)),5500))
-            checkNotNull(d.wait(Until.findObject(t("Kapat")),5000)).click()
+            checkNotNull(d.wait(Until.findObject(t("Close")),5000)).click()
             i.sendStatus(2,Bundle().apply{putString("profileCase","${k+1} PASS "+texts[3])})
         }
         assertEquals(before,state())

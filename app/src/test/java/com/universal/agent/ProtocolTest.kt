@@ -29,7 +29,7 @@ class ProtocolTest {
         assertEquals(ToolCatalog.all.size,ToolCatalog.all.map{it.name}.toSet().size)
         for(def in ToolCatalog.all){assertEquals("object",def.schema().getString("type"));assertFalse(def.schema().getBoolean("additionalProperties"));assertEquals(def.name,def.function().getString("name"));assertTrue(def.mcp().has("inputSchema"))}
     }
-    @Test fun quotaErrorsAreExplicitAndDoNotClaimFreeUsage() { assertTrue(GrokProvider.errorMessage(402).contains("durdu"));assertTrue(GrokProvider.errorMessage(429).contains("Otomatik tekrar yapılmadı")) }
+    @Test fun quotaErrorsAreExplicitAndDoNotClaimFreeUsage() { assertTrue(GrokProvider.errorMessage(402).contains("stopped"));assertTrue(GrokProvider.errorMessage(429).contains("without retrying")) }
     @Test fun responsesProtocolAndToolContinuation() = runBlocking {
         val server=MockWebServer();server.start()
         try {
@@ -63,7 +63,7 @@ class ProtocolTest {
         try {
             server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START))
             val provider=GrokProvider("test","test",baseUrl=server.url("/v1").toString().trimEnd('/'))
-            try{provider.respond(JSONArray(),JSONArray(),"");fail("must stop")}catch(e:java.io.IOException){assertTrue(e.message.orEmpty().contains("İşlem durdu"))}
+            try{provider.respond(JSONArray(),JSONArray(),"");fail("must stop")}catch(e:java.io.IOException){assertTrue(e.message.orEmpty().contains("Task stopped"))}
             assertEquals(1,server.requestCount)
         }finally{server.shutdown()}
     }

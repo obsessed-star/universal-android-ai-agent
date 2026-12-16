@@ -78,22 +78,22 @@ class EmulatorPhotoPairTest{
             }
             fun submit(){
                 x(field).text=if(stack)"Fotoğrafları birleştir, altalta olsun" else "İki fotoğrafı yan yana koy"
-                tap(By.desc("Görevi başlat").enabled(true))
+                tap(By.desc("Start task").enabled(true))
             }
             submit()
-            tap(t("İlk fotoğrafı seç"));pick("orbit-pair-fixture-a")
-            SystemClock.sleep(650);tap(t("İkinci fotoğrafı seç"));pick("orbit-pair-fixture-a")
-            x(By.pkg(c.packageName).textContains("Aynı dosya iki kez seçildi"))
-            tap(t("Kapat"))
+            tap(t("Choose first photo"));pick("orbit-pair-fixture-a")
+            SystemClock.sleep(650);tap(t("Choose second photo"));pick("orbit-pair-fixture-a")
+            x(By.pkg(c.packageName).textContains("You selected the same file twice"))
+            tap(t("Close"))
             mark("1 PASS duplicate rejected")
             submit()
-            tap(t("İlk fotoğrafı seç"));pick("orbit-pair-fixture-a")
-            SystemClock.sleep(650);tap(t("İkinci fotoğrafı seç"));pick("orbit-pair-fixture-b")
+            tap(t("Choose first photo"));pick("orbit-pair-fixture-a")
+            SystemClock.sleep(650);tap(t("Choose second photo"));pick("orbit-pair-fixture-b")
             x(t(if(stack)"400 × 500 piksel" else "500 × 300 piksel"))
-            tap(t("Yeni JPEG kaydet"))
+            tap(t("Save new JPEG"))
             downloads()
             tap(By.text(Pattern.compile("(?i)^save$")))
-            x(t("Birleştirilmiş fotoğraf kaydedildi."))
+            x(t("Combined photo saved."))
             val raw=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand(
                 "cat /sdcard/Download/orbit-birlestirilmis-fotograf.jpg")).use{it.readBytes()}
             val result=checkNotNull(BitmapFactory.decodeByteArray(raw,0,raw.size))

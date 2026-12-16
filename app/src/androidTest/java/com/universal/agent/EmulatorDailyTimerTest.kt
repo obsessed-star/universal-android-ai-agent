@@ -38,14 +38,14 @@ class EmulatorDailyTimerTest {
         fun click(sel:BySelector){checkNotNull(d.wait(Until.findObject(sel),7500)).click()}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         checkNotNull(d.wait(Until.findObject(field),10000)).text=goal
-        click(By.desc("Görevi başlat").enabled(true))
-        assertTrue(d.wait(Until.hasObject(t("Süre: "+draft.duration())),6000))
-        click(t("Vazgeç"))
+        click(By.desc("Start task").enabled(true))
+        assertTrue(d.wait(Until.hasObject(t("Duration: "+draft.duration())),6000))
+        click(t("Cancel"))
         assertEquals(c.packageName,d.currentPackageName)
         assertTrue(d.wait(Until.hasObject(field),5500))
         i.sendStatus(2,Bundle().apply{putString("profileCase","1 PASS cancellation did not open Clock")})
-        click(By.desc("Görevi başlat").enabled(true))
-        click(t("Saat’te başlat"))
+        click(By.desc("Start task").enabled(true))
+        click(t("Start in Clock"))
         val clock="com.android.deskclock"
         assertTrue("DeskClock opened",d.wait(Until.hasObject(By.pkg(clock).depth(0)),9500))
         assertTrue("selected timer label",d.wait(Until.hasObject(By.pkg(clock).text(draft.clockLabel())),6000))

@@ -5,28 +5,28 @@ import org.json.JSONObject
 import java.util.UUID
 
 enum class TaskResult(val label: String) {
-    SUCCESS("Doğrulandı"),
-    PARTIAL_SUCCESS("Kısmi sonuç"),
-    FAILED("Başarısız"),
-    TIMEOUT("Süre doldu"),
-    APPROVAL_EXPIRED("Onay süresi doldu"),
-    UNSAFE_STATE("Güvenlik engeli"),
-    HUMAN_INTERVENTION_REQUIRED("İnsan onayı gerekli"),
-    PERMISSION_REVOKED("Yetki değişti"),
-    SESSION_EXPIRED("Oturum kapandı"),
-    CANCELLED("Durduruldu"),
-    MODEL_ASSESSED("Model değerlendirmesi")
+    SUCCESS("Verified"),
+    PARTIAL_SUCCESS("Partial result"),
+    FAILED("Failed"),
+    TIMEOUT("Timed out"),
+    APPROVAL_EXPIRED("Approval expired"),
+    UNSAFE_STATE("Blocked for safety"),
+    HUMAN_INTERVENTION_REQUIRED("Your input is required"),
+    PERMISSION_REVOKED("Access changed"),
+    SESSION_EXPIRED("Session ended"),
+    CANCELLED("Stopped"),
+    MODEL_ASSESSED("Model assessment")
 }
 
 /** A completed task's outcome, separate from later app/session notices. */
 internal data class TaskCompletion(val result: TaskResult, val summary: String) {
     val title: String
-        get() = if (result == TaskResult.HUMAN_INTERVENTION_REQUIRED) "İşlem tamamlanmadı" else result.label
+        get() = if (result == TaskResult.HUMAN_INTERVENTION_REQUIRED) "Action incomplete" else result.label
 
     companion object {
         fun recover(name: String, summary: String, wasRunning: Boolean): TaskCompletion? {
             if (wasRunning) return TaskCompletion(TaskResult.CANCELLED,
-                "Önceki görev uygulama kapanınca kesildi. Orbit göreve otomatik devam etmedi. Son durum: $summary")
+                "Orbit closed during the previous task and did not resume it automatically. Last status: $summary")
             return TaskResult.entries.firstOrNull { it.name == name }?.let { TaskCompletion(it, summary) }
         }
     }
@@ -41,7 +41,7 @@ internal fun resultAfterTaskFailure(explicit: TaskResult?, verifiedSteps: Int, i
     verifiedSteps > 0 -> TaskResult.PARTIAL_SUCCESS
     else -> TaskResult.FAILED
 }
-internal class ActionDeclined : kotlinx.coroutines.CancellationException("Kullanıcı işlemi reddetti")
+internal class ActionDeclined : kotlinx.coroutines.CancellationException("You declined the action")
 
 /** UI-only results for one multi-step local run. The diagnostic report still stores counts and event codes only. */
 internal class LocalRunProgress(private val total: Int) {
@@ -53,11 +53,11 @@ internal class LocalRunProgress(private val total: Int) {
     fun complete(summary: String) { verified.add(summary) }
 
     fun interrupted(reason: String): String = buildList {
-        add("${verified.size}/$total adım doğrulandı")
+        add("${verified.size}/$total steps verified")
         addAll(verified)
-        add(if (started > verified.size) "$started. adım tamamlanmadı: $reason" else reason)
+        add(if (started > verified.size) "Step $started incomplete: $reason" else reason)
         val notStarted = total - started
-        if (notStarted > 0) add("$notStarted adım başlatılmadı")
+        if (notStarted > 0) add("Steps not started: $notStarted")
     }.joinToString(" • ")
 }
 

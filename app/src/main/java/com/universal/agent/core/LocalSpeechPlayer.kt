@@ -10,9 +10,9 @@ import android.speech.tts.UtteranceProgressListener
 /** One approved foreground utterance. Never selects a network voice. */
 internal class LocalSpeechPlayer(private val context:Context) {
     enum class State(val label:String) {
-        LOADING("Türkçe ses hazırlanıyor…"), PLAYING("Metin okunuyor…"),
-        DONE("Okuma tamamlandı"), NO_VOICE("Cihazda indirili Türkçe ses bulunamadı."),
-        ERROR("Android ses motoru okumayı tamamlayamadı.")
+        LOADING("Preparing offline voice…"), PLAYING("Reading aloud…"),
+        DONE("Finished reading"), NO_VOICE("No suitable offline voice is installed on this device."),
+        ERROR("Android couldn't finish reading aloud.")
     }
     private val main=Handler(Looper.getMainLooper())
     private var token=0L
@@ -45,7 +45,8 @@ internal class LocalSpeechPlayer(private val context:Context) {
                     val t=engine ?: return@start
                     try{
                         if(status!=TextToSpeech.SUCCESS){finish(State.ERROR);return@start}
-                        val voice=t.voices.orEmpty().filter{v->v.locale.language=="tr" &&
+                        val language = if (text.any { it in "çÇğĞıİöÖşŞüÜ" }) "tr" else "en"
+                        val voice=t.voices.orEmpty().filter{v->v.locale.language==language &&
                             !v.isNetworkConnectionRequired &&
                             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty()}
                             .maxByOrNull{it.quality}

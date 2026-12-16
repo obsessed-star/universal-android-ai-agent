@@ -19,23 +19,23 @@ internal object ImageFacts {
     data class Facts(val width:Int,val height:Int,val format:String,val bytes:Long?){
         fun rows():List<Pair<String,String>> {
             val size=bytes?.let{
-                val fmt=NumberFormat.getNumberInstance(tr).apply{maximumFractionDigits=1}
+                val fmt=NumberFormat.getNumberInstance(Locale.ENGLISH).apply{maximumFractionDigits=1}
                 when {
-                    it<1_000 -> fmt.format(it)+" bayt"
+                    it<1_000 -> fmt.format(it)+" bytes"
                     it<1_000_000 -> fmt.format(it/1_000.0)+" KB"
                     else -> fmt.format(it/1_000_000.0)+" MB"
                 }
-            } ?: "Bilinmiyor"
+            } ?: "Unknown"
             val ratio=gcd(width,height)
-            return listOf("Piksel ölçüsü" to "$width × $height","En-boy oranı" to (width/ratio).toString()+":"+(height/ratio),
-                "Dosya biçimi" to format,"Dosya boyutu" to size)
+            return listOf("Dimensions" to "$width × $height","Aspect ratio" to (width/ratio).toString()+":"+(height/ratio),
+                "File format" to format,"File size" to size)
         }
         private fun gcd(a:Int,b:Int):Int=if(b==0)a else gcd(b,a%b)
     }
 
     fun summarize(width:Int,height:Int,mime:String?,bytes:Long?):Facts?{
         if(width !in 1..100_000 || height !in 1..100_000)return null
-        return Facts(width,height,kinds[mime?.lowercase(Locale.ROOT)] ?: "Bilinmiyor",bytes?.takeIf{it>0})
+        return Facts(width,height,kinds[mime?.lowercase(Locale.ROOT)] ?: "Unknown",bytes?.takeIf{it>0})
     }
 
     internal data class Header(val bytes:ByteArray,val reachedEnd:Boolean)

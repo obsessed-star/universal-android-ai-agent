@@ -95,8 +95,8 @@ internal object ChromeZoom {
             ensureActive()
             sample = page(service)
         }
-        val before = sample ?: error("Chrome sayfasında karşılaştırılabilir metin bulunamadı.")
-        if (!service.approval.confirm("Bu Chrome sayfası geçici olarak büyütülsün mü?")) throw ActionDeclined()
+        val before = sample ?: error("No comparable text was found on this Chrome page.")
+        if (!service.approval.confirm("Temporarily zoom in on this Chrome page?")) throw ActionDeclined()
         delay(250)
         currentCoroutineContext().ensureActive()
         ensureActive()
@@ -112,16 +112,16 @@ internal object ChromeZoom {
         val live = current
         check(live != null && before.window==live.window && before.address==live.address &&
             before.frame.width()==live.frame.width() && Rect.intersects(before.frame,live.frame)) {
-            "Chrome sayfası değişti. Yakınlaştırma yapılmadı."
+            "The Chrome page changed. Zoom was not applied."
         }
-        check(withTimeoutOrNull(2200) { pinch(service, live.frame) } == true) { "Chrome yakınlaştırması uygulanamadı." }
+        check(withTimeoutOrNull(2200) { pinch(service, live.frame) } == true) { "Could not zoom in on the Chrome page." }
         repeat(10) {
             delay(220)
             ensureActive()
             val after = page(service)
             if (after != null && after.window == before.window && after.address == before.address &&
-                larger(live.heights, after.heights)) return "Chrome sayfası büyütüldü"
+                larger(live.heights, after.heights)) return "Zoomed in on the Chrome page"
         }
-        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Sayfadaki metnin büyüdüğü doğrulanamadı.")
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Could not verify that the text on the page grew larger.")
     }
 }

@@ -39,13 +39,13 @@ class AutoRoutingSmokeTest {
         fun submit(goal: String) {
             device.wait(Until.findObject(input), 6000).text = goal
             awaitState("Typed command") { device.findObject(input)?.text == goal }
-            device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)), 3000).click()
+            device.wait(Until.findObject(By.desc("Start task").enabled(true)), 3000).click()
         }
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         assertTrue(device.wait(Until.hasObject(input), 8000))
         awaitState("Accessibility service") { AgentAccessibilityService.instance != null }
         assertFalse(device.hasObject(By.textContains("Hafif mod")))
-        assertFalse(device.hasObject(By.textContains("Groq ajanı")))
+        assertFalse(device.hasObject(By.textContains("Groq agent")))
         try {
             val prior = runs.recent().firstOrNull()?.optString("runId")
             submit("Wi-Fi açık mı, sonra boş alanı göster")
@@ -55,17 +55,17 @@ class AutoRoutingSmokeTest {
             assertEquals(2, report.getInt("verifiedSteps"))
             assertEquals(0, report.getInt("apiRequests"))
             submit("Wi-Fi açık olup olmadığını öğrenmek istiyorum ve dahili depolamamda ne kadar boş yer kaldığını öğrenmek istiyorum")
-            awaitState("Text approval") { AgentState.status.value.contains("Onay bekleniyor: Komut doğrudan Groq") }
+            awaitState("Text approval") { AgentState.status.value.contains("Waiting for approval: Orbit will send your command directly to the Groq API") }
             assertEquals(calls, settings.requests)
             i.runOnMainSync { AgentController.stop() }
             awaitState("Cancel") { !AgentState.running.value }
             submit("Chrome'da haber başlıklarını özetle")
-            assertTrue("Scope approval", device.wait(Until.hasObject(By.text("Bu görevi onayla")), 8000))
-            device.findObject(By.text("Vazgeç")).click()
-            device.wait(Until.findObject(By.text("Günlük ödülleri topla")), 5000).click()
-            assertTrue(device.wait(Until.hasObject(By.text("Ödülleri topla")), 5000))
-            assertFalse(device.hasObject(By.text("Yerelde başlat")))
-            device.findObject(By.text("Vazgeç")).click()
+            assertTrue("Scope approval", device.wait(Until.hasObject(By.text("Approve task")), 8000))
+            device.findObject(By.text("Cancel")).click()
+            device.wait(Until.findObject(By.text("Collect daily rewards")), 5000).click()
+            assertTrue(device.wait(Until.hasObject(By.text("Collect rewards")), 5000))
+            assertFalse(device.hasObject(By.text("Start locally")))
+            device.findObject(By.text("Cancel")).click()
             assertEquals(calls, settings.requests)
         } finally {
             if (AgentState.running.value) i.runOnMainSync { AgentController.stop() }

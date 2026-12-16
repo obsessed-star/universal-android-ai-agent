@@ -43,13 +43,13 @@ internal object ChromeTask {
     }
 
     suspend fun run(request: Request, executor: AndroidToolExecutor, service: AgentAccessibilityService): String {
-        require(ChromeCommand.valid(request)) { "Chrome komutunu ve metni kontrol et." }
+        require(ChromeCommand.valid(request)) { "Check the Chrome command and text." }
         val launch = executor.execute("launch_app", JSONObject().put("package", PACKAGE))
-        check(launch.optBoolean("ok")) { "Google Chrome başlatılamadı. Chrome'un yüklü ve etkin olduğunu kontrol et." }
+        check(launch.optBoolean("ok")) { "Could not start Google Chrome. Make sure Chrome is installed and enabled." }
         check(withTimeoutOrNull(10_000) {
             while (!service.unlocked() || service.foregroundPackage() != PACKAGE) delay(150)
             true
-        } == true) { "Chrome'un açıldığı doğrulanamadı" }
+        } == true) { "Could not verify that Chrome opened" }
         return ChromeSteps(executor, service).perform(request)
     }
 }

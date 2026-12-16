@@ -76,15 +76,15 @@ internal object BrightnessTask {
             val resolver = service.contentResolver
             val mode = Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE, -1)
             if (mode != Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
-                handoff("Elle parlaklık ayarı etkin değil. Otomatik parlaklık ayarına dokunulmadı.")
+                handoff("Manual brightness control is unavailable. Adaptive brightness was left unchanged.")
             }
             return Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1)
-                .takeIf { it >= 0 } ?: handoff("Mevcut parlaklık okunamadı.")
+                .takeIf { it >= 0 } ?: handoff("Could not read the current brightness.")
         }
         val before = manualLevel()
         if (!located) AgentController.local("display", executor, service, allowReuse = false)
-        val pkg = executor.settingsPackage("display") ?: handoff("Ekran ayarları doğrulanamadı.")
-        if (before != manualLevel()) handoff("Ekran ayarları açılırken parlaklık değişti.")
+        val pkg = executor.settingsPackage("display") ?: handoff("Could not verify the display settings.")
+        if (before != manualLevel()) handoff("Brightness changed while opening display settings.")
         var dialog = false
         fun slider(): AccessibilityNodeInfo? {
             ensureActive()
@@ -128,23 +128,23 @@ internal object BrightnessTask {
                 return listOf("Brightness level","Parlaklık düzeyi","Parlaklık seviyesi")
                     .mapNotNull { DeviceMenuPlan.row(screen, pkg, it) }.singleOrNull()
             }
-            val row = brightnessRow() ?: throw MenuUnavailable("brightness","Parlaklık seçeneği doğrulanamadı.")
-            if (!service.approval.confirm("Ekran parlaklığı küçük bir adım artırılsın mı?")) throw ActionDeclined()
+            val row = brightnessRow() ?: throw MenuUnavailable("brightness","Could not verify the brightness setting.")
+            if (!service.approval.confirm("Increase screen brightness slightly?")) throw ActionDeclined()
             delay(220)
-            if (before!=manualLevel() || service.foregroundPackage()!=pkg || brightnessRow()!=row) handoff("Parlaklık seçeneği değişti.")
-            if (!executor.execute("tap", JSONObject().put("id",row)).optBoolean("ok")) handoff("Parlaklık denetimi açılamadı.")
+            if (before!=manualLevel() || service.foregroundPackage()!=pkg || brightnessRow()!=row) handoff("The brightness setting changed.")
+            if (!executor.execute("tap", JSONObject().put("id",row)).optBoolean("ok")) handoff("Could not open the brightness control.")
             dialog = true
         }
-        val initial = embedded ?: awaitSlider() ?: throw MenuUnavailable("brightness", "Parlaklık çubuğu doğrulanamadı.")
-        val range = initial.rangeInfo ?: handoff("Parlaklık aralığı okunamadı.")
+        val initial = embedded ?: awaitSlider() ?: throw MenuUnavailable("brightness", "Could not verify the brightness slider.")
+        val range = initial.rangeInfo ?: handoff("Could not read the brightness range.")
         val discrete = range.type == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT
         val progress = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS
         val target = next(range.min, range.max, range.current, discrete)
         val visual = range.min == 0f && range.max == 0f && range.current > 0f
-        if (target == null && !visual) handoff("Parlaklık küçük bir adımla artırılamıyor.")
-        val info = if (visual) "\nÇubuk bu cihazda görüntüden okunur. Görüntü kaydedilmez veya gönderilmez." else ""
+        if (target == null && !visual) handoff("Brightness cannot be increased by a small step.")
+        val info = if (visual) "\nOn this device Orbit reads the slider from a screen image. The image is never saved or sent." else ""
         if (!dialog || visual) {
-            if (!service.approval.confirm("Ekran parlaklığı küçük bir adım artırılsın mı?$info")) throw ActionDeclined()
+            if (!service.approval.confirm("Increase screen brightness slightly?$info")) throw ActionDeclined()
             delay(120)
         }
         currentCoroutineContext().ensureActive()
@@ -152,38 +152,38 @@ internal object BrightnessTask {
         val now = live?.rangeInfo
         if (live == null || live != initial || now == null || range.min != now.min || range.max != now.max ||
             range.current != now.current || range.type != now.type || manualLevel() != before) {
-            handoff("Onay sırasında ekran veya parlaklık değişti.")
+            handoff("The screen or brightness changed during approval.")
         }
         val accepted = if (visual) {
             val box = Rect().also(live::getBoundsInScreen)
             if (service.resources.configuration.layoutDirection != View.LAYOUT_DIRECTION_LTR || box.height()<10 ||
-                box.width()<5*box.height()) handoff("Parlaklık çubuğu konumu doğrulanamadı.")
+                box.width()<5*box.height()) handoff("Could not verify the position of the brightness slider.")
             val frame = service.screenshot()
             val cursor = try {
-                if (!Rect(0,0,frame.width,frame.height).contains(box)) handoff("Çubuk ekran dışında.")
+                if (!Rect(0,0,frame.width,frame.height).contains(box)) handoff("The slider is off screen.")
                 val rows = listOf(-1,0,1).map { dy ->
                     val y = box.centerY() + dy*box.height()/7
                     IntArray(box.width()) { x -> frame.getPixel(box.left+x,y) }
                 }
                 thumb(rows,box.height())
-            } finally { frame.recycle() } ?: handoff("Parlaklık imleci bulunamadı.")
+            } finally { frame.recycle() } ?: handoff("Could not find the brightness slider thumb.")
             val current = slider()
             if (current != live || manualLevel()!=before || current.rangeInfo?.current!=range.current ||
-                Rect().also(current::getBoundsInScreen)!=box) handoff("Parlaklık çubuğu değişti.")
+                Rect().also(current::getBoundsInScreen)!=box) handoff("The brightness slider changed.")
             val start = (box.left+cursor).toFloat()
             service.gesture(start,box.exactCenterY(),minOf(start+box.width()*.028f,box.right-1f),box.exactCenterY(),260)
         } else if (target==null) {
-            handoff("Parlaklık aralığı okunamadı.")
+            handoff("Could not read the brightness range.")
         } else if (progress in live.actionList) {
             live.performAction(progress.id, Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target) })
         } else {
-            if (range.max <= range.min) handoff("Parlaklık denetimi değişti.")
+            if (range.max <= range.min) handoff("The brightness control changed.")
             val bounds = Rect().also { live.getBoundsInScreen(it) }
             val metrics = service.resources.displayMetrics
             if (service.resources.configuration.layoutDirection != View.LAYOUT_DIRECTION_LTR ||
                 bounds.height() <= 0 || bounds.width() < 5 * bounds.height() ||
                 !Rect(0, 0, metrics.widthPixels, metrics.heightPixels).contains(bounds)) {
-                handoff("Parlaklık çubuğunun konumu doğrulanamadı.")
+                handoff("Could not verify the brightness slider position.")
             }
             val fraction = (target - range.min) / (range.max - range.min)
             val x = bounds.left + (bounds.width() - 1) * fraction
@@ -191,8 +191,8 @@ internal object BrightnessTask {
         }
         if (accepted) repeat(20) {
             delay(200)
-            if (manualLevel() > before) return "Ekran parlaklığı artırıldı"
+            if (manualLevel() > before) return "Screen brightness increased"
         }
-        handoff("Parlaklığın arttığı doğrulanamadı. İşlem tekrarlanmadı.")
+        handoff("Could not confirm the brightness increase. Orbit did not try again.")
     }
 }

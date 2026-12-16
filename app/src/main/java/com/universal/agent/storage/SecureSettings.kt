@@ -26,8 +26,8 @@ class SecureSettings(context: Context) {
     }
     fun saveKey(value: String) {
         if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
-        require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "Bu bir xAI anahtarı; Groq seçili." }
-        require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "Bu bir Groq anahtarı; xAI seçili." }
+        require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
+        require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
@@ -82,11 +82,11 @@ class SecureSettings(context: Context) {
     fun saveBackupKeys(values:List<String>) {
         require(providerId=="groq")
         val pool=values.map {it.trim()}.filter {it.isNotBlank()}.distinct()
-        require(pool.size<=8 && pool.all {it.startsWith("gsk_")}) {"En fazla8 Groq yedek anahtarı destekleniyor"}
+        require(pool.size<=8 && pool.all {it.startsWith("gsk_")}) {"You can add up to eight backup Groq keys."}
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply {init(Cipher.ENCRYPT_MODE,key())}
         check(prefs.edit().putString("backup_pool_groq",Base64.encodeToString(cipher.doFinal(org.json.JSONArray(pool).toString().toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
             .putString("backup_pool_iv_groq",Base64.encodeToString(cipher.iv,Base64.NO_WRAP))
-            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Şifreli yedek havuzu kaydedilemedi"}
+            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Could not save the encrypted backup keys."}
     }
     fun addBackupKey(value:String) {
         if(value.trim()==readKey()) return
@@ -115,7 +115,7 @@ class SecureSettings(context: Context) {
             .putString("iv_groq",Base64.encodeToString(primaryCipher.iv,Base64.NO_WRAP))
             .putString("backup_pool_groq",Base64.encodeToString(poolCipher.doFinal(org.json.JSONArray(pool).toString().toByteArray(Charsets.UTF_8)),Base64.NO_WRAP))
             .putString("backup_pool_iv_groq",Base64.encodeToString(poolCipher.iv,Base64.NO_WRAP))
-            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Anahtar seçimi kaydedilemedi"}
+            .remove("backup_groq").remove("backup_iv_groq").commit()) {"Could not save the selected key."}
     }
     fun importPublicKey():String {
         val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}

@@ -21,21 +21,21 @@ internal object ShiftHours {
         val shifts=rows.map{line->parseShift(fold(line).trimEnd('!','?','.').trimEnd()) ?: return null}
         val gross=shifts.sumOf{it.gross}
         val rest=shifts.sumOf{it.rests}
-        val name=if(shifts.size==1)"Net süre" else "Toplam net süre"
-        val tag=if(shifts.size==1 && shifts.single().overnight)" • Bitiş ertesi gün" else ""
+        val name=if(shifts.size==1)"Net time" else "Total net time"
+        val tag=if(shifts.size==1 && shifts.single().overnight)" • Ends the next day" else ""
         val details=if(shifts.size==1)"" else "\n"+shifts.mapIndexed{i,s->
-            (i+1).toString()+". vardiya: "+shown(s.gross-s.rests)+(if(s.overnight)" (ertesi güne sarkıyor)" else "")
+            "Shift "+(i+1)+": "+shown(s.gross-s.rests)+(if(s.overnight)" (continues overnight)" else "")
         }.joinToString("\n")
-        return "$name: "+shown(gross-rest)+"\nToplam: "+shown(gross)+" • Mola: "+shown(rest)+tag+details
+        return "$name: "+shown(gross-rest)+"\nTotal: "+shown(gross)+" • Break: "+shown(rest)+tag+details
     }
 
     internal fun shown(m:Int):String{
         val h=m/60
         val mins=m%60
         return when {
-            h==0 -> "$mins dakika"
-            mins==0 -> "$h saat"
-            else -> "$h saat $mins dakika"
+            h==0 -> "$mins min"
+            mins==0 -> "$h hr"
+            else -> "$h hr $mins min"
         }
     }
 

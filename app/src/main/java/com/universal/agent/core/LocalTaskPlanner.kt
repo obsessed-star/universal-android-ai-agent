@@ -93,11 +93,11 @@ object LocalTaskPlanner {
     fun label(section: String) = when(section) {
         "bluetooth" -> "Bluetooth"
         "wifi" -> "Wi-Fi"
-        "display" -> "Ekran"
-        "sound" -> "Ses"
-        "accessibility" -> "Erişilebilirlik"
-        "storage" -> "Depolama"
-        "apps" -> "Uygulama"
-        else -> "Genel"
+        "display" -> "Display"
+        "sound" -> "Sound"
+        "accessibility" -> "Accessibility"
+        "storage" -> "Storage"
+        "apps" -> "App"
+        else -> "General"
     }
 }

@@ -16,31 +16,31 @@ internal object RingerHelp {
     data class Summary(val mode:String,val ring:String,val dnd:String,val advice:String)
     fun explain(mode:Int?, volume:Int?, max:Int?, filter:Int?):Summary {
         val modeText=when(mode){
-            AudioManager.RINGER_MODE_SILENT -> "Sessiz"
-            AudioManager.RINGER_MODE_VIBRATE -> "Titreşim"
-            AudioManager.RINGER_MODE_NORMAL -> "Sesli"
-            else -> "Okunamadı"
+            AudioManager.RINGER_MODE_SILENT -> "Silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+            AudioManager.RINGER_MODE_NORMAL -> "Sound"
+            else -> "Unavailable"
         }
-        val volumeText=if(volume!=null && max!=null && max>0 && volume in 0..max)"$volume / $max" else "Okunamadı"
+        val volumeText=if(volume!=null && max!=null && max>0 && volume in 0..max)"$volume / $max" else "Unavailable"
         val dndText=when(filter){
-            NotificationManager.INTERRUPTION_FILTER_ALL -> "Kapalı"
-            NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "Açık, yalnızca öncelikliler"
-            NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Açık, yalnızca alarmlar"
-            NotificationManager.INTERRUPTION_FILTER_NONE -> "Açık, sessiz filtre"
-            else -> "Okunamadı"
+            NotificationManager.INTERRUPTION_FILTER_ALL -> "Off"
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "On, priority only"
+            NotificationManager.INTERRUPTION_FILTER_ALARMS -> "On, alarms only"
+            NotificationManager.INTERRUPTION_FILTER_NONE -> "On, total silence"
+            else -> "Unavailable"
         }
         val next=when {
             mode==AudioManager.RINGER_MODE_SILENT || mode==AudioManager.RINGER_MODE_VIBRATE ->
-                "Zil modu sesli değil. Telefonun çalmasını istiyorsan ses ayarındaki zil modunu kontrol et."
+                "Check the ringer mode in Sound settings. Your ringer is currently muted."
             filter in setOf(NotificationManager.INTERRUPTION_FILTER_PRIORITY,NotificationManager.INTERRUPTION_FILTER_ALARMS,
                 NotificationManager.INTERRUPTION_FILTER_NONE) ->
-                "Rahatsız Etmeyin açık. Aramaların hangilerinin çalacağı istisnalarına bağlı olabilir."
+                "Do Not Disturb is on. Check your exceptions for incoming calls."
             volume==0 && max!=null && max>0 ->
-                "Zil sesi sıfır görünüyor. Müzik veya video sesi bunu değiştirmez; zil sesi kaydırıcısına bak."
+                "Ring volume appears to be zero. Check the ring volume slider separately from media volume."
             mode==AudioManager.RINGER_MODE_NORMAL && filter==NotificationManager.INTERRUPTION_FILTER_ALL &&
                 volume!=null && max!=null && volume in 1..max ->
-                "Zil ayarlarında belirgin bir engel görünmüyor. Orbit bir aramanın ulaştığını veya ses çıktığını doğrulamadı."
-            else -> "Bazı ayarlar okunamadı. Bu bilgiler telefonun neden çalmadığını kesinleştirmez."
+                "Ringer settings look normal. Orbit cannot confirm whether a call came through or made a sound."
+            else -> "Some settings were unavailable. The cause is still unknown."
         }
         return Summary(modeText,volumeText,dndText,next)
     }

@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Opens only Android's system panels. No notification text, toggle values or quick-setting actions are read. */
 internal object SystemPanels {
     enum class Target(val label:String){
-        QUICK("Hızlı Ayarlar"), NOTIFICATIONS("Bildirim paneli"), EDITOR("Hızlı Ayarlar düzenleyicisi")
+        QUICK("Quick Settings"), NOTIFICATIONS("Notifications"), EDITOR("Quick Settings editor")
     }
     private const val pkg="com.android.systemui"
     private val tr=Locale.forLanguageTag("tr")
@@ -28,9 +28,9 @@ internal object SystemPanels {
         }
     }
     fun preview(target:Target)=when(target){
-        Target.NOTIFICATIONS->"Android bildirim panelini aç (bildirim içerikleri okunmaz)"
-        Target.QUICK->"Android Hızlı Ayarlar panelini aç (ayarlar değiştirilmez)"
-        Target.EDITOR->"Android Hızlı Ayarlar düzenleyicisini aç (kutucuklar değiştirilmez)"
+        Target.NOTIFICATIONS->"Open the notification panel without reading notification content"
+        Target.QUICK->"Open Quick Settings without changing any settings"
+        Target.EDITOR->"Open the Quick Settings editor without changing any tiles"
     }
 
     private fun fail(message:String):Nothing=throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,message)
@@ -38,10 +38,10 @@ internal object SystemPanels {
     suspend fun run(target:Target,service:AgentAccessibilityService,active:()->Unit):String{
         if(!service.approval.confirm(preview(target)))throw ActionDeclined()
         active()
-        if(!service.agentInForeground())fail("Orbit ekranı değişti; panel açılmadı.")
+        if(!service.agentInForeground())fail("The Orbit screen changed. The panel did not open.")
         val action=if(target==Target.NOTIFICATIONS)AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
             else AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        if(!service.performGlobalAction(action))fail("Android paneli açmayı kabul etmedi.")
+        if(!service.performGlobalAction(action))fail("Android did not allow Orbit to open the panel.")
 
         // The shade is a system window; foregroundPackage() deliberately selects application windows only.
         fun roots():List<AccessibilityNodeInfo>{
@@ -76,17 +76,17 @@ internal object SystemPanels {
         }
 
         if(target==Target.NOTIFICATIONS){
-            if(await(::notificationsOpen)==null)fail("Android bildirim paneli ekranda doğrulanamadı.")
-            return "Bildirim paneli açıldı; bildirim içerikleri okunmadı"
+            if(await(::notificationsOpen)==null)fail("Could not verify the Android notification panel.")
+            return "Notification panel opened. Notification content was not read."
         }
-        val root=await(::quickOpen) ?: fail("Android Hızlı Ayarlar paneli ekranda doğrulanamadı.")
-        if(target==Target.QUICK)return "Hızlı Ayarlar açıldı; ayarlar değiştirilmedi"
-        val editButton=edit(root) ?: fail("Hızlı Ayarlar düzenleme düğmesi doğrulanamadı.")
+        val root=await(::quickOpen) ?: fail("Could not verify the Quick Settings panel.")
+        if(target==Target.QUICK)return "Quick Settings opened. No settings were changed."
+        val editButton=edit(root) ?: fail("Could not verify the Quick Settings edit button.")
         active()
         if(roots().none{it.windowId==root.windowId && quickOpen(it)} || !editButton.refresh() ||
             !editButton.isVisibleToUser || !editButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            fail("Hızlı Ayarlar düzenleyicisi açılamadı.")
-        if(await(::editorOpen)==null)fail("Düzenleme ekranı doğrulanamadı; kutucuklara dokunulmadı.")
-        return "Hızlı Ayarlar düzenleyicisi açıldı; kutucuklar değiştirilmedi"
+            fail("Could not open the Quick Settings editor.")
+        if(await(::editorOpen)==null)fail("Could not verify the edit screen. No tiles were changed.")
+        return "Quick Settings editor opened. No tiles were changed."
     }
 }

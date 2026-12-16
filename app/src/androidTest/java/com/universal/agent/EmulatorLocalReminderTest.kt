@@ -31,7 +31,7 @@ class EmulatorLocalReminderTest {
         fun t(s:String)=By.pkg(c.packageName).text(s)
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-        fun enter(s:String){x(field).text=s;x(By.desc("Görevi başlat").enabled(true)).click()}
+        fun enter(s:String){x(field).text=s;x(By.desc("Start task").enabled(true)).click()}
         launch()
         if(!d.wait(Until.hasObject(field),6500)){
             d.findObject(By.pkg("android").text(Pattern.compile("(?i)^wait$")))?.click()
@@ -40,33 +40,33 @@ class EmulatorLocalReminderTest {
         enter("Numuneyi teslim et diye 20 dakika sonra hatırlat")
         x(t("Numuneyi teslim et"))
         x(t("20 dakika sonra"))
-        x(t("Vazgeç")).click()
+        x(t("Cancel")).click()
         enter("Orbit hatırlatmasını iptal et")
-        x(t("Bekleyen Orbit hatırlatması yok."))
-        x(t("Kapat")).click()
+        x(t("No Orbit reminder is pending."))
+        x(t("Close")).click()
         mark("1 PASS dismissal does not schedule")
         i.uiAutomation.grantRuntimePermission(c.packageName,"android.permission.POST_NOTIFICATIONS")
         assertTrue(nm.areNotificationsEnabled())
         enter("Numuneyi teslim et diye 20 dakika sonra hatırlat")
-        x(t("Hatırlatmayı kur")).click()
-        x(t("Hatırlatma kuruldu."))
-        x(t("Kapat")).click()
+        x(t("Set reminder")).click()
+        x(t("Reminder set."))
+        x(t("Close")).click()
         enter("Orbit hatırlatmasını iptal et")
         x(t("Numuneyi teslim et"))
-        x(t("Hatırlatmayı iptal et")).click()
-        x(t("Hatırlatma iptal edildi."))
-        x(t("Kapat")).click()
+        x(t("Cancel reminder")).click()
+        x(t("Reminder canceled."))
+        x(t("Close")).click()
         mark("2 PASS scheduled item can be cancelled explicitly")
         enter("10 saniye sonra hatırlat: Deneme teslimini kontrol et")
-        x(t("Hatırlatmayı kur")).click()
-        x(t("Hatırlatma kuruldu."))
-        x(t("Kapat")).click()
+        x(t("Set reminder")).click()
+        x(t("Reminder set."))
+        x(t("Close")).click()
         d.pressHome()
         val until=SystemClock.elapsedRealtime()+95_000
         var ok=false
         while(SystemClock.elapsedRealtime()<until && !ok){
             ok=nm.activeNotifications.any{
-                it.id==1417 && it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()=="Orbit hatırlatma" &&
+                it.id==1417 && it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()=="Orbit reminder" &&
                     it.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()=="Deneme teslimini kontrol et"
             }
             if(!ok)SystemClock.sleep(450)

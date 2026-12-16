@@ -26,10 +26,10 @@ internal object WhatsAppCalls {
     suspend fun open(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): Nothing {
         ensureActive()
         if (service.packageManager.getLaunchIntentForPackage(pkg) == null) {
-            handoff("WhatsApp yüklü veya etkin değil. Arama yapılmadı.")
+            handoff("WhatsApp is unavailable. No call placed.")
         }
         check(executor.execute("launch_app", JSONObject().put("package", pkg)).optBoolean("ok")) {
-            "WhatsApp açılamadı. Görüntülü arama başlatılmadı."
+            "Couldn't open WhatsApp. No video call started."
         }
         var opened = false
         var requested = false
@@ -37,29 +37,29 @@ internal object WhatsAppCalls {
             delay(200)
             ensureActive()
             if (service.foregroundPackage() != pkg) {
-                if (opened) handoff("WhatsApp artık önde değil. Arama yapılmadı.")
+                if (opened) handoff("WhatsApp left the foreground. No call placed.")
                 return@repeat
             }
             opened = true
             val root = service.rootInActiveWindow?.takeIf { it.packageName == pkg } ?: return@repeat
             if (root.findAccessibilityNodeInfosByViewId("$pkg:id/eula_accept").isNotEmpty()) {
-                handoff("WhatsApp açıldı. Bu hesapta kurulum gerekiyor. Koşullar kabul edilmedi ve arama yapılmadı.")
+                handoff("WhatsApp requires setup. Orbit did not accept terms or place a call.")
             }
             val calls = tab(root) ?: return@repeat
-            if (calls.isSelected) handoff("WhatsApp Aramalar açıldı. Kişi seçimi bekleniyor. Arama yapılmadı.")
+            if (calls.isSelected) handoff("WhatsApp Calls is open. Choose a contact. No call placed.")
             if (requested) return@repeat
             if (AgentActionPolicy.requiresApproval(AgentController.accessSession.current.value.mode, "tap") &&
-                !service.approval.confirm("WhatsApp Aramalar sekmesi açılsın mı?")) throw ActionDeclined()
+                !service.approval.confirm("Open the Calls tab in WhatsApp?")) throw ActionDeclined()
             currentCoroutineContext().ensureActive()
             ensureActive()
             val live = service.rootInActiveWindow?.let(::tab)
             if (service.foregroundPackage() != pkg || live == null || live.windowId != calls.windowId ||
                 live.isSelected || !live.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                handoff("Aramalar sekmesi değişti. Arama yapılmadı.")
+                handoff("The Calls tab changed. No call placed.")
             }
             requested = true
         }
-        check(opened) { "WhatsApp açıldığı doğrulanamadı." }
-        handoff("WhatsApp açıldı. Aramalar sekmesi doğrulanamadı. Kişi seçilmedi ve arama yapılmadı.")
+        check(opened) { "Couldn't verify that WhatsApp opened." }
+        handoff("WhatsApp opened. Couldn't verify the Calls tab. No contact selected or call placed.")
     }
 }

@@ -12,10 +12,10 @@ class DisplayStatusTest {
     @Test fun automaticDoesNotReuseAStoredManualValue() {
         val manual = Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
         val auto = Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-        assertEquals("Ekran parlaklığı ayarı: 43/255", DisplayStatus.summary(manual, 43, true))
-        assertEquals("Otomatik parlaklık kapalı", DisplayStatus.summary(manual, 43, false))
-        assertEquals("Otomatik parlaklık açık", DisplayStatus.summary(auto, 43, false))
-        assertEquals("Otomatik parlaklık açık. Anlık parlaklık düzeyi bu ayardan okunamıyor.",
+        assertEquals("Brightness setting: 43/255", DisplayStatus.summary(manual, 43, true))
+        assertEquals("Adaptive brightness is off", DisplayStatus.summary(manual, 43, false))
+        assertEquals("Adaptive brightness is on", DisplayStatus.summary(auto, 43, false))
+        assertEquals("Adaptive brightness is on. This setting doesn't show the current brightness.",
             DisplayStatus.summary(auto, 43, true))
         assertNull(DisplayStatus.summary(manual, 300, true))
         assertNull(DisplayStatus.summary(-1, 43, true))

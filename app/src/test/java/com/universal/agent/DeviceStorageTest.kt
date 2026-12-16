@@ -10,9 +10,9 @@ import org.junit.Test
 class DeviceStorageTest {
     @Test fun keepsTotalAndFreeInTheirOwnSlotsAndRejectsImpossiblePairs() {
         fun read(action: Action, free: Long?, total: Long?) = DeviceStorage.display(action, free, total) { "$it GB" }
-        assertEquals("Dahili depolamada 9 GB boş alan var", read(Action.STORAGE_FREE, 9, null))
-        assertEquals("Toplam dahili depolama: 16 GB", read(Action.STORAGE_TOTAL, null, 16))
-        assertEquals("Dahili depolama: 9 GB boş alan, 16 GB toplam kapasite", read(Action.STORAGE_SUMMARY, 9, 16))
+        assertEquals("Internal storage: 9 GB free", read(Action.STORAGE_FREE, 9, null))
+        assertEquals("Total internal storage: 16 GB", read(Action.STORAGE_TOTAL, null, 16))
+        assertEquals("Internal storage: 9 GB free of 16 GB", read(Action.STORAGE_SUMMARY, 9, 16))
         assertNull(read(Action.STORAGE_SUMMARY, 17, 16))
         assertNull(read(Action.STORAGE_SUMMARY, -1, 16))
         assertNull(read(Action.STORAGE_TOTAL, null, 0))
@@ -22,11 +22,11 @@ class DeviceStorageTest {
         fun display(free: Long?, total: Long?) = DeviceStorage.display(Action.STORAGE_FREE_PERCENT, free, total) {
             error("Percentage must not format a byte count first")
         }
-        assertEquals("Dahili depolama boş alan oranı: yaklaşık %61", display(9_800_000_000L, 16_000_000_000L))
-        assertEquals("Dahili depolama boş alan oranı: %1'den az", display(1, Long.MAX_VALUE))
-        assertEquals("Dahili depolama boş alan oranı: %99'dan fazla", display(Long.MAX_VALUE - 1, Long.MAX_VALUE))
-        assertEquals("Dahili depolama boş alan oranı: %100", display(10, 10))
-        assertEquals("Dahili depolama boş alan oranı: %0", display(0, 10))
+        assertEquals("Free internal storage: about 61%", display(9_800_000_000L, 16_000_000_000L))
+        assertEquals("Free internal storage: less than 1%", display(1, Long.MAX_VALUE))
+        assertEquals("Free internal storage: more than 99%", display(Long.MAX_VALUE - 1, Long.MAX_VALUE))
+        assertEquals("Free internal storage: 100%", display(10, 10))
+        assertEquals("Free internal storage: 0%", display(0, 10))
         assertNull(display(null, 10))
         assertNull(display(1, 0))
         assertNull(display(11, 10))

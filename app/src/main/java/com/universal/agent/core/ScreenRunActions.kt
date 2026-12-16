@@ -13,7 +13,7 @@ internal class ScreenRunActions(
 
     fun requireTargetPackage(screen:JSONObject) {
         if (targetPackage != null && screen.optString("package") != targetPackage) {
-            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "İzin verilen uygulama ön planda olmadığı için görev durduruldu")
+            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Task stopped because the approved app left the foreground.")
         }
     }
     suspend fun rejectRestrictedScreen(screen:JSONObject) {
@@ -22,14 +22,14 @@ internal class ScreenRunActions(
         if(!checkout && rewardScene==null) return
         val cancelled=executor.execute("press_back",JSONObject()).optBoolean("ok")
         val kind=when {
-            checkout -> "Ödeme"
-            rewardScene?.startsWith("Active gameplay")==true -> "Aktif oyun"
-            rewardScene?.startsWith("Outgoing gift")==true -> "Hediye gönderme/alıcı seçimi"
-            rewardScene?.startsWith("Free reward task reached a recharge")==true -> "Yükleme/ödeme"
-            else -> "Ödül kapsamı dışındaki"
+            checkout -> "Payment"
+            rewardScene?.startsWith("Active gameplay")==true -> "Active game"
+            rewardScene?.startsWith("Outgoing gift")==true -> "Gift or recipient selection"
+            rewardScene?.startsWith("Free reward task reached a recharge")==true -> "Top-up or payment"
+            else -> "Outside reward scope"
         }
         AgentState.log("Ödül ekranı engeli: $kind | geri dönüş komutu kabul edildi=$cancelled | "+ (rewardScene ?: "Checkout"))
-        throw TaskFailure(TaskResult.UNSAFE_STATE, if(cancelled) "$kind ekranından geri çıkıldı; yetkisiz işlem yapılmadan görev durduruldu" else "$kind ekranında işlem engellendi; görev durduruldu")
+        throw TaskFailure(TaskResult.UNSAFE_STATE, if(cancelled) "Left the $kind screen. Task stopped without taking an unauthorized action." else "Action blocked on the $kind screen. Task stopped.")
     }
 
     suspend fun acknowledgeLegacyReceipt(after:JSONObject, memory:TaskMemory, result:JSONObject):JSONObject {
@@ -47,7 +47,7 @@ internal class ScreenRunActions(
         result.put("localReceiptDismissal",JSONObject().put("action",dismissal)
             .put("ok",acknowledgement.optBoolean("ok")).put("cloudRequests",0))
         if(!acknowledgement.optBoolean("ok")) return after
-        AgentState.log("Ödül sonuç penceresi yerel olarak kapatıldı • Groq isteği: 0")
+        AgentState.log("Reward dialog closed locally • Groq requests: 0")
         return observation.await(fresh).also(memory::observe)
     }
 }

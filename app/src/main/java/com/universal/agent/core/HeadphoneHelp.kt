@@ -18,9 +18,9 @@ internal object HeadphoneHelp {
         return grammar.matches(v)
     }
     enum class Output(val label:String){
-        SPEAKER("Telefon hoparlörü"), EARPIECE("Telefon ahizesi"), WIRED("Kablolu kulaklık"),
-        USB("USB ses aygıtı"), BT_MEDIA("Bluetooth medya aygıtı"), BT_CALL("Bluetooth arama kanalı"),
-        HDMI("HDMI"), OTHER("Başka ses çıkışı")
+        SPEAKER("Phone speaker"), EARPIECE("Earpiece"), WIRED("Wired headphones"),
+        USB("USB audio device"), BT_MEDIA("Bluetooth media device"), BT_CALL("Bluetooth call audio"),
+        HDMI("HDMI"), OTHER("Other audio output")
     }
     data class Summary(val outputs:String,val route:String,val volume:String,val advice:String)
     internal fun classify(type:Int):Output=when(type){
@@ -35,20 +35,20 @@ internal object HeadphoneHelp {
         else->Output.OTHER
     }
     internal fun explain(outputs:Set<Output>?,route:Set<Output>?,volume:Int?,max:Int?,muted:Boolean?):Summary{
-        fun show(x:Set<Output>?)=x?.takeIf{it.isNotEmpty()}?.sortedBy{it.ordinal}?.joinToString(", "){it.label} ?: "Okunamadı"
+        fun show(x:Set<Output>?)=x?.takeIf{it.isNotEmpty()}?.sortedBy{it.ordinal}?.joinToString(", "){it.label} ?: "Unavailable"
         val knownVolume=volume!=null && max!=null && max>0 && volume in 0..max
-        val vol=(if(knownVolume)"$volume / $max" else "Okunamadı")+(if(muted==true)" (sessizde)" else "")
+        val vol=(if(knownVolume)"$volume / $max" else "Unavailable")+(if(muted==true)" (muted)" else "")
         val external=setOf(Output.WIRED,Output.USB,Output.BT_MEDIA,Output.BT_CALL)
         val advice=when{
-            muted==true || (knownVolume && volume==0)->"Medya sesi kapalı veya sıfır. Müzik/video sesini kontrol et; zil sesi ayrı."
+            muted==true || (knownVolume && volume==0)->"Media volume is muted or at zero. Check music and video volume separately from ring volume."
             outputs!=null && outputs.isNotEmpty() && outputs.none{it in external}->
-                "Android kulaklık türünde bir çıkış bildirmedi. Fişi veya Bluetooth bağlantısını kontrol et."
+                "Android didn't detect headphones. Check the plug or Bluetooth connection."
             outputs!=null && outputs.contains(Output.BT_CALL) && !outputs.contains(Output.BT_MEDIA)->
-                "Bluetooth arama kanalı var, medya aygıtı görünmüyor. Kulaklığın Bluetooth ayarındaki Medya sesi seçeneğine bak."
+                "Bluetooth calls are connected, but no media device was found. Check Media audio in the headphones' Bluetooth settings."
             route!=null && route.isNotEmpty() && route.all{it==Output.SPEAKER || it==Output.EARPIECE} &&
                 outputs?.any{it in external}==true->
-                "Kulaklık görünüyor ama yeni medya sesi telefona yönlendirilebilir. Oynatıcının ses çıkışı seçicisini kontrol et."
-            else->"Bu bilgilerden çalan bir uygulamanın gerçek çıkışı veya kulaklıktan ses geldiği kesinleşmez."
+                "Headphones detected. New audio might play through the phone. Check your player's output selector."
+            else->"Orbit can't confirm which output a playing app uses or whether you can hear it."
         }
         return Summary(show(outputs),show(route),vol,advice)
     }

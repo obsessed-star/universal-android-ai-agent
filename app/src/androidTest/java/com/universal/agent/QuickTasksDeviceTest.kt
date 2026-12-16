@@ -50,12 +50,12 @@ class QuickTasksDeviceTest {
             assertTrue("Touch target below 48 dp for $label", height >= 48f)
             button.click()
         }
-        val open = "Yazmadan görev seç"
+        val open = "Choose a quick task"
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         await("Orbit service") { AgentAccessibilityService.instance != null }
         val previous = lastId()
         press(open)
-        press("Vazgeç")
+        press("Cancel")
         assertTrue(device.wait(Until.hasObject(By.text(open)), 4000))
         assertFalse(AgentState.running.value)
         assertEquals(previous, lastId())
@@ -63,10 +63,11 @@ class QuickTasksDeviceTest {
 
         val wifi = checkNotNull(ctx.applicationContext.getSystemService(WifiManager::class.java))
         val storage = checkNotNull(ctx.getSystemService(StorageStatsManager::class.java))
-        fun space() = Formatter.formatShortFileSize(ctx, storage.getFreeBytes(StorageManager.UUID_DEFAULT))
+        val english = ctx.createConfigurationContext(android.content.res.Configuration().apply { setLocale(java.util.Locale.ENGLISH) })
+        fun space() = Formatter.formatShortFileSize(english, storage.getFreeBytes(StorageManager.UUID_DEFAULT))
         for ((label, goal) in listOf(
-            "Wi-Fi açık mı?" to "Wi-Fi açık mı?",
-            "Ne kadar boş yer kaldı?" to "Telefonumda ne kadar boş yer var?"
+            "Is Wi-Fi on?" to "Wi-Fi açık mı?",
+            "How much storage is free?" to "Telefonumda ne kadar boş yer var?"
         )) {
             val prior = lastId()
             press(open)
@@ -77,14 +78,14 @@ class QuickTasksDeviceTest {
             val result = AgentState.status.value
             val matched = if (goal.startsWith("Wi-Fi")) {
                 val expected = when (wifi.wifiState) {
-                    WifiManager.WIFI_STATE_ENABLED -> "Wi-Fi açık"
-                    WifiManager.WIFI_STATE_DISABLED -> "Wi-Fi kapalı"
-                    WifiManager.WIFI_STATE_ENABLING -> "Wi-Fi açılıyor"
-                    WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi kapanıyor"
+                    WifiManager.WIFI_STATE_ENABLED -> "Wi-Fi is on"
+                    WifiManager.WIFI_STATE_DISABLED -> "Wi-Fi is off"
+                    WifiManager.WIFI_STATE_ENABLING -> "Wi-Fi is turning on"
+                    WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi is turning off"
                     else -> error("Wi-Fi unavailable")
                 }
                 result.startsWith(expected)
-            } else listOf(before, space()).any { result.contains("Dahili depolamada $it boş alan var") }
+            } else listOf(before, space()).any { result.contains("Internal storage: $it free") }
             val row = JSONObject().put("goal", goal).put("matched", matched)
                 .put("ms", report.getLong("durationMs")).put("result", report.getString("result"))
                 .put("api", report.getInt("apiRequests")).put("steps", report.getInt("verifiedSteps"))

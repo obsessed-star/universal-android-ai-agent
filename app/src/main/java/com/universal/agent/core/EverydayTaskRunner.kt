@@ -23,7 +23,7 @@ import java.util.Locale
 
 internal object EverydayTaskRunner {
     private const val system = PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
-    private const val timerLabel = "Orbit geri sayım"
+    private const val timerLabel = "Orbit timer"
     private const val zteClock = "zte.com.cn.alarmclock"
     private const val zteSaver = "com.zte.powersavemode"
     private const val captionsPackage = "com.google.android.as"
@@ -37,11 +37,11 @@ internal object EverydayTaskRunner {
         is EverydayTask.FilteredPick -> FilteredFilePicker.preview(task.kind,task.albums)
         is EverydayTask.Downloads -> DownloadsTask.preview(task)
         is EverydayTask.ClockView -> ClockTabs.preview(task)
-        is EverydayTask.Calculation -> "Hesap Makinesi’nde hesapla: ${task.expression}"
-        is EverydayTask.Timer -> "${task.seconds} saniyelik geri sayımı başlat (alarm kurulmaz)"
-        is EverydayTask.Page -> "${task.label} ayarını aç (ayar değişmez)"
-        EverydayTask.ChromeMic -> "Android’de Chrome’un mikrofon izni durumunu göster"
-        EverydayTask.DefaultBrowser -> "Android’de seçili tarayıcıyı göster"
+        is EverydayTask.Calculation -> "Calculate in Calculator: ${task.expression}"
+        is EverydayTask.Timer -> "Start a timer for ${task.seconds} seconds without setting an alarm"
+        is EverydayTask.Page -> "Open ${task.label} without changing any settings"
+        EverydayTask.ChromeMic -> "Check Chrome's Android microphone permission"
+        EverydayTask.DefaultBrowser -> "Show the default Android browser"
     }
 
     suspend fun run(task: EverydayTask, service: AgentAccessibilityService, executor: AndroidToolExecutor,
@@ -59,12 +59,12 @@ internal object EverydayTaskRunner {
             is EverydayTask.Page -> navigate(task, service, executor, active, priorReadings)
             EverydayTask.ChromeMic -> {
                 val info = try { pm.getPackageInfo(ChromeTask.PACKAGE, PackageManager.GET_PERMISSIONS) }
-                catch (_: PackageManager.NameNotFoundException) { failure("Chrome bu cihazda bulunamadı. Mikrofon izni değiştirilmedi.") }
+                catch (_: PackageManager.NameNotFoundException) { failure("Chrome is unavailable on this device. Microphone permission was not changed.") }
                 if (info.requestedPermissions?.contains(Manifest.permission.RECORD_AUDIO) != true)
-                    "Bu Chrome sürümü Android’den mikrofon izni istemiyor"
+                    "This version of Chrome does not request microphone access from Android."
                 else if (pm.checkPermission(Manifest.permission.RECORD_AUDIO, ChromeTask.PACKAGE) == PackageManager.PERMISSION_GRANTED)
-                    "Chrome Android mikrofon iznine sahip; sitelerin izinleri ayrıdır"
-                else "Chrome’a Android mikrofon izni verilmemiş; sitelerin izinleri ayrıdır"
+                    "Chrome has Android microphone permission. Websites need separate permission."
+                else "Chrome does not have Android microphone permission. Websites need separate permission."
             }
             EverydayTask.DefaultBrowser -> {
                 // Only resolve a reserved address. No page, request, network or app is opened.
@@ -74,9 +74,9 @@ internal object EverydayTaskRunner {
                 val browser = actual?.takeIf { resolved -> candidates.any { candidate ->
                     candidate.filter?.let { it.countDataAuthorities() == 0 && it.hasDataScheme("https") } == true && candidate.activityInfo.packageName == resolved.packageName &&
                         candidate.activityInfo.name == resolved.name
-                } } ?: failure("Seçili bir varsayılan tarayıcı doğrulanamadı. Hiçbir bağlantı açılmadı.")
+                } } ?: failure("Could not verify a default browser. No links were opened.")
                 val label = browser.applicationInfo.loadLabel(pm).toString().filterNot(Char::isISOControl).take(70)
-                "Varsayılan tarayıcı: $label"
+                "Default browser: $label"
             }
         }
     }
@@ -102,12 +102,12 @@ internal object EverydayTaskRunner {
         check(seconds in 1..3600)
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, seconds)
             .putExtra(AlarmClock.EXTRA_MESSAGE, timerLabel).putExtra(AlarmClock.EXTRA_SKIP_UI, false)
-        val component = trusted(service, intent) ?: failure("Bu cihazda zamanlayıcıyı açabilen sistem Saat uygulaması bulunamadı.")
+        val component = trusted(service, intent) ?: failure("No system Clock app on this device supports timers.")
         if (!service.approval.confirm(preview(EverydayTask.Timer(seconds)))) throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("Orbit ekranı değişti; zamanlayıcı başlatılmadı.")
+        if (!service.agentInForeground()) failure("The Orbit screen changed. The timer did not start.")
         val started = SystemClock.elapsedRealtime()
-        if (!open(service, intent, component)) failure("Android, bu Saat uygulamasına zamanlayıcı isteği göndermeye izin vermedi.")
+        if (!open(service, intent, component)) failure("Android did not allow Orbit to send a timer request to this Clock app.")
         var first: Int? = null
         val verified = withTimeoutOrNull(7_000L) {
             while (true) {
@@ -123,8 +123,8 @@ internal object EverydayTaskRunner {
             }
             true
         }
-        if (verified != true) failure("Saat uygulamasına ${seconds} saniyelik istek gönderildi ama geri sayım doğrulanamadı. Tekrar kurmadan önce Saat uygulamasını kontrol et.")
-        return "${seconds} saniyelik geri sayım başladı; alarm kurulmadı"
+        if (verified != true) failure("Orbit requested a timer for ${seconds} seconds but could not verify the countdown. Check the Clock app before starting another timer.")
+        return "Timer started for ${seconds} seconds. No alarm was set."
     }
 
     private fun activeRoot(service: AgentAccessibilityService, pkg: String): AccessibilityNodeInfo? =
@@ -237,13 +237,13 @@ internal object EverydayTaskRunner {
 
     private suspend fun navigate(page: EverydayTask.Page, service: AgentAccessibilityService, executor: AndroidToolExecutor,
                                  active: () -> Unit, priorReadings: List<String>): String {
-        val settings = trusted(service, Intent(Settings.ACTION_SETTINGS)) ?: failure("Android Ayarlar uygulaması doğrulanamadı.")
+        val settings = trusted(service, Intent(Settings.ACTION_SETTINGS)) ?: failure("Could not verify the Android Settings app.")
         val action = preview(page)
         val message = if (priorReadings.isEmpty()) action else
-            "Telefonun bildirdikleri:\n" + priorReadings.joinToString("\n") + "\n\n" + action
+            "Your phone reported the following.\n" + priorReadings.joinToString("\n") + "\n\n" + action
         if (!service.approval.confirm(message)) throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("Orbit ekranı değişti; ayarlar açılmadı.")
+        if (!service.agentInForeground()) failure("The Orbit screen changed. Settings did not open.")
         page.settingsAction?.let { return openDirectPage(page, it, settings.packageName, service, active) }
         val direct = when (page) {
             EverydayTask.Page.ONE_HANDED -> oneHanded
@@ -264,10 +264,10 @@ internal object EverydayTaskRunner {
             val target = trusted(service, intent)?.takeIf { it.packageName == settings.packageName } ?: continue
             if (!open(service, intent, target, menu = true)) continue
             val found = followKnownRows(service, executor, settings.packageName, page, active)
-            if (found) return "${page.label} ayarı açıldı; ayar değiştirilmedi"
+            if (found) return "Opened ${page.label}. No settings were changed."
             if (service.foregroundPackage() != settings.packageName && !service.agentInForeground()) break
         }
-        failure("${page.label} menüsü bu cihazda bulunamadı veya doğrulanamadı. Ayar değiştirilmedi.")
+        failure("Could not find or verify ${page.label} on this device. No settings were changed.")
     }
 
     private suspend fun openDirectPage(
@@ -278,8 +278,8 @@ internal object EverydayTaskRunner {
         val handler = trusted(service,intent)
             ?.takeIf { it.packageName == settingsPackage ||
                 (page == EverydayTask.Page.BATTERY_SAVER && it.packageName == zteSaver) }
-            ?: failure("Bu cihazda " + page.label + " ayarını açan sistem sayfası bulunamadı.")
-        if (!open(service,intent,handler,menu=true)) failure("Android " + page.label + " ayarını açmaya izin vermedi.")
+            ?: failure("This device has no settings screen for ${page.label}.")
+        if (!open(service,intent,handler,menu=true)) failure("Android did not allow Orbit to open ${page.label}.")
         var stable = 0
         val verified = withTimeoutOrNull(6000L) {
             while (stable < 2) {
@@ -290,8 +290,8 @@ internal object EverydayTaskRunner {
             }
             true
         }
-        if (verified != true) failure(page.label + " ayar ekranı doğrulanamadı. Ayar değiştirilmedi.")
-        return page.label + " ayarı açıldı; ayar değiştirilmedi"
+        if (verified != true) failure(page.label + " could not be verified. No settings were changed.")
+        return page.label + " opened. No settings were changed."
     }
 
     internal fun isGoogleLiveCaptionPage(screen: JSONObject, exactMenuActivated: Boolean = false): Boolean {

@@ -9,9 +9,9 @@ import java.util.Locale
 /** Recovery guidance only. Never searches, restores or deletes media. */
 internal object TrashGuide {
     enum class Source(val app:String,val packageName:String,val path:String){
-        PHOTOS("Google Fotoğraflar","com.google.android.apps.photos","Koleksiyonlar → Çöp Kutusu"),
-        SAMSUNG("Samsung Galeri","com.sec.android.gallery3d","Menü → Çöp Kutusu"),
-        FILES("Files by Google","com.google.android.apps.nbu.files","Menü → Çöp Kutusu")
+        PHOTOS("Google Photos","com.google.android.apps.photos","Collections → Trash"),
+        SAMSUNG("Samsung Gallery","com.sec.android.gallery3d","Menu → Trash"),
+        FILES("Files by Google","com.google.android.apps.nbu.files","Menu → Trash")
     }
     data class Request(val source:Source?)
     private val tr=Locale.forLanguageTag("tr")

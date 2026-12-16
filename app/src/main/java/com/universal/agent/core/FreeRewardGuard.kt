@@ -136,14 +136,14 @@ object FreeRewardGuard {
             if(!exact && !nearby) continue
             val label=node.optString("text").ifBlank {node.optString("description")}
             val caption=captions.firstOrNull {canonical(it)==canonical(label)}
-                ?: if(money.matches(label.trim())) "Fiyat" else if(label.trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))) "Sayısal etiket" else null
-            if(caption!=null) evidence.add((if(exact) "hedef" else "yakın")+"="+caption+
-                (if(node.optString("rewardButtonTone")=="gray") " (gri)" else ""))
+                ?: if(money.matches(label.trim())) "Price" else if(label.trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))) "Numeric label" else null
+            if(caption!=null) evidence.add((if(exact) "target" else "nearby")+"="+caption+
+                (if(node.optString("rewardButtonTone")=="gray") " (gray)" else ""))
         }
-        val verb=if(name in setOf("tap","long_press","tap_sequence","swipe","type_text")) name else "diğer"
+        val verb=if(name in setOf("tap","long_press","tap_sequence","swipe","type_text")) name else "other"
         val pos=if(x>=0 && y>=0) " ($x,$y)" else ""
-        val observed=evidence.distinct().sortedBy { !it.startsWith("hedef=") }.take(5).joinToString(", ")
-        return "$verb$pos; "+observed.ifBlank {"doğrulanmış düğme adı yok"}
+        val observed=evidence.distinct().sortedBy { !it.startsWith("target=") }.take(5).joinToString(", ")
+        return "$verb$pos; "+observed.ifBlank {"no verified button label"}
     }
 
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {

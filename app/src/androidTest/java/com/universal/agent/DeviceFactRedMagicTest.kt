@@ -41,7 +41,7 @@ class DeviceFactRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -63,7 +63,7 @@ class DeviceFactRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -90,12 +90,12 @@ class DeviceFactRedMagicTest {
             val brand = android.os.Build.BRAND
             return when(action) {
                 PhoneTask.Action.DEVICE_MODEL -> model
-                PhoneTask.Action.DEVICE_BRAND -> "Telefon markası: " + brand
-                PhoneTask.Action.ANDROID_RELEASE -> "Android sürümü: " + android.os.Build.VERSION.RELEASE
+                PhoneTask.Action.DEVICE_BRAND -> "Phone brand: " + brand
+                PhoneTask.Action.ANDROID_RELEASE -> "Android version: " + android.os.Build.VERSION.RELEASE
                 PhoneTask.Action.ANDROID_PATCH_LEVEL -> {
                     val date = java.time.LocalDate.parse(android.os.Build.VERSION.SECURITY_PATCH)
-                    val format = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu",java.util.Locale.forLanguageTag("tr"))
-                    "Android güvenlik yaması: " + date.format(format)
+                    val format = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu",java.util.Locale.ENGLISH)
+                    "Android security patch: " + date.format(format)
                 }
                 else -> null
             }
@@ -122,7 +122,7 @@ class DeviceFactRedMagicTest {
                 val previous=runs.recent().firstOrNull()?.optString("runId")
                 val value=expected(action)
                 val calls=cfg.requests
-                checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4000)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4000)).click()
                 awaitState("Fresh result") { !AgentState.running.value && runs.recent().firstOrNull()?.optString("runId")!=previous }
                 val rec=runs.recent().first()
                 val stable=value!=null && expected(action)==value

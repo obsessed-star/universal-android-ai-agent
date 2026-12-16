@@ -14,10 +14,10 @@ class DailyTimerTest {
     }
 
     @Test fun durationAndFixedLabelAreExact(){
-        assertEquals(DailyTimer.Draft(420,"Çay"),DailyTimer.parse("Çayı 7 dakika sonra hatırlat"))
-        assertEquals(DailyTimer.Draft(90,"Yumurta"),DailyTimer.parse("Yumurta için 1 dakika 30 saniye say"))
+        assertEquals(DailyTimer.Draft(420,"Tea"),DailyTimer.parse("Çayı 7 dakika sonra hatırlat"))
+        assertEquals(DailyTimer.Draft(90,"Eggs"),DailyTimer.parse("Yumurta için 1 dakika 30 saniye say"))
         assertEquals(DailyTimer.Draft(135,null),DailyTimer.parse("2 dakika 15 saniyelik geri sayım başlat"))
-        assertEquals(DailyTimer.Draft(1200,"Mola"),DailyTimer.parse("Molam için 20 dakikalık zamanlayıcı kurar mısın?"))
+        assertEquals(DailyTimer.Draft(1200,"Break"),DailyTimer.parse("Molam için 20 dakikalık zamanlayıcı kurar mısın?"))
         assertNull(DailyTimer.parse("Çay için 0 dakika tut"))
         assertNull(DailyTimer.parse("Fırın için 61 dakika tut"))
         assertNull(DailyTimer.parse("Çay için 1 dakika 90 saniye say"))

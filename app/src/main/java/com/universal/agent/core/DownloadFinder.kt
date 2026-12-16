@@ -12,8 +12,8 @@ import java.util.Locale
 /** Starts a user-controlled picker; does not enumerate files or open any stream. */
 internal object DownloadFinder {
     enum class Kind(val title:String,val mime:String){
-        PDF("İndirilen PDF’ler","application/pdf"),
-        ALL("İndirilen dosyalar","*/*")
+        PDF("Downloaded PDFs","application/pdf"),
+        ALL("Downloaded files","*/*")
     }
     private val tr=Locale.forLanguageTag("tr")
     private val pdf=Regex("""(?:indirdigim|indirilen|telefona indirdigim) pdf(?:'?(?:yi|i|ler|leri))? (?:nerede|nereden bulurum|nereden acarim|bul|goster)|indirilenlerdeki pdf(?:'?(?:yi|i|leri)) (?:bul|goster)""")

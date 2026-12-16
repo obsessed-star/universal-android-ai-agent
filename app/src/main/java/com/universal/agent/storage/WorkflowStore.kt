@@ -15,14 +15,14 @@ class WorkflowStore(context: Context) {
     }.sortedBy { it.name }
 
     fun save(workflow: SettingsWorkflow) {
-        check(prefs.contains(workflow.id.toString()) || prefs.all.size < 30) { "En fazla 30 akış saklanabilir" }
-        check(prefs.edit().putString(workflow.id.toString(), workflow.export()).commit()) { "Akış kaydedilemedi" }
+        check(prefs.contains(workflow.id.toString()) || prefs.all.size < 30) { "You can save up to 30 workflows." }
+        check(prefs.edit().putString(workflow.id.toString(), workflow.export()).commit()) { "Could not save the workflow." }
     }
 
     fun clear() { prefs.edit().clear().apply() }
 
     fun delete(id: UUID) {
-        check(prefs.edit().remove(id.toString()).commit()) { "Akış silinemedi" }
+        check(prefs.edit().remove(id.toString()).commit()) { "Could not delete the workflow." }
     }
 }
 

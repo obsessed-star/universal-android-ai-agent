@@ -76,8 +76,8 @@ class EmulatorPhotoCopyTest {
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val field=By.pkg(c.packageName).clazz("android.widget.EditText").enabled(true)
             checkNotNull(found(field,11000)).text="Resmi 800 piksele küçült"
-            checkNotNull(found(By.desc("Görevi başlat").enabled(true))).click()
-            checkNotNull(found(t("JPEG seç"))){"JPEG consent"}.click()
+            checkNotNull(found(By.desc("Start task").enabled(true))).click()
+            checkNotNull(found(t("Choose JPEG"))){"JPEG consent"}.click()
             assertTrue("source picker",picker())
             var original=image()
             if(original==null){
@@ -93,26 +93,26 @@ class EmulatorPhotoCopyTest {
                 error("Original fixture not visible. Picker labels: "+labels)
             }
             original.click()
-            if(!d.wait(Until.hasObject(t("Piksel ölçüsü: 800 × 400")),3500) &&
+            if(!d.wait(Until.hasObject(t("Dimensions: 800 × 400 pixels")),3500) &&
                 d.currentPackageName?.endsWith("documentsui")==true){
                 clickFresh(By.text(Pattern.compile("^(?:select|open|add|done)(?:\\s*\\(1\\))?$",Pattern.CASE_INSENSITIVE)),1800)
             }
-            if(!d.wait(Until.hasObject(t("Piksel ölçüsü: 800 × 400")),9500)){
+            if(!d.wait(Until.hasObject(t("Dimensions: 800 × 400 pixels")),9500)){
                 val capture=java.io.File(c.cacheDir,"orbit-photo-preview-test.xml")
                 d.dumpWindowHierarchy(capture)
                 val labels=Regex("""(?:text|content-desc)="([^"]+)"""").findAll(capture.readText())
                     .map{it.groupValues[1]}.distinct().take(55).joinToString(" | ")
                 error("Preview not visible, package "+d.currentPackageName+": "+labels)
             }
-            assertTrue(d.wait(Until.hasObject(t("Küçük kopya hazır")),4500))
+            assertTrue(d.wait(Until.hasObject(t("Smaller copy ready")),4500))
             i.sendStatus(2,Bundle().apply{putString("profileCase","1 PASS preview 800x400")})
-            checkNotNull(found(t("Kopyayı kaydet"))).click()
+            checkNotNull(found(t("Save copy"))).click()
             assertTrue("save picker",picker())
             val save=By.text(Pattern.compile("^save$",Pattern.CASE_INSENSITIVE))
             var saveButton=found(save,6000)
             if(saveButton==null){root("Downloads");saveButton=found(save,6500)}
             checkNotNull(saveButton){"save button"}.click()
-            assertTrue("save confirmation",d.wait(Until.hasObject(t("Fotoğraf kopyası kaydedildi.")),9000))
+            assertTrue("save confirmation",d.wait(Until.hasObject(t("Photo copy saved.")),9000))
             assertArrayEquals(source,checkNotNull(r.openInputStream(uri)).use{it.readBytes()})
             assertEquals(calls,cfg.requests)
             i.sendStatus(2,Bundle().apply{putString("profileCase","2 PASS saved, original bytes unchanged")})

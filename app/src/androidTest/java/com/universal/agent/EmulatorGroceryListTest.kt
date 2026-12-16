@@ -29,7 +29,7 @@ class EmulatorGroceryListTest {
         fun t(s:String)=By.pkg(c.packageName).text(s)
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-        fun run(s:String){x(field).text=s;x(By.desc("Görevi başlat").enabled(true)).click();x(t("Alışveriş listem"))}
+        fun run(s:String){x(field).text=s;x(By.desc("Start task").enabled(true)).click();x(t("My shopping list"))}
         launch()
         if(!d.wait(Until.hasObject(field),6500)){
             d.findObject(By.pkg("android").text(Pattern.compile("(?i)^wait$")))?.click()
@@ -37,19 +37,19 @@ class EmulatorGroceryListTest {
         }
         if(args.getString("groceryPhase")=="reopen"){
             run("Marketten ne alacağım?")
-            x(t("süt"));x(t("ekmek"));x(t("Alınacak: 1"))
+            x(t("süt"));x(t("ekmek"));x(t("Items left: 1"))
             assertEquals(1,d.findObjects(By.pkg(c.packageName).checkable(true).checked(true)).size)
             assertEquals(calls,cfg.requests)
             mark("3 PASS checked state survived force-stop and new process")
         }else{
             run("Alışveriş listeme süt ve ekmek ekle")
-            x(t("süt"));x(t("ekmek"));x(t("Alınacak: 2"))
+            x(t("süt"));x(t("ekmek"));x(t("Items left: 2"))
             mark("1 PASS both products added")
             x(By.pkg(c.packageName).checkable(true).checked(false)).click()
-            x(t("Alınacak: 1"))
-            x(t("Kapat")).click()
+            x(t("Items left: 1"))
+            x(t("Close")).click()
             run("Market listeme: sut")
-            x(t("Alınacak: 1"))
+            x(t("Items left: 1"))
             assertEquals(2,d.findObjects(By.pkg(c.packageName).checkable(true)).size)
             assertEquals(1,d.findObjects(By.pkg(c.packageName).checkable(true).checked(true)).size)
             assertEquals(calls,cfg.requests)

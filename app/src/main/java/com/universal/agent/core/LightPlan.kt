@@ -32,61 +32,61 @@ internal object LightPlan {
     }
 
     fun preview(step: LightStep): String = when (step) {
-        is LightStep.Settings -> LocalTaskPlanner.label(step.section) + " ayarlarını aç"
+        is LightStep.Settings -> "Open ${LocalTaskPlanner.label(step.section)} settings"
         is LightStep.Phone -> when (step.action) {
-            PhoneTask.Action.HOME -> "Ana ekrana dön"
-            PhoneTask.Action.WIFI_STATUS -> "Wi-Fi durumunu göster"
-            PhoneTask.Action.WIFI_LINK -> "Bir Wi-Fi ağına bağlı olup olmadığını göster"
-            PhoneTask.Action.ACTIVE_CONNECTION -> "Orbit’in şu anda kullandığı ağ türünü göster"
-            PhoneTask.Action.DND_STATUS -> "Rahatsız Etmeyin durumunu göster"
-            PhoneTask.Action.STORAGE_FREE_PERCENT -> "Dahili depolamanın boş yüzdesini göster"
-            PhoneTask.Action.BATTERY_LEVEL -> "Pil yüzdesini göster"
-            PhoneTask.Action.AUTO_ROTATE_STATUS -> "Ekranın otomatik dönme durumunu göster"
-            PhoneTask.Action.AUTO_BRIGHTNESS_STATUS -> "Otomatik parlaklık ayarının durumunu göster"
-            PhoneTask.Action.CHARGE_STATUS -> "Pilin şu anda şarj olup olmadığını göster"
-            PhoneTask.Action.RINGER_MODE_STATUS -> "Telefonun zil, sessiz veya titreşim durumunu göster"
-            PhoneTask.Action.SCREEN_TIMEOUT_STATUS -> "Ekranın boşta kapanma süresi ayarını göster"
-            PhoneTask.Action.DEVICE_BRAND -> "Telefonun markasını söyle"
-            PhoneTask.Action.DEVICE_MODEL -> "Telefonun modelini söyle"
-            PhoneTask.Action.ANDROID_RELEASE -> "Yüklü Android sürümünü söyle"
-            PhoneTask.Action.ANDROID_PATCH_LEVEL -> "Yüklü Android güvenlik yamasının tarihini söyle"
-            PhoneTask.Action.AUTO_CLOCK_STATUS -> "Otomatik saat ayarının durumunu göster"
-            PhoneTask.Action.STORAGE_FREE -> "Boş alanı göster"
-            PhoneTask.Action.ALARMS -> "Kurulu alarmların listesini aç"
-            PhoneTask.Action.CAMERA -> "Kamerayı aç (fotoğraf çekilmez)"
-            PhoneTask.Action.PHOTOS -> "Galeriyi aç (fotoğraf paylaşılmaz)"
-            PhoneTask.Action.CONTACTS -> "Kişiler uygulamasını aç"
-            PhoneTask.Action.CLOCK_ZONE -> "Saat dilimini göster"
-            PhoneTask.Action.INTERNET_STATUS -> "İnternet erişimini kontrol et"
-            PhoneTask.Action.BLUETOOTH_STATUS -> "Bluetooth durumunu göster"
-            PhoneTask.Action.AIRPLANE_STATUS -> "Uçak modunun durumunu göster"
-            PhoneTask.Action.MOBILE_DATA_STATUS -> "Mobil veri tercihini göster"
-            PhoneTask.Action.POWER_SAVER_STATUS -> "Pil tasarrufu durumunu göster"
-            else -> error("Bu telefon işlemi önerilemez")
+            PhoneTask.Action.HOME -> "Go to the home screen"
+            PhoneTask.Action.WIFI_STATUS -> "Check whether Wi-Fi is on"
+            PhoneTask.Action.WIFI_LINK -> "Check whether you are connected to Wi-Fi"
+            PhoneTask.Action.ACTIVE_CONNECTION -> "Show the network type Orbit is using"
+            PhoneTask.Action.DND_STATUS -> "Check Do Not Disturb"
+            PhoneTask.Action.STORAGE_FREE_PERCENT -> "Show the percentage of internal storage available"
+            PhoneTask.Action.BATTERY_LEVEL -> "Show the battery percentage"
+            PhoneTask.Action.AUTO_ROTATE_STATUS -> "Check auto-rotate"
+            PhoneTask.Action.AUTO_BRIGHTNESS_STATUS -> "Check adaptive brightness"
+            PhoneTask.Action.CHARGE_STATUS -> "Check whether the battery is charging"
+            PhoneTask.Action.RINGER_MODE_STATUS -> "Check whether the phone is set to ring, vibrate or stay silent"
+            PhoneTask.Action.SCREEN_TIMEOUT_STATUS -> "Show the screen timeout"
+            PhoneTask.Action.DEVICE_BRAND -> "Show the phone brand"
+            PhoneTask.Action.DEVICE_MODEL -> "Show the phone model"
+            PhoneTask.Action.ANDROID_RELEASE -> "Show the installed Android version"
+            PhoneTask.Action.ANDROID_PATCH_LEVEL -> "Show the Android security patch date"
+            PhoneTask.Action.AUTO_CLOCK_STATUS -> "Check automatic date and time"
+            PhoneTask.Action.STORAGE_FREE -> "Show available storage"
+            PhoneTask.Action.ALARMS -> "Open your alarms"
+            PhoneTask.Action.CAMERA -> "Open the camera without taking a photo"
+            PhoneTask.Action.PHOTOS -> "Open the gallery without sharing photos"
+            PhoneTask.Action.CONTACTS -> "Open the Contacts app"
+            PhoneTask.Action.CLOCK_ZONE -> "Show the time zone"
+            PhoneTask.Action.INTERNET_STATUS -> "Check internet access"
+            PhoneTask.Action.BLUETOOTH_STATUS -> "Check Bluetooth"
+            PhoneTask.Action.AIRPLANE_STATUS -> "Check airplane mode"
+            PhoneTask.Action.MOBILE_DATA_STATUS -> "Check the mobile data setting"
+            PhoneTask.Action.POWER_SAVER_STATUS -> "Check Battery Saver"
+            else -> error("This phone action cannot be suggested.")
         }
         is LightStep.Chrome -> when(step.request.action) {
-            ChromeTask.Action.OPEN -> "Chrome'u aç"
-            ChromeTask.Action.NEW_TAB -> "Chrome'da yeni sekme aç"
-            ChromeTask.Action.BACK -> "Chrome’da önceki sayfaya dön"
-            ChromeTask.Action.SCROLL_DOWN -> "Chrome’da sayfayı aşağı kaydır"
-            ChromeTask.Action.SEARCH -> "Chrome’da ara: ${step.request.value}"
-            ChromeTask.Action.FIND -> "Chrome’da bu sayfada bul: ${step.request.value}"
-            else -> error("Bu tarayıcı işlemi önerilemez")
+            ChromeTask.Action.OPEN -> "Open Chrome"
+            ChromeTask.Action.NEW_TAB -> "Open a new tab in Chrome"
+            ChromeTask.Action.BACK -> "Go back in Chrome"
+            ChromeTask.Action.SCROLL_DOWN -> "Scroll down in Chrome"
+            ChromeTask.Action.SEARCH -> "Search in Chrome for ${step.request.value}"
+            ChromeTask.Action.FIND -> "Find ${step.request.value} on this page in Chrome"
+            else -> error("This browser action cannot be suggested.")
         }
         is LightStep.Utility -> EverydayTaskRunner.preview(step.task)
         is LightStep.Local -> when (step.action) {
-            LocalAction.BRIGHTNESS_UP -> "Ekran parlaklığını küçük bir adım artır"
-            LocalAction.FONT_UP -> "Telefon yazılarını bir kademe büyüt"
-            LocalAction.MEDIA_UP -> "Medya sesini bir kademe yükselt"
-            LocalAction.MEDIA_MAX -> "Medya sesini en yüksek seviyeye çıkar"
-            LocalAction.RING_UP -> "Zil sesini bir kademe yükselt"
-            LocalAction.RING_MAX -> "Zil sesini en yüksek seviyeye çıkar"
-            LocalAction.FONT_OPEN -> "Yazı boyutu ayarını aç (boyut değişmez)"
-            LocalAction.SCREENSHOT -> "Ekran görüntüsü al (Android izin isteyebilir)"
-            LocalAction.PAGE_ZOOM -> "Yalnızca Chrome’daki sayfa metnini büyüt"
-            LocalAction.KEYBOARD_UP -> "Klavyenin boyutunu büyüt"
-            LocalAction.RECENT_PHOTO -> "Son fotoğrafı paylaşmadan aç"
-            else -> error("Bu işlem yalnızca cihazdan başlatılabilir")
+            LocalAction.BRIGHTNESS_UP -> "Increase screen brightness slightly"
+            LocalAction.FONT_UP -> "Increase the font size by one step"
+            LocalAction.MEDIA_UP -> "Raise media volume by one step"
+            LocalAction.MEDIA_MAX -> "Set media volume to maximum"
+            LocalAction.RING_UP -> "Raise ringtone volume by one step"
+            LocalAction.RING_MAX -> "Set ringtone volume to maximum"
+            LocalAction.FONT_OPEN -> "Open font size settings without changing the size"
+            LocalAction.SCREENSHOT -> "Take a screenshot (Android may ask for permission)"
+            LocalAction.PAGE_ZOOM -> "Enlarge the text on this Chrome page only"
+            LocalAction.KEYBOARD_UP -> "Increase the keyboard size"
+            LocalAction.RECENT_PHOTO -> "Open the latest photo without sharing it"
+            else -> error("This action must be started on the device.")
         }
     }
 
@@ -98,9 +98,9 @@ internal object LightPlan {
     fun isFormatted(command: String): Boolean =
         startsNumbered(command) || command.any { it == '\n' || it == '\r' || it == ';' }
 
-    const val rejectedListTitle = "Listeyi çalıştırmadım"
+    const val rejectedListTitle = "Could not run these steps"
     const val listInstructions =
-        "Her adımı ayrı satıra yaz. En fazla üç tanınan durum sorgusu veya ayar ekranı açma komutu birlikte çalışır. Doğrudan açılan özel ayar ekranını son adım olarak yaz."
+        "Put each step on a separate line. You can combine up to three supported status checks or settings pages. If you need a specific settings page, put it last."
     const val rejectedListMessage = "$rejectedListTitle. $listInstructions"
 
     /** Called only after full local parsing failed. Recognized fragments are evidence of a list, never steps to run. */

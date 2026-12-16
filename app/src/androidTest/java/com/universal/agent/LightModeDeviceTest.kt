@@ -45,7 +45,7 @@ class LightModeDeviceTest {
         val time = java.text.SimpleDateFormat(pattern, java.util.Locale.ROOT).format(moment)
         if (clock24) return time
         val hour = java.util.Calendar.getInstance().apply { timeInMillis = moment.time }.get(java.util.Calendar.HOUR_OF_DAY)
-        return time + if (hour < 12) " ÖÖ" else " ÖS"
+        return time + if (hour < 12) " AM" else " PM"
     }
 
     private fun verifyCompactApproval() {
@@ -82,8 +82,8 @@ class LightModeDeviceTest {
                         mapOf("fixture" to longChoice)))
                 }
             }
-            val approve = By.text("Bu işlemi onayla")
-            val reject = By.text("Reddet ve durdur")
+            val approve = By.text("Approve action")
+            val reject = By.text("Reject and stop")
             val rejectButton = device.wait(Until.findObject(reject), 6000)
             checkNotNull(rejectButton) { "Reject button clipped on a 240dp wide short screen" }
             val acceptButton = device.wait(Until.findObject(approve), 3000)
@@ -122,7 +122,7 @@ class LightModeDeviceTest {
         val calls = settings.requests
         val runs = TaskRunStore(ctx)
         val controller = com.universal.agent.core.AgentController
-        val allow = By.text("Bu işlemi onayla")
+        val allow = By.text("Approve action")
         fun fontScale() = Settings.System.getFloat(ctx.contentResolver, Settings.System.FONT_SCALE, 1f)
         val before = fontScale()
         try {
@@ -130,7 +130,7 @@ class LightModeDeviceTest {
             device.wakeUp()
             AospAccessibilityTestSetup.connect(ctx, device)
             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            assertTrue(device.wait(Until.hasObject(By.desc("Görevi başlat")), 8000))
+            assertTrue(device.wait(Until.hasObject(By.desc("Start task")), 8000))
             val prior = runs.recent().firstOrNull()?.optString("runId")
             i.runOnMainSync { controller.start(ctx, "Telefonun yazı boyutunu bir kademe büyüt",
                 cloud = false, timeoutMillis = if (expectTaskDeadline) 14_000 else 90_000) }
@@ -150,8 +150,8 @@ class LightModeDeviceTest {
             assertEquals(before, fontScale(), 0f)
             if (!expectTaskDeadline) assertTrue("Approval closed too early", SystemClock.elapsedRealtime() - shownAt >= 40_000)
             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            assertTrue(device.wait(Until.hasObject(By.text(if (expectTaskDeadline) "Süre doldu" else "Onay süresi doldu")), 8000))
-            if (!expectTaskDeadline) assertTrue(device.wait(Until.hasObject(By.textContains("Onay gelmediği için")), 5000))
+            assertTrue(device.wait(Until.hasObject(By.text(if (expectTaskDeadline) "Timed out" else "Approval expired")), 8000))
+            if (!expectTaskDeadline) assertTrue(device.wait(Until.hasObject(By.textContains("Approval timed out.")), 5000))
         } finally {
             i.runOnMainSync { controller.stop() }
             settings.setupDone = oldSetup
@@ -165,10 +165,10 @@ class LightModeDeviceTest {
         val requestCount = settings.requests
         val controller = com.universal.agent.core.AgentController
         val runs = TaskRunStore(ctx)
-        val allow = By.text("Bu işlemi onayla")
+        val allow = By.text("Approve action")
         fun begin(goal: String) {
             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            assertTrue(device.wait(Until.hasObject(By.desc("Görevi başlat")), 8000))
+            assertTrue(device.wait(Until.hasObject(By.desc("Start task")), 8000))
             i.runOnMainSync { controller.start(ctx, goal, cloud = false) }
             assertTrue("Approval not presented: $goal", device.wait(Until.hasObject(allow), 12000))
             assertTrue(AgentState.running.value)
@@ -229,8 +229,8 @@ class LightModeDeviceTest {
         try {
             settings.setupDone = true
             ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            assertTrue(device.wait(Until.hasObject(By.text("Doğrulandı")), 8000))
-            assertTrue(device.wait(Until.hasObject(By.textContains("Yazı boyutu ayarı:")), 5000))
+            assertTrue(device.wait(Until.hasObject(By.text("Verified")), 8000))
+            assertTrue(device.wait(Until.hasObject(By.textContains("Font size:")), 5000))
             assertEquals("Toplam ve boş alanı göster ve telefonun yazı boyutu ne kadar?", AgentState.lastCommand.value)
             assertEquals("SUCCESS", AgentState.completion.value?.result?.name)
             assertFalse(AgentState.running.value)
@@ -354,7 +354,7 @@ class LightModeDeviceTest {
             227 to "Uçak modu açık mı, sonra ekran kendi kendine dönüyor mu?",
             230 to "Pil tasarrufu açık mı; telefon hangi saat diliminde?",
             231 to "Kurulu alarm var mı, sonra Wi-Fi'ye bağlı mıyım?",
-            235 to "Ekran kapanma süresi ne kadar, sonra yazı boyutu yüzde kaç?",
+            235 to "Screen timeout setting ne kadar, sonra yazı boyutu yüzde kaç?",
             236 to "Uçak modu açık mı, ardından koyu tema açık mı?",
             240 to "Telefonumun modeli ne?",
             241 to "Bende hangi Android sürümü var?",
@@ -588,10 +588,10 @@ class LightModeDeviceTest {
                 val beforeRun = java.time.Instant.now()
                 val previousAlarm = if (id in 200..203) alarmManager.nextAlarmClock?.triggerTime else null
                 val prior = store.recent().firstOrNull()?.optString("runId")
-                device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),3000).click()
+                device.wait(Until.findObject(By.desc("Start task").enabled(true)),3000).click()
                 if (id in setOf(37,57,84,88,93,97,105,114,123,133,143,153,163,174,183,190,191,193,203,244,253,263,273,284,293,303,313,314,315,316,322,323,324,325,326,333,343,353,373,383)) {
-                    assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Listeyi çalıştırmadım")), 5000))
-                    device.findObject(By.text("Komutu düzenle")).click()
+                    assertTrue("Missing rejection for $id", device.wait(Until.hasObject(By.text("Could not run these steps")), 5000))
+                    device.findObject(By.text("Edit request")).click()
                     assertTrue("Command was lost for $id", device.wait(Until.hasObject(selector.text(goal)), 5000))
                     if (id in 110..114 || id == 343) assertEquals(beforeAudio, audioSnapshot())
                     if (id in setOf(143,153,284)) assertEquals(beforePrefs, displayPrefs())
@@ -618,15 +618,15 @@ class LightModeDeviceTest {
                     continue
                 }
                 if (id in setOf(58,76)) {
-                    check(device.wait(Until.hasObject(By.text("Bu görev için bağlantı gerekiyor")), 5000))
-                    device.findObject(By.text("Vazgeç")).click()
+                    check(device.wait(Until.hasObject(By.text("This task needs a connection")), 5000))
+                    device.findObject(By.text("Cancel")).click()
                     assertEquals(ctx.packageName, device.currentPackageName)
                     assertEquals(prior, store.recent().firstOrNull()?.optString("runId"))
                     assertEquals(calls, settings.requests)
                     continue
                 }
                 if (id == 222) {
-                    val allow = By.text("Bu işlemi onayla")
+                    val allow = By.text("Approve action")
                     assertTrue(device.wait(Until.hasObject(allow), 12000))
                     assertTrue(AgentState.running.value)
                     assertEquals(fontBefore, fontScale(), 0f)
@@ -642,28 +642,28 @@ class LightModeDeviceTest {
                     // Font settings may remain in front when the user stops the task. Return to Orbit to inspect its result.
                     ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                     assertTrue("Cancellation result missing after returning to Orbit",
-                        device.wait(Until.hasObject(By.text("Durduruldu")), 8000))
+                        device.wait(Until.hasObject(By.text("Stopped")), 8000))
                     continue
                 }
                 if (id in setOf(14,46,47,48,49,51,52,53)) {
                     val accept = id in setOf(14,46,47,49)
-                    val button = By.text(if (accept) "Bu işlemi onayla" else "Reddet ve durdur")
+                    val button = By.text(if (accept) "Approve action" else "Reject and stop")
                     if (until(12000) {
                             device.hasObject(button) || store.recent().firstOrNull()?.optString("runId") != prior
                         } && device.hasObject(button)) {
                         val expected = when (id) {
-                            14,53 -> "Uygulama: com.android.settings"
-                            49 -> "Telefonun yazı boyutu"
+                            14,53 -> "App: com.android.settings"
+                            49 -> "font size by one step"
                             51 -> "https://mhrs.gov.tr/vatandas/"
                             52 -> "https://enabiz.gov.tr/"
-                            else -> "Hiçbir ayar değeri değiştirilmeyecek."
+                            else -> "No settings will be changed."
                         }
                         assertTrue("Wrong approval text $id", device.hasObject(By.textContains(expected)))
                         if (id == 49) assertEquals(fontBefore, fontScale(), 0f)
                         device.findObject(button).click()
                     } else failed.add(id)
                     if (id in 46..47) repeat(3) {
-                        if (device.wait(Until.hasObject(By.textContains("Ayarlar listesinde aşağı kaydırılsın mı?")), 1200)) {
+                        if (device.wait(Until.hasObject(By.textContains("Scroll down in Settings?")), 1200)) {
                             device.findObject(button)?.click()
                         }
                     }
@@ -692,10 +692,10 @@ class LightModeDeviceTest {
                         assertEquals(if (id == 320) 2 else 3, count)
                         assertEquals(switchesBefore, networkSwitches())
                         assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
-                        val wifi = if (switchesBefore.last() == "true") "açık" else "kapalı"
-                        val format = if (android.text.format.DateFormat.is24HourFormat(ctx)) "Evet, telefon 24 saat biçiminde."
-                            else "Hayır, telefon 12 saat biçiminde (ÖÖ/ÖS)."
-                        val expected = if (id == 321) "Wi-Fi $wifi • $format • Bugün " else "Wi-Fi $wifi • Bugün "
+                        val wifi = if (switchesBefore.last() == "true") "on" else "off"
+                        val format = if (android.text.format.DateFormat.is24HourFormat(ctx)) "Yes, your phone uses 24-hour time."
+                            else "No, your phone uses 12-hour time (AM/PM)."
+                        val expected = if (id == 321) "Wi-Fi is $wifi • $format • Today is " else "Wi-Fi is $wifi • Today is "
                         assertTrue(status, status.startsWith(expected))
                     }
                     310,311,312 -> {
@@ -705,12 +705,12 @@ class LightModeDeviceTest {
                         assertEquals(switchesBefore, networkSwitches())
                         assertEquals(formatBefore, Settings.System.getString(ctx.contentResolver, Settings.System.TIME_12_24))
                         if (id == 312) {
-                            assertTrue(status, status.startsWith("Güç kaynağı bağlı"))
-                            assertTrue(status, status.contains(" • Saat biçimi:"))
+                            assertTrue(status, status.startsWith("Connected to "))
+                            assertTrue(status, status.contains(" • Time format:"))
                         } else {
-                            val wifi = if (switchesBefore.last() == "true") "açık" else "kapalı"
-                            assertTrue(status, status.startsWith("Wi-Fi $wifi • Pil yüzde "))
-                            if (id == 311) assertTrue(status, status.contains(" • Bugün "))
+                            val wifi = if (switchesBefore.last() == "true") "on" else "off"
+                            assertTrue(status, status.startsWith("Wi-Fi is $wifi • Battery at "))
+                            if (id == 311) assertTrue(status, status.contains(" • Today is "))
                         }
                     }
                     380,381,382,384 -> {
@@ -723,17 +723,17 @@ class LightModeDeviceTest {
                         assertEquals("SUCCESS", result)
                         assertEquals(if (id in setOf(382,384)) 2 else 1, count)
                         assertEquals(ctx.packageName, pkg)
-                        val data = "Mobil veri ayarı: " + if (fixture == "on") "açık" else "kapalı"
+                        val data = "Mobile data is " + if (fixture == "on") "on" else "off"
                         assertTrue(status, status.startsWith(data))
-                        if (id == 382) assertTrue(status, status.contains(" • Orbit bağlantısı: " + if (wifi) "Wi-Fi" else "mobil veri"))
-                        if (id == 384) assertTrue(status, status.contains(" • Android internet erişimini doğruladı"))
+                        if (id == 382) assertTrue(status, status.contains(" • Orbit connection: " + if (wifi) "Wi-Fi" else "mobile data"))
+                        if (id == 384) assertTrue(status, status.contains(" • Android confirmed internet access"))
                     }
                     300,301,302 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("routeFixture")
                         val expected = when (fixture) {
-                            "wifi" -> "Orbit bağlantısı: Wi-Fi"
-                            "cellular" -> "Orbit bağlantısı: mobil veri"
-                            "offline" -> "Orbit için etkin ağ bağlantısı yok"
+                            "wifi" -> "Orbit connection: Wi-Fi"
+                            "cellular" -> "Orbit connection: mobile data"
+                            "offline" -> "Orbit has no active network connection"
                             else -> error("Missing route fixture")
                         }
                         val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)
@@ -748,38 +748,38 @@ class LightModeDeviceTest {
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 302) 2 else 1, count)
                         assertTrue(status, status.startsWith(expected))
-                        if (id == 302) assertTrue(status, status.contains(if (fixture == "wifi") "Wi-Fi açık" else "Wi-Fi kapalı"))
+                        if (id == 302) assertTrue(status, status.contains(if (fixture == "wifi") "Wi-Fi is on" else "Wi-Fi is off"))
                     }
                     60,62 -> {
                         val expectedLink = InstrumentationRegistry.getArguments().getString("expectLink")
-                        val expectedText = if (expectedLink == "on") "Bir Wi-Fi ağına bağlısın" else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+                        val expectedText = if (expectedLink == "on") "You are connected to Wi-Fi" else "You are not connected to Wi-Fi"
                         assertTrue(expectedLink == "on" || expectedLink == "off")
                         if (result != "SUCCESS" || count != (if (id == 60) 1 else 2) || !status.contains(expectedText) ||
-                            (id == 62 && !status.contains(if (expectedLink == "on") "Wi-Fi açık" else "Wi-Fi kapalı"))) failed.add(id)
+                            (id == 62 && !status.contains(if (expectedLink == "on") "Wi-Fi is on" else "Wi-Fi is off"))) failed.add(id)
                     }
                     61 -> {
                         val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)
                         val active = network.activeNetwork
                         val caps = active?.let(network::getNetworkCapabilities)
                         val expected = when {
-                            active == null -> "Android etkin bir internet bağlantısı görmüyor"
-                            caps == null -> "Android ağ durumunu doğrulayamadı"
-                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "Android internet erişimini doğruladı"
-                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) -> "Bu ağ internete çıkmak için giriş istiyor"
-                            else -> "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+                            active == null -> "Android found no active internet connection"
+                            caps == null -> "Android couldn't verify the network status"
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "Android confirmed internet access"
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) -> "Sign in to this network to access the internet"
+                            else -> "Connected to a network. Android couldn't confirm internet access."
                         }
                         if (result != "SUCCESS" || count != 1 || !status.contains(expected)) failed.add(id)
                     }
                     65 -> if (result != "PARTIAL_SUCCESS" || count != 1 || pkg != ctx.packageName ||
                         !status.contains("1/3") || !status.contains("Wi-Fi") || !status.contains("Chrome") ||
-                        !status.contains("1 adım başlatılmadı")) failed.add(id)
+                        !status.contains("Steps not started: 1")) failed.add(id)
                     66 -> if (result != "PARTIAL_SUCCESS" || count != 2 || pkg != ctx.packageName ||
-                        !status.contains("2/3") || !status.contains("boş alan") || !status.contains("internet") ||
+                        !status.contains("2/3") || !status.contains("free") || !status.contains("internet") ||
                         !status.contains("Chrome")) failed.add(id)
                     67 -> if (result != "FAILED" || count != 0 || pkg != ctx.packageName ||
-                        !status.contains("Chrome") || !status.contains("1 adım başlatılmadı")) failed.add(id)
+                        !status.contains("Chrome") || !status.contains("Steps not started: 1")) failed.add(id)
                     68 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
-                        !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                        !status.contains("internet") || !status.contains("free")) failed.add(id)
                     370,371,372,374 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val autoTime = args.getString("autoTimeFixture")?.toInt() ?: error("Missing automatic time fixture")
@@ -791,12 +791,12 @@ class LightModeDeviceTest {
                         if (autoZone == -1 && id == 371) {
                             assertEquals("HUMAN_INTERVENTION_REQUIRED", result)
                             assertEquals(0, count)
-                            assertTrue(status, status.contains("Android otomatik saat dilimi ayarını doğrulayamadı."))
+                            assertTrue(status, status.contains("Android could not verify automatic time zone settings."))
                         } else {
                             assertEquals("SUCCESS", result)
                             assertEquals(if (id == 372) 2 else 1, count)
-                            val time = "Otomatik tarih ve saat ayarı: " + if (autoTime == 1) "açık" else "kapalı"
-                            val zone = "Otomatik saat dilimi ayarı: " + if (autoZone == 1) "açık" else "kapalı"
+                            val time = "Automatic date and time: " + if (autoTime == 1) "on" else "off"
+                            val zone = "Automatic time zone: " + if (autoZone == 1) "on" else "off"
                             val expected = when (id) { 371 -> zone; 372 -> "$time • $zone"; else -> time }
                             assertTrue(status, status.startsWith(expected))
                         }
@@ -813,18 +813,18 @@ class LightModeDeviceTest {
                         if (invalid) {
                             assertEquals(if (id == 361) "HUMAN_INTERVENTION_REQUIRED" else "PARTIAL_SUCCESS", result)
                             assertEquals(firstCount, count)
-                            assertTrue(status, status.contains("$attempted. adım tamamlanmadı: Android pil sıcaklığını doğrulayamadı."))
+                            assertTrue(status, status.contains("Step $attempted incomplete: Android could not verify the battery temperature."))
                             assertFalse(status, status.contains(" °C"))
-                            assertEquals(id != 361, status.contains("Pil yüzde " + args.getString("batteryLevel")))
-                            assertEquals(id == 363, status.contains("Telefon saati:"))
-                            if (id != 363) assertTrue(status, status.contains("1 adım başlatılmadı"))
-                            else assertFalse(status, status.contains("adım başlatılmadı"))
+                            assertEquals(id != 361, status.contains("Battery at " + args.getString("batteryLevel")))
+                            assertEquals(id == 363, status.contains("Phone time:"))
+                            if (id != 363) assertTrue(status, status.contains("Steps not started: 1"))
+                            else assertFalse(status, status.contains("Steps not started:"))
                         } else {
                             assertEquals("SUCCESS", result)
                             assertEquals(if (id == 361) 2 else 3, count)
-                            assertTrue(status, status.contains("Pil sıcaklığı: " + args.getString("tempLabel") + " °C"))
-                            assertTrue(status, status.contains("Pil yüzde " + args.getString("batteryLevel")))
-                            if (id == 360) assertTrue(status, status.contains("Telefon saati:"))
+                            assertTrue(status, status.contains("Battery temperature: " + args.getString("tempLabel") + " °C"))
+                            assertTrue(status, status.contains("Battery at " + args.getString("batteryLevel")))
+                            if (id == 360) assertTrue(status, status.contains("Phone time:"))
                         }
                     }
                     330,331,332 -> {
@@ -839,20 +839,20 @@ class LightModeDeviceTest {
                         if (label == "invalid") {
                             assertEquals("HUMAN_INTERVENTION_REQUIRED", result)
                             assertEquals(0, count)
-                            assertTrue(status, status.contains("Android pil sıcaklığını doğrulayamadı."))
+                            assertTrue(status, status.contains("Android could not verify the battery temperature."))
                             assertFalse(status, status.contains(" °C"))
                         } else {
                             assertEquals("SUCCESS", result)
                             assertEquals(if (id == 332) 2 else 1, count)
-                            assertTrue(status, status.startsWith("Pil sıcaklığı: $label °C"))
-                            if (id == 332) assertTrue(status, status.contains(" • Pil yüzde " + args.getString("batteryLevel")))
+                            assertTrue(status, status.startsWith("Battery temperature: $label °C"))
+                            if (id == 332) assertTrue(status, status.contains(" • Battery at " + args.getString("batteryLevel")))
                         }
                     }
                     290,291,292 -> {
                         val (source, charge, sourceLabel, chargeLabel) = when (InstrumentationRegistry.getArguments().getString("powerFixture")) {
-                            "usbPaused" -> listOf(2, 4, "Güç kaynağı bağlı: USB.", "Güç kaynağı bağlı ama telefon şarj olmuyor")
-                            "acFull" -> listOf(1, 5, "Güç kaynağı bağlı: priz adaptörü.", "Pil dolu")
-                            "battery" -> listOf(0, 3, "Güç kaynağı bağlı değil; telefon pille çalışıyor.", "Telefon şarjda değil")
+                            "usbPaused" -> listOf(2, 4, "Connected to USB power.", "Connected to power but not charging")
+                            "acFull" -> listOf(1, 5, "Connected to a wall charger.", "Battery full")
+                            "battery" -> listOf(0, 3, "Running on battery.", "Your phone isn't charging")
                             else -> error("Missing power fixture")
                         }
                         assertEquals(source to charge, batteryBefore)
@@ -868,45 +868,45 @@ class LightModeDeviceTest {
                         val level = args.getString("batteryLevel")?.toIntOrNull()
                         val mode = args.getString("chargeMode")
                         val chargeText = when (mode) {
-                            "charging" -> "Telefon şarj oluyor"
-                            "unplugged" -> "Telefon şarjda değil"
-                            "paused" -> "Güç kaynağı bağlı ama telefon şarj olmuyor"
+                            "charging" -> "Your phone is charging"
+                            "unplugged" -> "Your phone isn't charging"
+                            "paused" -> "Connected to power but not charging"
                             else -> error("Missing battery fixture")
                         }
                         if (result != "SUCCESS" || count != (if (id == 72) 2 else 1) || pkg != ctx.packageName ||
-                            (id != 71 && (level == null || !status.contains("Pil yüzde $level"))) ||
+                            (id != 71 && (level == null || !status.contains("Battery at $level%"))) ||
                             (id != 70 && !status.contains(chargeText))) failed.add(id)
                     }
                     73,74,204 -> if (result != "SUCCESS" || count != 1 || pkg != deskClock ||
-                        !status.contains("Alarm listesi açıldı") || !device.hasObject(alarmTab) ||
+                        !status.contains("Alarm list opened") || !device.hasObject(alarmTab) ||
                         !device.hasObject(By.res(deskClock, "alarms_recycler_view")) ||
                         (id in setOf(73,204) && previousSwitches != device.findObjects(switches).map { it.isChecked })) failed.add(id)
                     75 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
-                        !status.contains("Alarm listesi açıldı") || !status.contains("internet")) failed.add(id)
+                        !status.contains("Alarm list opened") || !status.contains("internet")) failed.add(id)
                     80,81,82 -> {
                         val mode = InstrumentationRegistry.getArguments().getString("bluetoothFixture")
                         assertTrue(mode == "on" || mode == "off")
-                        val expected = if (mode == "on") "Bluetooth açık" else "Bluetooth kapalı"
+                        val expected = if (mode == "on") "Bluetooth is on" else "Bluetooth is off"
                         if (result != "SUCCESS" || count != 1 || pkg != ctx.packageName || !status.contains(expected))
                             failed.add(id)
                     }
                     83 -> if (result != "SUCCESS" || count != 1 || pkg != "com.android.settings" ||
-                        !status.contains("Bluetooth ayarları açıldı")) failed.add(id)
+                        !status.contains("Bluetooth settings opened")) failed.add(id)
                     91 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
-                        !status.contains("Pil yüzde") || !status.contains("Ses ayarları açıldı")) failed.add(id)
+                        !status.contains("Battery at") || !status.contains("Sound settings opened")) failed.add(id)
                     92 -> if (result != "SUCCESS" || count != 3 || !pkg.contains("launcher") ||
-                        !status.contains("internet") || !status.contains("boş alan")) failed.add(id)
+                        !status.contains("internet") || !status.contains("free")) failed.add(id)
                     94,95,96 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val dnd = when (args.getString("dndFixture")) {
-                            "all" -> "Rahatsız etmeyin kapalı"
-                            "priority" -> "Rahatsız etmeyin açık (öncelikli bildirimler)"
-                            "alarms" -> "Rahatsız etmeyin açık (yalnızca alarmlar)"
+                            "all" -> "Do Not Disturb is off"
+                            "priority" -> "Do Not Disturb is on (priority notifications only)"
+                            "alarms" -> "Do Not Disturb is on (alarms only)"
                             else -> error("Missing DND fixture")
                         }
                         val saver = when (args.getString("saverFixture")) {
-                            "on" -> "Pil tasarrufu açık"
-                            "off" -> "Pil tasarrufu kapalı"
+                            "on" -> "Battery saver is on"
+                            "off" -> "Battery saver is off"
                             else -> error("Missing saver fixture")
                         }
                         if (result != "SUCCESS" || count != (if (id == 96) 2 else 1) || pkg != ctx.packageName ||
@@ -916,12 +916,12 @@ class LightModeDeviceTest {
                         val expectedZone = InstrumentationRegistry.getArguments().getString("clockZone")
                             ?: error("Missing time-zone fixture")
                         assertEquals(expectedZone, java.util.TimeZone.getDefault().id)
-                        val locale = java.util.Locale.forLanguageTag("tr-TR")
-                        val dateFormat = java.text.SimpleDateFormat("d MMMM yyyy EEEE", locale)
+                        val locale = java.util.Locale.ENGLISH
+                        val dateFormat = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", locale)
                         val offsetFormat = java.text.SimpleDateFormat("XXX", java.util.Locale.ROOT)
                         val boundaries = listOf(java.util.Date.from(beforeRun), java.util.Date())
-                        val correctDate = boundaries.any { status.contains("Bugün " + dateFormat.format(it)) }
-                        val correctTime = boundaries.any { status.contains("Telefon saati: " + clockText(it)) }
+                        val correctDate = boundaries.any { status.contains("Today is " + dateFormat.format(it)) }
+                        val correctTime = boundaries.any { status.contains("Phone time: " + clockText(it)) }
                         val correctZone = boundaries.any {
                             status.contains("UTC" + offsetFormat.format(it).replace("Z", "+00:00") + " ($expectedZone)")
                         }
@@ -937,16 +937,16 @@ class LightModeDeviceTest {
                         else if (fixture == "disabled") assertTrue(volume == 0 || muted)
                         else error("Missing media fixture")
                         val expected = when {
-                            muted -> "Medya sesi sessize alınmış"
-                            volume == 0 -> "Medya sesi 0 kademede"
-                            else -> "Medya sesi açık ($volume/${audio.getStreamMaxVolume(media)} kademe)"
+                            muted -> "Media audio is muted"
+                            volume == 0 -> "Media volume is at zero"
+                            else -> "Media audio is on ($volume/${audio.getStreamMaxVolume(media)})"
                         }
                         assertEquals(beforeAudio, audioSnapshot())
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 342) 2 else 1, count)
                         assertTrue(status, status.startsWith(expected))
-                        if (id == 342) assertTrue(status, status.contains(" • Telefonun zil modu:"))
+                        if (id == 342) assertTrue(status, status.contains(" • Ringer mode:"))
                     }
                     110,111,112,113 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("audioFixture")
@@ -954,9 +954,9 @@ class LightModeDeviceTest {
                             assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, beforeAudio[2])
                             assertNotEquals(beforeAudio[0], beforeAudio[1])
                         } else assertEquals(android.media.AudioManager.RINGER_MODE_VIBRATE, beforeAudio[2])
-                        val expectedMedia = "Medya sesi: ${beforeAudio[0]}/${audio.getStreamMaxVolume(media)} kademe"
-                        val expectedRing = "Zil sesi: ${beforeAudio[1]}/${audio.getStreamMaxVolume(ring)} kademe"
-                        val expectedMode = if (fixture == "normal") "Telefonun zil modu: sesli" else "Telefonun zil modu: titreşimde"
+                        val expectedMedia = "Media volume: ${beforeAudio[0]}/${audio.getStreamMaxVolume(media)}"
+                        val expectedRing = "Ring volume: ${beforeAudio[1]}/${audio.getStreamMaxVolume(ring)}"
+                        val expectedMode = if (fixture == "normal") "Ringer mode: sound" else "Ringer mode: vibrate"
                         if (result != "SUCCESS" || count != (if (id == 113) 2 else 1) || pkg != ctx.packageName ||
                             (id in setOf(110,113) && !status.contains(expectedMedia)) ||
                             (id in setOf(111,113) && !status.contains(expectedRing)) ||
@@ -966,9 +966,9 @@ class LightModeDeviceTest {
                         val args = InstrumentationRegistry.getArguments()
                         val auto = args.getString("brightnessFixture") == "auto"
                         assertEquals(if (auto) 1 else 0, originalMode)
-                        val expectedMode = if (auto) "Otomatik parlaklık açık" else "Otomatik parlaklık kapalı"
-                        val expectedLevel = if (auto) "Anlık parlaklık düzeyi bu ayardan okunamıyor."
-                            else "Ekran parlaklığı ayarı: $originalLevel/255"
+                        val expectedMode = if (auto) "Adaptive brightness is on" else "Adaptive brightness is off"
+                        val expectedLevel = if (auto) "This setting doesn't show the current brightness."
+                            else "Brightness setting: $originalLevel/255"
                         if (!auto) assertEquals(args.getString("brightnessLevel")?.toInt(), originalLevel)
                         if (result != "SUCCESS" || count != (if (id == 122) 2 else 1) || pkg != ctx.packageName ||
                             (id != 120 && !status.contains(expectedMode)) || (id != 121 && !status.contains(expectedLevel)) ||
@@ -976,7 +976,7 @@ class LightModeDeviceTest {
                             (!auto && originalLevel != level())) failed.add(id)
                     }
                     124 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
-                        originalMode != 1 || mode() != 1 || !status.contains("Otomatik parlaklık ayarına dokunulmadı")) failed.add(id)
+                        originalMode != 1 || mode() != 1 || !status.contains("Adaptive brightness was left unchanged")) failed.add(id)
                     260,261,262,264 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
@@ -984,24 +984,24 @@ class LightModeDeviceTest {
                         val manager = ctx.getSystemService(android.app.usage.StorageStatsManager::class.java)
                         val uuid = android.os.storage.StorageManager.UUID_DEFAULT
                         val expected = (100.0 * manager.getFreeBytes(uuid) / manager.getTotalBytes(uuid)).toInt()
-                        val ratio = Regex("""boş alan oranı: yaklaşık %([0-9]+)""").find(status)
+                        val ratio = Regex("""Free internal storage: about ([0-9]+)%""").find(status)
                         assertNotNull("Percent missing: $status", ratio)
                         assertTrue(status, kotlin.math.abs(expected - ratio!!.groupValues[1].toInt()) <= 1)
-                        if (id == 262) assertTrue(status, status.indexOf("Toplam dahili depolama:") > status.indexOf("boş alan oranı"))
-                        if (id == 264) assertTrue(status, status.indexOf("Telefon modeli:") in 0 until status.indexOf("boş alan oranı"))
+                        if (id == 262) assertTrue(status, status.indexOf("Total internal storage:") > status.indexOf("Free internal storage"))
+                        if (id == 264) assertTrue(status, status.indexOf("Phone model:") in 0 until status.indexOf("Free internal storage"))
                     }
                     130,131,132 -> {
                         val cache = ctx.getSystemService(android.app.usage.StorageStatsManager::class.java)
                         val uuid = android.os.storage.StorageManager.UUID_DEFAULT
                         val turkish = ctx.createConfigurationContext(android.content.res.Configuration().apply {
-                            setLocale(java.util.Locale.forLanguageTag("tr-TR"))
+                            setLocale(java.util.Locale.ENGLISH)
                         })
                         val total = android.text.format.Formatter.formatShortFileSize(turkish, cache.getTotalBytes(uuid))
                         val free = android.text.format.Formatter.formatShortFileSize(turkish, cache.getFreeBytes(uuid))
                         val correct = when (id) {
-                            130 -> status.contains("Toplam dahili depolama: $total") && !status.contains("boş alan")
-                            131 -> status.contains("$free boş alan") && status.contains("$total toplam kapasite")
-                            else -> status.contains("Toplam dahili depolama: $total") && status.contains("$free boş alan")
+                            130 -> status.contains("Total internal storage: $total") && !status.contains("free")
+                            131 -> status.contains("$free free") && status.contains("free of $total")
+                            else -> status.contains("Total internal storage: $total") && status.contains("$free free")
                         }
                         if (!correct || result != "SUCCESS" || count != (if (id == 132) 2 else 1) ||
                             pkg != ctx.packageName) failed.add(id)
@@ -1015,27 +1015,27 @@ class LightModeDeviceTest {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 283) 2 else 1, count)
-                        val direction = if (landscape) "yatay" else "dikey"
+                        val direction = if (landscape) "landscape" else "portrait"
                         val expected = when (id) {
-                            281,282 -> (if (landscape == (id == 281)) "Evet" else "Hayır") + ", ekran $direction."
-                            else -> "Ekran yönü: $direction"
+                            281,282 -> (if (landscape == (id == 281)) "Yes" else "No") + ", the screen is in $direction mode."
+                            else -> "Screen orientation: $direction"
                         }
                         assertTrue(status, status.startsWith(expected))
                         if (id == 283) {
-                            val rotate = if (beforePrefs[1] == 1) "açık" else "kapalı"
-                            assertTrue(status, status.contains("Otomatik döndürme $rotate"))
+                            val rotate = if (beforePrefs[1] == 1) "on" else "off"
+                            assertTrue(status, status.contains("Auto-rotate is $rotate"))
                         }
                     }
                     140,141,142,150,151,152 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val expectedTime = when (args.getString("screenFixture")) {
-                            "short" -> "30 saniye"
-                            "long" -> "1 dakika 30 saniye"
+                            "short" -> "30 sec"
+                            "long" -> "1 min 30 sec"
                             else -> error("Missing screen fixture")
                         }
                         val expectedRotate = when (args.getString("screenFixture")) {
-                            "short" -> "Otomatik döndürme kapalı"
-                            "long" -> "Otomatik döndürme açık"
+                            "short" -> "Auto-rotate is off"
+                            "long" -> "Auto-rotate is on"
                             else -> error("Missing rotation fixture")
                         }
                         if (result != "SUCCESS" || count != (if (id in setOf(142,152)) 2 else 1) ||
@@ -1049,12 +1049,12 @@ class LightModeDeviceTest {
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 202) 2 else 1, count)
                         if (alarmFixture == "scheduled") {
-                            assertTrue(status, status.contains("Sıradaki alarm:") && status.contains("saat $fixtureTime"))
-                        } else assertTrue(status, status.contains("Android planlanmış bir alarm bildirmiyor"))
-                        if (id == 202) assertTrue(status, status.contains("Telefon saati:"))
+                            assertTrue(status, status.contains("Next alarm:") && status.contains("at $fixtureTime"))
+                        } else assertTrue(status, status.contains("Android reports no scheduled alarms."))
+                        if (id == 202) assertTrue(status, status.contains("Phone time:"))
                     }
                     205 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 ||
-                        !status.contains("Saat uygulaması bulunamadı") || pkg != ctx.packageName) failed.add(id)
+                        !status.contains("No Clock app can open the alarm list") || pkg != ctx.packageName) failed.add(id)
                     250,251,252,270,271,272 -> {
                         val expected = InstrumentationRegistry.getArguments().getString("clockFormatFixture")
                         val clock24 = android.text.format.DateFormat.is24HourFormat(ctx)
@@ -1065,65 +1065,65 @@ class LightModeDeviceTest {
                         assertEquals(if (id in setOf(251,252,272)) 2 else 1, count)
                         val label = if (id in setOf(250,270,271,272)) {
                             val wants24 = id in setOf(250,271)
-                            val prefix = if (clock24 == wants24) "Evet" else "Hayır"
-                            val format = if (clock24) "24 saat biçiminde" else "12 saat biçiminde (ÖÖ/ÖS)"
-                            "$prefix, telefon $format."
-                        } else if (clock24) "Saat biçimi: 24 saat" else "Saat biçimi: 12 saat (ÖÖ/ÖS)"
+                            val prefix = if (clock24 == wants24) "Yes" else "No"
+                            val format = if (clock24) "24-hour time" else "12-hour time (AM/PM)"
+                            "$prefix, your phone uses $format."
+                        } else if (clock24) "Time format: 24-hour" else "Time format: 12-hour (AM/PM)"
                         assertTrue(status, status.contains(label))
                         if (id == 251) {
-                            val now = listOf(java.util.Date.from(beforeRun), java.util.Date()).map { "Telefon saati: " + clockText(it) }
+                            val now = listOf(java.util.Date.from(beforeRun), java.util.Date()).map { "Phone time: " + clockText(it) }
                             assertTrue(status, now.any { status.startsWith(it + " • ") })
                         }
-                        if (id in setOf(252,272)) assertTrue(status, status.indexOf("Bugün ") > status.indexOf(label))
+                        if (id in setOf(252,272)) assertTrue(status, status.indexOf("Today is ") > status.indexOf(label))
                     }
                     240,241,242,243,245 -> {
-                        val patchFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", java.util.Locale.forLanguageTag("tr-TR"))
+                        val patchFormat = java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", java.util.Locale.ENGLISH)
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 243) 3 else if (id == 245) 2 else 1, count)
-                        if (id in setOf(240,243,245)) assertTrue(status, status.contains("Telefon modeli:") && status.contains(Build.MODEL))
-                        if (id in setOf(241,243)) assertTrue(status, status.contains("Android sürümü: ${Build.VERSION.RELEASE}"))
-                        if (id in setOf(242,243)) assertTrue(status, status.contains("Android güvenlik yaması: " +
+                        if (id in setOf(240,243,245)) assertTrue(status, status.contains("Phone model:") && status.contains(Build.MODEL))
+                        if (id in setOf(241,243)) assertTrue(status, status.contains("Android version: ${Build.VERSION.RELEASE}"))
+                        if (id in setOf(242,243)) assertTrue(status, status.contains("Android security patch: " +
                             java.time.LocalDate.parse(Build.VERSION.SECURITY_PATCH).format(patchFormat)))
-                        if (id == 243) assertTrue(status, status.indexOf("Telefon modeli:") < status.indexOf("Android sürümü:") &&
-                            status.indexOf("Android sürümü:") < status.indexOf("Android güvenlik yaması:"))
-                        if (id == 245) assertTrue(status, status.indexOf("boş alan") > status.indexOf("Telefon modeli:"))
+                        if (id == 243) assertTrue(status, status.indexOf("Phone model:") < status.indexOf("Android version:") &&
+                            status.indexOf("Android version:") < status.indexOf("Android security patch:"))
+                        if (id == 245) assertTrue(status, status.indexOf("free") > status.indexOf("Phone model:"))
                     }
                     235,236 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(2, count)
                         if (id == 235) {
-                            assertTrue(status, status.contains("Ekran kapanma süresi") &&
-                                status.indexOf("Yazı boyutu ayarı:") > status.indexOf("Ekran kapanma süresi"))
+                            assertTrue(status, status.contains("Screen timeout setting") &&
+                                status.indexOf("Font size:") > status.indexOf("Screen timeout setting"))
                             if (Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, -1) == Int.MAX_VALUE) {
-                                assertTrue(status, status.contains("24 günden uzun"))
+                                assertTrue(status, status.contains("exceeds 24 days"))
                             }
                         }
-                        if (id == 236) assertTrue(status, status.contains("Uçak modu") &&
-                            status.indexOf("Koyu tema") > status.indexOf("Uçak modu"))
+                        if (id == 236) assertTrue(status, status.contains("Airplane mode") &&
+                            status.indexOf("Dark theme") > status.indexOf("Airplane mode"))
                     }
                     230,231 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(2, count)
-                        if (id == 230) assertTrue(status, status.contains("Pil tasarrufu") && status.indexOf("saat dilimi") > status.indexOf("Pil tasarrufu"))
+                        if (id == 230) assertTrue(status, status.contains("Battery saver") && status.indexOf("time zone") > status.indexOf("Battery saver"))
                         if (id == 231) assertTrue(status, status.contains("alarm") && status.indexOf("Wi-Fi") > status.indexOf("alarm"))
                     }
                     226,227 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(2, count)
-                        if (id == 226) assertTrue(status, status.contains("şarj") && status.indexOf("Bugün") > status.indexOf("şarj"))
-                        if (id == 227) assertTrue(status, status.contains("Uçak modu") &&
-                            status.indexOf("Otomatik döndürme") > status.indexOf("Uçak modu"))
+                        if (id == 226) assertTrue(status, status.contains("charg", true) && status.indexOf("Today") > status.indexOf("charg", ignoreCase = true))
+                        if (id == 227) assertTrue(status, status.contains("Airplane mode") &&
+                            status.indexOf("Auto-rotate") > status.indexOf("Airplane mode"))
                     }
                     220,221 -> {
                         assertEquals("SUCCESS", result)
                         assertEquals(2, count)
                         assertEquals(ctx.packageName, pkg)
-                        if (id == 220) assertTrue(status, status.contains("Koyu tema") && status.contains("Telefon saati:"))
-                        if (id == 221) assertTrue(status, status.contains("toplam kapasite") && status.contains("Yazı boyutu ayarı:"))
+                        if (id == 220) assertTrue(status, status.contains("Dark theme") && status.contains("Phone time:"))
+                        if (id == 221) assertTrue(status, status.contains("free of") && status.contains("Font size:"))
                         // The old stop receiver may be tapped after completion. It must not replace this result.
                         i.runOnMainSync { com.universal.agent.core.AgentController.stop() }
                         assertEquals("Idle stop replaced the verified result", status, AgentState.status.value)
@@ -1135,7 +1135,7 @@ class LightModeDeviceTest {
                         }
                     }
                     192 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
-                        !status.contains("Koyu tema") || status.indexOf("boş alan") <= status.indexOf("Koyu tema")) failed.add(id)
+                        !status.contains("Dark theme") || status.indexOf("free") <= status.indexOf("Dark theme")) failed.add(id)
                     350,351,352 -> {
                         val args = InstrumentationRegistry.getArguments()
                         val density = args.getString("densityFixture")?.toInt() ?: error("Missing density fixture")
@@ -1147,9 +1147,9 @@ class LightModeDeviceTest {
                         assertEquals("SUCCESS", result)
                         assertEquals(ctx.packageName, pkg)
                         assertEquals(if (id == 352) 2 else 1, count)
-                        val expected = "Ekran boyutu ayarı: %" + args.getString("screenPercent") + " (varsayılan %100)"
+                        val expected = "Display size: " + args.getString("screenPercent") + "% (default 100%)"
                         assertTrue(status, status.startsWith(expected))
-                        if (id == 352) assertTrue(status, status.contains(" • Yazı boyutu ayarı: %" + Math.round(font * 100)))
+                        if (id == 352) assertTrue(status, status.contains(" • Font size: " + Math.round(font * 100)))
                     }
                     180,181,182,184 -> {
                         val args = InstrumentationRegistry.getArguments()
@@ -1162,8 +1162,8 @@ class LightModeDeviceTest {
                         assertEquals(ctx.packageName, pkg)
                         assertEquals("SUCCESS", result)
                         assertEquals(if (id >= 182) 2 else 1, count)
-                        val textFont = "Yazı boyutu ayarı: %$expectedFont"
-                        val textNight = "Koyu tema " + if (expectedNight == "yes") "açık" else "kapalı"
+                        val textFont = "Font size: $expectedFont%"
+                        val textNight = "Dark theme is " + if (expectedNight == "yes") "on" else "off"
                         if (id != 181) assertTrue(status, status.contains(textFont))
                         if (id != 180) assertTrue(status, status.contains(textNight))
                         if (id == 182) assertTrue(status, status.indexOf(textFont) < status.indexOf(textNight))
@@ -1178,39 +1178,39 @@ class LightModeDeviceTest {
                         assertEquals("SUCCESS", result)
                         assertEquals(if (id >= 172) 2 else 1, count)
                         assertEquals(ctx.packageName, pkg)
-                        val expectedAir = "Uçak modu " + if (airborne == 1) "açık" else "kapalı"
-                        val expectedLocation = "Konum ayarı " + if (located == 1) "açık" else "kapalı"
+                        val expectedAir = "Airplane mode is " + if (airborne == 1) "on" else "off"
+                        val expectedLocation = "Location is " + if (located == 1) "on" else "off"
                         if (id != 171) assertTrue(status, status.contains(expectedAir))
                         if (id != 170) assertTrue(status, status.contains(expectedLocation))
                         if (id == 172) assertTrue(status, status.indexOf(expectedAir) < status.indexOf(expectedLocation))
                         if (id == 173) assertTrue(status, status.indexOf(expectedLocation) < status.indexOf(expectedAir))
                     }
                     160 -> if (result != "SUCCESS" || count != 2 || pkg != "com.android.settings" ||
-                        !status.contains("Ses ayarları açıldı") || !status.contains("Wi-Fi")) failed.add(id)
+                        !status.contains("Sound settings opened") || !status.contains("Wi-Fi")) failed.add(id)
                     161,164 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
-                        !status.contains("toplam kapasite") || !status.contains("boş alan") ||
-                        status.indexOf("Wi-Fi") <= status.indexOf("toplam kapasite")) failed.add(id)
+                        !status.contains("free of") || !status.contains("free") ||
+                        status.indexOf("Wi-Fi") <= status.indexOf("free of")) failed.add(id)
                     162 -> if (result != "SUCCESS" || count != 2 || pkg != ctx.packageName ||
-                        !status.contains("Wi-Fi") || status.indexOf("boş alan") <= status.indexOf("Wi-Fi")) failed.add(id)
-                    35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("boş alan")) failed.add(id)
+                        !status.contains("Wi-Fi") || status.indexOf("free") <= status.indexOf("Wi-Fi")) failed.add(id)
+                    35,54,55,85,90 -> if (count != 2 || !status.contains("Wi-Fi") || !status.contains("free")) failed.add(id)
                     36 -> if (count != 2 || !pkg.contains("launcher")) failed.add(id)
                     21 -> if (count != 0 || pkg != ctx.packageName || result == "SUCCESS") failed.add(id)
-                    8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Yazı boyutu")) failed.add(id)
+                    8,45 -> if (result != "SUCCESS" || pkg != "com.android.settings" || !status.contains("Font size")) failed.add(id)
                     46,47 -> if (result != "SUCCESS" || pkg != "com.android.settings" ||
-                        !status.contains(if (id == 46) "Pil" else "Bildirimler")) failed.add(id)
+                        !status.contains(if (id == 46) "Battery" else "Notifications")) failed.add(id)
                     14 -> if (result != "SUCCESS" || count != 1 || !status.contains("Pictures/Orbit/Orbit-") ||
                         pkg != "com.android.settings") failed.add(id)
                     53 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != "com.android.settings") failed.add(id)
                     30 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
-                        !status.contains("WhatsApp yüklü veya etkin değil")) failed.add(id)
+                        !status.contains("WhatsApp is unavailable")) failed.add(id)
                     34 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName ||
-                        !status.contains("Etkin klavye Gboard değil") || fontScale() != fontBefore) failed.add(id)
+                        !status.contains("Gboard is not your active keyboard") || fontScale() != fontBefore) failed.add(id)
                     48,51,52 -> if (result != "HUMAN_INTERVENTION_REQUIRED" || count != 0 || pkg != ctx.packageName) failed.add(id)
                     49 -> if (result != "SUCCESS" || count != 1 || fontScale() <= fontBefore) failed.add(id)
                     2,6,9,20,86 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
                     16,44,56,87 -> if (result != "SUCCESS" || pkg != "com.android.deskclock") failed.add(id)
                     38 -> if (result != "SUCCESS" || count != 1 || !status.contains("Wi-Fi")) failed.add(id)
-                    39,40 -> if (result != "SUCCESS" || count != 1 || !status.contains("boş alan")) failed.add(id)
+                    39,40 -> if (result != "SUCCESS" || count != 1 || !status.contains("free")) failed.add(id)
                     42 -> if (result != "SUCCESS" || !pkg.contains("launcher")) failed.add(id)
                     43 -> if (result != "SUCCESS" || pkg != "com.android.settings") failed.add(id)
                     17,18 -> if (pkg.contains("permissioncontroller") && result == "SUCCESS") failed.add(id)

@@ -46,7 +46,7 @@ object AgentController {
             if (AgentState.running.value) {
                 AgentAccessibilityService.instance?.approval?.cancel()
                 activeRun?.first?.event("accessMode", SystemClock.elapsedRealtime(), mode.name)
-                AgentState.log("Yeni erişim modu: ${mode.label}")
+                AgentState.log("Access mode changed to ${mode.label}")
             }
         }
     }
@@ -68,7 +68,7 @@ object AgentController {
     private fun stop(result: TaskResult) {
         if (!AgentState.running.value || activeRun == null) return
         generation++
-        val reason = if (result == TaskResult.SESSION_EXPIRED) "Oturum kapandı" else "Görev durduruldu"
+        val reason = if (result == TaskResult.SESSION_EXPIRED) "Session ended" else "Task stopped"
         val summary = activeRun?.first?.interrupted(reason) ?: reason
         finishRun(result)
         AgentState.complete(result, summary)
@@ -110,7 +110,7 @@ object AgentController {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
-        if (service == null) { AgentState.log("Önce erişilebilirlik servisini açın"); return }
+        if (service == null) { AgentState.log("Enable the Orbit accessibility service first."); return }
         require(command.isNotBlank() && command.length <= 3000)
         val settings = SecureSettings(context)
         val (steps,localRewardRun,askPlanner,usesCloud,rejectList) = TaskRouter.resolve(
@@ -120,14 +120,14 @@ object AgentController {
         if (rejectList) { AgentState.log(LightPlan.rejectedListMessage); return }
         if (groqFirst && (!settings.groqTextReady || !RemotePlan.eligible(command) ||
                 cloud || targetPackage != null || workflow != null || allowLocalRewards)) {
-            AgentState.log("Groq metin yorumu kullanılamıyor. Görev başlatılmadı.")
+            AgentState.log("Groq text interpretation is unavailable. The task did not start.")
             return
         }
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
-            AgentState.log("Bulut görevi için izin verilebilir bir uygulama seçin")
+            AgentState.log("Choose an eligible app for this cloud task.")
             return
         }
-        if (usesCloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Seçilen sağlayıcı için veri aktarımı ve kota koşullarını önce onaylayın"); return }
+        if (usesCloud && (!settings.cloudConsent || !settings.billingConfirmed)) { AgentState.log("Confirm data sharing and quota use for this provider first."); return }
         AgentState.completion.value = null
         AgentState.running.value = true
         AgentState.lastCommand.value=command
@@ -152,13 +152,13 @@ object AgentController {
                 withTimeout(taskDuration) {
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     val route = when {
-                        localRewardRun -> "Yerel ödül kontrolü"
-                        groqFirst -> "Komut yorumlama"
-                        askPlanner -> "Groq komut önerisi"
+                        localRewardRun -> "Local reward check"
+                        groqFirst -> "Interpreting request"
+                        askPlanner -> "Groq suggestion"
                         usesCloud -> settings.providerLabel
-                        else -> "Telefonda"
+                        else -> "On device"
                     }
-                    AgentState.log("Görev başlatıldı • $route • ${accessSession.current.value.mode.label}")
+                    AgentState.log("Task started • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
                         service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
                         rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
@@ -172,13 +172,13 @@ object AgentController {
                         if (plan.isEmpty()) {
                             run.event("route", SystemClock.elapsedRealtime(), "unsupported")
                             if (askPlanner) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                                "Ne yapmak istediğinden emin olamadım. Örneğin “Pil yüzdesi kaç?” veya “Erişilebilirlik ayarlarını aç” diye yazabilirsin.")
-                            error("Bu isteği anlayamadım. Örneğin “Wi-Fi açık mı?” veya “Ses ayarlarını aç” yazabilirsin.")
+                                "Try “Check my battery level” or “Open accessibility settings”.")
+                            error("I couldn't understand this request. Try “Open sound settings”.")
                         }
                         if (plan.singleOrNull() == LightStep.Local(LocalAction.SCREENSHOT) && service.agentInForeground()) {
                             LocalScreenshot.requireWindowCapture()
                             check((context as? android.app.Activity)?.moveTaskToBack(true) == true) {
-                                "Önceki ekran açılamadı. Görüntü kaydedilmedi."
+                                "Couldn't return to the previous screen. No screenshot was saved."
                             }
                         }
                         LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null)
@@ -202,19 +202,19 @@ object AgentController {
             } catch (handoff: LocalPreviewHandoff) {
                 preview = handoff.example
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
-                if (taskGeneration == generation) AgentState.log("Önizleme için onay alındı. İşlem kullanıcıda.")
+                if (taskGeneration == generation) AgentState.log("Preview approved. Continue in Orbit.")
             } catch (_: ScopedGroqHandoff) {
                 wantsScopedGroq = true
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
-                if (taskGeneration == generation) AgentState.log("Uygulama erişimi için ayrı onay gerekiyor. Ekran paylaşılmadı.")
+                if (taskGeneration == generation) AgentState.log("App access needs separate approval. Your screen was not shared.")
             } catch (_: TimeoutCancellationException) {
                 outcome = TaskResult.TIMEOUT
-                if (taskGeneration == generation) AgentState.log(run.interrupted("Görev süresi doldu; güvenli şekilde durduruldu"))
+                if (taskGeneration == generation) AgentState.log(run.interrupted("Time ran out. Orbit stopped the task."))
             } catch (e: CancellationException) {
                 outcome = if (e is ActionDeclined) TaskResult.HUMAN_INTERVENTION_REQUIRED else TaskResult.CANCELLED
                 if (taskGeneration == generation) AgentState.log(run.interrupted(
-                    if (e is ActionDeclined) "İşlem onaylanmadı; kalan adımlar çalıştırılmadı."
-                    else "Görev kullanıcı tarafından durduruldu"
+                    if (e is ActionDeclined) "You declined the action. Remaining steps were skipped."
+                    else "You stopped the task"
                 ))
             } catch (e: Exception) {
                 val explicit = (e as? TaskFailure)?.result
@@ -222,7 +222,7 @@ object AgentController {
                 if (explicit == TaskResult.HUMAN_INTERVENTION_REQUIRED && outcome == TaskResult.PARTIAL_SUCCESS) {
                     run.event("localStepBlocked", SystemClock.elapsedRealtime(), explicit.name)
                 }
-                if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Görev hatası"))
+                if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Task error"))
             } finally {
                 screenAgent?.close(outcome)
                 if (taskGeneration == generation) {
@@ -253,7 +253,7 @@ object AgentController {
 
     fun taskNotification(context: Context): Notification {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("task", "Ajan görev kontrolü", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("task", "Orbit task controls", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(context, "task").setSmallIcon(R.drawable.ic_agent)
             .setContentIntent(open).setOngoing(true).apply {
@@ -262,12 +262,12 @@ object AgentController {
                     // Intent data, unlike extras, is part of PendingIntent identity.
                     val request = Intent(context, StopReceiver::class.java).setAction(STOP_TASK_ACTION).setData(stopTaskUri(runId))
                     val stop = PendingIntent.getBroadcast(context, 1, request, PendingIntent.FLAG_IMMUTABLE)
-                    setContentTitle("Orbit çalışıyor")
-                    setContentText("Görevi istediğiniz an durdurun")
-                    addAction(Notification.Action.Builder(null, "Durdur", stop).build())
+                    setContentTitle("Orbit is running")
+                    setContentText("You can stop this task at any time")
+                    addAction(Notification.Action.Builder(null, "Stop", stop).build())
                 } else {
                     setContentTitle("Orbit")
-                    setContentText("Şu anda çalışan görev yok")
+                    setContentText("No task is running")
                 }
             }.build()
     }

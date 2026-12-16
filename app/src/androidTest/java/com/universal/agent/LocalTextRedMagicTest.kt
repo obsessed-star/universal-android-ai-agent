@@ -41,10 +41,10 @@ class LocalTextRedMagicTest {
             "Şunu büyük harfle yaz: çorba, ördek ve üzüm" to "ÇORBA, ÖRDEK VE ÜZÜM",
             "Küçük harfe çevir: IĞDIR ve İZMİR" to "ığdır ve izmir",
             "Bunu küçük harfle yaz: KİTAP, ÜÇ ÇİZGİ" to "kitap, üç çizgi",
-            "Kelime say: İzmir’de bugün hava çok güzel." to "5 kelime",
-            "Bu metinde kaç kelime var: Bir, iki; üç!" to "3 kelime",
-            "Karakter say: Ş 👩‍💻" to "3 karakter (boşluklar dahil)",
-            "Kaç karakter var: A\nB" to "3 karakter (boşluklar dahil)",
+            "Kelime say: İzmir’de bugün hava çok güzel." to "Word count: 5",
+            "Bu metinde kaç kelime var: Bir, iki; üç!" to "Word count: 3",
+            "Karakter say: Ş 👩‍💻" to "Character count including spaces: 3",
+            "Kaç karakter var: A\nB" to "Character count including spaces: 3",
             "Liste yap: ekmek, süt; elma" to "• ekmek\n• süt\n• elma",
             "Madde madde yaz: su\nmakarna\nyoğurt" to "• su\n• makarna\n• yoğurt",
             "Liste yap: ekmek; mesaj gönder" to "• ekmek\n• mesaj gönder",
@@ -55,7 +55,7 @@ class LocalTextRedMagicTest {
         val failures=mutableListOf<String>()
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val input=By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
-        val trigger=By.desc("Görevi başlat").enabled(true)
+        val trigger=By.desc("Start task").enabled(true)
         for((goal,expected) in cases){
             awaitState("Typed text command"){
                 try {
@@ -68,7 +68,7 @@ class LocalTextRedMagicTest {
             val callCount=cfg.requests
             val permissionAvailable=AgentAccessibilityService.instance!=null
             checkNotNull(device.wait(Until.findObject(trigger),4500)).click()
-            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin sonucu")),5000)
+            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Text result")),5000)
             val exact=device.hasObject(By.pkg(ctx.packageName).text(expected))
             val noRun=startRun==store.recent().firstOrNull()?.optString("runId")
             val pass=header && exact && noRun && cfg.requests==callCount && device.currentPackageName==ctx.packageName
@@ -76,7 +76,7 @@ class LocalTextRedMagicTest {
                 .put("exactResult",exact).put("noPhoneRun",noRun).put("api",cfg.requests-callCount)
                 .put("accessibilityBound",permissionAvailable).toString())})
             if(!pass) failures+=goal
-            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Kapat")),3000)).click()
+            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Close")),3000)).click()
         }
 
         val field=checkNotNull(device.wait(Until.findObject(input),4000))
@@ -85,10 +85,10 @@ class LocalTextRedMagicTest {
         val before=store.recent().firstOrNull()?.optString("runId")
         val calls=cfg.requests
         checkNotNull(device.wait(Until.findObject(trigger),4000)).click()
-        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin komutu eksik")),4000)
+        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Incomplete text command")),4000)
         val noLeak=help && cfg.requests==calls && before==store.recent().firstOrNull()?.optString("runId")
         i.sendStatus(2,Bundle().apply{putString("incompleteTextStayedLocal",noLeak.toString())})
-        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Komutu düzenle"))).click()
+        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Edit request"))).click()
         if(noLeak) device.findObject(input)?.text=""
         assertTrue("Malformed text routed away",noLeak)
         assertTrue("Failed: $failures",failures.isEmpty())

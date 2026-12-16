@@ -12,9 +12,9 @@ import java.util.Locale
 /** Reads only the named app's requested category. Opens Settings; never changes permissions. */
 internal object AppPermissionHelp {
     enum class Kind(val label:String,val permissions:List<String>){
-        CAMERA("Kamera",listOf(Manifest.permission.CAMERA)),
-        MICROPHONE("Mikrofon",listOf(Manifest.permission.RECORD_AUDIO)),
-        LOCATION("Konum",listOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))
+        CAMERA("Camera",listOf(Manifest.permission.CAMERA)),
+        MICROPHONE("Microphone",listOf(Manifest.permission.RECORD_AUDIO)),
+        LOCATION("Location",listOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     data class Request(val app:String,val kind:Kind)
     data class Report(val target:AppNotificationHelp.Target,val request:Request,val state:String,val guidance:String)
@@ -42,12 +42,12 @@ internal object AppPermissionHelp {
     }
     fun resolve(c:Context,q:Request)=AppNotificationHelp.resolve(AppNotificationHelp.Request(q.app,false),AppNotificationHelp.visibleApps(c))
     internal fun state(kind:Kind,requested:Set<String>?,granted:Set<String>?):String = when{
-        requested==null || granted==null -> "Okunamadı"
-        kind.permissions.none{it in requested} -> "Uygulama bu izni istemiyor"
-        kind==Kind.LOCATION && Manifest.permission.ACCESS_FINE_LOCATION in granted -> "Hassas konum izni var"
-        kind==Kind.LOCATION && Manifest.permission.ACCESS_COARSE_LOCATION in granted -> "Yalnızca yaklaşık konum izni var"
-        kind.permissions.any{it in requested && it in granted} -> "İzin var"
-        else -> "İzin verilmemiş"
+        requested==null || granted==null -> "Unavailable"
+        kind.permissions.none{it in requested} -> "The app doesn't request this permission"
+        kind==Kind.LOCATION && Manifest.permission.ACCESS_FINE_LOCATION in granted -> "Precise location allowed"
+        kind==Kind.LOCATION && Manifest.permission.ACCESS_COARSE_LOCATION in granted -> "Only approximate location allowed"
+        kind.permissions.any{it in requested && it in granted} -> "Allowed"
+        else -> "Not granted"
     }
     fun read(c:Context,q:Request,target:AppNotificationHelp.Target):Report {
         val status=runCatching{
@@ -57,13 +57,13 @@ internal object AppPermissionHelp {
                 .requestedPermissions.orEmpty().filter{it in q.kind.permissions}.toSet()
             val granted=requested.filter{pm.checkPermission(it,target.packageName)==PackageManager.PERMISSION_GRANTED}.toSet()
             state(q.kind,requested,granted)
-        }.getOrDefault("Okunamadı")
+        }.getOrDefault("Unavailable")
         val extra=when(q.kind){
-            Kind.CAMERA->"İzin varsa telefonun genel Kamera erişimi anahtarını da kontrol et."
-            Kind.MICROPHONE->"İzin varsa telefonun genel Mikrofon erişimi anahtarını da kontrol et."
-            Kind.LOCATION->"İzin varsa Konum hizmetinin açık olduğuna da bak."
+            Kind.CAMERA->"If access is allowed, check the phone's Camera access switch as well."
+            Kind.MICROPHONE->"If access is allowed, check the phone's Microphone access switch as well."
+            Kind.LOCATION->"If access is allowed, check that Location is on."
         }
-        return Report(target,q,status,"Uygulama bilgisi → İzinler → ${q.kind.label}. "+extra)
+        return Report(target,q,status,"App info → Permissions → ${q.kind.label}. "+extra)
     }
     fun open(c:Context,report:Report):Boolean{
         if(resolve(c,report.request).singleOrNull()?.packageName!=report.target.packageName)return false

@@ -164,7 +164,7 @@ class RemotePlanTest {
         suspend fun ask() = sut.request(link,"Ekran menüsünü istiyorum")
         assertEquals(listOf(LightStep.Settings("display")),ask())
         status=429
-        assertTrue(runCatching{ask()}.exceptionOrNull()?.message?.contains("istek sınırına") == true)
+        assertTrue(runCatching{ask()}.exceptionOrNull()?.message?.contains("request limit") == true)
         status=200
         result=" ".repeat(4096) + result
         assertTrue(runCatching{ask()}.isFailure)

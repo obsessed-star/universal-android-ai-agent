@@ -11,7 +11,7 @@ internal class ScreenRunObservation(private val service:AgentAccessibilityServic
     suspend fun await(previous:JSONObject?=null): JSONObject {
         var announced = false
         while(service.agentInForeground()) {
-            if(!announced) { AgentState.log("Görev bekliyor • Göreve dön düğmesiyle hedef uygulamaya dön. Bu sırada API isteği yapılmaz."); announced = true }
+            if(!announced) { AgentState.log("Task paused. Tap Return to task to reopen the target app. No API calls while paused."); announced = true }
             delay(80)
         }
         return ScreenSettler.await(previous,read={

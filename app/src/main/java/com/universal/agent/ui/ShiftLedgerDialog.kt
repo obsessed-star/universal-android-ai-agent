@@ -27,61 +27,61 @@ internal fun ShiftLedgerDialog(input:String?,close:()->Unit){
     LaunchedEffect(command){
         if(command is ShiftLedger.Command.Month){
             rows=withContext(Dispatchers.IO){ShiftLedger.month(app,command.month)}
-            if(rows==null)note="Vardiya defteri okunamadı."
+            if(rows==null)note="Could not read your shift log."
         }
     }
     val pending=remove
     if(pending!=null){
-        AlertDialog(onDismissRequest={if(!busy)remove=null},title={Text("Vardiyayı sil?")},text={Text(pending.label())},
+        AlertDialog(onDismissRequest={if(!busy)remove=null},title={Text("Delete this shift?")},text={Text(pending.label())},
             confirmButton={TextButton(enabled=!busy,onClick={
                 busy=true
                 scope.launch{
                     val outcome=withContext(Dispatchers.IO){ShiftLedger.delete(app,pending)}
                     if(outcome==ShiftLedger.Result.DELETED)rows=rows?.filter{it!=pending}
-                    else note="Vardiya silinemedi."
+                    else note="Could not delete this shift."
                     remove=null;busy=false
                 }
-            }){Text("Kaydı sil")}},
-            dismissButton={TextButton(enabled=!busy,onClick={remove=null}){Text("Vazgeç")}})
+            }){Text("Delete shift")}},
+            dismissButton={TextButton(enabled=!busy,onClick={remove=null}){Text("Cancel")}})
     }else if(note!=null){
-        AlertDialog(onDismissRequest=close,title={Text("Vardiya defteri")},text={Text(note.orEmpty())},
-            confirmButton={TextButton(onClick=close){Text("Kapat")}})
+        AlertDialog(onDismissRequest=close,title={Text("Shift log")},text={Text(note.orEmpty())},
+            confirmButton={TextButton(onClick=close){Text("Close")}})
     }else when(command){
         is ShiftLedger.Command.Add->AlertDialog(
-            onDismissRequest={if(!busy)close()},title={Text("Vardiya önizlemesi")},text={Text(command.entry.label())},
+            onDismissRequest={if(!busy)close()},title={Text("Shift preview")},text={Text(command.entry.label())},
             confirmButton={TextButton(enabled=!busy,onClick={
                 busy=true
                 scope.launch{
                     val outcome=withContext(Dispatchers.IO){ShiftLedger.add(app,command.entry)}
                     note=when(outcome){
-                        ShiftLedger.Result.SAVED->"Vardiya kaydedildi."
-                        ShiftLedger.Result.EXISTS->"Bu vardiya zaten kayıtlı."
-                        ShiftLedger.Result.OVERLAP->"Bu vardiya başka bir kayıtla çakışıyor."
-                        ShiftLedger.Result.FULL->"Vardiya defteri dolu. Yeni kayıt için bir kayıt sil."
-                        else->"Vardiya kaydedilemedi."
+                        ShiftLedger.Result.SAVED->"Shift saved."
+                        ShiftLedger.Result.EXISTS->"This shift is already in your log."
+                        ShiftLedger.Result.OVERLAP->"This shift overlaps with another entry."
+                        ShiftLedger.Result.FULL->"Your shift log is full. Delete an entry to make room."
+                        else->"Could not save your shift."
                     }
                     busy=false
                 }
-            }){Text("Vardiyayı kaydet")}},
-            dismissButton={TextButton(enabled=!busy,onClick=close){Text("Vazgeç")}})
+            }){Text("Save shift")}},
+            dismissButton={TextButton(enabled=!busy,onClick=close){Text("Cancel")}})
         is ShiftLedger.Command.Month->AlertDialog(
-            onDismissRequest=close,title={Text("Vardiya defteri")},text={Column{
+            onDismissRequest=close,title={Text("Shift log")},text={Column{
                 Text(command.month.toString())
                 val all=rows
-                if(all==null)Text("Kayıtlar yükleniyor…") else {
-                    Text("Toplam net: "+ShiftHours.shown(all.sumOf{it.net}))
-                    Text("Gece vardiyası, başladığı aya yazılır.")
-                    if(all.isEmpty())Text("Bu ay kayıt yok.")
+                if(all==null)Text("Loading shifts…") else {
+                    Text("Net hours: "+ShiftHours.shown(all.sumOf{it.net}))
+                    Text("Overnight shifts count toward the month they start in.")
+                    if(all.isEmpty())Text("No shifts recorded this month.")
                     else LazyColumn(Modifier.heightIn(max=260.dp)){
                         items(all,key={it.line()}){row->
-                            Column{Text(row.label());TextButton(onClick={remove=row}){Text("Kaydı kaldır")}}
+                            Column{Text(row.label());TextButton(onClick={remove=row}){Text("Remove shift")}}
                         }
                     }
                 }
             }},
-            confirmButton={TextButton(onClick=close){Text("Kapat")}})
-        null->AlertDialog(onDismissRequest=close,title={Text("Vardiya defteri")},text={
-            Text("Örnek: Vardiya kaydı: 2026-12-15 18:00-02:00, 30 dakika mola")
-        },confirmButton={TextButton(onClick=close){Text("Kapat")}})
+            confirmButton={TextButton(onClick=close){Text("Close")}})
+        null->AlertDialog(onDismissRequest=close,title={Text("Shift log")},text={
+            Text("Try “Log shift: 2026-12-15 18:00-02:00, 30 minute break”.")
+        },confirmButton={TextButton(onClick=close){Text("Close")}})
     }
 }

@@ -31,23 +31,23 @@ class EmulatorDialDraftTest {
         fun orbit(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
         fun submit(s:String){
             a(By.pkg(c.packageName).clazz("android.widget.EditText")).text=s
-            a(By.desc("Görevi başlat").enabled(true)).click()
+            a(By.desc("Start task").enabled(true)).click()
         }
         orbit()
         submit("Numarayı hazırla: *123#")
         a(By.pkg(c.packageName).textContains("Tek bir numara"))
-        a(t("Tamam")).click()
+        a(t("OK")).click()
         mark("1 PASS USSD refused, dialer never opened")
         submit("Numarayı hazırla: +1 (202) 555-0147")
         a(t("+12025550147"))
-        a(t("Vazgeç")).click()
+        a(t("Cancel")).click()
         a(By.pkg(c.packageName).clazz("android.widget.EditText"))
         mark("2 PASS cancellation stays in Orbit")
         for((k,case) in listOf("Lütfen +1 (202) 555 0147 arama ekranına gir" to "+12025550147",
             "Tuş takımında yaz: +44 7700 900123" to "+447700900123").withIndex()){
             submit(case.first)
             a(t(case.second))
-            a(t("Tuş takımını aç")).click()
+            a(t("Open dial pad")).click()
             a(By.pkg(dialer).res(dialer,"digits"))
             val digits=a(By.pkg(dialer).res(dialer,"digits")).text.orEmpty().filter{it in "+0123456789"}
             assertEquals(case.second,digits)

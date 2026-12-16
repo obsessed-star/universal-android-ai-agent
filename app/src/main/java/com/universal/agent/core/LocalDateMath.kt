@@ -19,7 +19,7 @@ internal object LocalDateMath {
     private val difference=Regex("""(.+?) (?:ile|ve) (.+?) arasinda kac gun(?: var| eder)?""")
     private val relative=Regex("""(.+?)(?: tarihinden|'?(?:den|dan|ten|tan)) (\d{1,5}) gun (sonra|once)(?: hangi tarih| tarih ne olur| hangi tarihe denk gelir| ayin kaci olur| ne zaman)?""")
     private val until=Regex("""(.+?)(?: tarihine|'?(?:ye|ya|e|a)) kac gun kaldi""")
-    private val label=DateTimeFormatter.ofPattern("d MMMM yyyy EEEE",tr)
+    private val label=DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
     private fun norm(input:String)=LocalSpelling.fold(input.trim().lowercase(tr))
         .replace(Regex("[ \t]+")," ").trimEnd('?','!','.').trimEnd()
 
@@ -36,7 +36,8 @@ internal object LocalDateMath {
             difference.matchEntire(s)?.let {
                 val a=parse(it.groupValues[1]) ?: return null
                 val b=parse(it.groupValues[2]) ?: return null
-                return kotlin.math.abs(ChronoUnit.DAYS.between(a,b)).toString()+" gün"
+                val days = kotlin.math.abs(ChronoUnit.DAYS.between(a,b))
+                return if (days == 1L) "1 day" else "$days days"
             }
             relative.matchEntire(s)?.let {
                 val (phrase,count,direction)=it.destructured
@@ -49,9 +50,11 @@ internal object LocalDateMath {
                 val a=parse(it.groupValues[1]) ?: return null
                 val n=ChronoUnit.DAYS.between(today,a)
                 return when {
-                    n>0 -> "$n gün kaldı"
-                    n<0 -> (-n).toString()+" gün geçti"
-                    else -> "Bugün"
+                    n==1L -> "1 day remaining"
+                    n==-1L -> "1 day ago"
+                    n>0 -> "$n days remaining"
+                    n<0 -> (-n).toString()+" days ago"
+                    else -> "Today"
                 }
             }
             null

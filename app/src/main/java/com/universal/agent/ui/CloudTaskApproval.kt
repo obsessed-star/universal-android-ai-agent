@@ -35,18 +35,18 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
     }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(direct?.let { "Hedef: ${it.label}" } ?: if (candidates.isNotEmpty())
-            "Hangi uygulamayı kastettin?" else if (unavailable.isNotEmpty()) "Hedef kullanılamıyor" else "Uygulama belli değil") },
+        title = { Text(direct?.let { "App: ${it.label}" } ?: if (candidates.isNotEmpty())
+            "Which app did you mean?" else if (unavailable.isNotEmpty()) "App unavailable" else "Choose an app") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Orbit yalnızca onayladığın uygulamada çalışır. Komut ve izin verilen ekran metni $provider servisine gönderilir.")
-                if (unavailable.isNotEmpty()) Text("Bu görevde kullanılamayan hedef: ${unavailable.joinToString()}.")
+                Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
+                if (unavailable.isNotEmpty()) Text("Unavailable for this task: ${unavailable.joinToString()}.")
                 if (choice != null) {
                     if (candidates.isEmpty()) {
-                        Text("Uygulamayı komuta ekleyebilir veya buradan seçebilirsin.")
+                        Text("Name the app in your command or select it here.")
                         if (apps.isNotEmpty()) OutlinedTextField(query, { query = it.take(60); selected = null },
-                            label = { Text("Uygulama ara") }, singleLine = true)
-                        else Text("Bu görev için kullanılabilir uygulama bulunamadı.")
+                            label = { Text("Search apps") }, singleLine = true)
+                        else Text("No apps are available for this task.")
                     }
                     LazyColumn(Modifier.heightIn(max = 220.dp)) {
                         items(visible, key = { it.pkg }) { app ->
@@ -59,8 +59,8 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             }
         },
         confirmButton = {
-            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text("Bu görevi onayla") }
+            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text("Approve task") }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Vazgeç") } }
+        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
     )
 }

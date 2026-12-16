@@ -52,16 +52,16 @@ internal object RandomChoice {
                     it.any{char -> Character.getType(char)==Character.FORMAT.toInt()} })return null
         fun identity(s:String)=Normalizer.normalize(s,Normalizer.Form.NFC).lowercase(tr).replace(Regex("[ \t]+")," ")
         if(entries.distinctBy(::identity).size!=entries.size)return null
-        if(teams==0)return "Seçilen: "+entries[random.nextInt(entries.size)]
+        if(teams==0)return "Selected: "+entries[random.nextInt(entries.size)]
         if(teams>entries.size)return null
         val groups=List(teams){mutableListOf<String>()}
         entries.shuffled(random).forEachIndexed{idx,name->groups[idx%teams].add(name)}
-        return groups.mapIndexed{i,names->"Takım "+(i+1)+": "+names.joinToString(", ")}.joinToString("\n")
+        return groups.mapIndexed{i,names->"Team "+(i+1)+": "+names.joinToString(", ")}.joinToString("\n")
     }
     private fun chooseNumber(a:String,b:String,random:Random):String?{
         val from=a.toIntOrNull() ?: return null
         val to=b.toIntOrNull() ?: return null
         if(from>to)return null
-        return "Seçilen sayı: "+random.nextInt(from,to+1)
+        return "Selected number: "+random.nextInt(from,to+1)
     }
 }

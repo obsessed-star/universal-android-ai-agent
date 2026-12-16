@@ -19,14 +19,14 @@ class BatteryStatusTest {
     }
 
     @Test fun aCableDoesNotProveChargingAndUnknownIsNotOff() {
-        assertEquals("Güç kaynağı bağlı ama telefon şarj olmuyor",
+        assertEquals("Connected to power but not charging",
             BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_NOT_CHARGING, 1))
-        assertEquals("Telefon şarjda değil",
+        assertEquals("Your phone isn't charging",
             BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_DISCHARGING, 0))
-        assertEquals("Pil dolu", BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_FULL, 1))
-        assertEquals("Android şarj durumunu doğrulayamadı",
+        assertEquals("Battery full", BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_FULL, 1))
+        assertEquals("Android couldn't confirm the charging status",
             BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_CHARGING, 0))
-        assertEquals("Android şarj durumunu doğrulayamadı",
+        assertEquals("Android couldn't confirm the charging status",
             BatteryStatus.chargingText(BatteryManager.BATTERY_STATUS_UNKNOWN, 0))
     }
 
@@ -36,18 +36,18 @@ class BatteryStatusTest {
         assertEquals("POWER_SOURCE_STATUS", action("Telefon gucunu nereden aliyor?"))
         assertEquals("CHARGE_STATUS", action("Telefon şarj oluyor mu?"))
         assertNull(LightPlan.parse("Şarja takılı mı; pili yüzde seksende durdur"))
-        assertEquals("Güç kaynağı bağlı değil; telefon pille çalışıyor.", BatteryStatus.powerSourceText(0))
-        assertEquals("Güç kaynağı bağlı: USB.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_USB))
-        assertEquals("Güç kaynağı bağlı: kablosuz şarj.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_WIRELESS))
-        assertEquals("Güç kaynağı bağlı; türü bilinmiyor.", BatteryStatus.powerSourceText(64))
+        assertEquals("Running on battery.", BatteryStatus.powerSourceText(0))
+        assertEquals("Connected to USB power.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_USB))
+        assertEquals("Connected to a wireless charger.", BatteryStatus.powerSourceText(BatteryManager.BATTERY_PLUGGED_WIRELESS))
+        assertEquals("Connected to power. Source unknown.", BatteryStatus.powerSourceText(64))
         assertNull(BatteryStatus.powerSourceText(-1))
     }
 
     @Test fun temperatureUsesCelsiusTenthsAndNeverInventsMissingData() {
-        assertEquals("Pil sıcaklığı: 31,5 °C", BatteryStatus.temperatureText(315))
-        assertEquals("Pil sıcaklığı: -0,5 °C", BatteryStatus.temperatureText(-5))
-        assertEquals("Pil sıcaklığı: 32 °C", BatteryStatus.temperatureText(320))
-        assertEquals("Pil sıcaklığı: 0 °C", BatteryStatus.temperatureText(0))
+        assertEquals("Battery temperature: 31.5 °C", BatteryStatus.temperatureText(315))
+        assertEquals("Battery temperature: -0.5 °C", BatteryStatus.temperatureText(-5))
+        assertEquals("Battery temperature: 32 °C", BatteryStatus.temperatureText(320))
+        assertEquals("Battery temperature: 0 °C", BatteryStatus.temperatureText(0))
         assertNull(BatteryStatus.temperatureText(null))
         assertNull(BatteryStatus.temperatureText(Int.MIN_VALUE))
         assertNull(BatteryStatus.temperatureText(9999))

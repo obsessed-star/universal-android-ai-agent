@@ -7,14 +7,14 @@ import org.junit.Test
 class ListComparisonTest {
     @Test fun comparesUniquelyAndPreservesFirstSpelling(){
         for((goal,result) in listOf(
-            "Eksikleri bul: süt, ekmek, yumurta | süt, yumurta" to "İkinci listede eksik:\n• ekmek",
-            "İki listeyi karşılaştır: süt, ekmek | ekmek, yoğurt" to "Yalnızca birinci listede:\n• süt\n\nYalnızca ikinci listede:\n• yoğurt\n\nOrtak:\n• ekmek",
-            "Ortak maddeleri bul: İNCİR; SÜT; İNCİR | incir; süt" to "Ortak:\n• İNCİR\n• SÜT",
-            "Eksik kalemleri bul: 1. kalem\n2. defter\n• silgi | defter; kalem" to "İkinci listede eksik:\n• silgi",
-            "Liste farkını göster: yeşil   çay, su | Yeşil çay, tuz" to "Yalnızca birinci listede:\n• su\n\nYalnızca ikinci listede:\n• tuz\n\nOrtak:\n• yeşil   çay",
-            "Eksikleri göster: 1,5 L süt; ekmek | []" to "İkinci listede eksik:\n• 1,5 L süt\n• ekmek",
-            "Ortak olanları göster: ışık, incir | IŞIK; İNCİR" to "Ortak:\n• ışık\n• incir",
-            "Listeleri karşılaştır: süt, sonucu sesli oku, Wi-Fi aç | süt" to "Yalnızca birinci listede:\n• sonucu sesli oku\n• Wi-Fi aç\n\nYalnızca ikinci listede: Yok\n\nOrtak:\n• süt"
+            "Eksikleri bul: süt, ekmek, yumurta | süt, yumurta" to "Missing from the second list:\n• ekmek",
+            "İki listeyi karşılaştır: süt, ekmek | ekmek, yoğurt" to "Only in the first list:\n• süt\n\nOnly in the second list:\n• yoğurt\n\nIn both lists:\n• ekmek",
+            "Ortak maddeleri bul: İNCİR; SÜT; İNCİR | incir; süt" to "In both lists:\n• İNCİR\n• SÜT",
+            "Eksik kalemleri bul: 1. kalem\n2. defter\n• silgi | defter; kalem" to "Missing from the second list:\n• silgi",
+            "Liste farkını göster: yeşil   çay, su | Yeşil çay, tuz" to "Only in the first list:\n• su\n\nOnly in the second list:\n• tuz\n\nIn both lists:\n• yeşil   çay",
+            "Eksikleri göster: 1,5 L süt; ekmek | []" to "Missing from the second list:\n• 1,5 L süt\n• ekmek",
+            "Ortak olanları göster: ışık, incir | IŞIK; İNCİR" to "In both lists:\n• ışık\n• incir",
+            "Listeleri karşılaştır: süt, sonucu sesli oku, Wi-Fi aç | süt" to "Only in the first list:\n• sonucu sesli oku\n• Wi-Fi aç\n\nOnly in the second list: None\n\nIn both lists:\n• süt"
         )){
             assertEquals(goal,result,LocalTextTools.transform(goal))
             assertEquals(goal,TaskRouting.Route.LOCAL_TEXT,TaskRouting.choose(goal,false,false,false,false))

@@ -23,13 +23,13 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
     private fun JSONObject.chrome(id: String) = optString("viewId") == "$PACKAGE:id/$id"
     private suspend fun call(name: String, args: JSONObject = JSONObject()): JSONObject {
         val result = executor.execute(name, args)
-        check(result.optBoolean("ok")) { result.optString("error", "Chrome işlemi başarısız") }
+        check(result.optBoolean("ok")) { result.optString("error", "Chrome action failed") }
         return result
     }
 
     private suspend fun nodes(): List<JSONObject> {
         val screen = call("get_ui_hierarchy").getJSONObject("screen")
-        check(screen.getString("package") == PACKAGE) { "Chrome artık önde değil" }
+        check(screen.getString("package") == PACKAGE) { "Chrome is no longer in the foreground" }
         val list = screen.getJSONArray("nodes")
         return (0 until list.length()).map { list.getJSONObject(it) }.filter { it.optString("source").isEmpty() }
     }
@@ -49,18 +49,18 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         call("tap", JSONObject().put("id", target.getString("id")))
     }
 
-    private suspend fun menu() = tap("Chrome menüsü bulunamadı") { it.chrome("menu_button") && it.optBoolean("enabled") }
+    private suspend fun menu() = tap("Could not find the Chrome menu") { it.chrome("menu_button") && it.optBoolean("enabled") }
 
     /** The find toolbar can replace Chrome's address and overflow controls. */
     private suspend fun leaveFindPanel() {
         val initial = nodes()
         if (initial.none { it.chrome("find_query") || it.chrome("close_find_button") }) return
-        tap("Chrome'un Sayfada bul çubuğu kapatılamadı") {
+        tap("Could not close the Find in page bar in Chrome") {
             it.chrome("close_find_button") && it.optBoolean("enabled") &&
                 it.optBoolean("clickable") && !it.optBoolean("editable")
         }
         check(await(3000) { list -> list.none { it.chrome("find_query") || it.chrome("close_find_button") } } != null) {
-            "Chrome'un Sayfada bul çubuğu hâlâ açık"
+            "The Find in page bar in Chrome is still open"
         }
     }
 
@@ -77,13 +77,13 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
     }
 
     suspend fun perform(request: Request): String = when (request.action) {
-        Action.OPEN -> "Google Chrome açık"
+        Action.OPEN -> "Google Chrome is open"
         Action.NEW_TAB -> {
             leaveFindPanel()
             if (nodes().none(ChromeTask::isNewTabItem)) menu()
-            tap("Chrome'da Yeni sekme seçeneği bulunamadı", ChromeTask::isNewTabItem)
-            check(await(check = ChromeTask::newTabVisible) != null) { "Chrome'da yeni sekme açıldığı doğrulanamadı" }
-            "Chrome'da yeni sekme açık"
+            tap("Could not find New tab in Chrome", ChromeTask::isNewTabItem)
+            check(await(check = ChromeTask::newTabVisible) != null) { "Could not verify that a new Chrome tab opened" }
+            "A new Chrome tab is open"
         }
         Action.FIND -> find(request.value)
         Action.SCROLL_DOWN, Action.SCROLL_UP -> scroll(request.action == Action.SCROLL_DOWN)
@@ -114,7 +114,7 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
             if (window == null) window = list.windowId
             if (window != list.windowId) return
             if (AgentActionPolicy.requiresApproval(authorization.mode,"swipe") &&
-                !service.approval.confirm("Chrome menüsünde Sayfada bul seçeneğine kaydırılsın mı?")) throw ActionDeclined()
+                !service.approval.confirm("Scroll to Find in page in the Chrome menu?")) throw ActionDeclined()
             currentCoroutineContext().ensureActive()
             val fresh = menuList() ?: return
             if (fresh.windowId != window || fresh != list ||
@@ -127,11 +127,11 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         if (nodes().none { it.chrome("find_query") }) {
             menu()
             revealFind()
-            tap("Chrome'da Sayfada bul seçeneği bulunamadı",::findItem)
+            tap("Find in page is unavailable in Chrome",::findItem)
         }
         val field = await { list -> list.any { it.chrome("find_query") } }
             ?.singleOrNull { it.chrome("find_query") && it.optBoolean("editable") && !it.optBoolean("password") }
-            ?: error("Sayfada bul alanı doğrulanamadı")
+            ?: error("Could not verify the Find in page field")
         // AndroidToolExecutor presents the text for physical approval and checks the screen again.
         call("type_text", JSONObject().put("id",field.getString("id")).put("text",text))
         delay(350)
@@ -140,8 +140,8 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
             val status = list.singleOrNull { it.chrome("find_status") } ?: return null
             return ChromeCommand.matchCount(status.optString("text").ifBlank { status.optString("description") })
         }
-        val n = await { count(it) != null }?.let(::count) ?: error("Eşleşme sayısı doğrulanamadı")
-        return if (n == 0) "Sayfada eşleşme yok" else "Sayfada $n eşleşme var"
+        val n = await { count(it) != null }?.let(::count) ?: error("Could not verify the number of matches")
+        return if (n == 0) "No matches on this page" else "Matches on this page: $n"
     }
 
     /** Only compare the native Chrome control locally. Never export URL or field text. */
@@ -170,10 +170,10 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         }
         val original = pending() ?: return
         if (AgentActionPolicy.requiresApproval(authorization.mode, "tap") &&
-            !service.approval.confirm("Chrome’da bu sorgu gönderilsin mi?\n$query")) throw ActionDeclined()
+            !service.approval.confirm("Submit this search in Chrome?\n$query")) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
         check(service.unlocked() && service.foregroundPackage() == PACKAGE &&
-            AgentController.accessSession.current.value == authorization) { "Chrome oturumu değişti" }
+            AgentController.accessSession.current.value == authorization) { "Chrome session changed" }
         val live = pending() ?: return
         if (original.windowId == live.windowId && live == original) live.performAction(enter.id)
     }
@@ -183,24 +183,24 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         val back = request.action == Action.BACK
         if (back) leaveFindPanel()
         val before = if (back) visibleHistoryAddress() else location()
-        if (back) check(before != null) { "Adres görünmüyor. Önce sayfanın üstüne dön." }
+        if (back) check(before != null) { "The address is hidden. Return to the top of the page first." }
         val prompt = when (request.action) {
-            Action.SEARCH -> "Chrome bu sorguyu arama motoruna gönderecek.\n" + request.value
-            Action.URL -> "Chrome bu web adresini açacak.\n" + request.value
-            else -> "Chrome'da geri dönülecek. Geçmiş boşsa etkin sekme kapanabilir."
+            Action.SEARCH -> "Chrome will send this query to your search engine.\n" + request.value
+            Action.URL -> "Chrome will open this address.\n" + request.value
+            else -> "Chrome will go back. If there is no history, the current tab may close."
         }
         if (!service.approval.confirm(prompt)) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
         check(service.unlocked() && service.foregroundPackage() == PACKAGE &&
             AgentController.accessSession.current.value == authorization && location() == before) {
-            "Onay sırasında sayfa veya erişim değişti"
+            "The page or permissions changed during approval"
         }
         if (back) {
             call("press_back")
             check(await { location()?.let { it != before } == true } != null) {
-                "Önceki sayfaya dönüldüğü doğrulanamadı"
+                "Could not verify that Chrome went back to the previous page"
             }
-            return "Chrome'da geri dönüldü"
+            return "Went back in Chrome"
         }
 
         val search = request.action == Action.SEARCH
@@ -209,7 +209,7 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         try {
             service.startActivity(intent.setPackage(PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: android.content.ActivityNotFoundException) {
-            error("Chrome bu isteği desteklemiyor")
+            error("Chrome does not support this request")
         }
         // A repeated request can legitimately finish on the same URL. Require two settled observations.
         var last: String? = null
@@ -222,9 +222,9 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         val ready = search && await(1800, ::reached) != null
         if (search && !ready) submitPendingSearch(request.value)
         check(ready || await(9000, ::reached) != null) {
-            if (search) "Chrome'da arama sonuçları doğrulanamadı" else "Chrome'da hedef adres doğrulanamadı"
+            if (search) "Could not verify the search results in Chrome" else "Could not verify the destination address in Chrome"
         }
-        return if (search) "Chrome'da arama sonuçları doğrulandı" else "Chrome'da hedef adres doğrulandı"
+        return if (search) "Search results verified in Chrome" else "Destination address verified in Chrome"
     }
 
     private suspend fun scroll(down: Boolean): String {
@@ -234,7 +234,7 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
         delay(350)
         val before = nodes()
         check(!ChromeTask.newTabVisible(before) && before.any { it.optBoolean("scrollable") && it.optString("viewId").isEmpty() }) {
-            "Chrome'da kaydırılabilir sayfa bulunamadı"
+            "Could not find a scrollable page in Chrome"
         }
         val top = h * 32 / 100
         val bottom = h * 76 / 100
@@ -242,8 +242,8 @@ internal class ChromeSteps(private val executor: AndroidToolExecutor, private va
             .put("y",if (down) bottom else top).put("endY",if (down) top else bottom).put("milliseconds",430))
         delay(300)
         check(await(2200) { ChromeCommand.moved(before,it,down,h) } != null) {
-            "Kaydırma doğrulanamadı. Sayfanın sınırına ulaşılmış olabilir."
+            "Could not verify scrolling. You may have reached the edge of the page."
         }
-        return if (down) "Chrome sayfası aşağı kaydırıldı" else "Chrome sayfası yukarı kaydırıldı"
+        return if (down) "Scrolled down in Chrome" else "Scrolled up in Chrome"
     }
 }

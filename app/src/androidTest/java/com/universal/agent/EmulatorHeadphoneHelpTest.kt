@@ -46,15 +46,15 @@ class EmulatorHeadphoneHelpTest{
             for((k,pair) in cases.withIndex()){
                 volume(pair.first)
                 val expected=HeadphoneHelp.read(c)
-                assertTrue(expected.route.contains("Telefon") || expected.route=="Okunamadı")
+                assertTrue(expected.route.contains("Telefon") || expected.route=="Unavailable")
                 a(field).text=pair.second
-                a(By.desc("Görevi başlat").enabled(true)).click()
-                a(t("Kulaklık ve medya sesi"))
-                a(t("Android’in bildirdiği çıkışlar: "+expected.outputs))
-                a(t("Yeni medya için beklenen çıkış: "+expected.route))
+                a(By.desc("Start task").enabled(true)).click()
+                a(t("Headphones and media volume"))
+                a(t("Outputs reported by Android: "+expected.outputs))
+                a(t("Expected output for new media: "+expected.route))
                 a(t("Medya sesi: "+expected.volume))
                 a(t(expected.advice))
-                a(t("Kapat")).click()
+                a(t("Close")).click()
                 assertEquals(pair.first,am.getStreamVolume(stream))
                 i.sendStatus(2,Bundle().apply{putString("profileCase","${k+1} PASS volume and route displayed with no changes")})
             }

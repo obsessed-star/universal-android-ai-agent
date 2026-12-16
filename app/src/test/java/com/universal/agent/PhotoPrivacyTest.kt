@@ -15,7 +15,7 @@ class PhotoPrivacyTest{
     }
     @Test fun latitudeAndLongitudeAreNotInterchanged(){
         val fix=PhotoPrivacy.valid(-12.5,20.25)
-        assertEquals("Enlem: -12.50000 · Boylam: 20.25000",fix?.label())
+        assertEquals("Latitude: -12.50000 · Longitude: 20.25000",fix?.label())
         assertNull(PhotoPrivacy.valid(91.0,20.25))
         assertNull(PhotoPrivacy.valid(0.0,181.0))
         assertNull(PhotoPrivacy.valid(Double.NaN,0.0))

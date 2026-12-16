@@ -54,13 +54,13 @@ class LargePrintRedMagicTest {
         val edit=checkNotNull(device.wait(Until.findObject(input),6000))
         check(edit.text.isNullOrEmpty() || edit.text==goal){"Unrelated draft preserved"}
         edit.text=goal
-        checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+        checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
         assertTrue(device.wait(Until.hasObject(text(expected)),4500))
-        checkNotNull(device.findObject(text("Büyüt"))).click()
-        assertTrue(device.wait(Until.hasObject(text("Bu görünüm: 48 sp")),4500))
-        checkNotNull(device.findObject(text("Küçült"))).click()
-        assertTrue(device.wait(Until.hasObject(text("Bu görünüm: 36 sp")),4500))
-        checkNotNull(device.findObject(text("Kapat"))).click()
+        checkNotNull(device.findObject(text("Larger"))).click()
+        assertTrue(device.wait(Until.hasObject(text("Text size: 48 sp")),4500))
+        checkNotNull(device.findObject(text("Smaller"))).click()
+        assertTrue(device.wait(Until.hasObject(text("Text size: 36 sp")),4500))
+        checkNotNull(device.findObject(text("Close"))).click()
         device.findObject(input)?.takeIf{it.text==goal}?.text=""
         assertEquals(initialFont,ctx.resources.configuration.fontScale)
         assertEquals(calls,cfg.requests)

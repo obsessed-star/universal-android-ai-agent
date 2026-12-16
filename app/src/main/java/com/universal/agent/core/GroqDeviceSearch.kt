@@ -13,7 +13,7 @@ import kotlin.coroutines.resumeWithException
 
 /** Accepts an approved, app-built device question. No screen data or Android tools are attached. */
 internal class GroqDeviceSearch(private val client: OkHttpClient = transport) {
-    class Unverified : IllegalStateException("Groq arama sonucu doğrulanamadı.")
+    class Unverified : IllegalStateException("Couldn't verify Groq search results.")
 
     companion object {
         const val MODEL = "openai/gpt-oss-20b"
@@ -27,9 +27,9 @@ internal class GroqDeviceSearch(private val client: OkHttpClient = transport) {
 
     suspend fun search(key: String, prompt: String): String {
         require(key.startsWith("gsk_") && key.length in 5..256 && key.all { it.code in 33..126 }) {
-            "Groq API anahtarını kontrol et."
+            "Check your Groq API key."
         }
-        require(prompt.isNotBlank() && prompt.length <= 4096) { "Arama isteği geçersiz." }
+        require(prompt.isNotBlank() && prompt.length <= 4096) { "Invalid search request." }
         val payload = JSONObject().put("model", MODEL)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
             .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
@@ -49,12 +49,12 @@ internal class GroqDeviceSearch(private val client: OkHttpClient = transport) {
             call.enqueue(object : Callback {
                 private fun fail(message: String) = continuation.resumeWithException(IllegalStateException(message))
 
-                override fun onFailure(call: Call, e: IOException) = fail("Groq aramasına ulaşılamadı.")
+                override fun onFailure(call: Call, e: IOException) = fail("Couldn't reach Groq search.")
 
                 override fun onResponse(call: Call, response: Response) {
                     if (response.code != 200) {
                         response.close()
-                        return fail("Groq araması tamamlanamadı (HTTP ${response.code}).")
+                        return fail("Groq search failed (HTTP ${response.code}).")
                     }
                     val text = runCatching {
                         response.use {

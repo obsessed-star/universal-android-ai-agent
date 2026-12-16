@@ -11,14 +11,14 @@ class LocalTextToolsTest {
             "Şunu büyük harfle yaz: çorba, ördek ve üzüm" to "ÇORBA, ÖRDEK VE ÜZÜM",
             "Küçük harfe çevir: IĞDIR ve İZMİR" to "ığdır ve izmir",
             "Bunu küçük harfle yaz: KİTAP, ÜÇ ÇİZGİ" to "kitap, üç çizgi",
-            "Kelime say: İzmir’de bugün hava çok güzel." to "5 kelime",
-            "Bu metinde kaç kelime var: Bir, iki; üç!" to "3 kelime",
-            "Karakter say: Ş 👩‍💻" to "3 karakter (boşluklar dahil)",
-            "Kaç karakter var: A\nB" to "3 karakter (boşluklar dahil)",
+            "Kelime say: İzmir’de bugün hava çok güzel." to "Word count: 5",
+            "Bu metinde kaç kelime var: Bir, iki; üç!" to "Word count: 3",
+            "Karakter say: Ş 👩‍💻" to "Character count including spaces: 3",
+            "Kaç karakter var: A\nB" to "Character count including spaces: 3",
             "Liste yap: ekmek, süt; elma" to "• ekmek\n• süt\n• elma",
             "Madde madde yaz: su\nmakarna\nyoğurt" to "• su\n• makarna\n• yoğurt",
             "Liste yap: ekmek; mesaj gönder" to "• ekmek\n• mesaj gönder",
-            "Kelime say: 😀" to "0 kelime"
+            "Kelime say: 😀" to "Word count: 0"
         )){
             assertEquals(input,expected,LocalTextTools.transform(input))
             assertEquals(input,TaskRouting.Route.LOCAL_TEXT,TaskRouting.choose(input,true,true,true,true))

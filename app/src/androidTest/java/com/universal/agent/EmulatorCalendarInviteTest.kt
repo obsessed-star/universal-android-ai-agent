@@ -42,7 +42,7 @@ class EmulatorCalendarInviteTest {
             fun t(s:String)=By.pkg(c.packageName).text(s)
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-            fun open(s:String){x(field).text=s;x(By.desc("Görevi başlat").enabled(true)).click();x(t("Davet dosyası seç")).click()}
+            fun open(s:String){x(field).text=s;x(By.desc("Start task").enabled(true)).click();x(t("Choose invitation")).click()}
             launch()
             if(!d.wait(Until.hasObject(field),6500)){
                 d.findObject(By.pkg("android").text(Pattern.compile("(?i)^wait$")))?.click()
@@ -50,21 +50,21 @@ class EmulatorCalendarInviteTest {
             }
             open("Takvim davetni oku")
             x(By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^orbit-qa-calendar-preview(?:\\.ics)?$"))).click()
-            x(t("Davet önizlemesi"))
+            x(t("Invitation preview"))
             x(t("Kütüphane toplantısı"))
             x(By.pkg(c.packageName).textContains("22.12.2026 17:00:00 (UTC)"))
             x(By.pkg(c.packageName).textContains("22.12.2026 17:20:00 (UTC)"))
             x(t("Yer: Salon 2, Samsun"))
             mark("1 PASS accurately shows Turkish title, timezone and place")
-            x(t("Takvime eklenmedi. Davete yanıt verilmedi."))
+            x(t("No event was added and no response was sent."))
             assertEquals(c.packageName,d.currentPackageName)
             assertFalse(d.hasObject(t("Davet kabul et")))
-            x(t("Kapat")).click()
+            x(t("Close")).click()
             assertArrayEquals(raw,checkNotNull(r.openInputStream(u)).use{it.readBytes()})
             mark("2 PASS no calendar launch, reply or file changes")
             open(".ics dosyasını aç")
             d.pressBack()
-            x(t("Dosya seçimi iptal edildi."))
+            x(t("File selection canceled."))
             assertEquals(calls,cfg.requests)
             mark("3 PASS cancellation and no Groq request")
         }finally{r.delete(u,null,null)}

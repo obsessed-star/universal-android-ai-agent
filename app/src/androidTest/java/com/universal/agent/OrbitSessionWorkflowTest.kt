@@ -41,7 +41,7 @@ class OrbitSessionWorkflowTest {
             record.optString("result") == "SUCCESS" && record.optInt("verifiedSteps") == expectedSteps &&
             record.optInt("apiRequests") == 0
     }
-    private val consentPrompt = "Bu işlemi onayla"
+    private val consentPrompt = "Approve action"
 
     @Before fun prepare() {
         device.wakeUp()
@@ -79,7 +79,7 @@ class OrbitSessionWorkflowTest {
         assertTrue("Fixture balances were not updated: ${AgentState.status.value}", observedBoth)
         assertTrue(device.hasObject(By.text("Deneme elmas bakiyesi: 1")))
         assertTrue(AgentState.status.value, waitFor {
-            !AgentState.running.value && AgentState.status.value.startsWith("Ücretsiz ödül alımı gözlendi")
+            !AgentState.running.value && AgentState.status.value.startsWith("Free reward observed")
         })
         val receipts = JSONObject(AgentState.debugTaskEvidence.value).getJSONArray("observedRewardDetails")
         assertEquals(receipts.toString(), 2, receipts.length())
@@ -107,7 +107,7 @@ class OrbitSessionWorkflowTest {
         assertTrue(device.wait(Until.hasObject(By.text("Satın almayı onayla")), 5_000))
         val checkout = attempt("Onayla")
         assertFalse(checkout.toString(), checkout.optBoolean("ok"))
-        assertTrue(checkout.optString("error"), checkout.optString("error").contains("onayında"))
+        assertTrue(checkout.optString("error"), checkout.optString("error").contains("payment or diamond confirmation screen"))
         assertTrue(device.hasObject(By.text("Deneme para işlemi: 0")))
     }
 
@@ -136,13 +136,13 @@ class OrbitSessionWorkflowTest {
                     false
                 }
             })
-            click("Görevi başlat", description = true)
+            click("Start task", description = true)
             assertTrue(AgentState.status.value, waitFor {
-                AgentState.status.value.contains("Onay bekleniyor: Komut doğrudan Groq")
+                AgentState.status.value.contains("Waiting for approval: Orbit will send your command directly to the Groq API")
             })
-            assertTrue(device.wait(Until.hasObject(By.textContains("Ekran paylaşılmaz")), 5_000))
+            assertTrue(device.wait(Until.hasObject(By.textContains("Your screen stays private")), 5_000))
             assertEquals(requests, settings.requests)
-            click("Reddet ve durdur")
+            click("Reject and stop")
             assertTrue(waitFor { !AgentState.running.value })
             assertEquals(requests, settings.requests)
         } finally {
@@ -166,14 +166,14 @@ class OrbitSessionWorkflowTest {
         val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
         assertNotNull("Task input", input)
         input.text = "Telefonun yazı boyutunu nasıl büyütürüm?"
-        click("Görevi başlat", description = true)
-        assertTrue(device.wait(Until.hasObject(By.text("Yazı boyutu nasıl büyütülür?")), 5_000))
-        assertTrue(device.hasObject(By.textContains("Kaydırıcıyı sağa çekerek")))
+        click("Start task", description = true)
+        assertTrue(device.wait(Until.hasObject(By.text("How to make text larger")), 5_000))
+        assertTrue(device.hasObject(By.textContains("Move the slider to the right")))
         assertEquals(context.packageName, device.currentPackageName)
         assertEquals(fontScale, Settings.System.getFloat(context.contentResolver, Settings.System.FONT_SCALE, 1f), 0f)
         assertEquals(previous, lastRun())
         assertEquals(requests, SecureSettings(context).requests)
-        click("Tamam")
+        click("OK")
     }
 
     @Test fun privateHealthHowToStaysInsideOrbit() {
@@ -182,13 +182,13 @@ class OrbitSessionWorkflowTest {
         val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")),5_000)
         assertNotNull(input)
         input.text = "Tahlil sonuçlarını nereden göreceğimi söyle"
-        click("Görevi başlat", description = true)
-        assertTrue(device.wait(Until.hasObject(By.text("Nasıl yapılır?")),5_000))
-        assertTrue(device.hasObject(By.textContains("Orbit sağlık bilgilerini okumadı.")))
+        click("Start task", description = true)
+        assertTrue(device.wait(Until.hasObject(By.text("How it works")),5_000))
+        assertTrue(device.hasObject(By.textContains("Orbit hasn't read your health data.")))
         assertEquals(context.packageName,device.currentPackageName)
         assertEquals(previous,lastRun())
         assertEquals(requests,SecureSettings(context).requests)
-        click("Tamam")
+        click("OK")
     }
 
     @Test fun typedAccessibilityMenuRequestsOpenSettingsWithoutEnablingServices() {
@@ -201,7 +201,7 @@ class OrbitSessionWorkflowTest {
             val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
             assertNotNull("Task input", input)
             input.text = command
-            click("Görevi başlat", description = true)
+            click("Start task", description = true)
             assertTrue(command, device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)), 5_000))
             assertTrue("$command: ${AgentState.status.value}", waitFor { completed(previous, 1) })
             assertEquals(enabled, readServices())
@@ -229,7 +229,7 @@ class OrbitSessionWorkflowTest {
         val prefs = SecureSettings(context)
         val requests = prefs.requests
         openWorkflowLibrary()
-        click("Kayda başla")
+        click("Start recording")
         for (command in listOf("Ekran ayarlarını aç", "Wi-Fi ayarlarını aç")) {
             val previous = lastRun()
             instrumentation.runOnMainSync { AgentController.start(context, command, cloud = true) }
@@ -241,13 +241,13 @@ class OrbitSessionWorkflowTest {
         assertNotNull("Workflow name field", input)
         val name = "Orbit workflow acceptance ${SystemClock.elapsedRealtime()}"
         input.text = name
-        click("Kaydet")
+        click("Save")
         assertTrue(device.wait(Until.hasObject(By.text(name)), 5_000))
         // Replay the saved data through the same runtime that serves the library.
         val saved = com.universal.agent.storage.WorkflowStore(context).list().single { it.name == name }
         try {
             assertEquals(listOf("display", "wifi"), saved.sections)
-            click("Kapat")
+            click("Close")
             val previous = lastRun()
             instrumentation.runOnMainSync { AgentController.startWorkflow(context, saved) }
             assertTrue(AgentState.status.value, waitFor { completed(previous, 2) })
@@ -260,7 +260,7 @@ class OrbitSessionWorkflowTest {
     @Test fun humanModeCanRejectAndThenApproveTheSameWorkflow() {
         selectMode("Default Access", "Human-in-the-loop")
         submitDisplay()
-        click("Reddet ve durdur")
+        click("Reject and stop")
         assertTrue(waitFor { !AgentState.running.value && AgentState.status.value.contains("durduruldu") })
         assertEquals("com.universal.agent", device.currentPackageName)
         submitDisplay()
@@ -273,14 +273,14 @@ class OrbitSessionWorkflowTest {
     @Test fun humanCanCorrectAnAllowedDestinationWithoutClaimingOriginalGoal() {
         selectMode("Default Access", "Human-in-the-loop")
         submitDisplay()
-        repeat(3) { click("Sonraki hedef") }
+        repeat(3) { click("Next screen") }
         assertTrue(device.hasObject(By.text("Wi-Fi")))
         click(consentPrompt)
         assertTrue(device.wait(Until.hasObject(By.desc("Internet")), 5_000))
         assertTrue(AgentState.status.value, waitFor {
-            !AgentState.running.value && AgentState.status.value.contains("Kullanıcı hedefi değiştirdi")
+            !AgentState.running.value && AgentState.status.value.contains("you changed the destination")
         })
-        assertFalse(AgentState.status.value.startsWith("Doğrulandı: Ekran"))
+        assertFalse(AgentState.status.value.startsWith("Verified: Display"))
     }
 
     @Test fun directAndroidIntentBaselineUsesTheSameExpectedDisplayPage() {
@@ -295,14 +295,14 @@ class OrbitSessionWorkflowTest {
 
     @Test fun fullAccessSurvivesBackgroundAndMultipleTasksAndEndsFromUi() {
         selectMode("Default Access", "Full Access")
-        click("Bu oturumda izin ver")
+        click("Allow for this session")
         repeat(2) {
             assertTrue(device.hasObject(By.text("Full Access ⌄")))
             submitDisplay()
             verifyDisplay()
             openOrbit()
         }
-        click("Oturumu bitir")
+        click("End session")
         assertTrue(device.wait(Until.hasObject(By.text("Default Access ⌄")), 4_000))
     }
 
@@ -317,9 +317,9 @@ class OrbitSessionWorkflowTest {
     }
 
     private fun openWorkflowLibrary() {
-        click("Menüyü aç", description = true)
-        click("İş akışları")
-        assertTrue(device.wait(Until.hasObject(By.text("Yerel iş akışları")), 5_000))
+        click("Open menu", description = true)
+        click("Workflows")
+        assertTrue(device.wait(Until.hasObject(By.text("Local workflows")), 5_000))
     }
 
     private fun submitDisplay() {
@@ -327,7 +327,7 @@ class OrbitSessionWorkflowTest {
         assertNotNull("Task input", input)
         if (input.text != task) input.text = task
         displayPrevious = lastRun()
-        click("Görevi başlat", description = true)
+        click("Start task", description = true)
     }
 
     private fun verifyDisplay() {
@@ -347,7 +347,7 @@ class OrbitSessionWorkflowTest {
     private fun openOrbit(resetUi: Boolean = false) {
         val flags = if (resetUi) Intent.FLAG_ACTIVITY_CLEAR_TASK else Intent.FLAG_ACTIVITY_SINGLE_TOP
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or flags))
-        assertTrue(device.wait(Until.hasObject(By.desc("Menüyü aç")), 6_000))
+        assertTrue(device.wait(Until.hasObject(By.desc("Open menu")), 6_000))
     }
 
     private fun waitFor(condition: () -> Boolean): Boolean {

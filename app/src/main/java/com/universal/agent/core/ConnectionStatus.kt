@@ -10,14 +10,14 @@ import android.telephony.TelephonyManager
 internal object ConnectionStatus {
     private val directTypes = mapOf(
         NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi",
-        NetworkCapabilities.TRANSPORT_CELLULAR to "mobil veri",
+        NetworkCapabilities.TRANSPORT_CELLULAR to "mobile data",
         NetworkCapabilities.TRANSPORT_ETHERNET to "Ethernet",
         NetworkCapabilities.TRANSPORT_BLUETOOTH to "Bluetooth"
     )
 
     fun mobileDataLabel(enabled: Boolean?): String? = when (enabled) {
-        true -> "Mobil veri ayarı: açık"
-        false -> "Mobil veri ayarı: kapalı"
+        true -> "Mobile data is on"
+        false -> "Mobile data is off"
         null -> null
     }
 
@@ -37,24 +37,24 @@ internal object ConnectionStatus {
             null
         }
         return mobileDataLabel(enabled) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-            "Android varsayılan hat için mobil veri ayarını doğrulayamadı.")
+            "Couldn't check mobile data for the default SIM.")
     }
 
     fun routeLabel(active: Boolean, transports: Set<Int>?): String = when {
-        !active -> "Orbit için etkin ağ bağlantısı yok"
-        transports == null -> "Android etkin ağın türünü doğrulayamadı"
-        NetworkCapabilities.TRANSPORT_VPN in transports -> "Orbit bağlantısı: VPN"
-        transports.size == 1 && transports.single() in directTypes -> "Orbit bağlantısı: " + directTypes.getValue(transports.single())
-        transports.size > 1 -> "Android birden fazla bağlantı türü bildirdi"
-        else -> "Android etkin ağın türünü doğrulayamadı"
+        !active -> "Orbit has no active network connection"
+        transports == null -> "Android couldn't identify the network type"
+        NetworkCapabilities.TRANSPORT_VPN in transports -> "Orbit connection: VPN"
+        transports.size == 1 && transports.single() in directTypes -> "Orbit connection: " + directTypes.getValue(transports.single())
+        transports.size > 1 -> "Android reported more than one connection type"
+        else -> "Android couldn't identify the network type"
     }
 
     fun internetLabel(active: Boolean, validated: Boolean?, requiresLogin: Boolean = false): String = when {
-        !active -> "Android etkin bir internet bağlantısı görmüyor"
-        validated == null -> "Android ağ durumunu doğrulayamadı"
-        requiresLogin && !validated -> "Bu ağ internete çıkmak için giriş istiyor"
-        validated -> "Android internet erişimini doğruladı"
-        else -> "Bir ağ bağlantısı var ama Android internet erişimini doğrulayamadı"
+        !active -> "Android found no active internet connection"
+        validated == null -> "Android couldn't verify the network status"
+        requiresLogin && !validated -> "Sign in to this network to access the internet"
+        validated -> "Android confirmed internet access"
+        else -> "Connected to a network. Android couldn't confirm internet access."
     }
 
     fun read(manager: ConnectivityManager, reportRoute: Boolean): String {

@@ -96,7 +96,7 @@ class DailySurpriseTest {
         memory.observe(collection())
         assertEquals(2,memory.rewardCoverage.remainingAttentionAreas().size)
         memory.observe(collection(false))
-        assertEquals(listOf("Üst etkinlik afişi"),memory.rewardCoverage.remainingAttentionAreas())
+        assertEquals(listOf("Top event banner"),memory.rewardCoverage.remainingAttentionAreas())
         memory.observe(lobby(false))
         assertTrue(memory.rewardCoverage.remainingAttentionAreas().isEmpty())
         assertFalse(memory.hasRewardReceipt())

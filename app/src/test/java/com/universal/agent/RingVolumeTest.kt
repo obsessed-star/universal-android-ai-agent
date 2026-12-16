@@ -52,21 +52,21 @@ class RingVolumeTest {
         var level = normal
         val writes = mutableListOf<Int>()
         fun write(target: Int) { writes += target; level = level.copy(current = target) }
-        val declined = runCatching { RingVolume.raise({ level }, { false }, {}, "Medya sesi", maximum = true, media = true, write = ::write) }
+        val declined = runCatching { RingVolume.raise({ level }, { false }, {}, "Media volume", maximum = true, media = true, write = ::write) }
         assertTrue(declined.exceptionOrNull() is ActionDeclined)
         val switched = runCatching {
             RingVolume.raise({ level }, { level = level.copy(externalOutput = true); true },
-                {}, "Medya sesi", maximum = true, media = true, write = ::write)
+                {}, "Media volume", maximum = true, media = true, write = ::write)
         }
         assertTrue(switched.isFailure)
         assertTrue(writes.isEmpty())
-        val refused = runCatching { RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Medya sesi", maximum = true, media = true, write = ::write) }
+        val refused = runCatching { RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Media volume", maximum = true, media = true, write = ::write) }
         assertTrue(refused.isFailure)
         level = normal
-        val result = RingVolume.raise({ level }, { it.contains("3/7 → 7/7") }, {}, "Medya sesi", maximum = true, media = true, write = ::write)
+        val result = RingVolume.raise({ level }, { it.contains("3/7 → 7/7") }, {}, "Media volume", maximum = true, media = true, write = ::write)
         assertTrue(result.contains("7/7"))
         assertEquals(listOf(7), writes)
-        assertTrue(RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Medya sesi", maximum = true, media = true, write = ::write).contains("zaten"))
+        assertTrue(RingVolume.raise({ level }, { error("Unexpected prompt") }, {}, "Media volume", maximum = true, media = true, write = ::write).contains("already"))
         assertEquals(listOf(7), writes)
     }
 
@@ -86,7 +86,7 @@ class RingVolumeTest {
     @Test fun explicitMediaRequestCanRaiseZeroWithoutChangingRingerOrDnd() = runBlocking {
         var level = normal.copy(current = 0, muted = true)
         val result = RingVolume.raise({ level }, { it.contains("0/7 → 1/7") }, {},
-            label = "Medya sesi", media = true) { target ->
+            label = "Media volume", media = true) { target ->
             level = level.copy(current = target, muted = false)
         }
         assertEquals(1, level.current)

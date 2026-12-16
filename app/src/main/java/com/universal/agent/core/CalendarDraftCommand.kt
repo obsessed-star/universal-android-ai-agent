@@ -11,8 +11,8 @@ import java.util.Locale
 internal object CalendarDraftCommand {
     data class Draft(val title:String,val start:ZonedDateTime,val end:ZonedDateTime){
         fun preview():String {
-            val fmt=DateTimeFormatter.ofPattern("dd MMMM yyyy, HH:mm",tr)
-            return start.format(fmt)+" → "+end.format(fmt)+"\nSaat dilimi: "+start.zone.id
+            val fmt=DateTimeFormatter.ofPattern("dd MMMM yyyy, HH:mm", Locale.ENGLISH)
+            return start.format(fmt)+" → "+end.format(fmt)+"\nTime zone: "+start.zone.id
         }
     }
     private val tr=Locale.forLanguageTag("tr")

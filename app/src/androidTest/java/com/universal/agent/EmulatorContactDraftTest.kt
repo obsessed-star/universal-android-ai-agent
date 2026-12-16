@@ -32,7 +32,7 @@ class EmulatorContactDraftTest {
             error("Unstable selector "+s)
         }
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-        fun submit(s:String){a(field).text=s;tap(By.desc("Görevi başlat").enabled(true))}
+        fun submit(s:String){a(field).text=s;tap(By.desc("Start task").enabled(true))}
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         launch()
         if(!d.wait(Until.hasObject(field),7000)){
@@ -41,16 +41,16 @@ class EmulatorContactDraftTest {
         }
         submit("Rehber taslağı: Örnek Çağrı | *123#")
         a(By.pkg(c.packageName).textContains("Tek isim ve tek numara"))
-        tap(t("Kapat"))
+        tap(t("Close"))
         mark("1 PASS service code rejected")
         submit("Kişi taslağı hazırla: Örnek Çağrı | +1 (202) 555-0147")
         a(t("Örnek Çağrı"))
         a(t("+12025550147"))
-        tap(t("Vazgeç"))
+        tap(t("Cancel"))
         a(field)
         mark("2 PASS cancel stays in Orbit")
         submit("Rehbere yeni kişi: Örnek Çağrı | +1 (202) 555-0147")
-        tap(t("Rehberde aç"))
+        tap(t("Open in Contacts"))
         val pkg="com.android.contacts"
         val chooseLocal=By.text(Pattern.compile("(?i)^(?:keep local|keep on device|keep on this device|use without an account)$"))
         if(d.wait(Until.hasObject(By.pkg(pkg).textContains("add an account that will back up your contacts")),4500)){

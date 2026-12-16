@@ -41,8 +41,8 @@ class EmulatorAttachmentLimitTest {
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             fun open(goal:String){
                 checkNotNull(d.wait(Until.findObject(edit),9500)){"input"}.text=goal
-                checkNotNull(d.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5500)){"start"}.click()
-                checkNotNull(d.wait(Until.findObject(t("Dosya seç")),6000)){"picker consent"}.click()
+                checkNotNull(d.wait(Until.findObject(By.desc("Start task").enabled(true)),5500)){"start"}.click()
+                checkNotNull(d.wait(Until.findObject(t("Choose file")),6000)){"picker consent"}.click()
                 check(d.wait(Until.hasObject(By.pkg("com.android.documentsui")),6500) ||
                       d.currentPackageName?.endsWith("documentsui")==true){"system picker"}
             }
@@ -56,20 +56,20 @@ class EmulatorAttachmentLimitTest {
                 }
                 checkNotNull(file){"synthetic file in picker"}.click()
             }
-            val cases=listOf("Bu dosya 3 KB sınırına sığar mı?" to "Sınıra uyuyor",
-                "Dosya boyutu sınırını kontrol et: 1 KB" to "Sınıra uymuyor",
-                "Bu belge 2 KiB altında mı?" to "Sınıra uymuyor")
+            val cases=listOf("Bu dosya 3 KB sınırına sığar mı?" to "Within the limit",
+                "Dosya boyutu sınırını kontrol et: 1 KB" to "Over the limit",
+                "Bu belge 2 KiB altında mı?" to "Over the limit")
             for((k,pair) in cases.withIndex()){
                 open(pair.first)
                 pick()
                 assertTrue(pair.second,d.wait(Until.hasObject(t(pair.second)),6500))
                 assertTrue(d.wait(Until.hasObject(t("Dosya: 2.048 bayt")),6000))
-                checkNotNull(d.wait(Until.findObject(t("Kapat")),5500)).click()
+                checkNotNull(d.wait(Until.findObject(t("Close")),5500)).click()
                 i.sendStatus(2,Bundle().apply{putString("profileCase","${k+1} PASS ${pair.second}")})
             }
             open(cases.first().first)
             d.pressBack()
-            assertTrue(d.wait(Until.hasObject(t("Dosya seçimi iptal edildi.")),6000))
+            assertTrue(d.wait(Until.hasObject(t("File selection canceled.")),6000))
             i.sendStatus(2,Bundle().apply{putString("profileCase","4 PASS cancellation")})
             assertEquals(calls,cfg.requests)
         }finally{

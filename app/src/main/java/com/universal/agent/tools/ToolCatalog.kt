@@ -55,20 +55,20 @@ object ToolCatalog {
         ToolDef("finish_task", "Report verified or incomplete result. Must cite observed evidence, never infer success from action acceptance.", mapOf("verified" to "boolean", "summary" to "string", "evidence" to "string"))
     )
     fun validate(name: String, args: JSONObject): ToolDef {
-        val def = all.find { it.name == name } ?: error("Bilinmeyen araç: $name")
+        val def = all.find { it.name == name } ?: error("Unknown tool: $name")
         args.keys().forEach { require(it in def.fields) { "Bilinmeyen parametre: $it" } }
         def.required.forEach { require(args.has(it) && !args.isNull(it)) { "Eksik parametre: $it" } }
         def.fields.forEach { (key, type) -> if (args.has(key)) {
             val value = args.get(key)
-            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; "array" -> value is JSONArray && value.length() in (if(name=="audit_reward_area" && key=="discovered") 0 else 1)..8 && (0 until value.length()).all { value.get(it) is String && value.getString(it).length in 1..150 }; else -> value is String }) { "Geçersiz parametre türü: $key; expected="+(if(type=="array") "JSON array of1..8 nonempty strings, each <=150 chars" else type)+"; actual="+(if(value is JSONArray) "array length=${value.length()}" else value.javaClass.simpleName) }
-            if (value is String) require(value.length <= 16000) { "Parametre çok uzun" }
+            require(when(type) { "integer" -> value is Number && value.toDouble() == value.toLong().toDouble(); "boolean" -> value is Boolean; "array" -> value is JSONArray && value.length() in (if(name=="audit_reward_area" && key=="discovered") 0 else 1)..8 && (0 until value.length()).all { value.get(it) is String && value.getString(it).length in 1..150 }; else -> value is String }) { "Invalid parameter type: $key. Expected "+(if(type=="array") "JSON array of1..8 nonempty strings, each <=150 chars" else type)+"; actual="+(if(value is JSONArray) "array length=${value.length()}" else value.javaClass.simpleName) }
+            if (value is String) require(value.length <= 16000) { "Parameter too long" }
         } }
-        if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Öğe kimliği veya x,y gerekli" }
-        if(name=="inspect_target") require(args.getString("id").isNotBlank() && args.getString("id").length<=150) {"Güncel yakın inceleme etiketi gerekli"}
-        if(name=="inspect_navigation") require(args.getString("corner") in com.universal.agent.control.NavigationCrop.corners) {"Geçerli inceleme köşesi gerekli"}
-        if(name == "finish_task" && args.optBoolean("verified")) require(args.getString("summary").isNotBlank() && args.getString("evidence").isNotBlank()) { "Başarı için özet ve gözlenen kanıt gerekli" }
-        if(name=="wait") require(args.getLong("milliseconds") in 80L..10000L) { "Bekleme 80–10000 ms olmalı" }
-        if(name=="swipe" && args.has("milliseconds")) require(args.getLong("milliseconds") in 150L..1500L) { "Kaydırma 150–1500 ms olmalı" }
+        if (name == "tap" && args.optString("id").isBlank()) require(args.has("x") && args.has("y")) { "Item ID or coordinates required" }
+        if(name=="inspect_target") require(args.getString("id").isNotBlank() && args.getString("id").length<=150) {"Current inspection label required"}
+        if(name=="inspect_navigation") require(args.getString("corner") in com.universal.agent.control.NavigationCrop.corners) {"Valid inspection corner required"}
+        if(name == "finish_task" && args.optBoolean("verified")) require(args.getString("summary").isNotBlank() && args.getString("evidence").isNotBlank()) { "Success requires a summary and observed evidence" }
+        if(name=="wait") require(args.getLong("milliseconds") in 80L..10000L) { "Wait must be 80–10000 ms" }
+        if(name=="swipe" && args.has("milliseconds")) require(args.getLong("milliseconds") in 150L..1500L) { "Swipe must be 150–1500 ms" }
         return def
     }
 }

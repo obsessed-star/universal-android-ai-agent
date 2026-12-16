@@ -24,8 +24,8 @@ class LockNoticePrivacyTest {
         assertNull(LockNoticePrivacy.parse("Bildirimleri göster"))
         assertNull(LockNoticePrivacy.parse("Kilit ekranındaki bildirimleri gizle ve kilidi kaldır"))
         assertNull(LockNoticePrivacy.parse("Kilit ekranı bildirimlerini oku"))
-        assertTrue(LockNoticePrivacy.guidance(Goal.CONTENT,false).contains("Bildirimler kalsın"))
-        assertTrue(LockNoticePrivacy.guidance(Goal.ALL,false).contains("Bildirimleri gösterme"))
-        assertTrue(LockNoticePrivacy.guidance(Goal.VIEW,true).contains("Bildirim ayarları açılacak"))
+        assertTrue(LockNoticePrivacy.guidance(Goal.CONTENT,false).contains("show notifications without details"))
+        assertTrue(LockNoticePrivacy.guidance(Goal.ALL,false).contains("hide all lock screen notifications"))
+        assertTrue(LockNoticePrivacy.guidance(Goal.VIEW,true).contains("Notification settings"))
     }
 }

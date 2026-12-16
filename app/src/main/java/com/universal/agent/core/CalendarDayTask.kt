@@ -33,7 +33,7 @@ internal object CalendarDayTask {
     private val offset=Regex("""(\d{1,2}) gun (sonrasini|oncesini)""")
     private val menuLabels=setOf("Takvim Listesi ve Ayarlar çekmecesini göster","Show Calendar List and Settings drawer")
     private val dayLabels=setOf("Gün görünümü","Day view")
-    private val displayFormat=DateTimeFormatter.ofPattern("d MMMM yyyy",tr)
+    private val displayFormat=DateTimeFormatter.ofPattern("MMMM d, yyyy",Locale.ENGLISH)
 
     internal sealed interface DateTarget {
         data class Fixed(val date:LocalDate):DateTarget
@@ -78,7 +78,7 @@ internal object CalendarDayTask {
         return text=="$trDate program gorunumunu ac" || text=="$padded program gorunumunu ac" || text=="$usDate open schedule view"
     }
     fun preview(target:DateTarget)=
-        "${target.date(LocalDate.now()).format(displayFormat)} tarihini Takvim’in Gün görünümünde aç (etkinlikler değişmez)"
+        "Open ${target.date(LocalDate.now()).format(displayFormat)} in Calendar day view without changing events"
 
     private fun fail(message:String):Nothing=throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,message)
     suspend fun run(task:EverydayTask.CalendarDay,service:AgentAccessibilityService,active:()->Unit):String {
@@ -87,19 +87,19 @@ internal object CalendarDayTask {
             PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.takeIf{
             it.packageName==pkg && it.exported && it.permission.isNullOrEmpty() &&
                 it.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0
-        } ?: fail("Bu cihazın Takvim uygulamasında tarih gezinmesi henüz doğrulanmadı.")
+        } ?: fail("Date navigation hasn't been verified in this Calendar app.")
         val zone=ZoneId.systemDefault()
         val date=task.target.date(LocalDate.now(zone))
-        val message="${date.format(displayFormat)} tarihini Takvim’in Gün görünümünde aç (etkinlikler değişmez)"
+        val message="Open ${date.format(displayFormat)} in Calendar day view without changing events"
         if(!service.approval.confirm(message))throw ActionDeclined()
         active()
-        if(!service.agentInForeground())fail("Orbit ekranı değişti; takvim açılmadı.")
+        if(!service.agentInForeground())fail("The Orbit screen changed. Calendar stayed closed.")
         val timestamp=date.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
         val uri=ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(),timestamp)
         fun launch(){
             val i=Intent(Intent.ACTION_VIEW,uri).setComponent(ComponentName(pkg,activity.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            try{service.startActivity(i)}catch(_:RuntimeException){fail("Takvim tarihi açılamadı.")}
+            try{service.startActivity(i)}catch(_:RuntimeException){fail("Couldn't open this date in Calendar.")}
         }
         fun root():AccessibilityNodeInfo?{
             active()
@@ -134,20 +134,20 @@ internal object CalendarDayTask {
         launch()
         if(awaitWindow(4500,::onDay)==null){
             val r=awaitWindow(4200){current->descendants(current){ it.isClickable && it.contentDescription?.toString() in menuLabels }.size==1}
-                ?: fail("Takvim’in Gün görünümü doğrulanamadı.")
+                ?: fail("Couldn't confirm day view in Calendar.")
             val menu=descendants(r){it.isClickable && it.contentDescription?.toString() in menuLabels}.single()
-            paywallFreeTap(menu,"Takvim görünüm menüsü açılamadı.")
+            paywallFreeTap(menu,"Couldn't open the Calendar view menu.")
             val drawer=awaitWindow(3500){current->descendants(current){
                 it.viewIdResourceName=="Day" && it.contentDescription?.toString() in dayLabels && it.isClickable
-            }.size==1} ?: fail("Takvim’de Gün görünümü bulunamadı.")
+            }.size==1} ?: fail("Couldn't find day view in Calendar.")
             val day=descendants(drawer){it.viewIdResourceName=="Day" && it.contentDescription?.toString() in dayLabels && it.isClickable}.single()
-            paywallFreeTap(day,"Takvim’in Gün görünümü açılamadı.")
+            paywallFreeTap(day,"Couldn't open day view in Calendar.")
             delay(500)
             if(root()?.let(::onDay)!=true){
                 launch()
-                if(awaitWindow(6000,::onDay)==null)fail("Takvim’de istenen gün doğrulanamadı; etkinlikler değiştirilmedi.")
+                if(awaitWindow(6000,::onDay)==null)fail("Couldn't verify the requested day. No events changed.")
             }
         }
-        return "${date.format(displayFormat)} Takvim’in Gün görünümünde açıldı; etkinlik değiştirilmedi"
+        return "Opened ${date.format(displayFormat)} in Calendar day view. No events changed."
     }
 }

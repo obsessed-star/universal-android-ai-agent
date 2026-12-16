@@ -41,7 +41,7 @@ class EmulatorLinkQrTest{
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
         fun submit(text:String){
             checkNotNull(d.wait(Until.findObject(field),11000)).text=text
-            tap(By.desc("Görevi başlat").enabled(true))
+            tap(By.desc("Start task").enabled(true))
         }
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
@@ -49,20 +49,20 @@ class EmulatorLinkQrTest{
         if(!d.wait(Until.hasObject(field),5500)){ d.wakeUp(); launch() }
         assertTrue("Orbit did not open: "+d.currentPackageName,d.wait(Until.hasObject(field),17000))
         submit("QR kod oluştur: http://example.org/plain")
-        assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).textContains("tek bir HTTPS bağlantısı")),8500))
-        tap(t("Kapat"))
+        assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).textContains("one HTTPS link")),8500))
+        tap(t("Close"))
         mark("1 PASS invalid scheme stays in Orbit")
         val url="https://example.org/Case?item=7&name=A%20B#part"
         submit("Bu bağlantıyı QR koda çevir: "+url)
         assertTrue(d.wait(Until.hasObject(t(url)),8500))
-        assertTrue(d.wait(Until.hasObject(By.desc("Bağlantının QR kodu")),8500))
+        assertTrue(d.wait(Until.hasObject(By.desc("QR code for the link")),8500))
         assertEquals(c.packageName,d.currentPackageName)
         mark("2 PASS QR preview without browser")
-        tap(t("PNG kaydet"))
+        tap(t("Save PNG"))
         tap(By.descContains("Show roots"))
         tap(By.text("Downloads"))
         tap(By.text(Pattern.compile("(?i)^save$")))
-        assertTrue(d.wait(Until.hasObject(t("QR kodu PNG olarak kaydedildi.")),12000))
+        assertTrue(d.wait(Until.hasObject(t("QR code saved as a PNG.")),12000))
         val bytes=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand(
             "cat /sdcard/Download/orbit-baglanti-qr.png")).use{it.readBytes()}
         val img=checkNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))

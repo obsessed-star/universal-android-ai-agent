@@ -55,7 +55,7 @@ class DirectSettingsRedMagicTest {
             val f=checkNotNull(device.wait(Until.findObject(field),5500))
             check(f.text.isNullOrEmpty() || f.text in allowed){"Unrelated user draft preserved"}
             f.text=goal
-            checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5500)).click()
+            checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),5500)).click()
         }
         fun componentTop(expected:String):Boolean {
             val top=readFixed("dumpsys activity activities | grep topResumedActivity")
@@ -63,7 +63,7 @@ class DirectSettingsRedMagicTest {
         }
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         prompt(cases.first().first)
-        checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Vazgeç")),3500)).click()
+        checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Cancel")),3500)).click()
         assertEquals(ctx.packageName,device.currentPackageName)
         val failures=mutableListOf<String>()
         for((goal,target) in cases){
@@ -71,7 +71,7 @@ class DirectSettingsRedMagicTest {
             val run=runs.recent().firstOrNull()?.optString("runId")
             prompt(goal)
             val consent=device.wait(Until.hasObject(By.pkg(ctx.packageName).text(target.title)),3500)
-            if(consent)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Ayarları aç")),3500)).click()
+            if(consent)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Open settings")),3500)).click()
             val end=SystemClock.elapsedRealtime()+4400
             var verified=false
             while(SystemClock.elapsedRealtime()<end && !verified) {

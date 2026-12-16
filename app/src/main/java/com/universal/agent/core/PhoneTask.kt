@@ -116,8 +116,8 @@ internal object PhoneTask {
         Action.STORAGE_SUMMARY, Action.STORAGE_FREE_PERCENT, Action.NEXT_ALARM_STATUS, Action.ALARMS)
 
     internal fun airplaneStatus(state: Int): String? = when (state) {
-        0 -> "Uçak modu kapalı"
-        1 -> "Uçak modu açık"
+        0 -> "Airplane mode is off"
+        1 -> "Airplane mode is on"
         else -> null
     }
 
@@ -203,18 +203,18 @@ internal object PhoneTask {
         }
 
     internal fun bluetoothStatus(state: Int): String? = when (state) {
-        BluetoothAdapter.STATE_ON -> "Bluetooth açık"
-        BluetoothAdapter.STATE_OFF -> "Bluetooth kapalı"
-        BluetoothAdapter.STATE_TURNING_ON -> "Bluetooth açılıyor"
-        BluetoothAdapter.STATE_TURNING_OFF -> "Bluetooth kapanıyor"
+        BluetoothAdapter.STATE_ON -> "Bluetooth is on"
+        BluetoothAdapter.STATE_OFF -> "Bluetooth is off"
+        BluetoothAdapter.STATE_TURNING_ON -> "Bluetooth is turning on"
+        BluetoothAdapter.STATE_TURNING_OFF -> "Bluetooth is turning off"
         else -> null
     }
 
     internal fun dndStatus(filter: Int): String? = when (filter) {
-        NotificationManager.INTERRUPTION_FILTER_ALL -> "Rahatsız etmeyin kapalı"
-        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "Rahatsız etmeyin açık (öncelikli bildirimler)"
-        NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Rahatsız etmeyin açık (yalnızca alarmlar)"
-        NotificationManager.INTERRUPTION_FILTER_NONE -> "Rahatsız etmeyin açık (kesinti yok)"
+        NotificationManager.INTERRUPTION_FILTER_ALL -> "Do Not Disturb is off"
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "Do Not Disturb is on (priority notifications only)"
+        NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Do Not Disturb is on (alarms only)"
+        NotificationManager.INTERRUPTION_FILTER_NONE -> "Do Not Disturb is on (no interruptions)"
         else -> null
     }
 
@@ -225,65 +225,65 @@ internal object PhoneTask {
             Action.ALARMS -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
             Action.CONTACTS -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS)
             Action.PHOTOS -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY)
-            else -> error("Bu görev bir uygulama açmaz")
+            else -> error("This task does not open an app.")
         }
         // Resolve only the requested role. Never select a similarly named app.
         val flags = if (action == Action.HOME) PackageManager.MATCH_DEFAULT_ONLY else PackageManager.MATCH_SYSTEM_ONLY
         val resolved = pm.resolveActivity(intent, flags)?.activityInfo
         check(resolved != null && resolved.exported && resolved.packageName != "android") {
             if (action == Action.ALARMS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Alarm listesini açabilecek bir Saat uygulaması bulunamadı. Alarm değiştirilmedi.")
-            "Bu görev için kullanılabilecek uygulama bulunamadı veya birden fazla seçenek var."
+                "No Clock app can open the alarm list. No alarms were changed.")
+            "No compatible app was found, or there are multiple options."
         }
         return resolved.packageName
     }
 
     suspend fun run(action: Action, executor: AndroidToolExecutor, service: AgentAccessibilityService): String {
         currentCoroutineContext().ensureActive()
-        check(service.unlocked()) { "Telefon kilitli" }
+        check(service.unlocked()) { "Your phone is locked." }
         if (action == Action.WIFI_STATUS) {
             val wifiManager = service.applicationContext.getSystemService(WifiManager::class.java)
             return when (wifiManager?.wifiState) {
-                WifiManager.WIFI_STATE_ENABLED -> "Wi-Fi açık"
-                WifiManager.WIFI_STATE_DISABLED -> "Wi-Fi kapalı"
-                WifiManager.WIFI_STATE_ENABLING -> "Wi-Fi açılıyor"
-                WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi kapanıyor"
-                else -> error("Wi-Fi durumu okunamadı")
+                WifiManager.WIFI_STATE_ENABLED -> "Wi-Fi is on"
+                WifiManager.WIFI_STATE_DISABLED -> "Wi-Fi is off"
+                WifiManager.WIFI_STATE_ENABLING -> "Wi-Fi is turning on"
+                WifiManager.WIFI_STATE_DISABLING -> "Wi-Fi is turning off"
+                else -> error("Could not read Wi-Fi status.")
             }
         }
         if (action == Action.BLUETOOTH_STATUS) {
             // Radio state only. Do not request Nearby Devices access, scan, pair or enumerate devices.
             val adapter = service.getSystemService(BluetoothManager::class.java)?.adapter
-                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Bu cihazda Bluetooth bulunamadı.")
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Bluetooth is unavailable on this device.")
             val state = try { adapter.state } catch (_: SecurityException) {
                 throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                    "Android Bluetooth durumunun okunmasına izin vermedi. Bluetooth ayarlarından kontrol edebilirsin.")
+                    "Android blocked access to Bluetooth status. Check Bluetooth settings.")
             }
             return bluetoothStatus(state) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Bluetooth durumu doğrulanamadı.")
+                "Could not verify Bluetooth status.")
         }
         if (action == Action.AIRPLANE_STATUS) {
             val state = try { Settings.Global.getInt(service.contentResolver, Settings.Global.AIRPLANE_MODE_ON, -1) }
             catch (_: SecurityException) { -1 }
             return airplaneStatus(state) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Android uçak modu durumunu doğrulayamadı.")
+                "Android could not verify airplane mode.")
         }
         if (action == Action.LOCATION_STATUS) {
             // This is only Android's location switch, not a position, GPS fix or permission check.
             val location = service.getSystemService(LocationManager::class.java)
-                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android konum ayarını okuyamadı.")
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android could not read the location setting.")
             val enabled = try { location.isLocationEnabled } catch (_: SecurityException) {
-                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android konum ayarının okunmasına izin vermedi.")
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android blocked access to the location setting.")
             }
-            return if (enabled) "Konum ayarı açık" else "Konum ayarı kapalı"
+            return if (enabled) "Location is on" else "Location is off"
         }
         if (action == Action.MOBILE_DATA_STATUS) return ConnectionStatus.readMobileData(service)
         if (action in setOf(Action.WIFI_LINK, Action.INTERNET_STATUS, Action.ACTIVE_CONNECTION)) {
             val connectivity = service.getSystemService(ConnectivityManager::class.java)
-                ?: error("Android bağlantı durumu okunamadı.")
+                ?: error("Could not read Android network status.")
             if (action == Action.WIFI_LINK) {
-                return if (wifiPresent(connectivity)) "Bir Wi-Fi ağına bağlısın"
-                else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+                return if (wifiPresent(connectivity)) "You are connected to Wi-Fi"
+                else "You are not connected to Wi-Fi"
             }
             return ConnectionStatus.read(connectivity, reportRoute = action == Action.ACTIVE_CONNECTION)
         }
@@ -309,14 +309,14 @@ internal object PhoneTask {
         }
         if (action == Action.POWER_SAVER_STATUS) {
             val power = service.getSystemService(PowerManager::class.java)
-                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Pil tasarrufu durumu okunamadı.")
-            return if (power.isPowerSaveMode) "Pil tasarrufu açık" else "Pil tasarrufu kapalı"
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Could not read Battery Saver status.")
+            return if (power.isPowerSaveMode) "Battery Saver is on" else "Battery Saver is off"
         }
         if (action == Action.DND_STATUS) {
             val notifications = service.getSystemService(NotificationManager::class.java)
             val filter = try { notifications?.currentInterruptionFilter } catch (_: SecurityException) { null }
             return filter?.let(::dndStatus)
-                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Rahatsız etmeyin durumu doğrulanamadı.")
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Could not verify Do Not Disturb status.")
         }
         if (action in setOf(Action.BATTERY_LEVEL, Action.BATTERY_TEMPERATURE, Action.CHARGE_STATUS, Action.POWER_SOURCE_STATUS)) {
             return BatteryStatus.read(service, action)
@@ -326,9 +326,9 @@ internal object PhoneTask {
         }
         if (action == Action.NEXT_ALARM_STATUS) {
             val manager = service.getSystemService(AlarmManager::class.java)
-                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android alarm bilgisine ulaşılamadı.")
+                ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android alarm information is unavailable.")
             val next = try { manager.nextAlarmClock?.triggerTime } catch (_: SecurityException) {
-                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android alarm bilgisinin okunmasına izin vermedi.")
+                throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android blocked access to alarm information.")
             }
             return DeviceClock.nextAlarm(next, clock24 = DateFormat.is24HourFormat(service))
         }
@@ -336,25 +336,25 @@ internal object PhoneTask {
         val authorization = AgentController.accessSession.current.value
         val summary = when (action) {
             Action.HOME -> {
-                check(executor.execute("press_home", JSONObject()).optBoolean("ok")) { "Ana ekrana dönülemedi" }
-                "Ana ekran açık"
+                check(executor.execute("press_home", JSONObject()).optBoolean("ok")) { "Could not return to the home screen." }
+                "Home screen opened"
             }
             Action.ALARMS -> {
                 try {
                     executor.showAlarms(pkg)
                 } catch (_: SecurityException) {
-                    error("Saat uygulaması alarm listesinin açılmasına izin vermedi.")
+                    error("The Clock app did not allow Orbit to open your alarms.")
                 }
-                "Alarm listesi açıldı"
+                "Alarm list opened"
             }
             else -> {
                 val launch = executor.execute("launch_app", JSONObject().put("package", pkg))
-                check(launch.optBoolean("ok")) { "Uygulama açılamadı" }
+                check(launch.optBoolean("ok")) { "Could not open the app." }
                 when (action) {
-                    Action.CAMERA -> "Kamera uygulaması açık"
-                    Action.PHOTOS -> "Fotoğraf uygulaması açık"
-                    Action.CONTACTS -> "Kişiler uygulaması açık"
-                    else -> error("Bilinmeyen uygulama")
+                    Action.CAMERA -> "Camera opened"
+                    Action.PHOTOS -> "Photos opened"
+                    Action.CONTACTS -> "Contacts opened"
+                    else -> error("Unknown app")
                 }
             }
         }
@@ -362,7 +362,7 @@ internal object PhoneTask {
             var stable = 0
             var switchedAlarmTab = false
             while (stable < 7) {
-                check(service.unlocked()) { "Telefon kilitli" }
+                check(service.unlocked()) { "Your phone is locked." }
                 val current = service.foregroundPackage()
                 val activeRoot = service.rootInActiveWindow?.packageName?.toString()
                 val visibleRoots = service.windows.asSequence().filter { it.isActive || it.isFocused }
@@ -370,7 +370,7 @@ internal object PhoneTask {
                 // Android can report the launching app and the OS dialog through different windows.
                 if (permissionPromptVisible(listOf(current, activeRoot) + visibleRoots)) {
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        "Android izin istiyor. İzin seçimini kendin yap. Kalan adımlar durduruldu.")
+                        "Android is asking for permission. Choose whether to allow it. Remaining steps stopped.")
                 }
                 val destinationVerified = current == pkg && (action != Action.ALARMS ||
                     AlarmDestination.verify(service.rootInActiveWindow, pkg))
@@ -394,10 +394,10 @@ internal object PhoneTask {
             service.unlocked()
         } == true) {
             if (action == Action.ALARMS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Alarm listesi istendi ama doğrulanamadı. Saat uygulamasındaki Alarm sekmesini kontrol et. Alarm değiştirilmedi.")
+                "Could not verify the alarm list. Check the Alarms tab in the Clock app. No alarms were changed.")
             if (action == Action.CONTACTS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Kişiler ekranı doğrulanamadı. İzin veya uygulama seçimi görünüyorsa seçimi kendin yapıp tekrar dene. Kişiler okunmadı.")
-            "İstenen ekran doğrulanamadı. Android bir izin penceresi gösteriyorsa seçimi kendin yapıp tekrar dene."
+                "Could not verify the Contacts screen. If asked, select an app or respond to the permission request and try again. Orbit did not read any contacts.")
+            "Could not verify the requested screen. If Android is asking for permission, respond and try again."
         }
         return summary
     }

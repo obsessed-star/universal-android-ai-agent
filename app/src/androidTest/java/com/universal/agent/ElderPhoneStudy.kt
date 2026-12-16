@@ -52,7 +52,7 @@ class ElderPhoneStudy {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -68,7 +68,7 @@ class ElderPhoneStudy {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -219,13 +219,13 @@ class ElderPhoneStudy {
                             device.findObject(input)?.text == goal
                         }.getOrDefault(false)
                     }
-                    checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000)).click()
-                    val shown = device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Bu görev için bağlantı gerekiyor")),5000)
+                    checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),5000)).click()
+                    val shown = device.wait(Until.hasObject(By.pkg(ctx.packageName).text("This task needs a connection")),5000)
                     val verified = shown && !AgentState.running.value && before == store.recent().firstOrNull()?.optString("runId") &&
                         settings.requests == prior && device.currentPackageName == ctx.packageName
                     i.sendStatus(2,Bundle().apply { putString("study",JSONObject().put("id",id)
                         .put("result","NO_LOCAL_MATCH").put("verified",verified).put("apiRequests",settings.requests-prior).toString()) })
-                    device.findObject(By.pkg(ctx.packageName).text("Vazgeç"))?.click()
+                    device.findObject(By.pkg(ctx.packageName).text("Cancel"))?.click()
                     if(!verified) failures+=id
                     continue
                 }
@@ -273,40 +273,40 @@ class ElderPhoneStudy {
                             device.findObject(input)?.text == goal
                         }.getOrDefault(false)
                     }
-                    device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000).click()
+                    device.wait(Until.findObject(By.desc("Start task").enabled(true)),5000).click()
                     if (isGuide) {
                         val expected = OrbitTaskHelp.forCommand(commands[id-1])?.guidance
                         val shown = expected != null && device.wait(Until.hasObject(By.pkg(ctx.packageName).text(expected)),5000)
                         val verified = shown && settings.requests == prior && store.recent().firstOrNull()?.optString("runId") == previous
                         i.sendStatus(2,Bundle().apply { putString("study",JSONObject().put("id",id)
                             .put("result","GUIDANCE").put("verified",verified).put("apiRequests",settings.requests-prior).toString()) })
-                        device.findObject(By.pkg(ctx.packageName).text("Tamam"))?.click()
+                        device.findObject(By.pkg(ctx.packageName).text("OK"))?.click()
                         if (!verified) failures += id
                         continue
                     }
                     var last = ""
                     awaitState("Result $id") {
                         val status = AgentState.status.value
-                        if (AgentState.running.value && status.startsWith("Onay bekleniyor:") && status != last) {
-                            val body = device.wait(Until.findObject(By.pkg(ctx.packageName).textContains("İşlem onayı")),3000)?.text.orEmpty()
+                        if (AgentState.running.value && status.startsWith("Waiting for approval:") && status != last) {
+                            val body = device.wait(Until.findObject(By.pkg(ctx.packageName).textContains("Review action")),3000)?.text.orEmpty()
                             val approved = when(id) {
-                                7 -> reversibleFont && body.contains("büyütülsün mü? (varsayılan → büyük)",true) && device.currentPackageName == androidSettings
-                                10 -> allowChanges && body.contains("Ekran parlaklığı küçük bir adım artırılsın mı?") && device.currentPackageName == androidSettings
-                                14 -> body.contains("Bu pencerenin ekran görüntüsü kaydedilsin mi?") && body.contains("Uygulama: com.android.settings")
+                                7 -> reversibleFont && body.contains("by one step? (default → large)",true) && device.currentPackageName == androidSettings
+                                10 -> allowChanges && body.contains("Increase screen brightness slightly?") && device.currentPackageName == androidSettings
+                                14 -> body.contains("Save a screenshot of this window?") && body.contains("App: com.android.settings")
                                 23 -> body.contains("Samsun belediyesi çalışma saatlerini")
                                 24 -> body.contains("https://www.mhrs.gov.tr/")
-                                25 -> body.contains("Bu Chrome sayfası geçici olarak büyütülsün mü?") &&
+                                25 -> body.contains("Temporarily zoom in on this Chrome page?") &&
                                     fixture != null && visible("Sergi salonu 2")
                                 26 -> fixture != null && body.contains("randevu",true)
-                                28 -> fixture != null && body.contains("Chrome'da geri dönülecek.")
-                                29 -> options.getString("localPreview") == "yes" && body.contains("Kameranın son çekimi bu telefonda açılsın mı?")
+                                28 -> fixture != null && body.contains("Chrome will go back.")
+                                29 -> options.getString("localPreview") == "yes" && body.contains("Open the latest capture on this phone?")
                                 31 -> body.contains("https://mhrs.gov.tr/vatandas/")
                                 32 -> body.contains("https://enabiz.gov.tr/")
-                                34 -> allowChanges && body.contains("Gboard klavyesindeki harfler") &&
+                                34 -> allowChanges && body.contains("Increase the Gboard key labels") &&
                                     device.hasObject(By.pkg(keyboard).text("Cihazla aynı"))
                                 else -> false
-                            } && !body.contains("Groq bu telefonun") && !body.contains("kota kullan")
-                            val button = if (approved) "Bu işlemi onayla" else "Reddet ve durdur"
+                            } && !body.contains("Orbit will send your command") && !body.contains("uses your quota")
+                            val button = if (approved) "Approve action" else "Reject and stop"
                             device.wait(Until.findObject(By.pkg(ctx.packageName).text(button)),2000)?.let {
                                 if (id == 7 && approved) restore = true
                                 if (id == 10 && approved) resetBrightness = true
@@ -324,12 +324,12 @@ class ElderPhoneStudy {
                     val status = AgentState.status.value
                     val pkg = device.currentPackageName.orEmpty()
                     val evidence = when(id) {
-                        1,2,3,4,5,6,9,11,20 -> pkg == androidSettings && status.contains("açıldı")
+                        1,2,3,4,5,6,9,11,20 -> pkg == androidSettings && status.contains("opened")
                         7 -> pkg == androidSettings && fontScale() > 1f
                         8 -> pkg == androidSettings && device.hasObject(By.res(androidSettings,"font_status"))
                         10 -> brightness() > b
                         12 -> status.contains("Wi-Fi")
-                        13 -> status.contains("boş alan")
+                        13 -> status.contains("free")
                         14 -> result == "SUCCESS" && verifyAndRemove(status)
                         15 -> pkg.contains("launcher")
                         16 -> pkg.contains("alarmclock") && (device.hasObject(By.textContains("Alarm")) || device.hasObject(By.descContains("Alarm")))
@@ -338,17 +338,17 @@ class ElderPhoneStudy {
                         19 -> pkg.contains("contacts")
                         21 -> pkg == chrome
                         22 -> pkg == chrome && status.contains("yeni sekme")
-                        23 -> pkg == chrome && status.contains("arama sonuçları doğrulandı") && visible("Samsun Büyükşehir")
-                        24 -> pkg == chrome && status.contains("hedef adres doğrulandı")
-                        25 -> pkg == chrome && status.contains("sayfası büyütüldü")
-                        26 -> pkg == chrome && status.contains("eşleşme var")
-                        27 -> pkg == chrome && status.contains("kaydırıldı") && !device.hasObject(By.pkg(chrome).text("Sergi salonu 1"))
+                        23 -> pkg == chrome && status.contains("Search results verified") && visible("Samsun Büyükşehir")
+                        24 -> pkg == chrome && status.contains("Destination address verified")
+                        25 -> pkg == chrome && status.contains("Zoomed in on the Chrome page")
+                        26 -> pkg == chrome && status.contains("Matches on this page:")
+                        27 -> pkg == chrome && status.contains("Scrolled down") && !device.hasObject(By.pkg(chrome).text("Sergi salonu 1"))
                         28 -> pkg == chrome && visible("Bilgi sayfası")
-                        29 -> (pkg.contains("camera",true) || pkg.contains("photos") || pkg.contains("gallery")) && status.contains("Paylaşım yapılmadı")
-                        30 -> pkg=="com.whatsapp" && status.contains("kurulum gerekiyor")
-                        31,32 -> pkg==chrome && status.contains("Chrome’da açıldı")
-                        33 -> pkg==androidSettings && status.startsWith("Ses ayarları açıldı")
-                        34 -> resetKeys && !device.hasObject(By.pkg(keyboard).text("Cihazla aynı")) && status.contains("büyütüldü")
+                        29 -> (pkg.contains("camera",true) || pkg.contains("photos") || pkg.contains("gallery")) && status.contains("Nothing was shared")
+                        30 -> pkg=="com.whatsapp" && status.contains("setup required")
+                        31,32 -> pkg==chrome && status.contains("is open in Chrome")
+                        33 -> pkg==androidSettings && status.startsWith("Sound settings opened")
+                        34 -> resetKeys && !device.hasObject(By.pkg(keyboard).text("Cihazla aynı")) && status.contains("Increased the Gboard key labels")
                         else -> false
                     }
                     val api = settings.requests-prior
@@ -358,9 +358,9 @@ class ElderPhoneStudy {
                         .put("prompts",promptCount).put("rejected",refused)
                     if (result != "SUCCESS" && id !in 17..19 && id != 29) {
                         val reason = when {
-                            status.contains("doğrulanamadı") -> "unverified"
+                            status.contains("Could not verify") -> "unverified"
                             status.contains("durduruldu") -> "stopped"
-                            status.contains("bulunamadı") -> "missing"
+                            status.contains("Could not find") -> "missing"
                             else -> "handoff-or-unavailable"
                         }
                         report.put("reason",reason)

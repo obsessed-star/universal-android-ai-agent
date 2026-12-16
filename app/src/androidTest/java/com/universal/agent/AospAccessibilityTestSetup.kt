@@ -25,7 +25,7 @@ internal object AospAccessibilityTestSetup {
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) {
             "Set up Orbit accessibility manually on a physical device"
         }
-        val label = "Orbit • Telefon kontrolü"
+        val label = "Orbit • Phone control"
         // NEW_TASK alone can reopen a deep, stale Settings page from an earlier test.
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

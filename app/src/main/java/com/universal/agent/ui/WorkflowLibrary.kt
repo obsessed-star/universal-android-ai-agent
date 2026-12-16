@@ -55,7 +55,7 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                feedback = e.localizedMessage ?: "Akış işlemi tamamlanamadı"
+                feedback = e.localizedMessage ?: "Could not complete the workflow operation."
             } finally {
                 busy = false
             }
@@ -82,7 +82,7 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    feedback = "Geçersiz veya desteklenmeyen akış dosyası"
+                    feedback = "Invalid or unsupported workflow file."
                 } finally {
                     busy = false
                 }
@@ -92,14 +92,14 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
         val entry = exporting
         exporting = null
-        if (uri != null && entry != null) work("Akış dışa aktarıldı") {
+        if (uri != null && entry != null) work("Workflow exported") {
             checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
                 it.write(entry.export().toByteArray(Charsets.UTF_8))
             }
         }
     }
     val exportFeedback = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) work("Geri bildirim dışa aktarıldı") {
+        if (uri != null) work("Feedback exported") {
             checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
                 it.write(feedbackStore.export().toByteArray(Charsets.UTF_8))
             }
@@ -107,27 +107,27 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = { if (!busy) dismiss() },
-        title = { Text("Yerel iş akışları") },
+        title = { Text("Local workflows") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val steps = draft
                 if (steps == null) {
-                    Button(enabled = !busy && !running, onClick = { WorkflowRecording.start(); dismiss() }) { Text("Kayda başla") }
-                    Text("Kayıt, doğrulanan Android Ayarlar adımlarını saklar. Ardından buradan kaydedip tekrar çalıştırabilirsin.")
+                    Button(enabled = !busy && !running, onClick = { WorkflowRecording.start(); dismiss() }) { Text("Start recording") }
+                    Text("Orbit records verified steps in Android Settings. Return here to save and replay them.")
                 } else {
-                    Text("Kayıt • ${steps.size}/${SettingsWorkflow.MAX_STEPS} adım")
+                    Text("Recording • Steps: ${steps.size}/${SettingsWorkflow.MAX_STEPS}")
                     if (steps.isNotEmpty()) Text(steps.joinToString(" → ", transform = LocalTaskPlanner::label))
-                    OutlinedTextField(name, { if (it.length <= 60) name = it }, label = { Text("Akış adı") }, singleLine = true)
+                    OutlinedTextField(name, { if (it.length <= 60) name = it }, label = { Text("Workflow name") }, singleLine = true)
                     Row {
                         TextButton(enabled = !busy && !running && steps.isNotEmpty() && name.isNotBlank(), onClick = {
                             val savedSteps = steps.toList()
                             val savedName = name
-                            work("Akış kaydedildi", WorkflowRecording::clear) { store.save(SettingsWorkflow.create(savedName, savedSteps)) }
-                        }) { Text("Kaydet") }
-                        TextButton(enabled = !busy && !running, onClick = WorkflowRecording::clear) { Text("Taslağı bırak") }
+                            work("Workflow saved", WorkflowRecording::clear) { store.save(SettingsWorkflow.create(savedName, savedSteps)) }
+                        }) { Text("Save") }
+                        TextButton(enabled = !busy && !running, onClick = WorkflowRecording::clear) { Text("Discard draft") }
                     }
                 }
-                TextButton(enabled = !busy && !running, onClick = { importFile.launch(arrayOf("application/json")) }) { Text("İçe aktar") }
+                TextButton(enabled = !busy && !running, onClick = { importFile.launch(arrayOf("application/json")) }) { Text("Import") }
                 entries.forEach { workflow ->
                     HorizontalDivider()
                     Text(workflow.name, style = MaterialTheme.typography.titleSmall)
@@ -136,21 +136,21 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                         TextButton(enabled = !busy && !running, onClick = {
                             dismiss()
                             AgentController.startWorkflow(context, workflow)
-                        }) { Text("Çalıştır") }
+                        }) { Text("Run") }
                         TextButton(enabled = !busy, onClick = {
                             exporting = workflow
                             exportFile.launch("orbit-workflow.json")
-                        }) { Text("Dışa aktar") }
-                        TextButton(enabled = !busy, onClick = { deleting = workflow }) { Text("Sil") }
+                        }) { Text("Export") }
+                        TextButton(enabled = !busy, onClick = { deleting = workflow }) { Text("Delete") }
                     }
                 }
                 val recent = remember(running) { TaskRunStore(context).recent().take(5) }
                 if (recent.isNotEmpty()) {
                     HorizontalDivider()
-                    Text("Son çalışma sonuçları", style = MaterialTheme.typography.titleSmall)
+                    Text("Recent runs", style = MaterialTheme.typography.titleSmall)
                     recent.forEach { run ->
                         val result = TaskResult.entries.firstOrNull { it.name == run.optString("result") }?.label.orEmpty()
-                        Text("$result • ${run.optLong("durationMs")} ms • ${run.optInt("apiRequests")} API isteği")
+                        Text("$result • ${run.optLong("durationMs")} ms • API requests: ${run.optInt("apiRequests")}")
                     }
                 }
                 HorizontalDivider()
@@ -159,51 +159,51 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                         feedbackStore.enabled = it
                         feedbackConsent = it
                     })
-                    Text("Yerel onay verisi toplamaya izin ver")
+                    Text("Save approval feedback on this device")
                 }
-                Text("Yalnızca onay türü ve bilinen Ayarlar adımları saklanır. $feedbackSize kayıt.")
+                Text("Orbit saves only the approval type and recognized Settings steps. Records: $feedbackSize.")
                 if (feedbackSize > 0) Row {
-                    TextButton(enabled = !busy, onClick = { exportFeedback.launch("orbit-review-feedback.json") }) { Text("Veriyi dışa aktar") }
-                    TextButton(enabled = !busy, onClick = { deleteFeedback = true }) { Text("Veriyi sil") }
+                    TextButton(enabled = !busy, onClick = { exportFeedback.launch("orbit-review-feedback.json") }) { Text("Export feedback") }
+                    TextButton(enabled = !busy, onClick = { deleteFeedback = true }) { Text("Delete feedback") }
                 }
                 if (feedback.isNotBlank()) Text(feedback)
             }
         },
-        confirmButton = { TextButton(enabled = !busy, onClick = dismiss) { Text("Kapat") } }
+        confirmButton = { TextButton(enabled = !busy, onClick = dismiss) { Text("Close") } }
     )
     if (deleteFeedback) AlertDialog(
         onDismissRequest = { deleteFeedback = false },
-        title = { Text("Onay verisini sil") },
-        text = { Text("$feedbackSize yerel geri bildirim kaydı silinecek.") },
+        title = { Text("Delete approval feedback?") },
+        text = { Text("This will delete all local feedback records ($feedbackSize).") },
         confirmButton = { TextButton(onClick = {
             feedbackStore.delete()
             feedbackSize = 0
             deleteFeedback = false
-        }) { Text("Sil") } },
-        dismissButton = { TextButton(onClick = { deleteFeedback = false }) { Text("Vazgeç") } }
+        }) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { deleteFeedback = false }) { Text("Cancel") } }
     )
     incoming?.let { entry ->
         AlertDialog(
             onDismissRequest = { incoming = null },
-            title = { Text("Akışı içe aktar") },
+            title = { Text("Import workflow") },
             text = { Text(entry.name + "\n" + entry.sections.joinToString(" → ", transform = LocalTaskPlanner::label)) },
             confirmButton = { TextButton(onClick = {
                 incoming = null
-                work("Akış içe aktarıldı") { store.save(SettingsWorkflow.create(entry.name, entry.sections)) }
-            }) { Text("Kaydet") } },
-            dismissButton = { TextButton(onClick = { incoming = null }) { Text("Vazgeç") } }
+                work("Workflow imported") { store.save(SettingsWorkflow.create(entry.name, entry.sections)) }
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { incoming = null }) { Text("Cancel") } }
         )
     }
     deleting?.let { entry ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Akışı sil") },
+            title = { Text("Delete workflow?") },
             text = { Text(entry.name) },
             confirmButton = { TextButton(onClick = {
                 deleting = null
-                work("Akış silindi") { store.delete(entry.id) }
-            }) { Text("Sil") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Vazgeç") } }
+                work("Workflow deleted") { store.delete(entry.id) }
+            }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
         )
     }
 }

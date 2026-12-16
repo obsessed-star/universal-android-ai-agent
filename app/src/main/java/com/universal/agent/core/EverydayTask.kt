@@ -13,14 +13,14 @@ internal sealed interface EverydayTask {
     data class Calculation(val expression: String, val result: java.math.BigDecimal) : EverydayTask
     data class Timer(val seconds: Int) : EverydayTask
     enum class Page(val label: String, val settingsAction: String? = null) : EverydayTask {
-        LIVE_CAPTION("Canlı altyazı"), COLOR_CORRECTION("Renk düzeltme"), ONE_HANDED("Tek el modu"),
-        ACCESSIBILITY("Erişilebilirlik",Settings.ACTION_ACCESSIBILITY_SETTINGS),
-        DISPLAY("Ekran",Settings.ACTION_DISPLAY_SETTINGS),
-        ABOUT_DEVICE("Telefon hakkında",Settings.ACTION_DEVICE_INFO_SETTINGS),
-        DATE_TIME("Tarih ve saat",Settings.ACTION_DATE_SETTINGS),
-        LANGUAGE("Dil",Settings.ACTION_LOCALE_SETTINGS),
-        LOCATION("Konum",Settings.ACTION_LOCATION_SOURCE_SETTINGS),
-        BATTERY_SAVER("Pil tasarrufu",Settings.ACTION_BATTERY_SAVER_SETTINGS)
+        LIVE_CAPTION("Live Caption"), COLOR_CORRECTION("Color correction"), ONE_HANDED("One-handed mode"),
+        ACCESSIBILITY("Accessibility",Settings.ACTION_ACCESSIBILITY_SETTINGS),
+        DISPLAY("Display",Settings.ACTION_DISPLAY_SETTINGS),
+        ABOUT_DEVICE("About phone",Settings.ACTION_DEVICE_INFO_SETTINGS),
+        DATE_TIME("Date and time",Settings.ACTION_DATE_SETTINGS),
+        LANGUAGE("Language",Settings.ACTION_LOCALE_SETTINGS),
+        LOCATION("Location",Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+        BATTERY_SAVER("Battery Saver",Settings.ACTION_BATTERY_SAVER_SETTINGS)
     }
     data object ChromeMic : EverydayTask
     data object DefaultBrowser : EverydayTask

@@ -41,7 +41,7 @@ class NewConnectionRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -63,7 +63,7 @@ class NewConnectionRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -89,7 +89,7 @@ class NewConnectionRedMagicTest {
                 PhoneTask.Action.WIFI_LINK -> if(net.allNetworks.any {
                     val c=net.getNetworkCapabilities(it)
                     c?.hasTransport(wifi)==true && !c.hasTransport(vpn)
-                }) "Bir Wi-Fi ağına bağlısın" else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+                }) "You are connected to Wi-Fi" else "You are not connected to Wi-Fi"
                 PhoneTask.Action.ACTIVE_CONNECTION -> {
                     val handle=net.activeNetwork
                     val caps=handle?.let(net::getNetworkCapabilities)
@@ -127,7 +127,7 @@ class NewConnectionRedMagicTest {
                 val previous=runs.recent().firstOrNull()?.optString("runId")
                 val value=expected(action)
                 val calls=cfg.requests
-                checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4000)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4000)).click()
                 awaitState("Fresh result") { !AgentState.running.value && runs.recent().firstOrNull()?.optString("runId")!=previous }
                 val rec=runs.recent().first()
                 val stable=value!=null && expected(action)==value

@@ -20,10 +20,10 @@ class BluetoothStatusTest {
     }
 
     @Test fun transitionAndUnknownAreNotStableRadioStates() {
-        assertEquals("Bluetooth açık", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_ON))
-        assertEquals("Bluetooth kapalı", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_OFF))
-        assertEquals("Bluetooth açılıyor", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_TURNING_ON))
-        assertEquals("Bluetooth kapanıyor", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_TURNING_OFF))
+        assertEquals("Bluetooth is on", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_ON))
+        assertEquals("Bluetooth is off", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_OFF))
+        assertEquals("Bluetooth is turning on", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_TURNING_ON))
+        assertEquals("Bluetooth is turning off", PhoneTask.bluetoothStatus(BluetoothAdapter.STATE_TURNING_OFF))
         assertNull(PhoneTask.bluetoothStatus(BluetoothAdapter.ERROR))
     }
 }

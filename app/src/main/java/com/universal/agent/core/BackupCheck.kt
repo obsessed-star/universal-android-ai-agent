@@ -10,9 +10,9 @@ import java.util.Locale
 /** Navigates to backup information. Never reads account data or triggers backup/restore. */
 internal object BackupCheck {
     enum class Scope(val title:String,val guide:String){
-        PHONE("Telefon yedeği","Yedeklemenin açık olup olmadığını veya son yedek zamanını Orbit doğrulayamaz. Android’in Yedekleme ekranında durum ve varsa yedek ayrıntılarına bak."),
-        PHOTOS("Fotoğraf yedeği","Google Fotoğraflar → profil resmi → Fotoğraflar ayarları → Yedekleme. Telefon yedeğinin açık olması, fotoğraflarının da yedeklendiğini tek başına göstermez."),
-        WHATSAPP("WhatsApp yedeği","WhatsApp → Ayarlar → Sohbetler → Sohbet yedeği. Varsa son yedek zamanına oradan bak. Bu, telefonun genel yedeğinden ayrıdır.")
+        PHONE("Phone backup","Check the Backup screen in Android Settings for the current status and last backup. Orbit cannot verify these details."),
+        PHOTOS("Photo backup","Open Google Photos → profile picture → Photos settings → Backup. Check photo backup separately from device backup."),
+        WHATSAPP("WhatsApp backup","Open WhatsApp → Settings → Chats → Chat backup to check the latest backup. WhatsApp manages it separately.")
     }
     private val tr=Locale.forLanguageTag("tr")
     internal const val BACKUP_SETTINGS="com.android.settings.BACKUP_SETTINGS"

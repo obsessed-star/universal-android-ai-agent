@@ -24,7 +24,7 @@ internal class ScreenModel(
         taskProvider?.let { return it }
         val prepared = try {
             ProviderFactory.prepare(settings, beforeRequest = {
-                check(run.requests < requestBudget) { "Deneme istek sınırına ulaşıldı; görev tamamlanmadı" }
+                check(run.requests < requestBudget) { "Request limit reached. Task incomplete." }
                 run.requests++
                 settings.requests += 1
             })

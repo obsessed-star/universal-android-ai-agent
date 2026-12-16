@@ -39,7 +39,7 @@ class DownloadsRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -61,7 +61,7 @@ class DownloadsRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -120,13 +120,13 @@ class DownloadsRedMagicTest {
                 val preview=DownloadsTask.preview(checkNotNull(parsed))
                 val before=store.recent().firstOrNull()?.optString("runId")
                 val requests=cfg.requests
-                checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
                 var approved=false
                 val end=SystemClock.elapsedRealtime()+25000L
                 while(SystemClock.elapsedRealtime()<end){
-                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("İşlem onayı"))?.text }.getOrNull()
+                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("Review action"))?.text }.getOrNull()
                     if(!approved && body?.contains(preview)==true){
-                        val btn=device.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla"))
+                        val btn=device.findObject(By.pkg(ctx.packageName).text("Approve action"))
                         if(btn!=null && runCatching{btn.click()}.isSuccess) approved=true
                     }
                     if(!AgentState.running.value && store.recent().firstOrNull()?.optString("runId")!=before)break

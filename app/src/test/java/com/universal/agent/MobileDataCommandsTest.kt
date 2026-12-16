@@ -29,8 +29,8 @@ class MobileDataCommandsTest {
         assertNull(DirectSettingsPages.parse("Wi-Fi kullanımını göster"))
     }
     @Test fun guidanceDistinguishesCarrierBalanceFromHistoricalUse(){
-        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.MOBILE_DATA_USAGE,false).contains("kalan paket"))
-        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.MOBILE_DATA_USAGE,false).contains("Uygulama veri kullanımı"))
-        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.DATA_SAVER,false).contains("değişmez"))
+        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.MOBILE_DATA_USAGE,false).contains("remaining allowance"))
+        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.MOBILE_DATA_USAGE,false).contains("App data usage"))
+        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.DATA_SAVER,false).contains("without changing the setting"))
     }
 }

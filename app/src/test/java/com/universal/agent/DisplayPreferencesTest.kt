@@ -9,19 +9,19 @@ import org.junit.Test
 
 class DisplayPreferencesTest {
     @Test fun keepsTimeUnitsAndUnknownValuesStraight() {
-        assertEquals("Ekran kapanma süresi ayarı: 30 saniye", DisplayPreferences.timeoutLabel(30_000L))
-        assertEquals("Ekran kapanma süresi ayarı: 1 dakika 30 saniye", DisplayPreferences.timeoutLabel(90_000L))
-        assertEquals("Ekran kapanma süresi ayarı: 1,25 saniye", DisplayPreferences.timeoutLabel(1_250L))
-        assertEquals("Ekran kapanma süresi ayarı: 1 gün 1 saat 1 dakika 1 saniye",
+        assertEquals("Screen timeout setting: 30 sec", DisplayPreferences.timeoutLabel(30_000L))
+        assertEquals("Screen timeout setting: 1 min 30 sec", DisplayPreferences.timeoutLabel(90_000L))
+        assertEquals("Screen timeout setting: 1.25 sec", DisplayPreferences.timeoutLabel(1_250L))
+        assertEquals("Screen timeout setting: 1 d 1 hr 1 min 1 sec",
             DisplayPreferences.timeoutLabel(90_061_000L))
-        assertEquals("Ekran kapanma süresi ayarı: 24 günden uzun (Android ayarı; gerçek kapanma süresi değil)",
+        assertEquals("Screen timeout setting exceeds 24 days. Actual timing may vary.",
             DisplayPreferences.timeoutLabel(Int.MAX_VALUE.toLong()))
         assertNull(DisplayPreferences.timeoutLabel(Int.MAX_VALUE.toLong() + 1))
         assertNull(DisplayPreferences.timeoutLabel(-1))
         assertNull(DisplayPreferences.timeoutLabel(0))
         assertNull(DisplayPreferences.timeoutLabel(Long.MAX_VALUE))
-        assertEquals("Otomatik döndürme kapalı", DisplayPreferences.rotationLabel(0))
-        assertEquals("Otomatik döndürme açık", DisplayPreferences.rotationLabel(1))
+        assertEquals("Auto-rotate is off", DisplayPreferences.rotationLabel(0))
+        assertEquals("Auto-rotate is on", DisplayPreferences.rotationLabel(1))
         assertNull(DisplayPreferences.rotationLabel(-1))
     }
 
@@ -37,20 +37,20 @@ class DisplayPreferencesTest {
     }
 
     @Test fun unknownNightConfigurationIsNotLightAndFontScaleIsNotAPixelSize() {
-        assertEquals("Yazı boyutu ayarı: %100", DisplayPreferences.fontScaleLabel(1f))
-        assertEquals("Yazı boyutu ayarı: %130", DisplayPreferences.fontScaleLabel(1.3f))
-        assertEquals("Yazı boyutu ayarı: %87,5", DisplayPreferences.fontScaleLabel(.875f))
+        assertEquals("Font size: 100%", DisplayPreferences.fontScaleLabel(1f))
+        assertEquals("Font size: 130%", DisplayPreferences.fontScaleLabel(1.3f))
+        assertEquals("Font size: 87.5%", DisplayPreferences.fontScaleLabel(.875f))
         assertNull(DisplayPreferences.fontScaleLabel(Float.NaN))
         assertNull(DisplayPreferences.fontScaleLabel(0f))
-        assertEquals("Koyu tema açık", DisplayPreferences.nightThemeLabel(0x21))
-        assertEquals("Koyu tema kapalı", DisplayPreferences.nightThemeLabel(0x11))
+        assertEquals("Dark theme is on", DisplayPreferences.nightThemeLabel(0x21))
+        assertEquals("Dark theme is off", DisplayPreferences.nightThemeLabel(0x11))
         assertNull(DisplayPreferences.nightThemeLabel(0x01))
     }
 
     @Test fun screenScalingUsesStableDensityNotInchesOrTheFontPreference() {
-        assertEquals("Ekran boyutu ayarı: %100 (varsayılan %100)", DisplayPreferences.displayScaleLabel(420, 420))
-        assertEquals("Ekran boyutu ayarı: %114,3 (varsayılan %100)", DisplayPreferences.displayScaleLabel(480, 420))
-        assertEquals("Ekran boyutu ayarı: %90 (varsayılan %100)", DisplayPreferences.displayScaleLabel(360, 400))
+        assertEquals("Display size: 100% (default 100%)", DisplayPreferences.displayScaleLabel(420, 420))
+        assertEquals("Display size: 114.3% (default 100%)", DisplayPreferences.displayScaleLabel(480, 420))
+        assertEquals("Display size: 90% (default 100%)", DisplayPreferences.displayScaleLabel(360, 400))
         assertNull(DisplayPreferences.displayScaleLabel(0, 420))
         assertNull(DisplayPreferences.displayScaleLabel(420, -1))
     }
@@ -86,9 +86,9 @@ class DisplayPreferencesTest {
         assertEquals("AUTO_ROTATE_STATUS", action("Ekran kendi kendine dönüyor mu?"))
         assertNull(LightPlan.parse("Telefonu fiziksel olarak nasıl tutuyorum?"))
         assertNull(LightPlan.parse("Ekran yatay mı; ekranı döndür"))
-        assertEquals("Ekran yönü: dikey", DisplayPreferences.orientationLabel(1))
-        assertEquals("Evet, ekran yatay.", DisplayPreferences.orientationLabel(2, true))
-        assertEquals("Hayır, ekran yatay.", DisplayPreferences.orientationLabel(2, false))
+        assertEquals("Screen orientation: portrait", DisplayPreferences.orientationLabel(1))
+        assertEquals("Yes, the screen is in landscape mode.", DisplayPreferences.orientationLabel(2, true))
+        assertEquals("No, the screen is in landscape mode.", DisplayPreferences.orientationLabel(2, false))
         assertNull(DisplayPreferences.orientationLabel(0))
         assertNull(DisplayPreferences.orientationLabel(3, true))
     }

@@ -60,8 +60,8 @@ internal enum class LocalAction {
 
     suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): String =
         when (this) {
-            BATTERY_MENU -> throw MenuUnavailable("battery", "Pil menüsü araştırılacak.")
-            NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Bildirim menüsü araştırılacak.")
+            BATTERY_MENU -> throw MenuUnavailable("battery", "Orbit will look up the battery settings menu.")
+            NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Orbit will look up the notification settings menu.")
             BRIGHTNESS_UP -> BrightnessTask.raise(service, executor, ensureActive)
             SCREENSHOT -> LocalScreenshot.capture(service, ensureActive)
             PAGE_ZOOM -> ChromeZoom.enlarge(service, executor, ensureActive)
@@ -74,7 +74,7 @@ internal enum class LocalAction {
                 if (stop.result != TaskResult.HUMAN_INTERVENTION_REQUIRED) throw stop
                 ensureActive()
                 AgentController.local("sound", executor, service, allowReuse = false)
-                throw TaskFailure(stop.result, "Ses ayarları açıldı. ${stop.message}")
+                throw TaskFailure(stop.result, "Sound settings opened. ${stop.message}")
             }
             FONT_OPEN, FONT_UP -> FontSizeTask.run(service, executor, this == FONT_UP, ensureActive)
             WHATSAPP_VIDEO -> WhatsAppCalls.open(service, executor, ensureActive)
@@ -99,18 +99,18 @@ internal enum class LocalAction {
     private suspend fun openPortal(service: AgentAccessibilityService, ensureActive: () -> Unit): Nothing {
         val label = if (this == MHRS) "MHRS" else "e-Nabız"
         ensureActive()
-        check(service.agentInForeground()) { "Önce Orbit ekranına dön." }
-        if (!service.approval.confirm("Chrome’da $label açılsın mı?\n$portal\nGiriş ve kişisel işlemler sende kalır.")) {
+        check(service.agentInForeground()) { "Return to Orbit first." }
+        if (!service.approval.confirm("Open $label in Chrome?\n$portal\nYou will sign in and handle personal details yourself.")) {
             throw ActionDeclined()
         }
         currentCoroutineContext().ensureActive()
         ensureActive()
-        check(service.agentInForeground()) { "Onay sırasında ekran değişti." }
+        check(service.agentInForeground()) { "The screen changed during approval." }
         try {
             service.startActivity(Intent(Intent.ACTION_VIEW, portal.toUri()).setPackage(ChromeTask.PACKAGE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: android.content.ActivityNotFoundException) {
-            error("Chrome yüklü veya etkin değil.")
+            error("Chrome is unavailable or disabled.")
         }
         val reached = withTimeoutOrNull(10000) {
             while (true) {
@@ -123,9 +123,9 @@ internal enum class LocalAction {
             }
             true
         }
-        check(reached == true) { "$label adresi Chrome’da doğrulanamadı." }
+        check(reached == true) { "Could not verify the $label address in Chrome." }
         throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, if (this == MHRS)
-            "MHRS randevu sayfası Chrome’da açıldı. Giriş ve randevu seçimi bekleniyor. Randevu alınmadı."
-            else "e-Nabız Chrome’da açıldı. Kişisel erişim sende. Tahlil sonuçların okunmadı.")
+            "The MHRS appointments page is open in Chrome. Sign in and choose an appointment. No appointment was booked."
+            else "e-Nabız is open in Chrome. You control access to your records. Orbit did not read any test results.")
     }
 }

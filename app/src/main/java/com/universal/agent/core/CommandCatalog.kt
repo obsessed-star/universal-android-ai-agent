@@ -41,7 +41,11 @@ internal object CommandCatalog {
             "Calculate my final exam target: midterm 20, weight 40%, goal 50" to "Not hesapla: vize 20, vize %40, hedef 50")
     )
 
-    private val commands = groups.flatMap { it.commands.entries }.associate { it.key to it.value }
+    // The same English labels are used for the local preview and the approval dialog.
+    private val previews = GroqIntent.entries.mapNotNull { intent ->
+        intent.previewLabel?.let { it to checkNotNull(intent.example) }
+    }.toMap()
+    private val commands = previews + groups.flatMap { it.commands.entries }.associate { it.key to it.value }
     private val labels = commands.entries.associate { it.value to it.key }
 
     fun canonical(input: String): String = commands[input.trim()] ?: input

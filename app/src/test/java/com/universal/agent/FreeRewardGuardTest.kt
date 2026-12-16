@@ -39,7 +39,7 @@ class FreeRewardGuardTest {
             .put("bounds",JSONArray(listOf(95,65,120,85))))
         val args=JSONObject().put("x",100).put("y",75)
         val trace=FreeRewardGuard.rejectionTrace("tap",args,p,JSONObject(args.toString()).put("label","Invented"))
-        assertTrue(trace.contains("Hepsini Al (gri)"))
+        assertTrue(trace.contains("Hepsini Al (gray)"))
         assertTrue(trace.contains("(100,75)"))
         assertFalse(trace.contains("secret"))
         assertFalse(trace.contains("Invented"))

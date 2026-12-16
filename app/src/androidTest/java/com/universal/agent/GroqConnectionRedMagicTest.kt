@@ -37,7 +37,7 @@ class GroqConnectionRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -53,7 +53,7 @@ class GroqConnectionRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -68,18 +68,18 @@ class GroqConnectionRedMagicTest {
         val calls=cfg.requests
         field.text=goal
         awaitState("Fresh typed command") { device.findObject(By.pkg(ctx.packageName).clazz("android.widget.EditText"))?.text == goal }
-        val send=device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000)
+        val send=device.wait(Until.findObject(By.desc("Start task").enabled(true)),5000)
         assertNotNull("Task start button",send)
         try {
             send!!.click()
             val body=device.wait(Until.findObject(By.pkg(ctx.packageName).text(java.util.regex.Pattern.compile("(?s).*" + java.util.regex.Pattern.quote(RemotePlan.GROQ_MODEL) + ".*Ekran paylaşılmaz.*" + java.util.regex.Pattern.quote(goal) + ".*"))),9000)
             val sameText = body?.text?.contains(goal)==true
-            val saysNoScreens = body?.text?.contains("Ekran paylaşılmaz")==true
+            val saysNoScreens = body?.text?.contains("Your screen stays private")==true
             instrument.sendStatus(2,Bundle().apply { putString("groqPreflight",JSONObject().put("panelFound",body!=null)
                 .put("matchesTest",sameText).put("noScreens",saysNoScreens).put("running",AgentState.running.value)
                 .put("safeTestStatus",AgentState.status.value.take(210)).toString()) })
             check(sameText && saysNoScreens) { "No verified text-only consent screen" }
-            checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla")),4000)).click()
+            checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Approve action")),4000)).click()
             var approved=false
             var fallback=false
             val cutoff=SystemClock.elapsedRealtime()+25000L
@@ -87,8 +87,8 @@ class GroqConnectionRedMagicTest {
                 val proposed = device.findObject(By.pkg(ctx.packageName).text(java.util.regex.Pattern.compile(
                     "(?s).*İşlem onayı.*(?:Bir Wi-Fi ağına bağlı olup olmadığını göster|yalnızca telefonda uygulayacak:.*Evdeki kablosuz ağa).*")))
                 if(!approved && proposed != null) {
-                    fallback = proposed.text?.contains("Groq yanıtı alınamadı")==true
-                    checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla")),4000)).click()
+                    fallback = proposed.text?.contains("Groq did not respond")==true
+                    checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Approve action")),4000)).click()
                     approved=true
                 }
                 if(!AgentState.running.value && store.recent().firstOrNull()?.optString("runId")!=before) break
@@ -98,13 +98,13 @@ class GroqConnectionRedMagicTest {
             val status=AgentState.status.value
             instrument.sendStatus(2,Bundle().apply { putString("groqDevice",JSONObject()
                 .put("approvedPlan",approved).put("apiCalls",cfg.requests-calls).put("outcome",outcome?.optString("result"))
-                .put("localFallback",fallback).put("wifiOutcome",status.contains("Wi-Fi ağına bağlı")).put("endStatus",status.take(160)).put("http",Regex("HTTP [0-9]{3}").find(status)?.value.orEmpty()).toString()) })
+                .put("localFallback",fallback).put("wifiOutcome",status.contains("connected to Wi-Fi")).put("endStatus",status.take(160)).put("http",Regex("HTTP [0-9]{3}").find(status)?.value.orEmpty()).toString()) })
             assertEquals(1,cfg.requests-calls)
             assertTrue("Expected read-only Wi-Fi plan or fallback",approved)
             assertEquals("SUCCESS",outcome?.optString("result"))
                         val net=ctx.getSystemService(android.net.ConnectivityManager::class.java)
             val wifi = net.allNetworks.any { n -> val caps=net.getNetworkCapabilities(n); caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)==true && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) }
-            val expected=if(wifi) "Bir Wi-Fi ağına bağlısın" else "Şu anda bir Wi-Fi ağına bağlı değilsin"
+            val expected=if(wifi) "You are connected to Wi-Fi" else "You are not connected to Wi-Fi"
             assertNotNull(expected)
             assertTrue("Verified Wi-Fi state",status.contains(expected!!))
         } finally {

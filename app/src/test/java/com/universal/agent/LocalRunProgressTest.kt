@@ -10,10 +10,10 @@ class LocalRunProgressTest {
     @Test fun retainsOnlyVerifiedResultsAndDistinguishesUnstartedSteps() {
         val progress = LocalRunProgress(3)
         progress.begin()
-        progress.complete("Wi-Fi açık")
+        progress.complete("Wi-Fi is on")
         progress.begin()
-        assertEquals("1/3 adım doğrulandı • Wi-Fi açık • 2. adım tamamlanmadı: Chrome açılamadı • 1 adım başlatılmadı",
-            progress.interrupted("Chrome açılamadı"))
+        assertEquals("1/3 steps verified • Wi-Fi is on • Step 2 incomplete: Chrome failed to open • Steps not started: 1",
+            progress.interrupted("Chrome failed to open"))
     }
 
     @Test fun recoverableFailureIsPartialOnlyAfterALocalStepWasVerified() {
@@ -33,9 +33,9 @@ class LocalRunProgressTest {
         val progress = LocalRunProgress(3)
         progress.begin()
         progress.complete("Ayarlar açıldı")
-        val result = progress.interrupted("Yetki değişti")
+        val result = progress.interrupted("Access changed")
         assertTrue(result.contains("1/3"))
-        assertTrue(result.contains("2 adım başlatılmadı"))
-        assertFalse(result.contains("2. adım tamamlanmadı"))
+        assertTrue(result.contains("Steps not started: 2"))
+        assertFalse(result.contains("Step 2 incomplete"))
     }
 }

@@ -12,7 +12,7 @@ object AgentState {
     val debugSchemaFailure = kotlinx.coroutines.flow.MutableStateFlow("{}")
     val debugTaskEvidence = kotlinx.coroutines.flow.MutableStateFlow("{}")
     private var journal: com.universal.agent.storage.SecureSettings? = null
-    fun clearLocalState() { journal=null;completion.value=null;history.value=emptyList();lastCommand.value="";status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="";debugSchemaFailure.value="{}" }
+    fun clearLocalState() { journal=null;completion.value=null;history.value=emptyList();lastCommand.value="";status.value="Ready • Start a task";api.value="Not tested yet";debugLedger.value="";debugPlan.value="";debugSchemaFailure.value="{}" }
     fun attach(context: android.content.Context) {
         if(journal!=null) return
         val storage=com.universal.agent.storage.SecureSettings(context.applicationContext)
@@ -39,15 +39,15 @@ object AgentState {
         completion.value = null
         lastCommand.value = ""
         history.value = emptyList()
-        status.value = "Hazır • Bir görev başlatın"
+        status.value = "Ready • Start a task"
         persist()
     }
     val lastCommand=MutableStateFlow("")
     val connected = MutableStateFlow(false)
     val running = MutableStateFlow(false)
-    val status = MutableStateFlow("Hazır • Bir görev başlatın")
-    val api = MutableStateFlow("Henüz test edilmedi")
-    val mcp = MutableStateFlow("Kapalı • Yalnızca yerel bağlantı")
+    val status = MutableStateFlow("Ready • Start a task")
+    val api = MutableStateFlow("Not tested yet")
+    val mcp = MutableStateFlow("Off • Local connections only")
     val history = MutableStateFlow<List<String>>(emptyList())
     val debugLedger = MutableStateFlow("")
     val debugPlan = MutableStateFlow("")

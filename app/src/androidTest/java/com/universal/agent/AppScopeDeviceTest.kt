@@ -43,24 +43,24 @@ class AppScopeDeviceTest {
             }
             fun show(goal: String) = scenario.onActivity { command.value = goal }
             fun cancel() {
-                ui.wait(Until.findObject(By.text("Vazgeç")), 5000).click()
-                assertTrue(ui.wait(Until.gone(By.text("Vazgeç")), 5000))
+                ui.wait(Until.findObject(By.text("Cancel")), 5000).click()
+                assertTrue(ui.wait(Until.gone(By.text("Cancel")), 5000))
                 assertTrue(submitted.isEmpty())
             }
             show("$clock uygulamasının içeriğini oku")
             assertTrue("A named app must be shown directly", ui.wait(Until.hasObject(By.text("Hedef: $clock")), 6000))
-            assertFalse(ui.hasObject(By.text("Uygulama ara")))
-            assertTrue(ui.hasObject(By.text("Bu görevi onayla").enabled(true)))
+            assertFalse(ui.hasObject(By.text("Search apps")))
+            assertTrue(ui.hasObject(By.text("Approve task").enabled(true)))
             cancel()
             show("$clock veya $settings içeriğini oku")
-            assertTrue(ui.wait(Until.hasObject(By.text("Hangi uygulamayı kastettin?")), 5000))
+            assertTrue(ui.wait(Until.hasObject(By.text("Which app did you mean?")), 5000))
             assertTrue(ui.hasObject(By.text(clock)))
             assertTrue(ui.hasObject(By.text(settings)))
-            assertFalse(ui.hasObject(By.text("Bu görevi onayla")))
+            assertFalse(ui.hasObject(By.text("Approve task")))
             cancel()
             show("$contacts uygulamasının içeriğini oku")
-            assertTrue(ui.wait(Until.hasObject(By.text("Hedef kullanılamıyor")), 5000))
-            assertFalse(ui.hasObject(By.text("Bu görevi onayla")))
+            assertTrue(ui.wait(Until.hasObject(By.text("App unavailable")), 5000))
+            assertFalse(ui.hasObject(By.text("Approve task")))
             cancel()
         }
     }

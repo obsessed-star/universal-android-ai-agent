@@ -97,13 +97,13 @@ internal object CalendarInvite {
         val start=e["DTSTART"]?.let{date(it,device,customZone)}?:return Result.Invalid
         val end=e["DTEND"]?.let{date(it,device,customZone)?:return Result.Invalid}
         val notes=buildList{
-            if(methodCancel||e["STATUS"]?.value.equals("CANCELLED",true))add("Davet iptal bildirimi içeriyor.")
-            if(e.keys.any{it in setOf("RRULE","RDATE","RECURRENCE-ID")})add("Dosya tekrarlanan bir etkinliğe ait olabilir; diğer tarihleri hesaplamadım.")
-            if(e["DURATION"]!=null&&end==null)add("Bitiş saati ayrı yazılmamış; süreyi yorumlayıp tahmin etmedim.")
-            if(end!=null&&e["DTEND"]?.value?.matches(Regex("[0-9]{8}"))==true)add("Tüm gün etkinliğinin bitiş tarihi dahil değildir.")
+            if(methodCancel||e["STATUS"]?.value.equals("CANCELLED",true))add("This invitation contains a cancellation notice.")
+            if(e.keys.any{it in setOf("RRULE","RDATE","RECURRENCE-ID")})add("This file may describe a recurring event. Other dates were not calculated.")
+            if(e["DURATION"]!=null&&end==null)add("No explicit end time. Orbit did not infer one from the duration.")
+            if(end!=null&&e["DTEND"]?.value?.matches(Regex("[0-9]{8}"))==true)add("All-day events exclude the end date.")
         }
         return Result.Ready(Preview(
-            e["SUMMARY"]?.value?.let(::plain)?.takeIf{it.isNotBlank()}?:"Başlık belirtilmemiş",
+            e["SUMMARY"]?.value?.let(::plain)?.takeIf{it.isNotBlank()}?:"Untitled event",
             start,end,e["LOCATION"]?.value?.let(::plain)?.takeIf{it.isNotBlank()},notes
         ))
     }
@@ -134,18 +134,18 @@ internal object CalendarInvite {
         val s=f.value
         val zone=f.params["TZID"]
         if(s.matches(Regex("[0-9]{8}"))&&zone==null){
-            LocalDate.parse(s,DateTimeFormatter.BASIC_ISO_DATE).format(day)+" (tüm gün)"
+            LocalDate.parse(s,DateTimeFormatter.BASIC_ISO_DATE).format(day)+" (all day)"
         }else{
             val utc=s.endsWith("Z")
             if(utc&&zone!=null)throw IllegalArgumentException("UTC with TZID")
             val dt=LocalDateTime.parse(s.removeSuffix("Z"),input)
             val label=if(utc)"UTC" else zone?.let(::plain)?.takeIf{it.isNotBlank()}
-            if(label==null)dt.format(fmt)+" (saat dilimi yazılmamış)"
+            if(label==null)dt.format(fmt)+" (no time zone specified)"
             else{
                 val z=if(utc)ZoneOffset.UTC else if(embedded)null else runCatching{ZoneId.of(label)}.getOrNull()
                 val off=z?.rules?.getValidOffsets(dt)?.singleOrNull()
                 val local=off?.let{dt.toInstant(it).atZone(device)}?.takeIf{it.toLocalDateTime()!=dt}
-                dt.format(fmt)+" ("+label+")"+(local?.let{" · Bu telefonda: "+it.format(fmt)+" ("+device.id+")"}?:"")
+                dt.format(fmt)+" ("+label+")"+(local?.let{" · Local time: "+it.format(fmt)+" ("+device.id+")"}?:"")
             }
         }
     }catch(_:RuntimeException){null}

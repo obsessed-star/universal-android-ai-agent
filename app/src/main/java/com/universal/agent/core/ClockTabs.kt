@@ -17,9 +17,9 @@ internal object ClockTabs {
     private const val pkg="zte.com.cn.alarmclock"
 
     enum class Tab(val label: String, val id: String, val tags: Set<String>, val markers: Set<String>) {
-        WORLD("Dünya saati","tab1",setOf("Dünya saati","World clock","Clock"),setOf("add_button_global_time")),
-        STOPWATCH("Kronometre","tab2",setOf("Kronometre","Stopwatch"),setOf("start_button","laps_list")),
-        TIMERS("Zamanlayıcı","tab3",setOf("Zamanlayıcı","Timer"),setOf("countdown_grid","start_button"))
+        WORLD("World clock","tab1",setOf("Dünya saati","World clock","Clock"),setOf("add_button_global_time")),
+        STOPWATCH("Stopwatch","tab2",setOf("Kronometre","Stopwatch"),setOf("start_button","laps_list")),
+        TIMERS("Timer","tab3",setOf("Zamanlayıcı","Timer"),setOf("countdown_grid","start_button"))
     }
     private val action = """(?:ac(?:ar misin)?|goster|bul|gotur|git)"""
     private val world = Regex("""(?:dunya saati (?:sekmesini|menusunu|ekranini)|dunya saatlerini) $action|(?:baska ulkelerde|dunyanin baska yerlerinde) saatin kac oldugu (?:bolumu|ekrani) goster""")
@@ -56,9 +56,9 @@ internal object ClockTabs {
         LocalSpelling.fold(label.substringBefore(',').trim().lowercase(tr)) == LocalSpelling.fold(city.lowercase(tr))
 
     fun preview(task:EverydayTask.ClockView):String =
-        if (task.city!=null) "Dünya saati listesinde ara: ${task.city} (şehir eklenmez)"
-        else if(task.cityPicker) "Dünya saati şehir listesini aç (şehir eklenmez)"
-        else "${task.tab.label} sekmesini aç (alarm, sayaç ve ayarlar değişmez)"
+        if (task.city!=null) "Search World clock for ${task.city} without adding a city"
+        else if(task.cityPicker) "Open the World clock city list without adding a city"
+        else "Open the ${task.tab.label} tab without changing alarms, timers or settings"
 
     private fun failure(reason:String):Nothing = throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,reason)
 
@@ -88,14 +88,14 @@ internal object ClockTabs {
                 it.exported && it.packageName==pkg &&
                     it.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0 &&
                     (it.permission.isNullOrEmpty() || service.checkSelfPermission(it.permission)==PackageManager.PERMISSION_GRANTED)
-            } ?: failure("Bu cihazın Saat uygulaması bu komut için henüz doğrulanmadı.")
+            } ?: failure("Orbit has not verified this task with the Clock app on this device yet.")
         if(!service.approval.confirm(preview(task))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) failure("Orbit ekranı değişti; Saat açılmadı.")
+        if(!service.agentInForeground()) failure("The Orbit screen changed. Clock was not opened.")
         try {
             service.startActivity(request.setComponent(ComponentName(pkg,target.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        } catch (_:RuntimeException) { failure("Saat uygulaması açılamadı.") }
+        } catch (_:RuntimeException) { failure("Could not open Clock.") }
 
         fun root():AccessibilityNodeInfo? {
             active()
@@ -110,31 +110,31 @@ internal object ClockTabs {
                 found
             } ?: failure(message)
 
-        val pane=awaitClock("Saat sekmeleri doğrulanamadı.") { tab(it,task.tab)!=null }
-        val (button,label)=tab(pane,task.tab) ?: failure("Saat sekmesi değişti.")
-        if(!label.isSelected && !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Sekme açılamadı.")
-        val selected=awaitClock("${task.tab.label} ekranı doğrulanamadı.") { window ->
+        val pane=awaitClock("Could not verify the Clock tabs.") { tab(it,task.tab)!=null }
+        val (button,label)=tab(pane,task.tab) ?: failure("The Clock tab changed.")
+        if(!label.isSelected && !button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Could not open the tab.")
+        val selected=awaitClock("Could not verify the ${task.tab.label} screen.") { window ->
             window.windowId==pane.windowId && tab(window,task.tab)?.second?.isSelected==true &&
                 task.tab.markers.all { nodes(window,"$pkg:id/$it").isNotEmpty() }
         }
-        if(!task.cityPicker) return "${task.tab.label} ekranı açıldı; ayarlar değiştirilmedi"
+        if(!task.cityPicker) return "Opened ${task.tab.label}. No settings were changed."
         val add=view(selected,"add_button_global_time")?.takeIf { it.isClickable && it.isEnabled }
-            ?: failure("Şehir seçme düğmesi bulunamadı.")
-        if(!add.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Şehir listesi açılamadı.")
+            ?: failure("Could not find the city picker button.")
+        if(!add.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Could not open the city list.")
         fun field(root:AccessibilityNodeInfo) = nodes(root,"android:id/search_src_text").singleOrNull {
             it.isEditable && it.isEnabled && !it.isPassword &&
                 it.className?.toString()=="android.widget.AutoCompleteTextView"
         }
-        val picker=awaitClock("Dünya saati şehir ekranı doğrulanamadı.") {
+        val picker=awaitClock("Could not verify the World clock city picker.") {
             view(it,"showCityList")!=null && field(it)!=null
         }
-        val city=task.city ?: return "Dünya saati şehir listesi açıldı; şehir eklenmedi"
-        val edit=field(picker) ?: failure("Şehir arama alanı değişti.")
+        val city=task.city ?: return "Opened the World clock city list. No city was added."
+        val edit=field(picker) ?: failure("The city search field changed.")
         val typed=edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,city)
         })
-        if(!typed) failure("Şehir araması başlatılamadı.")
-        awaitClock("$city sonucu doğrulanamadı; şehir eklenmedi.") { root ->
+        if(!typed) failure("Could not start the city search.")
+        awaitClock("Could not verify a result for $city. No city was added.") { root ->
             root.windowId==picker.windowId && field(root)?.text?.toString()==city &&
                 view(root,"showCityList")?.let { list ->
                     nodes(list,"$pkg:id/cityname").count {
@@ -142,6 +142,6 @@ internal object ClockTabs {
                     }==1
                 }==true
         }
-        return "$city Dünya saati sonuçlarında bulundu; şehir eklenmedi"
+        return "Found $city in World clock. No city was added."
     }
 }

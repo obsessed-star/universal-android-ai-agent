@@ -15,7 +15,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object PhotoPair {
-    enum class Layout(val label:String){SIDE("Yan yana"),STACK("Alt alta")}
+    enum class Layout(val label:String){SIDE("Side by side"),STACK("Stacked")}
     data class Placement(val x:Int,val y:Int,val w:Int,val h:Int)
     data class Plan(val width:Int,val height:Int,val first:Placement,val second:Placement)
     data class Copy(val jpeg:ByteArray,val plan:Plan,val preview:Bitmap)

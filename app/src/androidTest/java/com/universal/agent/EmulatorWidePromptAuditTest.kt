@@ -40,20 +40,20 @@ class EmulatorWidePromptAuditTest {
             device.wakeUp();device.pressHome();enter()
         }
         val probes=listOf(
-            Probe("LOWER","Küçük harfle yaz: İSTANBUL IŞIK","istanbul ışık","Kapat"),
-            Probe("WORDS","Bu metinde kaç kelime var: bugün iki kitap aldım","4 kelime","Kapat"),
-            Probe("SHIFT","Mesai hesabı: 18.00 ile ertesi gün 02.00, 30 dk mola","Net süre: 7 saat 30 dakika","Kapat"),
-            Probe("PDF","PDF'nin 3 ve 1. sayfasını ayır","PDF’den sayfa ayır","Vazgeç"),
-            Probe("TIMER","Çay için yedi dakika tut","Geri sayımı başlat","Vazgeç"),
-            Probe("QR","Bu yazıyı karekoda çevirir misin: Bugün saat 4.30","Bugün saat 4.30","Kapat"),
-            Probe("CARGO","PTT kargom nerede: RR 000012345 TR","Takip kodu: RR000012345TR","Vazgeç"),
-            Probe("PHOTO","Bu iki resmi kırpmadan yan yana getirir misin?","Yan yana","Vazgeç")
+            Probe("LOWER","Küçük harfle yaz: İSTANBUL IŞIK","istanbul ışık","Close"),
+            Probe("WORDS","Bu metinde kaç kelime var: bugün iki kitap aldım","Word count: 4","Close"),
+            Probe("SHIFT","Mesai hesabı: 18.00 ile ertesi gün 02.00, 30 dk mola","Net time: 7 hr 30 min","Close"),
+            Probe("PDF","PDF'nin 3 ve 1. sayfasını ayır","Extract PDF pages","Cancel"),
+            Probe("TIMER","Çay için yedi dakika tut","Start timer","Cancel"),
+            Probe("QR","Bu yazıyı karekoda çevirir misin: Bugün saat 4.30","Bugün saat 4.30","Close"),
+            Probe("CARGO","PTT kargom nerede: RR 000012345 TR","Tracking code: RR000012345TR","Cancel"),
+            Probe("PHOTO","Bu iki resmi kırpmadan yan yana getirir misin?","Side by side","Cancel")
         )
         val fail=mutableListOf<String>()
         for(probe in probes){
             try{
                 find(field).text=probe.prompt
-                tap(By.desc("Görevi başlat").enabled(true))
+                tap(By.desc("Start task").enabled(true))
                 find(By.pkg(c.packageName).textContains(probe.visible))
                 assertEquals(c.packageName,device.currentPackageName)
                 tap(By.pkg(c.packageName).text(probe.close))

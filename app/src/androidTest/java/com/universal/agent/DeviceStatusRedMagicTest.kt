@@ -46,15 +46,15 @@ class DeviceStatusRedMagicTest {
             val f=checkNotNull(device.wait(Until.findObject(field),5500))
             check(f.text.isNullOrEmpty() || f.text in prompts){"Unrelated user draft preserved"}
             f.text=goal
-            checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
-            assertTrue(device.wait(Until.hasObject(byText("Telefon durum özeti")),5000))
+            checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
+            assertTrue(device.wait(Until.hasObject(byText("Phone status")),5000))
             fun line(prefix:String)=checkNotNull(device.findObject(By.pkg(ctx.packageName).textStartsWith(prefix))).text
             val bm=ctx.getSystemService(BatteryManager::class.java)
             val expected=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            val pct=Regex("""Pil: %(\d+)""").find(line("Pil:"))?.groupValues?.get(1)?.toInt()
+            val pct=Regex("""Pil: %(\d+)""").find(line("Battery:"))?.groupValues?.get(1)?.toInt()
             val sameBattery=expected in 0..100 && pct!=null && kotlin.math.abs(expected-pct)<=1
             val bytes=ctx.filesDir
-            val measured=Regex("""Dahili depolama: ([\d,.]+) GB boş / ([\d,.]+) GB""").find(line("Dahili depolama:"))
+            val measured=Regex("""Dahili depolama: ([\d,.]+) GB boş / ([\d,.]+) GB""").find(line("Internal storage:"))
             val free=measured?.groupValues?.get(1)?.replace(".","")?.replace(',','.')?.toDoubleOrNull()
             val total=measured?.groupValues?.get(2)?.replace(".","")?.replace(',','.')?.toDoubleOrNull()
             val sameStorage=free!=null && total!=null && kotlin.math.abs(free-bytes.usableSpace/1e9)<0.2 &&
@@ -64,23 +64,23 @@ class DeviceStatusRedMagicTest {
             val caps=net?.let(cm::getNetworkCapabilities)
             val validated=caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true &&
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            val actual=line("Bağlantı:")
-            val sameNetwork=if(net==null)actual=="Bağlantı: Etkin ağ yok" else {
+            val actual=line("Connection:")
+            val sameNetwork=if(net==null)actual=="Connection: No active network" else {
                 val kind=when {
                     caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)==true -> "VPN"
                     caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true -> "Wi‑Fi"
-                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true -> "Mobil ağ"
+                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true -> "Mobile network"
                     caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)==true -> "Ethernet"
-                    else -> "Bağlantı türü bilinmiyor"
+                    else -> "Unknown connection type"
                 }
-                actual.startsWith("Bağlantı: "+kind+" •") && actual.endsWith(if(validated)"İnternet doğrulandı" else "İnternet doğrulanmadı")
+                actual.startsWith("Connection: "+kind+" •") && actual.endsWith(if(validated)"Internet access verified" else "Internet access unverified")
             }
             val local=config.requests==calls && store.recent().firstOrNull()?.optString("runId")==priorRun
             val pass=sameBattery && sameStorage && sameNetwork && local
             i.sendStatus(2,Bundle().apply{putString("statusCase",JSONObject().put("goal",goal)
                 .put("battery",sameBattery).put("storage",sameStorage).put("network",sameNetwork).put("local",local).put("pass",pass).toString())})
             assertTrue(goal,pass)
-            checkNotNull(device.findObject(byText("Kapat"))).click()
+            checkNotNull(device.findObject(byText("Close"))).click()
         }
         device.findObject(field)?.takeIf{it.text in prompts}?.text=""
     }

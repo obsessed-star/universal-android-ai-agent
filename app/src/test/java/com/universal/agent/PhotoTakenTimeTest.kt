@@ -16,12 +16,12 @@ class PhotoTakenTimeTest {
         assertFalse(PhotoTakenTime.matches("Dosya ne zaman indirildi?"))
     }
     @Test fun strictCaptureDateAndOffset(){
-        assertEquals(PhotoTakenTime.Stamp("29.02.2024 15:26:07","Saat farkı: UTC+03:00"),
+        assertEquals(PhotoTakenTime.Stamp("29.02.2024 15:26:07","UTC offset: UTC+03:00"),
             PhotoTakenTime.stamp("2024:02:29 15:26:07","+03:00"))
         assertNull(PhotoTakenTime.stamp("2023:02:29 15:26:07",null))
         assertNull(PhotoTakenTime.stamp("0000:00:00 00:00:00",null))
         assertNull(PhotoTakenTime.stamp(null,"+03:00"))
-        assertEquals("Saat dilimi kayıtlı değil.",PhotoTakenTime.stamp("2024:02:29 15:26:07",null)?.zone)
-        assertEquals("Saat dilimi kayıtlı değil.",PhotoTakenTime.stamp("2024:02:29 15:26:07","+25:00")?.zone)
+        assertEquals("No time zone recorded.",PhotoTakenTime.stamp("2024:02:29 15:26:07",null)?.zone)
+        assertEquals("No time zone recorded.",PhotoTakenTime.stamp("2024:02:29 15:26:07","+25:00")?.zone)
     }
 }

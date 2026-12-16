@@ -39,7 +39,7 @@ internal object LocalScreenshot {
     internal fun requireWindowCapture() {
         if (!canCaptureApprovedWindow(Build.VERSION.SDK_INT)) {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Orbit bu Android sürümünde yalnızca onaylanan pencereyi kaydedemiyor. Telefonun ekran görüntüsü kısayolunu kullanabilirsin.")
+                "Orbit can't capture just the approved window on this Android version. Use the phone's screenshot shortcut.")
         }
     }
 
@@ -54,13 +54,13 @@ internal object LocalScreenshot {
                     .firstOrNull { it.isVisibleToUser && !it.isPassword }?.text?.toString().orEmpty()
             } else ""
             if (!eligible(screen, address)) throw TaskFailure(TaskResult.UNSAFE_STATE,
-                "Bu ekran gizli bilgi içerebilir. Ekran görüntüsü kaydedilmedi.")
+                "This screen may contain sensitive information. No screenshot saved.")
             return screen
         }
         withTimeoutOrNull(3500) {
             while (service.foregroundPackage().isNullOrBlank() || service.agentInForeground()) delay(100)
             true
-        } ?: error("Önceki uygulamaya dönülemedi.")
+        } ?: error("Couldn't return to the last app.")
         delay(450)
         // Wait for the task-switch animation and the destination's initial layout.
         val first = target()
@@ -72,22 +72,22 @@ internal object LocalScreenshot {
             do {
                 delay(230)
                 now = target()
-                check(now.getInt("windowId")==id) { "Önceki uygulama değişti. Görüntü kaydedilmedi." }
+                check(now.getInt("windowId")==id) { "The previous app changed. No screenshot saved." }
                 val current = ScreenConsistency.signature(now)
                 same = if (prior==current) same+1 else 0
                 prior = current
             } while(same < 2)
             now
-        } ?: error("Görüntü için ekranın sabitlenmesi gerekiyor.")
+        } ?: error("Wait for the screen to stop moving.")
         val signature = ScreenConsistency.signature(before)
         fun verifyTarget() {
             val current = target()
             check(current.getInt("windowId") == id && ScreenConsistency.signature(current) == signature) {
-                "Ekran değişti. Görüntü kaydedilmedi."
+                "The screen changed. No screenshot saved."
             }
         }
-        if (!service.approval.confirm("Bu pencerenin ekran görüntüsü kaydedilsin mi?\n" +
-            "Uygulama: " + before.getString("package") + "\nAlbüm: $folder. Galeri yedeklemesi açıksa görüntü eşitlenebilir.")) {
+        if (!service.approval.confirm("Save a screenshot of this window?\n" +
+            "App: " + before.getString("package") + "\nAlbum: $folder. Your gallery may sync the screenshot if backups are on.")) {
             throw ActionDeclined()
         }
         delay(250)
@@ -99,7 +99,7 @@ internal object LocalScreenshot {
             verifyTarget()
             val name = "Orbit-" + UUID.randomUUID() + ".png"
             save(service, bitmap, name, ensureActive)
-            return "Ekran görüntüsü kaydedildi • $folder/$name"
+            return "Screenshot saved • $folder/$name"
         } finally {
             bitmap.recycle()
         }
@@ -124,7 +124,7 @@ internal object LocalScreenshot {
                     }
                 }
                 override fun onFailure(errorCode: Int) {
-                    pending.resumeWithException(IllegalStateException("Android görüntü alınmasına izin vermedi ($errorCode)."))
+                    pending.resumeWithException(IllegalStateException("Android blocked the screenshot ($errorCode)."))
                 }
             })
         }
@@ -139,14 +139,14 @@ internal object LocalScreenshot {
             put(Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-            ?: error("Galeriye kayıt başlatılamadı.")
+            ?: error("Couldn't start saving to the gallery.")
         var published = false
         try {
             check(resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } == true)
             val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, info) }
             check(info.outMimeType == "image/png" && info.outWidth == bitmap.width && info.outHeight == bitmap.height) {
-                "Görüntü dosyası doğrulanamadı."
+                "Couldn't verify the saved image."
             }
             withContext(Dispatchers.Main.immediate) { checkSession() }
             ensureActive()

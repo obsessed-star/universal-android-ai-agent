@@ -15,25 +15,25 @@ class DeviceClockTest {
         val instant = Instant.parse("2026-12-31T22:30:00Z")
         val istanbul = ZonedDateTime.ofInstant(instant, ZoneId.of("Europe/Istanbul"))
         val losAngeles = ZonedDateTime.ofInstant(instant, ZoneId.of("America/Los_Angeles"))
-        assertEquals("Telefon saati: 01:30", DeviceClock.read(Action.CLOCK_TIME, istanbul))
-        assertEquals("Bugün 1 Ocak 2027 Cuma", DeviceClock.read(Action.CALENDAR_DATE, istanbul))
-        assertEquals("Telefon saati: 14:30", DeviceClock.read(Action.CLOCK_TIME, losAngeles))
-        assertEquals("Bugün 31 Aralık 2026 Perşembe", DeviceClock.read(Action.CALENDAR_DATE, losAngeles))
-        assertEquals("Telefonun saat dilimi: UTC+03:00 (Europe/Istanbul)", DeviceClock.read(Action.CLOCK_ZONE, istanbul))
-        assertEquals("Telefonun saat dilimi: UTC-08:00 (America/Los_Angeles)", DeviceClock.read(Action.CLOCK_ZONE, losAngeles))
+        assertEquals("Phone time: 01:30", DeviceClock.read(Action.CLOCK_TIME, istanbul))
+        assertEquals("Today is Friday, 1 January 2027", DeviceClock.read(Action.CALENDAR_DATE, istanbul))
+        assertEquals("Phone time: 14:30", DeviceClock.read(Action.CLOCK_TIME, losAngeles))
+        assertEquals("Today is Thursday, 31 December 2026", DeviceClock.read(Action.CALENDAR_DATE, losAngeles))
+        assertEquals("Phone time zone: UTC+03:00 (Europe/Istanbul)", DeviceClock.read(Action.CLOCK_ZONE, istanbul))
+        assertEquals("Phone time zone: UTC-08:00 (America/Los_Angeles)", DeviceClock.read(Action.CLOCK_ZONE, losAngeles))
     }
 
     @Test fun clockAndAlarmHonor12HourFormatAcrossMidnightAndNoon() {
         val utc = ZoneId.of("UTC")
         val midnight = ZonedDateTime.of(2026, 12, 14, 0, 5, 0, 0, utc)
         val noon = midnight.plusHours(12)
-        assertEquals("Telefon saati: 12:05 ÖÖ", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = false))
-        assertEquals("Telefon saati: 12:05 ÖS", DeviceClock.read(Action.CLOCK_TIME, noon, clock24 = false))
-        assertEquals("Telefon saati: 00:05", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = true))
-        assertEquals("Sıradaki alarm: 14 Aralık 2026 Pazartesi saat 12:05 ÖS",
+        assertEquals("Phone time: 12:05 AM", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = false))
+        assertEquals("Phone time: 12:05 PM", DeviceClock.read(Action.CLOCK_TIME, noon, clock24 = false))
+        assertEquals("Phone time: 00:05", DeviceClock.read(Action.CLOCK_TIME, midnight, clock24 = true))
+        assertEquals("Next alarm: Monday, 14 December 2026 at 12:05 PM",
             DeviceClock.nextAlarm(noon.toInstant().toEpochMilli(), utc, clock24 = false))
-        assertEquals("Saat biçimi: 12 saat (ÖÖ/ÖS)", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = false))
-        assertEquals("Saat biçimi: 24 saat", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = true))
+        assertEquals("Time format: 12-hour (AM/PM)", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = false))
+        assertEquals("Time format: 24-hour", DeviceClock.read(Action.CLOCK_FORMAT, noon, clock24 = true))
     }
 
     @Test fun directClockFormatQuestionsAnswerYesOrNo() {
@@ -42,11 +42,11 @@ class DeviceClockTest {
                 ?: error("Saat biçimi sorusu tanınmadı: $question")
             return DeviceClock.read(step.action, clock24 = clock24)
         }
-        assertEquals("Hayır, telefon 12 saat biçiminde (ÖÖ/ÖS).", answer("Telefon 24 saat biçiminde mi?", false))
-        assertEquals("Evet, telefon 24 saat biçiminde.", answer("Telefon 24 saat biçiminde mi?", true))
-        assertEquals("Evet, telefon 12 saat biçiminde (ÖÖ/ÖS).", answer("Saat on iki saatlik düzende mi?", false))
-        assertEquals("Hayır, telefon 24 saat biçiminde.", answer("Telefonum 12 saatlik mi?", true))
-        assertEquals("Evet, telefon 24 saat biçiminde.", answer("Yirmi dort saat bicimi acik mi?", true))
+        assertEquals("No, your phone uses 12-hour time (AM/PM).", answer("Telefon 24 saat biçiminde mi?", false))
+        assertEquals("Yes, your phone uses 24-hour time.", answer("Telefon 24 saat biçiminde mi?", true))
+        assertEquals("Yes, your phone uses 12-hour time (AM/PM).", answer("Saat on iki saatlik düzende mi?", false))
+        assertEquals("No, your phone uses 24-hour time.", answer("Telefonum 12 saatlik mi?", true))
+        assertEquals("Yes, your phone uses 24-hour time.", answer("Yirmi dort saat bicimi acik mi?", true))
     }
 
     @Test fun automaticClockAndTimeZoneAreTwoSeparatePreferences() {
@@ -61,8 +61,8 @@ class DeviceClockTest {
         assertNull(LightPlan.parse("Telefonun saati doğru mu?"))
         assertEquals(listOf(LightStep.Phone(Action.AUTO_CLOCK_STATUS), LightStep.Phone(Action.AUTO_ZONE_STATUS)),
             LightPlan.parse("1. Otomatik tarih ve saat açık mı? 2. Saat dilimi otomatik mi?"))
-        assertEquals("Otomatik tarih ve saat ayarı: açık", DeviceClock.automaticPreferenceLabel(1, zone = false))
-        assertEquals("Otomatik saat dilimi ayarı: kapalı", DeviceClock.automaticPreferenceLabel(0, zone = true))
+        assertEquals("Automatic date and time: on", DeviceClock.automaticPreferenceLabel(1, zone = false))
+        assertEquals("Automatic time zone: off", DeviceClock.automaticPreferenceLabel(0, zone = true))
         assertNull(DeviceClock.automaticPreferenceLabel(-1, zone = true))
         assertNull(DeviceClock.automaticPreferenceLabel(5, zone = false))
     }

@@ -41,7 +41,7 @@ class DeviceDestinationsRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -63,7 +63,7 @@ class DeviceDestinationsRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -114,17 +114,17 @@ class DeviceDestinationsRedMagicTest {
                 val previous=store.recent().firstOrNull()?.optString("runId")
                 val original=systemState()
                 val requests=cfg.requests
-                checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
                 var menuApproved=false
                 val deadline=SystemClock.elapsedRealtime()+40000L
                 while(SystemClock.elapsedRealtime()<deadline) {
-                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("İşlem onayı"))?.text }.getOrNull()
+                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("Review action"))?.text }.getOrNull()
                     val menuText=page.label+" ayarını aç (ayar değişmez)"
                     val matchesMenu=!menuApproved && (body?.contains(menuText)==true ||
-                        (goal=="Erişebilirlik menüsünü aç." && body?.contains("Görev için Android Ayarlar ekranı açılacak: accessibility")==true)) &&
-                        body?.contains("Bu adımlar uygulansın mı?") == false
+                        (goal=="Erişebilirlik menüsünü aç." && body?.contains("Open Android settings: accessibility")==true)) &&
+                        body?.contains("Run these steps?") == false
                     if(matchesMenu) {
-                        val button=device.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla"))
+                        val button=device.findObject(By.pkg(ctx.packageName).text("Approve action"))
                         if(button!=null && runCatching { button.click() }.isSuccess) {
                             menuApproved=true
                         }

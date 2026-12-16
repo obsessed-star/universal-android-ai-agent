@@ -53,7 +53,7 @@ internal object ParcelTracking {
     }
     fun copy(owner:ComponentActivity,request:Request):Boolean=runCatching{
         if(owner.isFinishing||!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))return false
-        val clip=ClipData.newPlainText("Kargo takip kodu",request.code)
+        val clip=ClipData.newPlainText("Tracking number",request.code)
         if(Build.VERSION.SDK_INT>=33)clip.description.extras=PersistableBundle().apply{
             putBoolean(ClipDescription.EXTRA_IS_SENSITIVE,true)
         }

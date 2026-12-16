@@ -75,15 +75,15 @@ internal object CalculatorTaskRunner {
             ?.takeIf { it.exported && it.packageName==pkg &&
                 it.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0 &&
                 (it.permission.isNullOrEmpty() || service.checkSelfPermission(it.permission)==PackageManager.PERMISSION_GRANTED) }
-            ?: failure("Bu cihazda doğrulanabilen Google Hesap Makinesi bulunamadı.")
-        if (!service.approval.confirm("Hesap Makinesi’nde hesapla: ${task.expression}\nEkrandaki işlem değişir. Hesap geçmişi silinmez."))
+            ?: failure("Couldn't verify Google Calculator on this device.")
+        if (!service.approval.confirm("Calculate ${task.expression} in Calculator?\nThis will replace the current expression and keep your history."))
             throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("Orbit ekranı değişti; hesap başlatılmadı.")
+        if (!service.agentInForeground()) failure("The Orbit screen changed. Calculation canceled.")
         try {
             service.startActivity(intent.setComponent(ComponentName(pkg,target.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: RuntimeException) { failure("Hesap Makinesi açılamadı.") }
+        } catch (_: RuntimeException) { failure("Couldn't open Calculator.") }
 
         fun root(): AccessibilityNodeInfo? {
             active()
@@ -97,7 +97,7 @@ internal object CalculatorTaskRunner {
                 if(found==null)delay(120)
             }
             found
-        } ?: failure("Hesap Makinesi tuşları doğrulanamadı.")
+        } ?: failure("Couldn't verify the Calculator keypad.")
         fun node(id:String): AccessibilityNodeInfo? = root()?.takeIf { it.windowId==window }
             ?.findAccessibilityNodeInfosByViewId("$pkg:id/$id")?.filter {
                 it.packageName?.toString()==pkg && it.windowId==window && it.isVisibleToUser && !it.isPassword && it.refresh()
@@ -110,8 +110,8 @@ internal object CalculatorTaskRunner {
         }
         fun tap(id:String) {
             val button=node(id)?.takeIf { it.isEnabled && it.isClickable && it.viewIdResourceName=="$pkg:id/$id" }
-                ?: failure("Hesap Makinesi ekranı değişti. Sonuç doğrulanmadı.")
-            if (!button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Hesap Makinesi tuşu uygulanmadı.")
+                ?: failure("The Calculator screen changed. Result unverified.")
+            if (!button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure("Calculator didn't register the key press.")
         }
         // Google Calculator may format input using its own app language.
         // The visible keypad glyph is authoritative for this window.
@@ -132,11 +132,11 @@ internal object CalculatorTaskRunner {
                 while(!matchesFormula(formula(),expected)) delay(65)
                 true
             }
-            if(ok!=true) failure("Hesap ifadesi değişti; devam etmedim.")
+            if(ok!=true) failure("The expression changed. Orbit stopped.")
         }
         val initial=formula()
         val finalResultVisible=node("result_final")!=null
-        if(initial==null && !finalResultVisible) failure("Hesap Makinesi giriş alanı doğrulanamadı.")
+        if(initial==null && !finalResultVisible) failure("Couldn't verify the input field in Calculator.")
         if(finalResultVisible || !initial.isNullOrEmpty()) {
             // Clear the visible expression only. Never open or clear the history.
             tap("clr")
@@ -148,7 +148,7 @@ internal object CalculatorTaskRunner {
                 // Some versions hide a trailing separator from accessibility until a fractional digit is entered.
                 val shown=formula()
                 if (!matchesFormula(shown,typed) && !matchesFormula(shown,typed.dropLast(1)))
-                    failure("Hesap ifadesi değişti; devam etmedim.")
+                    failure("The expression changed. Orbit stopped.")
             } else waitFormula(typed)
             val button=when(ch) {
                 in '0'..'9' -> "digit_$ch"
@@ -164,7 +164,7 @@ internal object CalculatorTaskRunner {
             if (ch in '0'..'9' && '.' in typed && decimal==null) {
                 waitFormula(typed)
                 val fit=listOf('.',',').filter { mark -> formula()?.let { canonical(it,mark)==typed }==true }
-                decimal=fit.singleOrNull() ?: failure("Hesap Makinesi ondalık ayracını doğrulayamadı.")
+                decimal=fit.singleOrNull() ?: failure("Couldn't identify the decimal separator in Calculator.")
             }
         }
         waitFormula(typed)
@@ -177,7 +177,7 @@ internal object CalculatorTaskRunner {
                 if(result==null) delay(100)
             }
             result
-        } ?: failure("Hesap Makinesi beklenen sonucu ekranda doğrulamadı.")
-        return "Hesap Makinesi sonucu: " + normalText(actual)
+        } ?: failure("Couldn't confirm the expected result in Calculator.")
+        return "Calculator result: " + normalText(actual)
     }
 }

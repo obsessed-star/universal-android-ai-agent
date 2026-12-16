@@ -10,19 +10,19 @@ import org.junit.Test
 
 class AudioStatusTest {
     @Test fun reportsAndroidStepsAndMuteWithoutGuessing() {
-        assertEquals("Medya sesi: 3/15 kademe", AudioStatus.level("Medya sesi", 3, 0, 15, false))
-        assertEquals("Zil sesi: 5/7 kademe (sessizde)", AudioStatus.level("Zil sesi", 5, 0, 7, true))
+        assertEquals("Media volume: 3/15", AudioStatus.level("Media volume", 3, 0, 15, false))
+        assertEquals("Ring volume: 5/7 (muted)", AudioStatus.level("Ring volume", 5, 0, 7, true))
         assertNull(AudioStatus.level("Medya sesi", 18, 0, 15, false))
         assertNull(AudioStatus.level("Zil sesi", -1, 0, 7, false))
-        assertEquals("Telefonun zil modu: titreşimde", AudioStatus.ringer(AudioManager.RINGER_MODE_VIBRATE))
-        assertEquals("Telefonun zil modu: sessiz", AudioStatus.ringer(AudioManager.RINGER_MODE_SILENT))
+        assertEquals("Ringer mode: vibrate", AudioStatus.ringer(AudioManager.RINGER_MODE_VIBRATE))
+        assertEquals("Ringer mode: silent", AudioStatus.ringer(AudioManager.RINGER_MODE_SILENT))
         assertNull(AudioStatus.ringer(-1))
     }
 
     @Test fun distinguishesMuteFlagZeroLevelAndEnabledAudio() {
-        assertEquals("Medya sesi sessize alınmış", AudioStatus.mediaMute(5, 0, 15, true))
-        assertEquals("Medya sesi 0 kademede", AudioStatus.mediaMute(0, 0, 15, false))
-        assertEquals("Medya sesi açık (5/15 kademe)", AudioStatus.mediaMute(5, 0, 15, false))
+        assertEquals("Media audio is muted", AudioStatus.mediaMute(5, 0, 15, true))
+        assertEquals("Media volume is at zero", AudioStatus.mediaMute(0, 0, 15, false))
+        assertEquals("Media audio is on (5/15)", AudioStatus.mediaMute(5, 0, 15, false))
         assertNull(AudioStatus.mediaMute(-1, 0, 15, true))
     }
 

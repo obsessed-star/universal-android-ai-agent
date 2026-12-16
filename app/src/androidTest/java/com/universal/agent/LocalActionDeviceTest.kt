@@ -82,12 +82,12 @@ class LocalActionDeviceTest {
                 val previous = store.recent().firstOrNull()?.optString("runId")
                 device.findObject(input).text = goal
                 awaitState("Input") { device.findObject(input)?.text == goal }
-                device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)), 3500).click()
+                device.wait(Until.findObject(By.desc("Start task").enabled(true)), 3500).click()
                 awaitState("Task or approval") {
-                    AgentState.status.value.startsWith("Onay bekleniyor:") ||
+                    AgentState.status.value.startsWith("Waiting for approval:") ||
                         (!AgentState.running.value && store.recent().firstOrNull()?.optString("runId") != previous)
                 }
-                val prompted = AgentState.status.value.startsWith("Onay bekleniyor:")
+                val prompted = AgentState.status.value.startsWith("Waiting for approval:")
                 if (prompted) {
                     val url = when (action) {
                         LocalAction.MHRS -> "https://mhrs.gov.tr/vatandas/"
@@ -98,8 +98,8 @@ class LocalActionDeviceTest {
                         device.wait(Until.hasObject(By.pkg(ctx.packageName).textContains("\n$url\n")), 2500)
                     restore = action == LocalAction.FONT_UP && reversibleFont && fontScale() == 1f &&
                         device.currentPackageName == "com.android.settings" &&
-                        device.wait(Until.hasObject(By.pkg(ctx.packageName).textContains("büyütülsün mü? (varsayılan → büyük)")), 2500)
-                    val button = if (publicLink || restore) "Bu işlemi onayla" else "Reddet ve durdur"
+                        device.wait(Until.hasObject(By.pkg(ctx.packageName).textContains("by one step? (default → large)")), 2500)
+                    val button = if (publicLink || restore) "Approve action" else "Reject and stop"
                     device.wait(Until.findObject(By.pkg(ctx.packageName).text(button)), 3500).click()
                 }
                 awaitState("Result") { !AgentState.running.value && store.recent().firstOrNull()?.optString("runId") != previous }
@@ -108,15 +108,15 @@ class LocalActionDeviceTest {
                 val verified = report.getInt("verifiedSteps")
                 val status = AgentState.status.value
                 val evidence = when (action) {
-                    LocalAction.RING_UP -> prompted || (status.startsWith("Ses ayarları açıldı") &&
+                    LocalAction.RING_UP -> prompted || (status.startsWith("Sound settings opened") &&
                         device.currentPackageName == "com.android.settings" && result == "HUMAN_INTERVENTION_REQUIRED") ||
-                        status.contains("en yüksek") || status.contains("sabit")
+                        status.contains("maximum") || status.contains("sabit")
                     LocalAction.WHATSAPP_VIDEO -> status.contains("WhatsApp") && device.currentPackageName == "com.whatsapp"
-                    LocalAction.FONT_OPEN -> status.contains("ayarları açıldı") && device.currentPackageName == "com.android.settings"
+                    LocalAction.FONT_OPEN -> status.contains("settings opened") && device.currentPackageName == "com.android.settings"
                     LocalAction.FONT_UP -> prompted && device.currentPackageName == "com.android.settings" &&
                         (!reversibleFont || restore && fontScale() > 1f)
                     LocalAction.MHRS, LocalAction.LAB_RESULTS -> prompted && (options.getString("publicLinks") != "yes" ||
-                        (status.contains("Chrome’da açıldı") && device.currentPackageName == "com.android.chrome"))
+                        (status.contains("is open in Chrome") && device.currentPackageName == "com.android.chrome"))
                     else -> error("Unexpected request")
                 }
                 i.sendStatus(2, Bundle().apply { putString("probe", "$action result=$result steps=$verified prompt=$prompted evidence=$evidence api=${report.getInt("apiRequests")}") })

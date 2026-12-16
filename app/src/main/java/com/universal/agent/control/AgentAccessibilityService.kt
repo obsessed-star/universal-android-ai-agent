@@ -60,7 +60,7 @@ class AgentAccessibilityService : AccessibilityService() {
     } ?: false
     fun showStop() {
         if(stopView != null) return
-        val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+        val button = android.widget.Button(this).apply { text = "■ Stop"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
         stopView = button
         getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
             android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
@@ -89,19 +89,19 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     private fun applicationRoot(): AccessibilityNodeInfo {
         val appWindow = foregroundWindow()
-        val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("Ekran ağacı erişilebilir değil.")
-        if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("Etkin pencere artık erişilebilir değil")
-        check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
+        val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("The screen’s accessibility tree is unavailable.")
+        if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("The active window is no longer accessible.")
+        check(root.packageName?.toString() != packageName) { "Orbit is in the foreground. Waiting for the task app." }
         return root
     }
     fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
     fun agentInForeground():Boolean = foregroundPackage()==packageName
 
     fun snapshot(): JSONObject {
-        check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }
+        check(unlocked()) { "Your phone is locked. Unlock it to continue." }
         val root = applicationRoot()
         val pkg = root.packageName?.toString().orEmpty()
-        check(pkg != packageName) { "Ajanın kendi ekranı okunmaz. Başka bir uygulamaya geçin." }
+        check(pkg != packageName) { "Orbit cannot read its own screen. Switch to another app." }
         val items = JSONArray()
         var count = 0
         fun walk(node: AccessibilityNodeInfo, path: String, depth: Int) {
@@ -175,7 +175,7 @@ class AgentAccessibilityService : AccessibilityService() {
         } else focusedTextRegion=null
         val current=snapshot()
         if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
-            throw com.universal.agent.core.ScreenUnavailableException("Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı")
+            throw com.universal.agent.core.ScreenUnavailableException("The app changed while Orbit was reading the screen. Orbit discarded the previous targets.")
         gameFrame=recorded.takeIf { recordGameFrames }
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
@@ -185,7 +185,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     fun resolve(id: String): AccessibilityNodeInfo {
         val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
-            UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Öğe kimliği bulunamadı veya birden fazla öğeyle eşleşti; güncel satır id/actionId değerini kullanın")
+            UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Missing or ambiguous element ID. Use the current row’s id or actionId.")
         var node = applicationRoot()
         val expected=UiElements.find(snapshot().getJSONArray("nodes"),id)
         val resource=expected?.optString("viewId").orEmpty()
@@ -195,14 +195,14 @@ class AgentAccessibilityService : AccessibilityService() {
             val matched=candidates.filter { candidate -> val r=Rect().also { candidate.getBoundsInScreen(it) }; r.left==b.getInt(0) && r.top==b.getInt(1) && r.right==b.getInt(2) && r.bottom==b.getInt(3) }
             if(matched.size==1) { check(!matched.single().isPassword);return matched.single() }
         }
-        path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
-        check(node.refresh()) { "Öğe artık erişilebilir değil" }
-        check(!node.isPassword) { "Şifre alanı kontrol edilmez" }
+        path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("The element is gone. Read the screen again.") }
+        check(node.refresh()) { "This element is no longer accessible." }
+        check(!node.isPassword) { "Orbit cannot interact with password fields." }
         return node
     }
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
-        check(node.isEditable) { "Öğe metin alanı değil" }
+        check(node.isEditable) { "This element is not a text field." }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
     }
     suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean {
@@ -215,7 +215,7 @@ class AgentAccessibilityService : AccessibilityService() {
             if(overlap) {
                 val dm=resources.displayMetrics
                 val position=StopOverlayPlacement.away(dm.widthPixels,dm.heightPixels,view.width,view.height,x.toInt(),y.toInt(),endX.toInt(),endY.toInt())
-                    ?: error("Durdurma kontrolü için açık köşe yok; işlem uygulanmadı")
+                    ?: error("No free corner for the Stop button. No action was taken.")
                 val params=view.layoutParams as android.view.WindowManager.LayoutParams
                 params.gravity=android.view.Gravity.TOP or android.view.Gravity.LEFT
                 params.x=position.first;params.y=position.second
@@ -227,8 +227,8 @@ class AgentAccessibilityService : AccessibilityService() {
         return withTimeoutOrNull(strokeDuration + 2500) { suspendCancellableCoroutine { cont ->
             applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
             val dm = resources.displayMetrics
-            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
-            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
+            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Coordinates are outside the screen." }
+            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Orbit cannot tap its own Stop button." }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
             val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, strokeDuration)).build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
@@ -239,7 +239,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     private val captureLock=kotlinx.coroutines.sync.Mutex()
     private var lastCaptureAttempt=0L
-    private class CaptureFailure(val code:Int):IllegalStateException("Ekran görüntüsü alınamadı ($code). Sistem görüntü yakalamayı reddetti.")
+    private class CaptureFailure(val code:Int):IllegalStateException("Android denied the screenshot request (code $code).")
     suspend fun screenshot():Bitmap=captureLock.withLock {
         val elapsed=android.os.SystemClock.elapsedRealtime()-lastCaptureAttempt
         if(elapsed<350) kotlinx.coroutines.delay(350-elapsed)
@@ -260,12 +260,12 @@ class AgentAccessibilityService : AccessibilityService() {
         }
     }
     private suspend fun captureOnce(): Bitmap = suspendCancellableCoroutine { cont ->
-        check(unlocked()) { "Telefon kilitli" }
+        check(unlocked()) { "Phone locked" }
         takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
                 val buffer = result.hardwareBuffer
                 try {
-                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Görüntü oluşturulamadı")
+                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Could not create the image.")
                     val bitmap = hw.copy(Bitmap.Config.ARGB_8888, true)
                     hw.recycle()
                     if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()

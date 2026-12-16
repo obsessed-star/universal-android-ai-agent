@@ -20,9 +20,9 @@ class ScreenDimmingTest {
     }
     @Test fun automaticDoesNotShowStaleManualValueAndUnknownDoesNotInventData(){
         assertFalse(ScreenDimming.details(DisplayStatus.summary(1,43,true),true).first().contains("43"))
-        assertEquals("Ekran parlaklığı ayarı: 43/255",ScreenDimming.details(DisplayStatus.summary(0,43,true),false).first())
-        assertEquals("Pil tasarrufu açık",ScreenDimming.details(null,true)[1])
-        assertEquals("Pil tasarrufu durumu okunamadı.",ScreenDimming.details(null,null)[1])
-        assertTrue(ScreenDimming.details(null,null).last().contains("kesinleştirmez"))
+        assertEquals("Brightness setting: 43/255",ScreenDimming.details(DisplayStatus.summary(0,43,true),false).first())
+        assertEquals("Battery Saver is on",ScreenDimming.details(null,true)[1])
+        assertEquals("Could not read Battery Saver status.",ScreenDimming.details(null,null)[1])
+        assertTrue(ScreenDimming.details(null,null).last().contains("cannot explain"))
     }
 }

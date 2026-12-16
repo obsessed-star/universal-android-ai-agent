@@ -52,13 +52,13 @@ internal object ListComparison {
         val onlyA=a.filterKeys{it !in b}.values
         val onlyB=b.filterKeys{it !in a}.values
         val common=a.filterKeys{it in b}.values
-        fun block(label:String, values:Collection<String>)=if(values.isEmpty()) "$label: Yok"
+        fun block(label:String, values:Collection<String>)=if(values.isEmpty()) "$label: None"
             else "$label:\n"+values.joinToString("\n"){"• "+it}
         return when(mode) {
-            Mode.MISSING -> block("İkinci listede eksik",onlyA)
-            Mode.COMMON -> block("Ortak",common)
-            Mode.ALL -> listOf(block("Yalnızca birinci listede",onlyA),block("Yalnızca ikinci listede",onlyB),
-                block("Ortak",common)).joinToString("\n\n")
+            Mode.MISSING -> block("Missing from the second list",onlyA)
+            Mode.COMMON -> block("In both lists",common)
+            Mode.ALL -> listOf(block("Only in the first list",onlyA),block("Only in the second list",onlyB),
+                block("In both lists",common)).joinToString("\n\n")
         }
     }
 }

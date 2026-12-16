@@ -56,9 +56,9 @@ class DeviceAcceptanceTest {
         SecureSettings(context).setupDone=true
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),8000))
-        device.findObject(By.text("Ayarlar")).click()
+        device.findObject(By.text("Settings")).click()
         assertTrue(device.wait(Until.hasObject(By.text("Groq / Chat Completions API")),5000))
-        assertTrue(device.hasObject(By.text("Groq API anahtarı")))
+        assertTrue(device.hasObject(By.text("Groq API key")))
     }
     @Test fun keystoreRoundtripAndNoPlaintextAtRest() {
         val settings=SecureSettings(context);settings.saveKey("test-only-secret-value")
@@ -90,10 +90,10 @@ class DeviceAcceptanceTest {
         assertTrue(device.wait(Until.hasObject(By.text("Telefonun ayarlarını aç")),5000))
         // Compose exports the accessible label as a child of the clickable button.
         // UiObject2.click taps its observed bounds, as the user does.
-        val button=device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),8000)
+        val button=device.wait(Until.findObject(By.desc("Start task").enabled(true)),8000)
         assertNotNull(button);button.click()
-        assertTrue(device.wait(Until.hasObject(By.text("Android kontrolü gerekli")),5000))
-        device.findObject(By.text("Hizmet ayarlarını aç")).click()
+        assertTrue(device.wait(Until.hasObject(By.text("Enable phone control")),5000))
+        device.findObject(By.text("Open service settings")).click()
         assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)),8000))
     }
     @Test fun taskImageApprovalStillRequiresGlobalConsentAndReturnsScaledFrame()=runBlocking {
@@ -117,7 +117,7 @@ class DeviceAcceptanceTest {
         try {
             prefs.imageConsent=true;prefs.automaticTaskImages=true
             // MCP uses the default executor: the global task preference never bypasses its approval.
-            val reject=async(Dispatchers.IO) {val button=device.wait(Until.findObject(By.text("Reddet ve durdur")),8000);button?.click();button!=null}
+            val reject=async(Dispatchers.IO) {val button=device.wait(Until.findObject(By.text("Reject and stop")),8000);button?.click();button!=null}
             var cancelled=false
             try {AndroidToolExecutor(service()).execute("get_screen",JSONObject())} catch(e:CancellationException) {cancelled=true}
             assertTrue(reject.await());assertTrue(cancelled)
@@ -183,8 +183,8 @@ class DeviceAcceptanceTest {
             withContext(Dispatchers.Main) { AgentController.start(context,"Settings recovery test",true,fake) }
             withTimeout(20000) { while(AgentState.running.value) delay(100) }
             assertEquals(7,calls)
-            assertTrue(AgentState.status.value.startsWith("Model değerlendirmesi:"))
-            assertTrue(AgentState.history.value.any { it.contains("İlerleme korunuyor") })
+            assertTrue(AgentState.status.value.startsWith("Model assessment:"))
+            assertTrue(AgentState.history.value.any { it.contains("Progress saved") })
         } finally {
             withContext(Dispatchers.Main) { AgentController.stop() };prefs.cloudConsent=consent;prefs.billingConfirmed=billing
         }
@@ -213,7 +213,7 @@ class DeviceAcceptanceTest {
                 withContext(Dispatchers.Main) {AgentController.start(context,"Protocol recovery test",true,fake)}
                 withTimeout(12000) {while(AgentState.running.value) delay(100)}
                 assertEquals(2,calls)
-                assertTrue(AgentState.status.value.contains(if(alwaysFail) "iki kez geçersiz" else "Tamamlanamadı:"))
+                assertTrue(AgentState.status.value.contains(if(alwaysFail) "Two invalid model actions" else "Incomplete:"))
             }
         } finally {
             withContext(Dispatchers.Main) {AgentController.stop()};prefs.cloudConsent=consent;prefs.billingConfirmed=billing
@@ -232,7 +232,7 @@ class DeviceAcceptanceTest {
         }
         try {
             withContext(Dispatchers.Main) { AgentController.start(context,"Cancellation test",true,fake) }
-            withTimeout(7000) { while(!AgentState.status.value.contains("İlerleme korunuyor")) delay(100) }
+            withTimeout(7000) { while(!AgentState.status.value.contains("Progress saved")) delay(100) }
             withContext(Dispatchers.Main) { AgentController.stop() }
             delay(300)
             assertFalse(AgentState.running.value);assertEquals(1,calls)
@@ -281,7 +281,7 @@ class DeviceAcceptanceTest {
         val width=screen.getInt("width");val height=screen.getInt("height")
         val swiped=withTimeout(3000){executor.execute("swipe",JSONObject().put("x",width/2).put("y",height*3/4).put("endX",width/2).put("endY",height/3))}
         assertTrue(swiped.toString(),swiped.getBoolean("ok"))
-        assertFalse(device.hasObject(By.text("Bu işlemi onayla")))
+        assertFalse(device.hasObject(By.text("Approve action")))
     }
     @Test fun unsupportedLocalTaskDoesNotOpenSettings()=runBlocking {
         val before=withContext(Dispatchers.Main){service().snapshot().getString("package")}
@@ -289,7 +289,7 @@ class DeviceAcceptanceTest {
         delay(300)
         assertFalse(AgentState.running.value)
         assertEquals(before,withContext(Dispatchers.Main){service().snapshot().getString("package")})
-        assertTrue(AgentState.status.value.contains("Bu isteği anlayamadım"))
+        assertTrue(AgentState.status.value.contains("I couldn't understand this request"))
     }
     @Test fun invalidActionIsNotSuccess()=runBlocking {
         settingsScreen()
@@ -307,13 +307,13 @@ class DeviceAcceptanceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),5000))
             delay(300)
             assertTrue(withContext(Dispatchers.Main){service().agentInForeground()})
-            try {withContext(Dispatchers.Main){service().snapshot()};fail("Agent contents must not be read")} catch(e:IllegalStateException){assertTrue(e.message.orEmpty().contains("Ajan ekranı"))}
+            try {withContext(Dispatchers.Main){service().snapshot()};fail("Agent contents must not be read")} catch(e:IllegalStateException){assertTrue(e.message.orEmpty().contains("Orbit is in the foreground"))}
         }finally{withContext(Dispatchers.Main){service().hideStop()}}
     }
     @Test fun rejectingApprovalCancelsWithoutClicking()=runBlocking {
         settingsScreen()
         val before=withContext(Dispatchers.Main){service().snapshot().toString()}
-        val reject=async(Dispatchers.IO){val button=device.wait(Until.findObject(By.text("Reddet ve durdur")),8000);if(button!=null)button.click();button!=null}
+        val reject=async(Dispatchers.IO){val button=device.wait(Until.findObject(By.text("Reject and stop")),8000);if(button!=null)button.click();button!=null}
         var cancelled=false
         try{AndroidToolExecutor(service()).execute("create_document",JSONObject().put("name","must-not-be-written.txt").put("text","test"))}catch(e:CancellationException){cancelled=true}
         assertTrue(reject.await());assertTrue(cancelled);delay(300)
@@ -324,10 +324,10 @@ class DeviceAcceptanceTest {
         val prefs=SecureSettings(context);prefs.setupDone=true
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),8000))
-        device.findObject(By.text("Ayarlar")).click()
+        device.findObject(By.text("Settings")).click()
         androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
-            .scrollIntoView(androidx.test.uiautomator.UiSelector().text("Dosya klasörü seç (SAF)"))
-        device.findObject(By.text("Dosya klasörü seç (SAF)")).click()
+            .scrollIntoView(androidx.test.uiautomator.UiSelector().text("Choose a folder"))
+        device.findObject(By.text("Choose a folder")).click()
         val useFolder=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("USE THIS FOLDER|Use this folder|Bu klasörü kullan",java.util.regex.Pattern.CASE_INSENSITIVE))),8000)
         assertNotNull("System folder picker must appear",useFolder);useFolder.click()
         val allow=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("ALLOW|Allow|İzin ver",java.util.regex.Pattern.CASE_INSENSITIVE))),5000)
@@ -335,7 +335,7 @@ class DeviceAcceptanceTest {
         delay(500);assertTrue(prefs.treeUri.isNotBlank())
         settingsScreen()
         val filename="agent-acceptance-${System.currentTimeMillis()}.txt"
-        val approve=async(Dispatchers.IO){ val button=device.wait(Until.findObject(By.text("Bu işlemi onayla")),8000);if(button!=null)button.click();button!=null }
+        val approve=async(Dispatchers.IO){ val button=device.wait(Until.findObject(By.text("Approve action")),8000);if(button!=null)button.click();button!=null }
         val result=AndroidToolExecutor(service()).execute("create_document",JSONObject().put("name",filename).put("text","Türkçe belge doğrulaması: ğüşiöç"))
         assertTrue(result.toString(),result.getBoolean("ok"));assertTrue(approve.await());assertTrue(result.getBoolean("verified"))
         val listed=AndroidToolExecutor(service()).execute("list_files",JSONObject().put("query",filename))
@@ -347,7 +347,7 @@ class DeviceAcceptanceTest {
     @Test fun localAgentVerifiesAndCanStop()=runBlocking {
         withContext(Dispatchers.Main){AgentController.start(context,"Telefonun ayarlarını aç",false)}
         delay(4000)
-        assertFalse(AgentState.running.value);assertTrue(AgentState.history.value.any{it.contains("Doğrulandı:")})
+        assertFalse(AgentState.running.value);assertTrue(AgentState.history.value.any{it.contains("Verified:")})
         withContext(Dispatchers.Main){AgentController.start(context,"Bluetooth ayarlarını aç",false);AgentController.stop()}
         delay(300);assertFalse(AgentState.running.value)
     }
@@ -358,10 +358,10 @@ class DeviceAcceptanceTest {
             AgentController.start(context,"Telefonun ayarlarını aç",false)
         }
         delay(150)
-        assertFalse(AgentState.status.value.contains("kullanıcı tarafından durduruldu"))
+        assertFalse(AgentState.status.value.contains("You stopped the task"))
         withTimeout(8000) { while(AgentState.running.value) delay(100) }
         assertFalse(AgentState.running.value)
-        assertTrue(AgentState.status.value,AgentState.status.value.startsWith("Doğrulandı:"))
+        assertTrue(AgentState.status.value,AgentState.status.value.startsWith("Verified:"))
     }
     @Test fun mcpHttpAuthOriginAndRealDeviceTool()=runBlocking {
         val server=LocalMcpServer();server.start()

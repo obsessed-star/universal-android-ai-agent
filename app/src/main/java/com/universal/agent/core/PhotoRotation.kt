@@ -12,7 +12,7 @@ import java.util.Locale
 /** Rotates the user-selected JPEG locally. It never writes to the source. */
 internal object PhotoRotation {
     enum class Turn(val degrees:Int,val label:String){
-        RIGHT(90,"Sağa 90°"), LEFT(-90,"Sola 90°"), HALF(180,"180°")
+        RIGHT(90,"Rotate right 90°"), LEFT(-90,"Rotate left 90°"), HALF(180,"180°")
     }
     data class Request(val turn:Turn?)
     data class Copy(val jpeg:ByteArray,val width:Int,val height:Int,val preview:Bitmap)

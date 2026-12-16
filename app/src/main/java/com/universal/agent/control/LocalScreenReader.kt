@@ -40,7 +40,7 @@ class LocalScreenReader {
                 if (continuation.isActive) capture?.invoke(bitmap)
             }
             if(continuation.isActive) continuation.resume(rows)
-        }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Yerel ekran okuması başarısız",it)) }
+        }.addOnFailureListener { if(continuation.isActive) continuation.resumeWithException(IllegalStateException("Could not read the screen on this device.",it)) }
             .addOnCompleteListener { bitmap.recycle() }
     }
 }

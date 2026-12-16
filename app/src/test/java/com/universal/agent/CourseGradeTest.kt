@@ -7,14 +7,14 @@ import org.junit.Test
 class CourseGradeTest {
     @Test fun takesWeightsExplicitlyAndRoundsRequiredScoreUp(){
         for((goal,result) in listOf(
-            "Not hesapla: vize 20, vize %40, hedef 50" to "Final hedefi: en az 70 (vize %40, final %60).",
-            "Vizem 20, finalim 60, vize %40, ortalamam kaç olur?" to "Ağırlıklı not: 44 (vize %40, final %60).",
-            "Vize 40; vize ağırlığı %35; geçme notu 70; finalden kaç almalıyım?" to "Final hedefi: en az 86,16; notlar tam sayıysa 87 (vize %35, final %65).",
-            "Finalden kaç almam lazım? vize 91, final %30, hedef 50" to "Bu ağırlıklı ortalama hedefi için finalden 0 yeterli (vize %70, final %30).",
-            "Final hedefini hesapla: vize 0, vize %70, hedef 50" to "Finalden 100 alsan da ağırlıklı not en fazla 30 olur (vize %70, final %30).",
-            "Ders ortalamasını hesapla: vize 23,5, final 80, final %60" to "Ağırlıklı not: 57,4 (vize %40, final %60).",
-            "Vize 55; final 65; vize %45; final %55; ders notum kaç?" to "Ağırlıklı not: 60,5 (vize %45, final %55).",
-            "Not hesapla: ara sınav 81,25; final 95,5; vize %25" to "Ağırlıklı not: 91,9375 (vize %25, final %75)."
+            "Not hesapla: vize 20, vize %40, hedef 50" to "Minimum final exam score: 70 (midterm 40%, final 60%).",
+            "Vizem 20, finalim 60, vize %40, ortalamam kaç olur?" to "Weighted grade: 44 (midterm 40%, final 60%).",
+            "Vize 40; vize ağırlığı %35; geçme notu 70; finalden kaç almalıyım?" to "Minimum final exam score: 86.16. For whole-number grades, use 87 (midterm 35%, final 65%).",
+            "Finalden kaç almam lazım? vize 91, final %30, hedef 50" to "A final exam score of zero is enough to reach this target (midterm 70%, final 30%).",
+            "Final hedefini hesapla: vize 0, vize %70, hedef 50" to "Even with 100 on the final, the highest possible grade is 30 (midterm 70%, final 30%).",
+            "Ders ortalamasını hesapla: vize 23,5, final 80, final %60" to "Weighted grade: 57.4 (midterm 40%, final 60%).",
+            "Vize 55; final 65; vize %45; final %55; ders notum kaç?" to "Weighted grade: 60.5 (midterm 45%, final 55%).",
+            "Not hesapla: ara sınav 81,25; final 95,5; vize %25" to "Weighted grade: 91.9375 (midterm 25%, final 75%)."
         )){
             assertEquals(goal,result,LocalTextTools.transform(goal))
             assertEquals(goal,TaskRouting.Route.LOCAL_TEXT,TaskRouting.choose(goal,false,false,false,false))

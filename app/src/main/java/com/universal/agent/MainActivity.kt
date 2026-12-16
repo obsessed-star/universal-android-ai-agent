@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity() {
         uri?.let {
             try {
                 contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                settings.treeUri = it.toString(); AgentState.log("Dosya klasörü erişimi kaydedildi")
-            } catch (_: Exception) { AgentState.log("Klasör izni kaydedilemedi") }
+                settings.treeUri = it.toString(); AgentState.log("Folder access saved")
+            } catch (_: Exception) { AgentState.log("Could not save folder access") }
         }
     }
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -103,29 +103,29 @@ class MainActivity : ComponentActivity() {
     @Composable private fun Setup(done: () -> Unit) {
         var step by remember { mutableIntStateOf(0) }
         SideEffect { if(step==3) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-        val titles = listOf("Telefonunla yeni bir çalışma şekli", "Kontrol sende", "Android kontrolünü etkinleştir", "Yapay zekâ bağlantısını kur", "İlk görevin hazır")
+        val titles = listOf("A new way to use your phone", "You’re in control", "Enable Android controls", "Connect an AI provider", "Ready for your first task")
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("UNIVERSAL  /  AGENT", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             Text("Orbit", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text("Yapay zekâ ile telefonunu kontrol et.", color = MaterialTheme.colorScheme.secondary)
+            Text("Control your phone with AI.", color = MaterialTheme.colorScheme.secondary)
             LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
-                0 -> Text("Android 11 ve üzeri. Telefona model kurmadan ayarları, uygulamaları ve Chrome’u açabilirsin. En fazla üç işi “sonra” ile bağla.")
-                1 -> Text("Görev yalnızca sen başlatınca çalışır. Erişilebilirlik servisi ekran öğelerini okur ve telefonu kontrol eder. Yapay zekâ görevlerinde ekran metni seçtiğin sağlayıcıya (Groq veya xAI) gider. Oyun menüleri gerektiğinde cihazda OCR ile okunur; görüntü dosyası bu okuma için gönderilmez. Buluta görüntü aktarımı isteğe bağlıdır. Her görüntüde onay verebilir veya ayarlardan başlattığın görev boyunca görüntü kullanımına izin verebilirsin. Ana ekrandaki erişim modu, dokunma ve kaydırma gibi eylemlerin onay gereksinimini belirler. Bilinen Ayarlar arama alanları dışında metin yazma, dosya değişikliği ayrıca onaylanır. Her zaman durdurabilirsin.")
+                0 -> Text("On Android 11 or later, you can open settings, apps and Chrome without installing an AI model. You can combine up to three supported steps in one request.")
+                1 -> Text("Orbit only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Orbit sends screen text to your chosen provider (Groq or xAI). When needed, Orbit reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
                 2 -> {
-                    Text("Android ayarlarında Orbit servisini kendin etkinleştir. Dışarıdan yüklenen uygulamalarda Android 'kısıtlanmış ayarlar' uyarısı gösterebilir; yalnızca uygulamaya güveniyorsan sistemin sunduğu izin akışını kullan.")
-                    Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik ayarlarını aç") }
-                    Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Durdurma bildirimi izni") }
+                    Text("Turn on the Orbit service in Android settings. For apps installed outside an app store, Android may show a “Restricted settings” warning. Only grant access if you trust the app.")
+                    Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
+                    Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow stop notifications") }
                     val connected by AgentState.connected.collectAsState()
-                    Text(if(connected) "● Servis bağlı" else "○ Servis henüz bağlı değil")
+                    Text(if(connected) "● Service connected" else "○ Service not connected")
                 }
                 3 -> ApiSettings()
-                4 -> Text("“Telefonun ayarlarını aç” komutuyla başlayabilirsin. Orbit bu işi internetsiz yapar. Yapay zekâ gereken görevler için ayarlarda Groq anahtarını kaydedebilirsin.")
+                4 -> Text("Try “Open settings”. Orbit can do this offline. For tasks that need AI, save your Groq key in Settings.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Geri") }
-                Button(onClick = { if(step < 4) step++ else done() }) { Text(if(step == 4) "Kullanmaya başla" else "Devam") }
+                if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Back") }
+                Button(onClick = { if(step < 4) step++ else done() }) { Text(if(step == 4) "Get started" else "Continue") }
             }
         }
     }
@@ -148,32 +148,32 @@ class MainActivity : ComponentActivity() {
         var resultHelp by remember { mutableStateOf(false) }
         speechText?.let { text ->
             val state=speechState
-            AlertDialog(onDismissRequest={closeSpeech()},title={Text("Sesli okuma")},
+            AlertDialog(onDismissRequest={closeSpeech()},title={Text("Read aloud")},
                 text={
                     Column {
                         speechNoteTitle?.let { Text(it) }
                         if(speechResult) Text(text)
-                        Text(state?.label ?: if(speechNoteTitle!=null) "Bu not ancak Sesli oku’ya basarsan okunur. Çevrendekiler duyabilir."
-                            else if(speechResult) "İstersen bu sonucu sesli okutabilirsin. Çevrendekiler duyabilir."
-                            else "Yalnızca iki noktadan sonra yazdığın metin okunur. Çevrendekiler duyabilir. Orbit metni Groq’a göndermez.")
+                        Text(state?.label ?: if(speechNoteTitle!=null) "Tap Read aloud to hear this note. People nearby may hear it too."
+                            else if(speechResult) "You can have this result read aloud. People nearby may hear it too."
+                            else "Orbit reads only the text after the colon. People nearby may hear it. The text stays on your phone.")
                     }
                 },
                 confirmButton={
-                    if(state==null)TextButton(onClick={speechPlayer.speak(text){speechState=it}}){Text("Sesli oku")}
+                    if(state==null)TextButton(onClick={speechPlayer.speak(text){speechState=it}}){Text("Read aloud")}
                     else TextButton(onClick={closeSpeech()}){
                         Text(if(state==com.universal.agent.core.LocalSpeechPlayer.State.PLAYING ||
-                            state==com.universal.agent.core.LocalSpeechPlayer.State.LOADING) "Durdur" else "Kapat")
+                            state==com.universal.agent.core.LocalSpeechPlayer.State.LOADING) "Stop" else "Close")
                     }
                 },
-                dismissButton={if(state==null)TextButton(onClick={closeSpeech()}){Text("Vazgeç")}}
+                dismissButton={if(state==null)TextButton(onClick={closeSpeech()}){Text("Cancel")}}
             )
         }
-        if(speechHelp)AlertDialog(onDismissRequest={speechHelp=false},title={Text("Okunacak metin eksik")},
-            text={Text("Örnek: Sesli oku: Bugün hava güzel.")},
-            confirmButton={TextButton(onClick={speechHelp=false}){Text("Komutu düzenle")}})
-        if(resultHelp)AlertDialog(onDismissRequest={resultHelp=false},title={Text("Sesli okunacak sonuç hesaplanamadı")},
-            text={Text("Bir ölçü dönüşümü, tarih veya alışveriş hesabı yaz. Örnek: Sonucu sesli oku: 2,5 litre kaç mililitre?")},
-            confirmButton={TextButton(onClick={resultHelp=false}){Text("Komutu düzenle")}})
+        if(speechHelp)AlertDialog(onDismissRequest={speechHelp=false},title={Text("Enter text to read aloud")},
+            text={Text("Try “Read aloud: It’s sunny today.”")},
+            confirmButton={TextButton(onClick={speechHelp=false}){Text("Edit request")}})
+        if(resultHelp)AlertDialog(onDismissRequest={resultHelp=false},title={Text("Could not calculate a result to read aloud")},
+            text={Text("Enter a unit conversion, date calculation or shopping calculation.")},
+            confirmButton={TextButton(onClick={resultHelp=false}){Text("Edit request")}})
         var exportDraft by remember { mutableStateOf<com.universal.agent.core.TextFileExport.Draft?>(null) }
         var pendingExport by remember { mutableStateOf<com.universal.agent.core.TextFileExport.Draft?>(null) }
         var exportWriting by remember { mutableStateOf(false) }
@@ -183,27 +183,27 @@ class MainActivity : ComponentActivity() {
         val documentCreator=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
             val draft=pendingExport
             pendingExport=null
-            if(uri==null)exportMessage="Kayıt iptal edildi."
+            if(uri==null)exportMessage="Save canceled."
             else if(draft==null || uri.scheme!="content" || uri.authority.isNullOrEmpty())
-                exportMessage="Taslak veya izin doğrulanamadı. Metin yazılmadı; seçilen yerde boş bir dosya kalmış olabilir."
+                exportMessage="Could not verify the draft or permission. No text was written. An empty file may remain in the selected folder."
             else {
                 exportWriting=true
                 exportScope.launch {
                     val ok=withContext(Dispatchers.IO){
                         com.universal.agent.core.TextFileExport.write(draft){contentResolver.openOutputStream(uri,"w")}
                     }
-                    exportMessage=if(ok)"Metin dosyası seçtiğin konuma kaydedildi."
-                        else "Metin kaydedilemedi. Seçtiğin yerde boş veya eksik bir dosya kalmış olabilir."
+                    exportMessage=if(ok)"Text file saved to the selected folder."
+                        else "Could not save the text. An empty or incomplete file may remain in the selected folder."
                     exportWriting=false
                 }
             }
         }
         exportDraft?.let { draft ->
-            AlertDialog(onDismissRequest={exportDraft=null},title={Text("Metni dosya olarak kaydet")},
+            AlertDialog(onDismissRequest={exportDraft=null},title={Text("Save text as a file")},
                 text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
                     Text(draft.fileName)
                     Text(draft.text)
-                    Text("Cihazda tutmak için yerel bir klasör seç. Bulut konumu seçersen dosya o hizmete kaydedilir.")
+                    Text("Choose a local folder to keep the file on this device. Choosing a cloud location saves the file to that service.")
                 }},
                 confirmButton={TextButton(enabled=!exportWriting && pendingExport==null,onClick={
                     pendingExport=draft
@@ -211,97 +211,97 @@ class MainActivity : ComponentActivity() {
                     try{documentCreator.launch(draft.fileName)}
                     catch(_:android.content.ActivityNotFoundException){
                         pendingExport=null
-                        exportMessage="Android dosya konumu seçicisi bulunamadı."
+                        exportMessage="Android’s save dialog is unavailable."
                     }catch(_:SecurityException){
                         pendingExport=null
-                        exportMessage="Dosya konumu seçicisi açılamadı."
+                        exportMessage="Could not open the save dialog."
                     }
-                }){Text("Konum seç")}},
-                dismissButton={TextButton(onClick={exportDraft=null}){Text("Vazgeç")}})
+                }){Text("Choose location")}},
+                dismissButton={TextButton(onClick={exportDraft=null}){Text("Cancel")}})
         }
         exportMessage?.let{message->
-            AlertDialog(onDismissRequest={exportMessage=null},title={Text("Metin dosyası")},
-                text={Text(message)},confirmButton={TextButton(onClick={exportMessage=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={exportMessage=null},title={Text("Text file")},
+                text={Text(message)},confirmButton={TextButton(onClick={exportMessage=null}){Text("OK")}})
         }
-        if(exportHelp)AlertDialog(onDismissRequest={exportHelp=false},title={Text("Dosya adını ve metni yaz")},
-            text={Text("Örnek: Metni dosyaya kaydet: alışveriş.txt | Süt ve ekmek. Bir dosya adı ve en fazla 4.000 karakter yaz.")},
-            confirmButton={TextButton(onClick={exportHelp=false}){Text("Komutu düzenle")}})
+        if(exportHelp)AlertDialog(onDismissRequest={exportHelp=false},title={Text("Enter a file name and text")},
+            text={Text("Enter a file name and up to 4,000 characters separated by a vertical bar (|).")},
+            confirmButton={TextButton(onClick={exportHelp=false}){Text("Edit request")}})
         var drawText by remember { mutableStateOf<String?>(null) }
         var drawHelp by remember { mutableStateOf(false) }
         drawText?.let { result ->
-            AlertDialog(onDismissRequest={drawText=null},title={Text("Rastgele seçim sonucu")},
+            AlertDialog(onDismissRequest={drawText=null},title={Text("Random selection")},
                 text={androidx.compose.foundation.text.selection.SelectionContainer{
                     Text(result,Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()))
                 }},
-                confirmButton={TextButton(onClick={drawText=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={drawText=null}){Text("Close")}})
         }
-        if(drawHelp)AlertDialog(onDismissRequest={drawHelp=false}, title={Text("Seçim komutunu kontrol et")},
-            text={Text("Örnek: Kura çek: Ece, Deniz, Can. Takımlara ayır: 2 | Ece, Deniz, Can, Ada. Rastgele sayı seç: 1 ile 10. Aynı isim varsa ayırt edici bir ek yaz.")},
-            confirmButton={TextButton(onClick={drawHelp=false}){Text("Komutu düzenle")}})
+        if(drawHelp)AlertDialog(onDismissRequest={drawHelp=false}, title={Text("Check your selection request")},
+            text={Text("Enter names for a draw, a team count and names, or a number range. Add a distinguishing detail if two people have the same name.")},
+            confirmButton={TextButton(onClick={drawHelp=false}){Text("Edit request")}})
         var maskedText by remember { mutableStateOf<com.universal.agent.core.TextRedaction.Result?>(null) }
         var maskHelp by remember { mutableStateOf(false) }
         maskedText?.let { result ->
-            AlertDialog(onDismissRequest={maskedText=null}, title={Text("Metin maskeleme")},
+            AlertDialog(onDismissRequest={maskedText=null}, title={Text("Mask personal information")},
                 text={Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState())) {
-                    Text("Maskelenen: "+result.phones+" telefon, "+result.emails+" e-posta, "+result.ibans+" Türk IBAN’ı")
-                    Text("Yalnızca tanınan biçimler gizlendi. Paylaşmadan önce kalan metni kontrol et.")
+                    Text("Masked: "+result.phones+" phone numbers, "+result.emails+" email addresses and "+result.ibans+" Turkish IBANs")
+                    Text("Only recognized formats were masked. Review the remaining text before sharing.")
                     androidx.compose.foundation.text.selection.SelectionContainer{
                         Text(result.text,Modifier.padding(top=12.dp))
                     }
                 }},
-                confirmButton={TextButton(onClick={maskedText=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={maskedText=null}){Text("Close")}})
         }
         if(maskHelp)AlertDialog(onDismissRequest={maskHelp=false},
-            title={Text("Maskelenecek metni yaz")},
-            text={Text("Örnek: Kişisel bilgileri maskele: E-posta ornek@example.com. Metin paylaşılmaz.")},
-            confirmButton={TextButton(onClick={maskHelp=false}){Text("Komutu düzenle")}})
+            title={Text("Enter the text to mask")},
+            text={Text("Include the text you want to mask. Orbit does not share it.")},
+            confirmButton={TextButton(onClick={maskHelp=false}){Text("Edit request")}})
         var smsDraft by remember { mutableStateOf<com.universal.agent.core.SmsDraftCommand.Draft?>(null) }
         var smsDraftHelp by remember { mutableStateOf(false) }
         var smsDraftUnavailable by remember { mutableStateOf(false) }
         smsDraft?.let { draft ->
-            AlertDialog(onDismissRequest={smsDraft=null},title={Text("SMS taslağı")},
+            AlertDialog(onDismissRequest={smsDraft=null},title={Text("SMS draft")},
                 text={Column(Modifier.heightIn(max=290.dp).verticalScroll(rememberScrollState())) {
-                    Text("Alıcı: "+draft.recipient)
+                    Text("Recipient: "+draft.recipient)
                     Text(draft.body)
-                    Text("Yalnızca varsayılan Mesajlar uygulamasında taslak açılır. Gönder düğmesine sen basarsın.")
+                    Text("Orbit opens a draft in your default messaging app. You decide whether to send it.")
                 }},
                 confirmButton={TextButton(onClick={
                     smsDraftUnavailable=!com.universal.agent.core.SmsDraftLauncher.open(this@MainActivity,draft)
                     smsDraft=null
-                }){Text("Mesajlar’da aç")}},
-                dismissButton={TextButton(onClick={smsDraft=null}){Text("Vazgeç")}})
+                }){Text("Open in Messages")}},
+                dismissButton={TextButton(onClick={smsDraft=null}){Text("Cancel")}})
         }
         if(smsDraftUnavailable)AlertDialog(onDismissRequest={smsDraftUnavailable=false},
-            title={Text("SMS taslağı açılamadı")},
-            text={Text("Varsayılan SMS uygulamasında taslak ekranı bulunamadı. Orbit hiçbir mesaj göndermedi.")},
-            confirmButton={TextButton(onClick={smsDraftUnavailable=false}){Text("Tamam")}})
+            title={Text("Could not open the SMS draft")},
+            text={Text("Your default SMS app has no available draft screen. Orbit did not send a message.")},
+            confirmButton={TextButton(onClick={smsDraftUnavailable=false}){Text("OK")}})
         if(smsDraftHelp)AlertDialog(onDismissRequest={smsDraftHelp=false},
-            title={Text("SMS taslağını tamamla")},
-            text={Text("SMS taslağı: numara | mesaj. Bir tam telefon numarası ve en fazla 480 karakter yaz.")},
-            confirmButton={TextButton(onClick={smsDraftHelp=false}){Text("Komutu düzenle")}})
+            title={Text("Complete the SMS draft")},
+            text={Text("Enter a full phone number and a message of up to 480 characters separated by a vertical bar (|).")},
+            confirmButton={TextButton(onClick={smsDraftHelp=false}){Text("Edit request")}})
         var calendarDraft by remember { mutableStateOf<com.universal.agent.core.CalendarDraftCommand.Draft?>(null) }
         var calendarDraftHelp by remember { mutableStateOf(false) }
         var calendarDraftUnavailable by remember { mutableStateOf(false) }
         calendarDraft?.let { draft ->
-            AlertDialog(onDismissRequest={calendarDraft=null},title={Text("Takvim taslağı")},
+            AlertDialog(onDismissRequest={calendarDraft=null},title={Text("Calendar draft")},
                 text={Column {
                     Text(draft.title)
                     Text(draft.preview())
-                    Text("Başlık ve saatler Takvim uygulamasına aktarılır. Takvim’de Kaydet’e basmadan etkinlik oluşturulmaz.")
+                    Text("The title and times will open in Calendar. The event is created only when you tap Save.")
                 }},
                 confirmButton={TextButton(onClick={
                     calendarDraftUnavailable=!com.universal.agent.core.CalendarDraftLauncher.launch(this@MainActivity,draft)
                     calendarDraft=null
-                }){Text("Takvim’de aç")}},
-                dismissButton={TextButton(onClick={calendarDraft=null}){Text("Vazgeç")}})
+                }){Text("Open in Calendar")}},
+                dismissButton={TextButton(onClick={calendarDraft=null}){Text("Cancel")}})
         }
         if(calendarDraftUnavailable)AlertDialog(onDismissRequest={calendarDraftUnavailable=false},
-            title={Text("Takvim taslağı açılamadı")},
-            text={Text("Uyumlu bir sistem takvim ekranı bulunamadı. Orbit hiçbir etkinlik kaydetmedi.")},
-            confirmButton={TextButton(onClick={calendarDraftUnavailable=false}){Text("Tamam")}})
-        if(calendarDraftHelp)AlertDialog(onDismissRequest={calendarDraftHelp=false},title={Text("Tarih veya saat doğrulanamadı")},
-            text={Text("Örnek: Takvim taslağı: yarın 14:30 45 dakika | Proje görüşmesi. Süre yazılmazsa 30 dakika. Yaz saati geçişindeki belirsiz saatler kabul edilmez.")},
-            confirmButton={TextButton(onClick={calendarDraftHelp=false}){Text("Komutu düzenle")}})
+            title={Text("Could not open the calendar draft")},
+            text={Text("No compatible calendar app was found. Orbit did not save an event.")},
+            confirmButton={TextButton(onClick={calendarDraftUnavailable=false}){Text("OK")}})
+        if(calendarDraftHelp)AlertDialog(onDismissRequest={calendarDraftHelp=false},title={Text("Could not verify the date or time")},
+            text={Text("Enter a date, time, optional duration and title. The default duration is 30 minutes. Avoid ambiguous times during daylight saving changes.")},
+            confirmButton={TextButton(onClick={calendarDraftHelp=false}){Text("Edit request")}})
         var catalogQuery by remember { mutableStateOf<String?>(null) }
         catalogQuery?.let{com.universal.agent.ui.CommandCatalogDialog(com.universal.agent.core.CommandCatalog.find(it)){catalogQuery=null}}
         var largePrint by remember { mutableStateOf<String?>(null) }
@@ -335,70 +335,70 @@ class MainActivity : ComponentActivity() {
         val rotationSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")){dest->
             val copy=rotationSaving
             rotationSaving=null
-            if(dest==null)rotationNote="Kopya kaydı iptal edildi."
-            else if(copy==null)rotationNote="Kopya hazır değil; bir şey yazılmadı."
+            if(dest==null)rotationNote="Saving the copy was canceled."
+            else if(copy==null)rotationNote="The copy is not ready. Nothing was written."
             else{
                 rotationBusy=true
                 rotationScope.launch{
                     val ok=withContext(Dispatchers.IO){com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,copy.first,dest,copy.second.jpeg)}
                     rotationBusy=false
-                    rotationNote=if(ok)"Çevrilmiş kopya kaydedildi." else "Kopya yazılamadı. Seçilen yerde boş veya eksik dosya kalmış olabilir."
+                    rotationNote=if(ok)"Rotated copy saved." else "Could not save the copy. An empty or incomplete file may remain in the selected folder."
                 }
             }
         }
         val rotationOpen=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val turn=rotationRead
             rotationRead=null
-            if(uri==null || turn==null)rotationNote="Fotoğraf seçimi iptal edildi."
+            if(uri==null || turn==null)rotationNote="Photo selection canceled."
             else{
                 rotationBusy=true
                 rotationScope.launch{
                     val copy=withContext(Dispatchers.IO){com.universal.agent.core.PhotoRotation.create(contentResolver,uri,turn)}
                     rotationBusy=false
                     if(copy!=null)rotationReady=uri to copy
-                    else rotationNote="JPEG açılamadı. En fazla 12 MB ve 16 megapiksel boyutunda bir JPEG seç."
+                    else rotationNote="Could not open this JPEG. Choose a JPEG up to 12 MB and 16 megapixels."
                 }
             }
         }
         rotationPrompt?.let{request->
-            AlertDialog(onDismissRequest={rotationPrompt=null},title={Text("Fotoğrafı çevir")},
+            AlertDialog(onDismissRequest={rotationPrompt=null},title={Text("Rotate photo")},
                 text={Column{
                     if(request.turn==null){
-                        Text("Fotoğraf hangi yöne dönsün?")
+                        Text("Which way should the photo rotate?")
                         com.universal.agent.core.PhotoRotation.Turn.entries.forEach{turn->
                             TextButton(onClick={rotationPrompt=com.universal.agent.core.PhotoRotation.Request(turn)}){Text(turn.label)}
                         }
-                    }else Text("${request.turn.label}. Bir JPEG seç. Orijinal değişmez; ayrı bir kopya hazırlanır.")
+                    }else Text("${request.turn.label}. Choose a JPEG. Orbit will create a separate copy and keep the original unchanged.")
                 }},
                 confirmButton={if(request.turn!=null)TextButton(onClick={
                     rotationPrompt=null
                     rotationRead=request.turn
                     if(runCatching {rotationOpen.launch(arrayOf("image/jpeg"))}.isFailure){
-                        rotationRead=null;rotationNote="Android fotoğraf seçicisi açılamadı."
+                        rotationRead=null;rotationNote="Could not open the Android photo picker."
                     }
-                }){Text("JPEG seç")}},
-                dismissButton={TextButton(onClick={rotationPrompt=null}){Text("Vazgeç")}})
+                }){Text("Choose JPEG")}},
+                dismissButton={TextButton(onClick={rotationPrompt=null}){Text("Cancel")}})
         }
         rotationReady?.let{pending->
-            AlertDialog(onDismissRequest={rotationReady=null},title={Text("Çevrilmiş kopya hazır")},
+            AlertDialog(onDismissRequest={rotationReady=null},title={Text("Rotated copy ready")},
                 text={Column{
-                    Text("Piksel ölçüsü: ${pending.second.width} × ${pending.second.height}")
+                    Text("Dimensions: ${pending.second.width} × ${pending.second.height} pixels")
                     androidx.compose.foundation.Image(pending.second.preview.asImageBitmap(),
-                        contentDescription="Çevrilmiş fotoğraf önizlemesi",modifier=Modifier.fillMaxWidth().heightIn(max=190.dp))
-                    Text("Ayrı JPEG kopyasına konum gibi orijinal fotoğraf bilgileri aktarılmaz.")
+                        contentDescription="Rotated photo preview",modifier=Modifier.fillMaxWidth().heightIn(max=190.dp))
+                    Text("The new JPEG omits the original photo’s metadata, including location.")
                 }},
                 confirmButton={TextButton(onClick={
                     rotationReady=null
                     rotationSaving=pending
-                    if(runCatching {rotationSave.launch("orbit-fotograf-cevrilmis.jpg")}.isFailure){
-                        rotationSaving=null;rotationNote="Android kayıt seçicisi açılamadı."
+                    if(runCatching {rotationSave.launch("orbit-rotated-photo.jpg")}.isFailure){
+                        rotationSaving=null;rotationNote="Could not open Android’s save dialog."
                     }
-                }){Text("Çevrilmiş kopyayı kaydet")}},
-                dismissButton={TextButton(onClick={rotationReady=null}){Text("Vazgeç")}})
+                }){Text("Save rotated copy")}},
+                dismissButton={TextButton(onClick={rotationReady=null}){Text("Cancel")}})
         }
         rotationNote?.let{msg->
-            AlertDialog(onDismissRequest={rotationNote=null},title={Text("Fotoğraf kopyası")},text={Text(msg)},
-                confirmButton={TextButton(onClick={rotationNote=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={rotationNote=null},title={Text("Photo copy")},text={Text(msg)},
+                confirmButton={TextButton(onClick={rotationNote=null}){Text("Close")}})
         }
         var downloadQuery by remember { mutableStateOf<com.universal.agent.core.DownloadFinder.Kind?>(null) }
         var downloadInfo by remember { mutableStateOf<String?>(null) }
@@ -408,132 +408,132 @@ class MainActivity : ComponentActivity() {
             val uri=result.data?.data?.takeIf{result.resultCode==RESULT_OK}
             val kind=downloadPending?.let{saved->com.universal.agent.core.DownloadFinder.Kind.entries.firstOrNull{it.name==saved}}
             downloadPending=null
-            if(uri==null || kind==null)downloadInfo="Dosya seçimi iptal edildi."
+            if(uri==null || kind==null)downloadInfo="File selection canceled."
             else downloadScope.launch{
                 val name=withContext(Dispatchers.IO){com.universal.agent.core.DownloadFinder.name(contentResolver,uri,kind)}
-                downloadInfo=if(name!=null)"Seçilen dosya: $name" else "Dosya seçildi, ancak yerel adı doğrulanamadı."
+                downloadInfo=if(name!=null)"Selected file: $name" else "File selected, but Orbit could not verify its local name."
             }
         }
         downloadQuery?.let{kind->
             AlertDialog(onDismissRequest={downloadQuery=null},title={Text(kind.title)},
                 text={Text(if(kind==com.universal.agent.core.DownloadFinder.Kind.PDF)
-                    "Android’in dosya seçicisinde yalnızca PDF’ler seçilebilir. İndirilenler açılmazsa yan menüden İndirilenler’e dokun."
-                    else "Android’in dosya seçicisi açılır. İndirilenler açılmazsa yan menüden İndirilenler’e dokun.")},
+                    "Only PDFs can be selected in the Android file picker. If Downloads doesn’t open, select it from the side menu."
+                    else "The Android file picker will open. If Downloads doesn’t open, select it from the side menu.")},
                 confirmButton={TextButton(onClick={
                     downloadQuery=null
                     val opened=runCatching {
                         val intent=com.universal.agent.core.DownloadFinder.picker(packageManager,kind)
                         if(intent==null)false else{downloadPending=kind.name;downloadPicker.launch(intent);true}
                     }.getOrDefault(false)
-                    if(!opened){downloadPending=null;downloadInfo="Sistem dosya seçicisi bu cihazda açılamadı."}
-                }){Text("Dosyaları göster")}},
-                dismissButton={TextButton(onClick={downloadQuery=null}){Text("Vazgeç")}})
+                    if(!opened){downloadPending=null;downloadInfo="The system file picker is unavailable on this device."}
+                }){Text("Show files")}},
+                dismissButton={TextButton(onClick={downloadQuery=null}){Text("Cancel")}})
         }
         downloadInfo?.let{msg->
-            AlertDialog(onDismissRequest={downloadInfo=null},title={Text("İndirilenler")},text={Text(msg)},
-                confirmButton={TextButton(onClick={downloadInfo=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={downloadInfo=null},title={Text("Downloads")},text={Text(msg)},
+                confirmButton={TextButton(onClick={downloadInfo=null}){Text("Close")}})
         }
         var trashGuide by remember { mutableStateOf<com.universal.agent.core.TrashGuide.Request?>(null) }
         var trashLaunchNotice by remember { mutableStateOf(false) }
         trashGuide?.let{request->
             val sources=com.universal.agent.core.TrashGuide.choices(request)
             val installed=sources.filter{com.universal.agent.core.TrashGuide.launchIntent(packageManager,it)!=null}
-            AlertDialog(onDismissRequest={trashGuide=null},title={Text("Silinen fotoğrafı bul")},
+            AlertDialog(onDismissRequest={trashGuide=null},title={Text("Find a deleted photo")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Fotoğrafı hangi uygulamada sildiysen önce onun Çöp Kutusu’na bak. Orbit fotoğrafları kontrol etmez veya geri yüklemez.")
+                    Text("First check the trash in the app where you deleted the photo. Orbit does not inspect or restore photos.")
                     sources.forEach{source->
                         Text("${source.app}: ${source.path}")
                         if(source in installed)TextButton(onClick={
                             trashGuide=null
                             if(!com.universal.agent.core.TrashGuide.open(this@MainActivity,source))trashLaunchNotice=true
-                        }){Text("${source.app} uygulamasını aç")}
+                        }){Text("Open ${source.app}")}
                     }
                     if(installed.isEmpty())Text(if(request.source!=null)
-                        "Bu uygulama cihazda açılamıyor. Başka bir uygulama açılmadı."
-                        else "Bu uygulamalar cihazda açılamıyor. Kullandığın galeride Çöp Kutusu ya da Son Silinenler menüsünü ara.")
-                    Text("Çöp Kutusu’nda görünmüyorsa önceden alınmış yedeğe bak. Kurtarma garanti değil.")
+                        "This app is unavailable on your device. No other app was opened."
+                        else "These apps are unavailable. Look for Trash or Recently deleted in your gallery.")
+                    Text("If the photo is missing from the trash, check an earlier backup. Recovery is not guaranteed.")
                 }},
-                confirmButton={TextButton(onClick={trashGuide=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={trashGuide=null}){Text("Close")}})
         }
-        if(trashLaunchNotice)AlertDialog(onDismissRequest={trashLaunchNotice=false},title={Text("Uygulama açılamadı")},
-            text={Text("Başka bir uygulama açılmadı. Hiçbir dosya değişmedi.")},
-            confirmButton={TextButton(onClick={trashLaunchNotice=false}){Text("Tamam")}})
+        if(trashLaunchNotice)AlertDialog(onDismissRequest={trashLaunchNotice=false},title={Text("Could not open the app")},
+            text={Text("No other app was opened. No files were changed.")},
+            confirmButton={TextButton(onClick={trashLaunchNotice=false}){Text("OK")}})
         var dialDraft by remember { mutableStateOf<String?>(null) }
         var dialNotice by remember { mutableStateOf<String?>(null) }
         dialDraft?.let{number->
-            AlertDialog(onDismissRequest={dialDraft=null},title={Text("Numarayı hazırla")},
+            AlertDialog(onDismissRequest={dialDraft=null},title={Text("Prepare phone number")},
                 text={Column {
                     Text(number)
-                    Text("Numara Telefon uygulamasında gösterilir. Arama ancak sen Arama düğmesine basarsan başlar.")
+                    Text("The number will appear in the Phone app. The call starts only when you tap Call.")
                 }},
                 confirmButton={TextButton(onClick={
                     dialDraft=null
                     if(!com.universal.agent.core.DialDraft.open(this@MainActivity,number))
-                        dialNotice="Varsayılan sistem Telefon uygulaması açılamadı. Arama başlatılmadı."
-                }){Text("Tuş takımını aç")}},
-                dismissButton={TextButton(onClick={dialDraft=null}){Text("Vazgeç")}})
+                        dialNotice="Could not open the default Phone app. No call was placed."
+                }){Text("Open dial pad")}},
+                dismissButton={TextButton(onClick={dialDraft=null}){Text("Cancel")}})
         }
         dialNotice?.let{msg->
-            AlertDialog(onDismissRequest={dialNotice=null},title={Text("Telefon numarası")},text={Text(msg)},
-                confirmButton={TextButton(onClick={dialNotice=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={dialNotice=null},title={Text("Phone number")},text={Text(msg)},
+                confirmButton={TextButton(onClick={dialNotice=null}){Text("OK")}})
         }
         var dailyAlarmDraft by remember { mutableStateOf<Pair<com.universal.agent.core.DailyAlarm.Draft,String>?>(null) }
         var dailyAlarmError by remember { mutableStateOf<String?>(null) }
         dailyAlarmDraft?.let{(draft,preview)->
-            AlertDialog(onDismissRequest={dailyAlarmDraft=null},title={Text("Tek seferlik alarm kur")},
-                text={Text("Bir sonraki saat: $preview. Onaylarsan alarm Android’in Saat uygulamasında ayarlanır.")},
+            AlertDialog(onDismissRequest={dailyAlarmDraft=null},title={Text("Set a one-time alarm")},
+                text={Text("Next occurrence: $preview. If you confirm, Android’s Clock app will set the alarm.")},
                 confirmButton={TextButton(onClick={
                     val current=draft.preview(java.time.ZonedDateTime.now())
                     if(current!=preview){dailyAlarmDraft=draft to current}
                     else{
                         dailyAlarmDraft=null
                         if(!com.universal.agent.core.DailyAlarm.open(this@MainActivity,draft))
-                            dailyAlarmError="Uyumlu Saat uygulaması açılamadı. Alarm kurulmadı."
+                            dailyAlarmError="Could not open a compatible Clock app. No alarm was set."
                     }
-                }){Text("Alarmı kur")}},
-                dismissButton={TextButton(onClick={dailyAlarmDraft=null}){Text("Vazgeç")}})
+                }){Text("Set alarm")}},
+                dismissButton={TextButton(onClick={dailyAlarmDraft=null}){Text("Cancel")}})
         }
         dailyAlarmError?.let{msg->
             AlertDialog(onDismissRequest={dailyAlarmError=null},title={Text("Alarm")},text={Text(msg)},
-                confirmButton={TextButton(onClick={dailyAlarmError=null}){Text("Tamam")}})
+                confirmButton={TextButton(onClick={dailyAlarmError=null}){Text("OK")}})
         }
         var appNotificationDraft by remember { mutableStateOf<Pair<com.universal.agent.core.AppNotificationHelp.Request,com.universal.agent.core.AppNotificationHelp.Target>?>(null) }
         var appNotificationStatus by remember { mutableStateOf<String?>(null) }
         appNotificationDraft?.let{(request,target)->
-            AlertDialog(onDismissRequest={appNotificationDraft=null},title={Text("${target.label} bildirim ayarları")},
+            AlertDialog(onDismissRequest={appNotificationDraft=null},title={Text("Notifications for ${target.label}")},
                 text={Text(if(request.diagnosis)
-                    "Önce bildirim iznine ve ilgili bildirim kategorisine bak. İkisi de açıksa Rahatsız Etmeyin modunu ve uygulamanın kendi ayarlarını kontrol et. Orbit ayarları değiştirmez."
-                    else "Android, yalnızca bu uygulamanın bildirim ayarlarını açacak. Orbit ayarları değiştirmez.")},
+                    "Check notification permission and the relevant notification category. If both are on, check Do Not Disturb and the app’s own settings. Orbit won’t change any settings."
+                    else "Android will open notification settings for this app only. Orbit won’t change any settings.")},
                 confirmButton={TextButton(onClick={
                     appNotificationDraft=null
                     if(!com.universal.agent.core.AppNotificationHelp.open(this@MainActivity,request,target))
-                        appNotificationStatus="Uygulamanın bildirim ekranı bu cihazda açılamadı. Hiçbir ayar değiştirilmedi."
-                }){Text("Ayarları aç")}},
-                dismissButton={TextButton(onClick={appNotificationDraft=null}){Text("Vazgeç")}})
+                        appNotificationStatus="Could not open this app’s notification settings. No settings were changed."
+                }){Text("Open settings")}},
+                dismissButton={TextButton(onClick={appNotificationDraft=null}){Text("Cancel")}})
         }
         appNotificationStatus?.let{msg->
-            AlertDialog(onDismissRequest={appNotificationStatus=null},title={Text("Uygulama bildirimleri")},text={Text(msg)},
-                confirmButton={TextButton(onClick={appNotificationStatus=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={appNotificationStatus=null},title={Text("App notifications")},text={Text(msg)},
+                confirmButton={TextButton(onClick={appNotificationStatus=null}){Text("OK")}})
         }
         var dailyTimerDraft by remember { mutableStateOf<com.universal.agent.core.DailyTimer.Draft?>(null) }
         var dailyTimerError by remember { mutableStateOf<String?>(null) }
         dailyTimerDraft?.let{draft->
-            AlertDialog(onDismissRequest={dailyTimerDraft=null},title={Text("Geri sayımı başlat")},
+            AlertDialog(onDismissRequest={dailyTimerDraft=null},title={Text("Start timer")},
                 text={Column{
-                    Text("Süre: "+draft.duration())
-                    draft.label?.let{Text("Ad: "+it)}
-                    Text("Onaylarsan sistemin Saat uygulamasına geri sayım isteği iletilir. Alarm veya takvim kaydı oluşturulmaz.")
+                    Text("Duration: "+draft.duration())
+                    draft.label?.let{Text("Name: "+it)}
+                    Text("Confirm to send the timer request to your Clock app. This won’t create an alarm or calendar event.")
                 }},
                 confirmButton={TextButton(onClick={
                     dailyTimerDraft=null
                     if(!com.universal.agent.core.DailyTimer.open(this@MainActivity,draft))
-                        dailyTimerError="Bu cihazda uyumlu sistem Saat uygulaması doğrulanamadı. Zamanlayıcı başlatılmadı."
-                }){Text("Saat’te başlat")}},
-                dismissButton={TextButton(onClick={dailyTimerDraft=null}){Text("Vazgeç")}})
+                        dailyTimerError="Could not verify a compatible Clock app. The timer did not start."
+                }){Text("Start in Clock")}},
+                dismissButton={TextButton(onClick={dailyTimerDraft=null}){Text("Cancel")}})
         }
         dailyTimerError?.let{msg->
-            AlertDialog(onDismissRequest={dailyTimerError=null},title={Text("Geri sayım")},text={Text(msg)},
-                confirmButton={TextButton(onClick={dailyTimerError=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={dailyTimerError=null},title={Text("Timer")},text={Text(msg)},
+                confirmButton={TextButton(onClick={dailyTimerError=null}){Text("OK")}})
         }
         var slicePrompt by remember { mutableStateOf<List<Int>?>(null) }
         var sliceReading by remember { mutableStateOf<List<Int>?>(null) }
@@ -545,15 +545,15 @@ class MainActivity : ComponentActivity() {
         val sliceSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){dest->
             val pending=sliceSaving
             sliceSaving=null
-            if(dest==null)sliceMessage="Kayıt iptal edildi."
-            else if(pending==null)sliceMessage="PDF doğrulanamadı; dosya yazılmadı."
+            if(dest==null)sliceMessage="Save canceled."
+            else if(pending==null)sliceMessage="Could not verify the PDF. No file was written."
             else {
                 sliceBusy=true
                 sliceScope.launch{
                     val ok=withContext(Dispatchers.IO){
                         com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,pending.first,dest,pending.second.bytes)
                     }
-                    sliceMessage=if(ok)"Ayrı PDF kaydedildi." else "PDF yazılamadı. Seçilen yerde boş veya eksik dosya kalmış olabilir."
+                    sliceMessage=if(ok)"Separate PDF saved." else "Could not save the PDF. An empty or incomplete file may remain in the selected folder."
                     sliceBusy=false
                 }
             }
@@ -561,49 +561,49 @@ class MainActivity : ComponentActivity() {
         val sliceOpen=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val chosen=sliceReading
             sliceReading=null
-            if(chosen!=null && uri==null)sliceMessage="PDF seçimi iptal edildi."
+            if(chosen!=null && uri==null)sliceMessage="PDF selection canceled."
             else if(chosen!=null && uri!=null){
                 sliceBusy=true
                 sliceScope.launch{
                     val result=withContext(Dispatchers.IO){com.universal.agent.core.PdfSlice.create(contentResolver,uri,chosen,cacheDir)}
                     when(result){
                         is com.universal.agent.core.PdfSlice.Result.Ready -> sliceReady=uri to result
-                        is com.universal.agent.core.PdfSlice.Result.OutOfRange -> sliceMessage="Bu PDF "+result.total+" sayfa. İstenen sayfalardan biri yok; dosya oluşturulmadı."
-                        com.universal.agent.core.PdfSlice.Result.TooLarge -> sliceMessage="PDF 20 MB sınırını aşıyor. Dosya oluşturulmadı."
-                        com.universal.agent.core.PdfSlice.Result.Unreadable -> sliceMessage="PDF açılamadı. Şifreli veya desteklenmeyen bir dosya olabilir."
+                        is com.universal.agent.core.PdfSlice.Result.OutOfRange -> sliceMessage="This PDF has "+result.total+" pages. A requested page is missing. No file was created."
+                        com.universal.agent.core.PdfSlice.Result.TooLarge -> sliceMessage="This PDF exceeds the 20 MB limit. No file was created."
+                        com.universal.agent.core.PdfSlice.Result.Unreadable -> sliceMessage="Could not open the PDF. It may be encrypted or unsupported."
                     }
                     sliceBusy=false
                 }
             }
         }
         slicePrompt?.let{pages->
-            AlertDialog(onDismissRequest={slicePrompt=null},title={Text("PDF’den sayfa ayır")},
+            AlertDialog(onDismissRequest={slicePrompt=null},title={Text("Extract PDF pages")},
                 text={Column {
-                    Text("Seçilen sayfalar: "+pages.joinToString(", "))
-                    Text("Yeni PDF görüntü kopyasıdır. Metin seçimi, bağlantılar ve form alanları taşınmaz. Orijinal değişmez.")
+                    Text("Selected pages: "+pages.joinToString(", "))
+                    Text("The new PDF contains images of the selected pages. Selectable text, links and form fields won’t carry over. The original stays unchanged.")
                 }},
                 confirmButton={TextButton(enabled=!sliceBusy && sliceReading==null,onClick={
                     slicePrompt=null
                     sliceReading=pages
                     try{sliceOpen.launch(arrayOf("application/pdf"))}
-                    catch(_:android.content.ActivityNotFoundException){sliceReading=null;sliceMessage="Android dosya seçicisi bulunamadı."}
-                    catch(_:SecurityException){sliceReading=null;sliceMessage="Android dosya seçicisi açılamadı."}
-                }){Text("PDF seç")}},dismissButton={TextButton(onClick={slicePrompt=null}){Text("Vazgeç")}})
+                    catch(_:android.content.ActivityNotFoundException){sliceReading=null;sliceMessage="Android’s file picker is unavailable."}
+                    catch(_:SecurityException){sliceReading=null;sliceMessage="Could not open the Android file picker."}
+                }){Text("Choose PDF")}},dismissButton={TextButton(onClick={slicePrompt=null}){Text("Cancel")}})
         }
         sliceReady?.let{doc->
-            AlertDialog(onDismissRequest={sliceReady=null},title={Text("Ayrı PDF hazır")},text={Column{
-                Text("Sayfa sırası: "+doc.second.pages.joinToString(", "))
-                Text("PDF boyutu: "+com.universal.agent.core.AttachmentLimit.format(doc.second.bytes.size.toLong()))
+            AlertDialog(onDismissRequest={sliceReady=null},title={Text("New PDF ready")},text={Column{
+                Text("Page order: "+doc.second.pages.joinToString(", "))
+                Text("PDF size: "+com.universal.agent.core.AttachmentLimit.format(doc.second.bytes.size.toLong()))
             }},confirmButton={TextButton(enabled=!sliceBusy && sliceSaving==null,onClick={
                 sliceReady=null
                 sliceSaving=doc
-                try{sliceSave.launch("orbit-ayrilan-sayfalar.pdf")}
-                catch(_:android.content.ActivityNotFoundException){sliceSaving=null;sliceMessage="Android kayıt seçicisi bulunamadı."}
-                catch(_:SecurityException){sliceSaving=null;sliceMessage="Android kayıt seçicisi açılamadı."}
-            }){Text("Ayrı PDF’yi kaydet")}},dismissButton={TextButton(onClick={sliceReady=null}){Text("Vazgeç")}})
+                try{sliceSave.launch("orbit-extracted-pages.pdf")}
+                catch(_:android.content.ActivityNotFoundException){sliceSaving=null;sliceMessage="Android’s save dialog is unavailable."}
+                catch(_:SecurityException){sliceSaving=null;sliceMessage="Could not open Android’s save dialog."}
+            }){Text("Save new PDF")}},dismissButton={TextButton(onClick={sliceReady=null}){Text("Cancel")}})
         }
-        sliceMessage?.let{message->AlertDialog(onDismissRequest={sliceMessage=null},title={Text("PDF sayfaları")},
-            text={Text(message)},confirmButton={TextButton(onClick={sliceMessage=null}){Text("Tamam")}})}
+        sliceMessage?.let{message->AlertDialog(onDismissRequest={sliceMessage=null},title={Text("PDF pages")},
+            text={Text(message)},confirmButton={TextButton(onClick={sliceMessage=null}){Text("OK")}})}
         var pdfPrompt by remember { mutableStateOf(false) }
         var pdfReading by remember { mutableStateOf(false) }
         var pdfReady by remember { mutableStateOf<Pair<List<android.net.Uri>,com.universal.agent.core.PhotoPdf.Copy>?>(null) }
@@ -614,8 +614,8 @@ class MainActivity : ComponentActivity() {
         val pdfSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")){dest->
             val pending=pdfPending
             pdfPending=null
-            if(dest==null)pdfMessage="PDF kaydı iptal edildi."
-            else if(pending==null)pdfMessage="PDF doğrulanamadı; dosya yazılmadı."
+            if(dest==null)pdfMessage="Saving the PDF was canceled."
+            else if(pending==null)pdfMessage="Could not verify the PDF. No file was written."
             else {
                 pdfBusy=true
                 pdfScope.launch {
@@ -623,7 +623,7 @@ class MainActivity : ComponentActivity() {
                         pending.first.isNotEmpty() && pending.first.none{com.universal.agent.core.PhotoPdf.sameDocument(it,dest)} &&
                             com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,pending.first.first(),dest,pending.second.pdf)
                     }
-                    pdfMessage=if(ok)"PDF kaydedildi." else "PDF yazılamadı. Seçilen yerde boş veya eksik dosya kalmış olabilir."
+                    pdfMessage=if(ok)"PDF saved." else "Could not save the PDF. An empty or incomplete file may remain in the selected folder."
                     pdfBusy=false
                 }
             }
@@ -631,13 +631,13 @@ class MainActivity : ComponentActivity() {
         val pdfOpen=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val requested=pdfReading
             pdfReading=false
-            if(requested && uri==null)pdfMessage="Fotoğraf seçimi iptal edildi."
+            if(requested && uri==null)pdfMessage="Photo selection canceled."
             else if(requested && uri!=null){
                 pdfBusy=true
                 pdfScope.launch {
                     val result=withContext(Dispatchers.IO){com.universal.agent.core.PhotoPdf.create(contentResolver,uri)}
                     if(result!=null)pdfReady=listOf(uri) to result
-                    else pdfMessage="JPEG okunamadı veya boyut sınırını aşıyor. PDF oluşturulmadı."
+                    else pdfMessage="The JPEG is unreadable or too large. No PDF was created."
                     pdfBusy=false
                 }
             }
@@ -650,9 +650,9 @@ class MainActivity : ComponentActivity() {
             val requested=addingPdfPage
             addingPdfPage=false
             val current=pdfPages
-            if(requested && current!=null && uri==null)pdfPageNotice="Seçim iptal edildi. Önceki sayfalar listede kaldı."
+            if(requested && current!=null && uri==null)pdfPageNotice="Selection canceled. Previously added pages are still on the list."
             else if(requested && current!=null && uri!=null && current.size<com.universal.agent.core.PhotoPdf.MAX_PAGES){
-                if(current.any{com.universal.agent.core.PhotoPdf.sameDocument(it.first,uri)})pdfPageNotice="Bu fotoğraf zaten listede."
+                if(current.any{com.universal.agent.core.PhotoPdf.sameDocument(it.first,uri)})pdfPageNotice="This photo is already on the list."
                 else{
                     pdfBusy=true
                     pdfScope.launch{
@@ -666,20 +666,20 @@ class MainActivity : ComponentActivity() {
         }
         pdfPages?.let{pages->
             AlertDialog(onDismissRequest={if(!pdfBusy)pdfPages=null},
-                title={Text("Fotoğraflardan tek PDF")},
+                title={Text("Combine photos into one PDF")},
                 text={Column(Modifier.heightIn(max=330.dp).verticalScroll(rememberScrollState())){
-                    Text("2–5 JPEG fotoğrafı PDF’de görünmesini istediğin sırayla tek tek seç.")
-                    if(pages.size<2)Text("PDF hazırlamak için en az iki fotoğraf ekle.")
-                    pages.forEachIndexed{i,p->Text("Sayfa "+(i+1)+": "+p.second)}
+                    Text("Choose 2–5 JPEG photos, one at a time, in the order you want them to appear.")
+                    if(pages.size<2)Text("Add at least two photos to create the PDF.")
+                    pages.forEachIndexed{i,p->Text("Page "+(i+1)+": "+p.second)}
                     pdfPageNotice?.let{Text(it)}
                     TextButton(enabled=!pdfBusy && !addingPdfPage && pages.size<com.universal.agent.core.PhotoPdf.MAX_PAGES,onClick={
                         addingPdfPage=true
                         try{addPagePicker.launch(arrayOf("image/jpeg"))}
-                        catch(_:android.content.ActivityNotFoundException){addingPdfPage=false;pdfPageNotice="Android fotoğraf seçicisi bulunamadı."}
-                        catch(_:SecurityException){addingPdfPage=false;pdfPageNotice="Android fotoğraf seçicisi açılamadı."}
-                    }){Text("Sayfa ekle")}
+                        catch(_:android.content.ActivityNotFoundException){addingPdfPage=false;pdfPageNotice="Android’s photo picker is unavailable."}
+                        catch(_:SecurityException){addingPdfPage=false;pdfPageNotice="Could not open the Android photo picker."}
+                    }){Text("Add page")}
                     if(pages.isNotEmpty())TextButton(enabled=!pdfBusy,onClick={pdfPages=pages.dropLast(1);pdfPageNotice=null}){
-                        Text("Son sayfayı listeden çıkar")
+                        Text("Remove last page")
                     }
                 }},
                 confirmButton={if(pages.size>=2)TextButton(enabled=!pdfBusy,onClick={
@@ -688,37 +688,37 @@ class MainActivity : ComponentActivity() {
                     pdfScope.launch{
                         val result=withContext(Dispatchers.IO){com.universal.agent.core.PhotoPdf.createPages(contentResolver,inputs)}
                         if(result!=null){pdfPages=null;pdfReady=inputs to result}
-                        else pdfPageNotice="PDF oluşturulamadı. Her fotoğrafın JPEG ve en fazla 12 MB olduğunu kontrol et."
+                        else pdfPageNotice="Could not create the PDF. Check that each photo is a JPEG up to 12 MB."
                         pdfBusy=false
                     }
-                }){Text("PDF’yi hazırla")}},
-                dismissButton={TextButton(enabled=!pdfBusy,onClick={pdfPages=null;pdfPageNotice=null}){Text("Vazgeç")}})
+                }){Text("Create PDF")}},
+                dismissButton={TextButton(enabled=!pdfBusy,onClick={pdfPages=null;pdfPageNotice=null}){Text("Cancel")}})
         }
-        if(pdfPrompt)AlertDialog(onDismissRequest={pdfPrompt=false},title={Text("Fotoğrafı PDF yap")},
-            text={Text("Tek bir JPEG seç. Fotoğraf, kesilmeden bir A4 sayfasına yerleştirilir. Orijinal değişmez ve Orbit dosyayı göndermez.")},
+        if(pdfPrompt)AlertDialog(onDismissRequest={pdfPrompt=false},title={Text("Convert photo to PDF")},
+            text={Text("Choose one JPEG. Orbit fits it on an A4 page without cropping. Orbit won’t change the original or send the file.")},
             confirmButton={TextButton(enabled=!pdfBusy && !pdfReading,onClick={
                 pdfPrompt=false
                 pdfReading=true
                 try{pdfOpen.launch(arrayOf("image/jpeg"))}
-                catch(_:android.content.ActivityNotFoundException){pdfReading=false;pdfMessage="Android fotoğraf seçicisi bulunamadı."}
-                catch(_:SecurityException){pdfReading=false;pdfMessage="Android fotoğraf seçicisi açılamadı."}
-            }){Text("JPEG seç")}},dismissButton={TextButton(onClick={pdfPrompt=false}){Text("Vazgeç")}})
+                catch(_:android.content.ActivityNotFoundException){pdfReading=false;pdfMessage="Android’s photo picker is unavailable."}
+                catch(_:SecurityException){pdfReading=false;pdfMessage="Could not open the Android photo picker."}
+            }){Text("Choose JPEG")}},dismissButton={TextButton(onClick={pdfPrompt=false}){Text("Cancel")}})
         pdfReady?.let { doc ->
-            AlertDialog(onDismissRequest={pdfReady=null},title={Text("PDF hazır")},text={Column{
-                Text(if(doc.second.pages>1) (doc.second.pages.toString()+" sayfa • A4") else if(doc.second.landscape)"1 sayfa • A4 yatay" else "1 sayfa • A4 dikey")
-                Text("PDF boyutu: "+com.universal.agent.core.AttachmentLimit.format(doc.second.pdf.size.toLong()))
-                Text("Kayıt yerini seç. Özel belgeler için cihazdaki bir klasörü kullan.")
+            AlertDialog(onDismissRequest={pdfReady=null},title={Text("PDF ready")},text={Column{
+                Text(if(doc.second.pages>1) (doc.second.pages.toString()+" pages • A4") else if(doc.second.landscape)"1 page • A4 landscape" else "1 page • A4 portrait")
+                Text("PDF size: "+com.universal.agent.core.AttachmentLimit.format(doc.second.pdf.size.toLong()))
+                Text("Choose where to save the PDF. For private documents, use a folder on your device.")
             }},confirmButton={TextButton(enabled=!pdfBusy && pdfPending==null,onClick={
                 pdfReady=null
                 pdfPending=doc
-                try{pdfSave.launch("orbit-belge.pdf")}
-                catch(_:android.content.ActivityNotFoundException){pdfPending=null;pdfMessage="Android kayıt seçicisi bulunamadı."}
-                catch(_:SecurityException){pdfPending=null;pdfMessage="Android kayıt seçicisi açılamadı."}
-            }){Text("PDF’yi kaydet")}},dismissButton={TextButton(onClick={pdfReady=null}){Text("Vazgeç")}})
+                try{pdfSave.launch("orbit-document.pdf")}
+                catch(_:android.content.ActivityNotFoundException){pdfPending=null;pdfMessage="Android’s save dialog is unavailable."}
+                catch(_:SecurityException){pdfPending=null;pdfMessage="Could not open Android’s save dialog."}
+            }){Text("Save PDF")}},dismissButton={TextButton(onClick={pdfReady=null}){Text("Cancel")}})
         }
         pdfMessage?.let{message->
-            AlertDialog(onDismissRequest={pdfMessage=null},title={Text("PDF dosyası")},text={Text(message)},
-                confirmButton={TextButton(onClick={pdfMessage=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={pdfMessage=null},title={Text("PDF file")},text={Text(message)},
+                confirmButton={TextButton(onClick={pdfMessage=null}){Text("OK")}})
         }
         var photoPrompt by remember { mutableStateOf<Int?>(null) }
         var photoPending by remember { mutableStateOf<Int?>(null) }
@@ -730,15 +730,15 @@ class MainActivity : ComponentActivity() {
         val photoSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")){dest->
             val pending=photoSaving
             photoSaving=null
-            if(dest==null)photoMessage="Kopya kaydı iptal edildi."
-            else if(pending==null)photoMessage="Kopya doğrulanamadı. Bir şey yazılmadı."
+            if(dest==null)photoMessage="Saving the copy was canceled."
+            else if(pending==null)photoMessage="Could not verify the copy. Nothing was written."
             else{
                 photoBusy=true
                 photoScope.launch {
                     val ok=withContext(Dispatchers.IO){
                         com.universal.agent.core.PhotoCopy.write(contentResolver,pending.first,dest,pending.second)
                     }
-                    photoMessage=if(ok)"Fotoğraf kopyası kaydedildi." else "Kopya yazılamadı. Seçilen yerde boş veya eksik dosya kalmış olabilir."
+                    photoMessage=if(ok)"Photo copy saved." else "Could not save the copy. An empty or incomplete file may remain in the selected folder."
                     photoBusy=false
                 }
             }
@@ -746,48 +746,48 @@ class MainActivity : ComponentActivity() {
         val photoOpen=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val pending=photoPending
             photoPending=null
-            if(pending!=null && uri==null) photoMessage="Fotoğraf seçimi iptal edildi."
+            if(pending!=null && uri==null) photoMessage="Photo selection canceled."
             else if(pending!=null && uri!=null){
                 photoBusy=true
                 photoScope.launch {
                     val result=withContext(Dispatchers.IO){com.universal.agent.core.PhotoCopy.create(contentResolver,uri,pending)}
                     when(result){
                         is com.universal.agent.core.PhotoCopy.Result.Ready -> photoReady=uri to result.copy
-                        com.universal.agent.core.PhotoCopy.Result.NotSmaller -> photoMessage="Daha küçük bir dosya elde edilemedi. Kopya kaydedilmedi."
-                        com.universal.agent.core.PhotoCopy.Result.ReadFailed -> photoMessage="JPEG okunamadı veya desteklenen boyut sınırını aşıyor. Kopya oluşturulmadı."
+                        com.universal.agent.core.PhotoCopy.Result.NotSmaller -> photoMessage="Could not reduce the file size. No copy was saved."
+                        com.universal.agent.core.PhotoCopy.Result.ReadFailed -> photoMessage="The JPEG is unreadable or too large. No copy was created."
                     }
                     photoBusy=false
                 }
             }
         }
         photoPrompt?.let { width ->
-            AlertDialog(onDismissRequest={photoPrompt=null},title={Text("Fotoğrafı küçült")},
-                text={Text("Tek bir JPEG seç. Uzun kenarı en fazla "+width+" piksel olan kopya hazırlanır. Orijinal değişmez ve Orbit dosyayı göndermez.")},
+            AlertDialog(onDismissRequest={photoPrompt=null},title={Text("Resize photo")},
+                text={Text("Choose one JPEG. The longest side of the copy will be at most "+width+" pixels. Orbit won’t change the original or send the file.")},
                 confirmButton={TextButton(enabled=!photoBusy && photoPending==null,onClick={
                     photoPrompt=null
                     photoPending=width
                     try{photoOpen.launch(arrayOf("image/jpeg"))}
-                    catch(_:android.content.ActivityNotFoundException){photoPending=null;photoMessage="Android fotoğraf seçicisi bulunamadı."}
-                    catch(_:SecurityException){photoPending=null;photoMessage="Android fotoğraf seçicisi açılamadı."}
-                }){Text("JPEG seç")}},dismissButton={TextButton(onClick={photoPrompt=null}){Text("Vazgeç")}})
+                    catch(_:android.content.ActivityNotFoundException){photoPending=null;photoMessage="Android’s photo picker is unavailable."}
+                    catch(_:SecurityException){photoPending=null;photoMessage="Could not open the Android photo picker."}
+                }){Text("Choose JPEG")}},dismissButton={TextButton(onClick={photoPrompt=null}){Text("Cancel")}})
         }
         photoReady?.let{pending->
-            AlertDialog(onDismissRequest={photoReady=null},title={Text("Küçük kopya hazır")},text={Column{
-                Text("Piksel ölçüsü: "+pending.second.width+" × "+pending.second.height)
-                Text("Önce: "+com.universal.agent.core.AttachmentLimit.format(pending.second.sourceSize.toLong()))
-                Text("Kopya: "+com.universal.agent.core.AttachmentLimit.format(pending.second.jpeg.size.toLong()))
-                Text("Kopyayı kaydedeceğin yeri seç. Özel fotoğraflar için cihazdaki bir klasörü kullan.")
+            AlertDialog(onDismissRequest={photoReady=null},title={Text("Smaller copy ready")},text={Column{
+                Text("Dimensions in pixels: "+pending.second.width+" × "+pending.second.height)
+                Text("Original: "+com.universal.agent.core.AttachmentLimit.format(pending.second.sourceSize.toLong()))
+                Text("Copy: "+com.universal.agent.core.AttachmentLimit.format(pending.second.jpeg.size.toLong()))
+                Text("Choose where to save the copy. For private photos, use a folder on your device.")
             }},confirmButton={TextButton(enabled=!photoBusy && photoSaving==null,onClick={
                 photoReady=null
                 photoSaving=pending
-                try{photoSave.launch("orbit-fotograf-kucuk.jpg")}
-                catch(_:android.content.ActivityNotFoundException){photoSaving=null;photoMessage="Android kayıt seçicisi bulunamadı."}
-                catch(_:SecurityException){photoSaving=null;photoMessage="Android kayıt seçicisi açılamadı."}
-            }){Text("Kopyayı kaydet")}},dismissButton={TextButton(onClick={photoReady=null}){Text("Vazgeç")}})
+                try{photoSave.launch("orbit-small-photo.jpg")}
+                catch(_:android.content.ActivityNotFoundException){photoSaving=null;photoMessage="Android’s save dialog is unavailable."}
+                catch(_:SecurityException){photoSaving=null;photoMessage="Could not open Android’s save dialog."}
+            }){Text("Save copy")}},dismissButton={TextButton(onClick={photoReady=null}){Text("Cancel")}})
         }
         photoMessage?.let{message->
-            AlertDialog(onDismissRequest={photoMessage=null},title={Text("Fotoğraf kopyası")},text={Text(message)},
-                confirmButton={TextButton(onClick={photoMessage=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={photoMessage=null},title={Text("Photo copy")},text={Text(message)},
+                confirmButton={TextButton(onClick={photoMessage=null}){Text("OK")}})
         }
         var limitPrompt by remember { mutableStateOf<com.universal.agent.core.AttachmentLimit.Check?>(null) }
         var limitPending by remember { mutableStateOf<com.universal.agent.core.AttachmentLimit.Check?>(null) }
@@ -798,7 +798,7 @@ class MainActivity : ComponentActivity() {
         val fileLimitPicker=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val pending=limitPending
             limitPending=null
-            if(pending!=null && uri==null)limitError="Dosya seçimi iptal edildi."
+            if(pending!=null && uri==null)limitError="File selection canceled."
             else if(pending!=null && uri!=null){
                 limitBusy=true
                 limitScope.launch {
@@ -811,35 +811,35 @@ class MainActivity : ComponentActivity() {
             }
         }
         limitPrompt?.let { check ->
-            AlertDialog(onDismissRequest={limitPrompt=null},title={Text("Dosya boyutu sınırı")},
+            AlertDialog(onDismissRequest={limitPrompt=null},title={Text("File size limit")},
                 text={Column {
                     Text(check.label())
-                    Text("Yalnızca seçtiğin dosyanın bildirilen boyutu okunur. Dosya açılmaz, değiştirilmez veya gönderilmez.")
+                    Text("Orbit checks only the reported size of the selected file. It won’t open, change or send the file.")
                 }},
                 confirmButton={TextButton(enabled=!limitBusy && limitPending==null,onClick={
                     limitPrompt=null
                     limitPending=check
                     try{fileLimitPicker.launch(arrayOf("*/*"))}
-                    catch(_:android.content.ActivityNotFoundException){limitPending=null;limitError="Android dosya seçicisi bulunamadı."}
-                    catch(_:SecurityException){limitPending=null;limitError="Android dosya seçicisi açılamadı."}
-                }){Text("Dosya seç")}},
-                dismissButton={TextButton(onClick={limitPrompt=null}){Text("Vazgeç")}})
+                    catch(_:android.content.ActivityNotFoundException){limitPending=null;limitError="Android’s file picker is unavailable."}
+                    catch(_:SecurityException){limitPending=null;limitError="Could not open the Android file picker."}
+                }){Text("Choose file")}},
+                dismissButton={TextButton(onClick={limitPrompt=null}){Text("Cancel")}})
         }
         limitResult?.let { (check,bytes) ->
             val verdict=when(check.actual(bytes)){
-                true -> "Sınıra uyuyor"
-                false -> "Sınıra uymuyor"
-                null -> "Boyut doğrulanamadı"
+                true -> "Within the limit"
+                false -> "Over the limit"
+                null -> "Could not verify the size"
             }
             AlertDialog(onDismissRequest={limitResult=null},title={Text(verdict)},text={Column{
                 Text(check.label())
-                if(bytes!=null)Text("Dosya: "+com.universal.agent.core.AttachmentLimit.format(bytes))
-                else Text("Dosyayı sağlayan uygulama boyut bildirmedi. Orbit dosyanın içeriğini okumadı.")
-            }},confirmButton={TextButton(onClick={limitResult=null}){Text("Kapat")}})
+                if(bytes!=null)Text("File: "+com.universal.agent.core.AttachmentLimit.format(bytes))
+                else Text("The file provider did not report a size. Orbit did not read the file contents.")
+            }},confirmButton={TextButton(onClick={limitResult=null}){Text("Close")}})
         }
         limitError?.let { error ->
-            AlertDialog(onDismissRequest={limitError=null},title={Text("Dosya boyutu sınırı")},text={Text(error)},
-                confirmButton={TextButton(onClick={limitError=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={limitError=null},title={Text("File size limit")},text={Text(error)},
+                confirmButton={TextButton(onClick={limitError=null}){Text("OK")}})
         }
         var imagePickPending by remember { mutableStateOf(false) }
         var imagePrompt by remember { mutableStateOf(false) }
@@ -850,7 +850,7 @@ class MainActivity : ComponentActivity() {
         val infoPicker=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
             val expected=imagePickPending
             imagePickPending=false
-            if(expected && uri==null) imageInfo="Fotoğraf seçimi iptal edildi."
+            if(expected && uri==null) imageInfo="Photo selection canceled."
             else if(expected && uri!=null){
                 imageBusy=true
                 imageScope.launch {
@@ -858,32 +858,32 @@ class MainActivity : ComponentActivity() {
                         com.universal.agent.core.AndroidImageFacts.inspect(contentResolver,uri)
                     }
                     imageFacts=result
-                    if(result==null)imageInfo="Seçilen dosyanın görsel başlığı okunamadı. PNG veya JPEG gibi başka bir fotoğraf dene."
+                    if(result==null)imageInfo="Could not read the image header. Try another image, such as a PNG or JPEG."
                     imageBusy=false
                 }
             }
         }
-        if(imagePrompt) AlertDialog(onDismissRequest={imagePrompt=false},title={Text("Fotoğraf bilgileri")},
-            text={Text("Seçtiğin görselin piksel ölçüsü, biçimi ve dosya boyutu gösterilir. Dosya değiştirilmez veya Groq’a gönderilmez.")},
+        if(imagePrompt) AlertDialog(onDismissRequest={imagePrompt=false},title={Text("Photo details")},
+            text={Text("See pixel dimensions, format and file size. Orbit won’t change the image or send it to Groq.")},
             confirmButton={TextButton(enabled=!imagePickPending && !imageBusy,onClick={
                 imagePrompt=false
                 imagePickPending=true
                 try{infoPicker.launch(arrayOf("image/*"))}
-                catch(_:android.content.ActivityNotFoundException){imagePickPending=false;imageInfo="Android dosya seçicisi bulunamadı."}
-                catch(_:SecurityException){imagePickPending=false;imageInfo="Android dosya seçicisi açılamadı."}
-            }){Text("Fotoğraf seç")}},
-            dismissButton={TextButton(onClick={imagePrompt=false}){Text("Vazgeç")}})
+                catch(_:android.content.ActivityNotFoundException){imagePickPending=false;imageInfo="Android’s file picker is unavailable."}
+                catch(_:SecurityException){imagePickPending=false;imageInfo="Could not open the Android file picker."}
+            }){Text("Choose photo")}},
+            dismissButton={TextButton(onClick={imagePrompt=false}){Text("Cancel")}})
         imageFacts?.let{facts->
-            AlertDialog(onDismissRequest={imageFacts=null},title={Text("Fotoğraf bilgileri")},
+            AlertDialog(onDismissRequest={imageFacts=null},title={Text("Photo details")},
                 text={Column {
                     facts.rows().forEach{(label,value)->Text("$label: $value")}
-                    Text("Ölçü dosyanın kaydedildiği yöndür; dönmüş görüntüyle farklı olabilir.")
+                    Text("Dimensions reflect the stored orientation. They may differ from the rotated view.")
                 }},
-                confirmButton={TextButton(onClick={imageFacts=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={imageFacts=null}){Text("Close")}})
         }
         imageInfo?.let{info->
-            AlertDialog(onDismissRequest={imageInfo=null},title={Text("Fotoğraf bilgileri")},text={Text(info)},
-                confirmButton={TextButton(onClick={imageInfo=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={imageInfo=null},title={Text("Photo details")},text={Text(info)},
+                confirmButton={TextButton(onClick={imageInfo=null}){Text("OK")}})
         }
         var readPickPending by remember { mutableStateOf(false) }
         var readPrompt by remember { mutableStateOf(false) }
@@ -893,7 +893,7 @@ class MainActivity : ComponentActivity() {
         val fileReader=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
             val expected=readPickPending
             readPickPending=false
-            if(expected && uri==null) readInfo="Dosya seçimi iptal edildi."
+            if(expected && uri==null) readInfo="File selection canceled."
             else if(expected && uri!=null && uri.scheme=="content" && !uri.authority.isNullOrEmpty()){
                 readingFile=true
                 readScope.launch {
@@ -902,36 +902,36 @@ class MainActivity : ComponentActivity() {
                     }
                     when(answer){
                         is com.universal.agent.core.TextFileReader.Result.Text -> largePrint=answer.value
-                        com.universal.agent.core.TextFileReader.Result.TooLarge -> readInfo="Dosya 32 KB sınırını aşıyor. Daha küçük bir metin dosyası seç."
-                        com.universal.agent.core.TextFileReader.Result.Empty -> readInfo="Bu dosyada gösterilecek metin yok."
-                        com.universal.agent.core.TextFileReader.Result.Unsupported -> readInfo="Bu dosya desteklenen bir metin biçiminde değil. UTF-8 veya BOM’lu UTF-16 dene."
-                        com.universal.agent.core.TextFileReader.Result.Unreadable -> readInfo="Seçilen dosya okunamadı."
+                        com.universal.agent.core.TextFileReader.Result.TooLarge -> readInfo="This file exceeds the 32 KB limit. Choose a smaller text file."
+                        com.universal.agent.core.TextFileReader.Result.Empty -> readInfo="This file has no text to display."
+                        com.universal.agent.core.TextFileReader.Result.Unsupported -> readInfo="Unsupported text format. Try UTF-8 or UTF-16 with a byte order mark."
+                        com.universal.agent.core.TextFileReader.Result.Unreadable -> readInfo="Could not read the selected file."
                     }
                     readingFile=false
                 }
-            }else if(uri!=null)readInfo="Dosya seçimi doğrulanamadı. İçerik okunmadı."
+            }else if(uri!=null)readInfo="Could not verify the file selection. No content was read."
         }
         if(readPrompt)AlertDialog(onDismissRequest={readPrompt=false},
-            title={Text("Metin dosyası aç")},
-            text={Text("Yalnızca seçtiğin metin dosyası büyük yazıyla gösterilir. Orbit içeriği Groq’a göndermez ve dosyayı değiştirmez.")},
+            title={Text("Open text file")},
+            text={Text("Orbit displays only the selected file in large text. It won’t change the file or send the contents to Groq.")},
             confirmButton={TextButton(enabled=!readPickPending && !readingFile,onClick={
                 readPrompt=false
                 readPickPending=true
                 try{fileReader.launch(arrayOf("text/plain"))}
-                catch(_:android.content.ActivityNotFoundException){readPickPending=false;readInfo="Android dosya seçicisi bulunamadı."}
-                catch(_:SecurityException){readPickPending=false;readInfo="Android dosya seçicisi açılamadı."}
-            }){Text("Metin dosyası seç")}},
-            dismissButton={TextButton(onClick={readPrompt=false}){Text("Vazgeç")}})
+                catch(_:android.content.ActivityNotFoundException){readPickPending=false;readInfo="Android’s file picker is unavailable."}
+                catch(_:SecurityException){readPickPending=false;readInfo="Could not open the Android file picker."}
+            }){Text("Choose text file")}},
+            dismissButton={TextButton(onClick={readPrompt=false}){Text("Cancel")}})
         readInfo?.let{info->
-            AlertDialog(onDismissRequest={readInfo=null},title={Text("Metin dosyası")},text={Text(info)},
-                confirmButton={TextButton(onClick={readInfo=null}){Text("Tamam")}})
+            AlertDialog(onDismissRequest={readInfo=null},title={Text("Text file")},text={Text(info)},
+                confirmButton={TextButton(onClick={readInfo=null}){Text("OK")}})
         }
         var largePrintHelp by remember { mutableStateOf(false) }
         largePrint?.let { com.universal.agent.ui.LargePrintDialog(it){largePrint=null} }
         if(largePrintHelp)AlertDialog(onDismissRequest={largePrintHelp=false},
-            title={Text("Gösterilecek metni yaz")},
-            text={Text("Örnek: Büyük yazıyla göster: Yarın saat 10.30’da buluşalım.")},
-            confirmButton={TextButton(onClick={largePrintHelp=false}){Text("Komutu düzenle")}})
+            title={Text("Enter the text to display")},
+            text={Text("Include the text you want to see in large print.")},
+            confirmButton={TextButton(onClick={largePrintHelp=false}){Text("Edit request")}})
 
 
 
@@ -943,23 +943,23 @@ class MainActivity : ComponentActivity() {
         var parcelNote by remember { mutableStateOf<String?>(null) }
         var parcelCopied by remember { mutableStateOf(false) }
         parcelPreview?.let{q->
-            AlertDialog(onDismissRequest={parcelPreview=null},title={Text("Kargo takibi")},text={Column{
+            AlertDialog(onDismissRequest={parcelPreview=null},title={Text("Track a package")},text={Column{
                 Text(q.carrier.label)
-                Text("Takip kodu: "+q.code)
+                Text("Tracking code: "+q.code)
                 Text(q.carrier.domain)
-                Text("Orbit kargonun durumunu sorgulamaz. Kodu kopyaladıktan sonra resmî sayfaya kendin yapıştırabilirsin.")
+                Text("Orbit does not check your shipment status. Copy the code and paste it on the carrier’s official website.")
                 TextButton(onClick={
                     parcelCopied=com.universal.agent.core.ParcelTracking.copy(this@MainActivity,q)
-                    if(!parcelCopied){parcelPreview=null;parcelNote="Kod panoya kopyalanamadı."}
-                }){Text(if(parcelCopied)"Kod kopyalandı" else "Kodu kopyala")}
+                    if(!parcelCopied){parcelPreview=null;parcelNote="Could not copy the code to the clipboard."}
+                }){Text(if(parcelCopied)"Code copied" else "Copy code")}
             }},confirmButton={TextButton(onClick={
                 parcelPreview=null
-                if(!com.universal.agent.core.ParcelTracking.open(this@MainActivity,q.carrier))parcelNote="Takip sayfası açılamadı."
-            }){Text("Resmî siteyi aç")}},dismissButton={TextButton(onClick={parcelPreview=null}){Text("Vazgeç")}})
+                if(!com.universal.agent.core.ParcelTracking.open(this@MainActivity,q.carrier))parcelNote="Could not open the tracking page."
+            }){Text("Open official website")}},dismissButton={TextButton(onClick={parcelPreview=null}){Text("Cancel")}})
         }
         parcelNote?.let{msg->
-            AlertDialog(onDismissRequest={parcelNote=null},title={Text("Kargo takibi")},text={Text(msg)},
-                confirmButton={TextButton(onClick={parcelNote=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={parcelNote=null},title={Text("Track a package")},text={Text(msg)},
+                confirmButton={TextButton(onClick={parcelNote=null}){Text("Close")}})
         }
         var localReminder by remember { mutableStateOf<com.universal.agent.core.LocalReminder.Request?>(null) }
         var wantsReminderCancel by remember { mutableStateOf<String?>(null) }
@@ -968,12 +968,12 @@ class MainActivity : ComponentActivity() {
         val reminderScope=rememberCoroutineScope()
         localReminder?.let{req->
             val old=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
-            AlertDialog(onDismissRequest={if(!reminderBusy)localReminder=null},title={Text("Yerel hatırlatma")},
+            AlertDialog(onDismissRequest={if(!reminderBusy)localReminder=null},title={Text("On-device reminder")},
                 text={Column{
                     Text(req.text)
-                    Text(com.universal.agent.core.LocalReminder.duration(req.seconds)+" sonra")
-                    if(old!=null)Text("Önceki Orbit hatırlatması bu hatırlatmayla değişecek.")
-                    Text("Android bildirimi geciktirebilir. Telefonu yeniden başlatırsan veya uygulamayı zorla durdurursan hatırlatma kaybolabilir.")
+                    Text(com.universal.agent.core.LocalReminder.duration(req.seconds)+" from now")
+                    if(old!=null)Text("This will replace your previous Orbit reminder.")
+                    Text("Android may delay the notification. Restarting the phone or force-stopping Orbit may cancel the reminder.")
                 }},
                 confirmButton={TextButton(enabled=!reminderBusy,onClick={
                     reminderBusy=true
@@ -982,26 +982,26 @@ class MainActivity : ComponentActivity() {
                         reminderBusy=false
                         localReminder=null
                         reminderNote=when(value){
-                            com.universal.agent.core.LocalReminder.Result.SCHEDULED -> "Hatırlatma kuruldu."
-                            com.universal.agent.core.LocalReminder.Result.NO_NOTIFICATION -> "Bildirimler kapalı. Hatırlatma kurulmadı."
-                            com.universal.agent.core.LocalReminder.Result.FAILED -> "Hatırlatma kurulamadı."
+                            com.universal.agent.core.LocalReminder.Result.SCHEDULED -> "Reminder set."
+                            com.universal.agent.core.LocalReminder.Result.NO_NOTIFICATION -> "Notifications are off. No reminder was set."
+                            com.universal.agent.core.LocalReminder.Result.FAILED -> "Could not set the reminder."
                         }
                     }
-                }){Text("Hatırlatmayı kur")}},dismissButton={TextButton(enabled=!reminderBusy,onClick={localReminder=null}){Text("Vazgeç")}})
+                }){Text("Set reminder")}},dismissButton={TextButton(enabled=!reminderBusy,onClick={localReminder=null}){Text("Cancel")}})
         }
         wantsReminderCancel?.let{label->
-            AlertDialog(onDismissRequest={wantsReminderCancel=null},title={Text("Orbit hatırlatmasını iptal et")},text={Text(label)},
+            AlertDialog(onDismissRequest={wantsReminderCancel=null},title={Text("Cancel Orbit reminder")},text={Text(label)},
                 confirmButton={TextButton(onClick={
                     wantsReminderCancel=null
                     reminderScope.launch{
                         val ok=withContext(Dispatchers.IO){com.universal.agent.core.LocalReminder.cancel(this@MainActivity)}
-                        reminderNote=if(ok)"Hatırlatma iptal edildi." else "Hatırlatma iptal edilemedi."
+                        reminderNote=if(ok)"Reminder canceled." else "Could not cancel the reminder."
                     }
-                }){Text("Hatırlatmayı iptal et")}},dismissButton={TextButton(onClick={wantsReminderCancel=null}){Text("Vazgeç")}})
+                }){Text("Cancel reminder")}},dismissButton={TextButton(onClick={wantsReminderCancel=null}){Text("Cancel")}})
         }
         reminderNote?.let{msg->
-            AlertDialog(onDismissRequest={reminderNote=null},title={Text("Orbit hatırlatma")},text={Text(msg)},
-                confirmButton={TextButton(onClick={reminderNote=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={reminderNote=null},title={Text("Orbit reminder")},text={Text(msg)},
+                confirmButton={TextButton(onClick={reminderNote=null}){Text("Close")}})
         }
         var photoPrivacyPrompt by remember { mutableStateOf<com.universal.agent.core.PhotoPrivacy.Action?>(null) }
         var photoPrivacyPending by remember { mutableStateOf<com.universal.agent.core.PhotoPrivacy.Action?>(null) }
@@ -1018,19 +1018,19 @@ class MainActivity : ComponentActivity() {
                 photoPrivacyBusy=true
                 photoPrivacyScope.launch{
                     val raw=withContext(Dispatchers.IO){com.universal.agent.core.PhotoPrivacy.read(contentResolver,uri)}
-                    if(raw==null)photoPrivacyResult="Fotoğraf okunamadı" to "En fazla 12 MB boyutunda bir JPEG seç."
+                    if(raw==null)photoPrivacyResult="Could not read the photo" to "Choose a JPEG up to 12 MB."
                     else if(action==com.universal.agent.core.PhotoPrivacy.Action.INSPECT){
                         val fix=raw.fix
-                        photoPrivacyResult=if(fix!=null)"Fotoğraftaki kayıtlı konum" to fix.label()
-                        else "Kayıtlı konum okunamadı" to "Bu kopyada okunabilir GPS bilgisi yok. Dosyayı sağlayan uygulama da bu bilgiyi gizlemiş olabilir."
+                        photoPrivacyResult=if(fix!=null)"Location saved in the photo" to fix.label()
+                        else "Could not read the saved location" to "This copy has no readable GPS data. The file provider may have hidden it."
                     }else{
                         val copy=withContext(Dispatchers.IO){com.universal.agent.core.PhotoPrivacy.cleanCopy(raw)}
-                        if(copy==null)photoPrivacyResult="Kopya oluşturulamadı" to "Orijinal fotoğraf değiştirilmedi."
+                        if(copy==null)photoPrivacyResult="Could not create a copy" to "The original photo was unchanged."
                         else cleanPhoto=uri to copy
                     }
                     photoPrivacyBusy=false
                 }
-            }else if(action!=null)photoPrivacyResult="Fotoğraf seçimi iptal edildi" to "Hiçbir fotoğraf değiştirilmedi."
+            }else if(action!=null)photoPrivacyResult="Photo selection canceled" to "No photos were changed."
         }
         val cleanPhotoSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")){dest->
             val pending=cleanPhotoSaving
@@ -1040,44 +1040,44 @@ class MainActivity : ComponentActivity() {
                 photoPrivacyScope.launch{
                     val ok=withContext(Dispatchers.IO){com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,pending.first,dest,pending.second)}
                     photoPrivacyBusy=false
-                    photoPrivacyResult=(if(ok)"Konumsuz JPEG kopyası kaydedildi" else "Kopya kaydedilemedi") to "Orijinal fotoğraf değiştirilmedi."
+                    photoPrivacyResult=(if(ok)"JPEG copy saved without location data" else "Could not save the copy") to "The original photo was unchanged."
                 }
-            }else if(pending!=null)photoPrivacyResult="Kayıt iptal edildi" to "Orijinal fotoğraf değiştirilmedi."
+            }else if(pending!=null)photoPrivacyResult="Save canceled" to "The original photo was unchanged."
         }
         photoPrivacyPrompt?.let{a->
             val reading=a==com.universal.agent.core.PhotoPrivacy.Action.INSPECT
-            AlertDialog(onDismissRequest={photoPrivacyPrompt=null},title={Text(if(reading)"Fotoğrafın konumunu kontrol et" else "Konumsuz fotoğraf kopyası")},
-                text={Text(if(reading)"Orbit yalnızca JPEG içindeki GPS bilgisini okur. Telefonun konumunu istemez, harita açmaz."
-                    else "Yeni JPEG’de çekim tarihi ve cihaz bilgisi de aktarılmaz. Görüntü yeniden sıkıştırılır ve büyükse küçültülür.")},
+            AlertDialog(onDismissRequest={photoPrivacyPrompt=null},title={Text(if(reading)"Check photo location" else "Photo copy without location")},
+                text={Text(if(reading)"Orbit only reads GPS data in the JPEG. It won’t request your phone’s location or open a map."
+                    else "The new JPEG also omits the capture date and device details. The image is recompressed and may be resized if it’s large.")},
                 confirmButton={TextButton(onClick={
                     photoPrivacyPrompt=null;photoPrivacyPending=a
                     if(runCatching{photoPrivacyOpen.launch(com.universal.agent.core.FileCompare.picker().setType("image/jpeg"))}.isFailure){
-                        photoPrivacyPending=null;photoPrivacyResult="Görsel seçici açılamadı" to "Hiçbir işlem yapılmadı."
+                        photoPrivacyPending=null;photoPrivacyResult="Could not open the image picker" to "No action was taken."
                     }
-                }){Text("JPEG seç")}},dismissButton={TextButton(onClick={photoPrivacyPrompt=null}){Text("Vazgeç")}})
+                }){Text("Choose JPEG")}},dismissButton={TextButton(onClick={photoPrivacyPrompt=null}){Text("Cancel")}})
         }
         cleanPhoto?.let{copy->
-            AlertDialog(onDismissRequest={cleanPhoto=null},title={Text("Konumsuz kopya hazır")},text={Text("Ayrı kopyanın kayıt yerini seç.")},
+            AlertDialog(onDismissRequest={cleanPhoto=null},title={Text("Copy ready without location data")},text={Text("Choose where to save the new copy.")},
                 confirmButton={TextButton(onClick={
                     cleanPhoto=null;cleanPhotoSaving=copy
-                    if(runCatching{cleanPhotoSave.launch("orbit-konumsuz.jpg")}.isFailure){
-                        cleanPhotoSaving=null;photoPrivacyResult="Kayıt seçici açılamadı" to "Orijinal değiştirilmedi."
+                    if(runCatching{cleanPhotoSave.launch("orbit-no-location.jpg")}.isFailure){
+                        cleanPhotoSaving=null;photoPrivacyResult="Could not open the save dialog" to "The original was unchanged."
                     }
-                }){Text("Kopyayı kaydet")}},dismissButton={TextButton(onClick={cleanPhoto=null}){Text("Vazgeç")}})
+                }){Text("Save copy")}},dismissButton={TextButton(onClick={cleanPhoto=null}){Text("Cancel")}})
         }
         photoPrivacyResult?.let{(title,msg)->
             AlertDialog(onDismissRequest={photoPrivacyResult=null},title={Text(title)},text={Text(msg)},
-                confirmButton={TextButton(onClick={photoPrivacyResult=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={photoPrivacyResult=null}){Text("Close")}})
         }
         var groceryRows by remember { mutableStateOf<List<com.universal.agent.core.GroceryList.Item>?>(null) }
         var groceryBusy by remember { mutableStateOf(false) }
         var groceryError by remember { mutableStateOf<String?>(null) }
         val groceryScope=rememberCoroutineScope()
         groceryRows?.let{rows->
-            AlertDialog(onDismissRequest={if(!groceryBusy)groceryRows=null},title={Text("Alışveriş listem")},
+            AlertDialog(onDismissRequest={if(!groceryBusy)groceryRows=null},title={Text("My shopping list")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
-                    Text("Alınacak: "+rows.count{!it.done})
-                    if(rows.isEmpty())Text("Liste boş. Örnek: Alışveriş listeme süt ve ekmek ekle.")
+                    Text("Items left: "+rows.count{!it.done})
+                    if(rows.isEmpty())Text("Your shopping list is empty.")
                     rows.forEach{row->
                         androidx.compose.foundation.layout.Row(
                             Modifier.fillMaxWidth().toggleable(value=row.done,enabled=!groceryBusy,role=Role.Checkbox,onValueChange={done->
@@ -1086,7 +1086,7 @@ class MainActivity : ComponentActivity() {
                                     groceryScope.launch{
                                         val updated=withContext(Dispatchers.IO){com.universal.agent.core.GroceryList.check(this@MainActivity,row.title,done)}
                                         groceryBusy=false
-                                        if(updated==null)groceryError="İşaret kaydedilemedi."
+                                        if(updated==null)groceryError="Could not save the check mark."
                                         else groceryRows=updated
                                     }
                                 }
@@ -1095,11 +1095,11 @@ class MainActivity : ComponentActivity() {
                             Text(row.title)
                         }
                     }
-                }},confirmButton={TextButton(enabled=!groceryBusy,onClick={groceryRows=null}){Text("Kapat")}})
+                }},confirmButton={TextButton(enabled=!groceryBusy,onClick={groceryRows=null}){Text("Close")}})
         }
         groceryError?.let{msg->
-            AlertDialog(onDismissRequest={groceryError=null},title={Text("Alışveriş listesi")},text={Text(msg)},
-                confirmButton={TextButton(onClick={groceryError=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={groceryError=null},title={Text("Shopping list")},text={Text(msg)},
+                confirmButton={TextButton(onClick={groceryError=null}){Text("Close")}})
         }
         var zipPrompt by remember { mutableStateOf(false) }
         var zipPending by remember { mutableStateOf(false) }
@@ -1116,10 +1116,10 @@ class MainActivity : ComponentActivity() {
                 zipScope.launch{
                     val z=withContext(Dispatchers.IO){com.universal.agent.core.ZipPreview.inspect(cacheDir,contentResolver,uri)}
                     zipBusy=false
-                    if(z==null)zipNotice="Arşiv okunamadı. En fazla 20 MiB’lık geçerli bir ZIP seç."
+                    if(z==null)zipNotice="Could not read the archive. Choose a valid ZIP file up to 20 MiB."
                     else zipList=uri to z
                 }
-            }else if(zipPending)zipNotice="Arşiv seçimi iptal edildi."
+            }else if(zipPending)zipNotice="Archive selection canceled."
             zipPending=false
         }
         val zipSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){dst->
@@ -1130,24 +1130,24 @@ class MainActivity : ComponentActivity() {
                 zipScope.launch{
                     val ok=withContext(Dispatchers.IO){com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,x.first,dst,x.third)}
                     zipBusy=false
-                    zipNotice=if(ok)"Seçilen dosyanın ayrı kopyası kaydedildi." else "Kopya kaydedilemedi. ZIP değiştirilmedi."
+                    zipNotice=if(ok)"Separate copy saved." else "Could not save the copy. The ZIP file was unchanged."
                 }
-            }else if(x!=null)zipNotice="Kopya kaydetme iptal edildi."
+            }else if(x!=null)zipNotice="Saving the copy was canceled."
         }
-        if(zipPrompt)AlertDialog(onDismissRequest={zipPrompt=false},title={Text("ZIP içeriğini gör")},
-            text={Text("Arşivi seç. Orbit önce yalnızca dosya listesini gösterir.")},
+        if(zipPrompt)AlertDialog(onDismissRequest={zipPrompt=false},title={Text("View ZIP contents")},
+            text={Text("Choose a ZIP archive. Orbit will show the file list first.")},
             confirmButton={TextButton(onClick={
                 zipPrompt=false;zipPending=true
                 if(runCatching{zipOpen.launch(com.universal.agent.core.FileCompare.picker())}.isFailure){
-                    zipPending=false;zipNotice="Dosya seçici açılamadı."
+                    zipPending=false;zipNotice="Could not open the file picker."
                 }
-            }){Text("ZIP seç")}},dismissButton={TextButton(onClick={zipPrompt=false}){Text("Vazgeç")}})
+            }){Text("Choose ZIP")}},dismissButton={TextButton(onClick={zipPrompt=false}){Text("Cancel")}})
         zipList?.let{(uri,z)->
-            AlertDialog(onDismissRequest={zipList=null},title={Text("ZIP içindeki dosyalar")},
+            AlertDialog(onDismissRequest={zipList=null},title={Text("Files in this ZIP")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
-                    Text("Arşivde "+z.count+" dosya var. Kopyalamak istediğin dosyayı seçebilirsin.")
-                    if(z.ignored>0)Text(z.ignored.toString()+" dosya adı güvenli veya tekil olmadığı için listelenmedi.")
-                    if(z.count-z.ignored>z.items.size)Text("İlk 50 dosya gösteriliyor.")
+                    Text("Files in archive: "+z.count+". Select a file to copy.")
+                    if(z.ignored>0)Text(z.ignored.toString()+" file names were hidden because they were unsafe or duplicated.")
+                    if(z.count-z.ignored>z.items.size)Text("Showing the first 50 files.")
                     z.items.forEach{entry->
                         if(entry.canExtract)TextButton(onClick={
                             zipList=null;zipBusy=true
@@ -1155,24 +1155,24 @@ class MainActivity : ComponentActivity() {
                                 val bytes=withContext(Dispatchers.IO){com.universal.agent.core.ZipPreview.extract(cacheDir,z,entry)}
                                 zipBusy=false
                                 if(bytes!=null)zipPrepared=Triple(uri,entry.name,bytes)
-                                else zipNotice="Seçilen dosya güvenli biçimde çıkarılamadı."
+                                else zipNotice="Could not safely extract the selected file."
                             }
                         }){Text(entry.path)}
-                        else Text(entry.path+" (kopyalanamaz)")
+                        else Text(entry.path+" (cannot copy)")
                     }
-                }},confirmButton={TextButton(onClick={zipList=null}){Text("Kapat")}})
+                }},confirmButton={TextButton(onClick={zipList=null}){Text("Close")}})
         }
         zipPrepared?.let{x->
-            AlertDialog(onDismissRequest={zipPrepared=null},title={Text("ZIP kopyası hazır")},
-                text={Text(x.second+" için kayıt yerini seç. Arşiv değiştirilmez.")},
+            AlertDialog(onDismissRequest={zipPrepared=null},title={Text("ZIP entry ready to save")},
+                text={Text(x.second+" • Choose where to save the copy. The archive stays unchanged.")},
                 confirmButton={TextButton(onClick={
                     zipPrepared=null;zipSaving=x
-                    if(runCatching{zipSave.launch("orbit-"+x.second)}.isFailure){zipSaving=null;zipNotice="Kayıt seçici açılamadı."}
-                }){Text("Kopyayı kaydet")}},dismissButton={TextButton(onClick={zipPrepared=null}){Text("Vazgeç")}})
+                    if(runCatching{zipSave.launch("orbit-"+x.second)}.isFailure){zipSaving=null;zipNotice="Could not open the save dialog."}
+                }){Text("Save copy")}},dismissButton={TextButton(onClick={zipPrepared=null}){Text("Cancel")}})
         }
         zipNotice?.let{notice->
-            AlertDialog(onDismissRequest={zipNotice=null},title={Text("ZIP arşivi")},text={Text(notice)},
-                confirmButton={TextButton(onClick={zipNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={zipNotice=null},title={Text("ZIP archive")},text={Text(notice)},
+                confirmButton={TextButton(onClick={zipNotice=null}){Text("Close")}})
         }
         var invitePrompt by remember { mutableStateOf(false) }
         var invitePending by remember { mutableStateOf(false) }
@@ -1191,57 +1191,57 @@ class MainActivity : ComponentActivity() {
                     inviteBusy=false
                     when(result){
                         is com.universal.agent.core.CalendarInvite.Result.Ready -> inviteRead=result.preview
-                        com.universal.agent.core.CalendarInvite.Result.Multiple -> inviteNotice="Dosyada birden fazla etkinlik var. Tek etkinlik içeren bir davet seç."
-                        com.universal.agent.core.CalendarInvite.Result.Invalid -> inviteNotice="Geçerli bir takvim daveti okunamadı."
+                        com.universal.agent.core.CalendarInvite.Result.Multiple -> inviteNotice="This file contains multiple events. Choose an invitation with a single event."
+                        com.universal.agent.core.CalendarInvite.Result.Invalid -> inviteNotice="Could not read a valid calendar invitation."
                     }
                 }
-            }else if(pending)inviteNotice="Dosya seçimi iptal edildi."
+            }else if(pending)inviteNotice="File selection canceled."
         }
-        if(invitePrompt)AlertDialog(onDismissRequest={invitePrompt=false},title={Text("Takvim davetini oku")},
-            text={Text("İndirdiğin bir .ics dosyası seç. Orbit yalnızca önizler; takvime eklemez, davete yanıt vermez.")},
+        if(invitePrompt)AlertDialog(onDismissRequest={invitePrompt=false},title={Text("Read calendar invitation")},
+            text={Text("Choose a downloaded .ics file. Orbit will preview it without adding the event to your calendar or responding to the invitation.")},
             confirmButton={TextButton(onClick={
                 invitePrompt=false;invitePending=true
                 if(runCatching{invitePicker.launch(com.universal.agent.core.FileCompare.picker())}.isFailure){
-                    invitePending=false;inviteNotice="Dosya seçici açılamadı."
+                    invitePending=false;inviteNotice="Could not open the file picker."
                 }
-            }){Text("Davet dosyası seç")}},dismissButton={TextButton(onClick={invitePrompt=false}){Text("Vazgeç")}})
+            }){Text("Choose invitation")}},dismissButton={TextButton(onClick={invitePrompt=false}){Text("Cancel")}})
         inviteRead?.let{v->
-            AlertDialog(onDismissRequest={inviteRead=null},title={Text("Davet önizlemesi")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+            AlertDialog(onDismissRequest={inviteRead=null},title={Text("Invitation preview")},text={Column(Modifier.verticalScroll(rememberScrollState())){
                 Text(v.title)
-                Text("Başlangıç: "+v.start)
-                v.end?.let{Text("Bitiş: "+it)}
-                if(v.place!=null)Text("Yer: "+v.place) else Text("Yer belirtilmemiş.")
+                Text("Starts: "+v.start)
+                v.end?.let{Text("Ends: "+it)}
+                if(v.place!=null)Text("Location: "+v.place) else Text("No location specified.")
                 v.notes.forEach{Text(it)}
-                Text("Takvime eklenmedi. Davete yanıt verilmedi.")
-            }},confirmButton={TextButton(onClick={inviteRead=null}){Text("Kapat")}})
+                Text("No event was added and no response was sent.")
+            }},confirmButton={TextButton(onClick={inviteRead=null}){Text("Close")}})
         }
         inviteNotice?.let{notice->
-            AlertDialog(onDismissRequest={inviteNotice=null},title={Text("Takvim daveti")},text={Text(notice)},
-                confirmButton={TextButton(onClick={inviteNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={inviteNotice=null},title={Text("Calendar invitation")},text={Text(notice)},
+                confirmButton={TextButton(onClick={inviteNotice=null}){Text("Close")}})
         }
         var mapPreview by remember { mutableStateOf<String?>(null) }
         var mapWebPreview by remember { mutableStateOf<String?>(null) }
         var mapNotice by remember { mutableStateOf<String?>(null) }
         mapPreview?.let{query->
-            AlertDialog(onDismissRequest={mapPreview=null},title={Text("Haritada ara")},text={Column{
+            AlertDialog(onDismissRequest={mapPreview=null},title={Text("Search maps")},text={Column{
                 Text(query)
-                Text("Onaylarsan yalnızca bu arama harita uygulamasına aktarılır. Orbit konumunu okumaz.")
+                Text("If you confirm, Orbit sends only this search to your maps app. Orbit won’t read your location.")
             }},confirmButton={TextButton(onClick={
                 mapPreview=null
                 if(!com.universal.agent.core.MapLookup.open(this@MainActivity,query,web=false))mapWebPreview=query
-            }){Text("Haritada aç")}},dismissButton={TextButton(onClick={mapPreview=null}){Text("Vazgeç")}})
+            }){Text("Open in maps")}},dismissButton={TextButton(onClick={mapPreview=null}){Text("Cancel")}})
         }
         mapWebPreview?.let{query->
-            AlertDialog(onDismissRequest={mapWebPreview=null},title={Text("Harita uygulaması açılamadı")},
-                text={Column{Text(query);Text("İstersen aynı sorguyu Google Haritalar’ın web bağlantısıyla açabilirsin.")}},
+            AlertDialog(onDismissRequest={mapWebPreview=null},title={Text("Could not open a maps app")},
+                text={Column{Text(query);Text("You can open the same search using a Google Maps web link.")}},
                 confirmButton={TextButton(onClick={
                     mapWebPreview=null
-                    if(!com.universal.agent.core.MapLookup.open(this@MainActivity,query,web=true))mapNotice="Web bağlantısını açacak uygulama bulunamadı."
-                }){Text("Google Haritalar’ı aç")}},dismissButton={TextButton(onClick={mapWebPreview=null}){Text("Vazgeç")}})
+                    if(!com.universal.agent.core.MapLookup.open(this@MainActivity,query,web=true))mapNotice="No app was found to open the web link."
+                }){Text("Open Google Maps")}},dismissButton={TextButton(onClick={mapWebPreview=null}){Text("Cancel")}})
         }
         mapNotice?.let{notice->
-            AlertDialog(onDismissRequest={mapNotice=null},title={Text("Haritada ara")},text={Text(notice)},
-                confirmButton={TextButton(onClick={mapNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={mapNotice=null},title={Text("Search maps")},text={Text(notice)},
+                confirmButton={TextButton(onClick={mapNotice=null}){Text("Close")}})
         }
         var photoTextPrompt by remember { mutableStateOf(false) }
         var photoTextPending by remember { mutableStateOf(false) }
@@ -1260,34 +1260,34 @@ class MainActivity : ComponentActivity() {
                     photoTextBusy=false
                     when(result){
                         is com.universal.agent.core.PhotoText.Result.Found -> photoTextRead=result
-                        com.universal.agent.core.PhotoText.Result.Blank -> photoTextNotice="Okunabilir yazı bulunamadı. Daha net veya yakından çekilmiş bir fotoğraf seç."
-                        com.universal.agent.core.PhotoText.Result.Unreadable -> photoTextNotice="Görsel okunamadı. PNG, JPEG veya WebP biçiminde en fazla 16 MiB’lık bir görsel seç."
+                        com.universal.agent.core.PhotoText.Result.Blank -> photoTextNotice="No readable text found. Try a clearer photo or a closer shot."
+                        com.universal.agent.core.PhotoText.Result.Unreadable -> photoTextNotice="Could not read the image. Choose a PNG, JPEG or WebP up to 16 MiB."
                     }
                 }
-            }else if(pending)photoTextNotice="Görsel seçimi iptal edildi."
+            }else if(pending)photoTextNotice="Image selection canceled."
         }
-        if(photoTextPrompt)AlertDialog(onDismissRequest={photoTextPrompt=false},title={Text("Fotoğraftaki yazıyı oku")},
-            text={Text("Bir görsel seç. Orbit içindeki yazıyı bu telefonda okur. Görsel Groq’a gönderilmez.")},
+        if(photoTextPrompt)AlertDialog(onDismissRequest={photoTextPrompt=false},title={Text("Read text from a photo")},
+            text={Text("Choose an image. Orbit reads the text on your phone without sending the image to Groq.")},
             confirmButton={TextButton(onClick={
                 photoTextPrompt=false;photoTextPending=true
                 if(runCatching{photoTextPicker.launch(com.universal.agent.core.PhotoText.picker())}.isFailure){
-                    photoTextPending=false;photoTextNotice="Görsel seçici açılamadı."
+                    photoTextPending=false;photoTextNotice="Could not open the image picker."
                 }
-            }){Text("Görsel seç")}},dismissButton={TextButton(onClick={photoTextPrompt=false}){Text("Vazgeç")}})
-        if(photoTextBusy)AlertDialog(onDismissRequest={},title={Text("Görsel okunuyor")},text={Text("Yazı telefonda çıkarılıyor.")},confirmButton={})
+            }){Text("Choose image")}},dismissButton={TextButton(onClick={photoTextPrompt=false}){Text("Cancel")}})
+        if(photoTextBusy)AlertDialog(onDismissRequest={},title={Text("Reading image")},text={Text("Extracting text on your phone.")},confirmButton={})
         photoTextRead?.let{result->
-            AlertDialog(onDismissRequest={photoTextRead=null},title={Text("Fotoğraftan okunan yazı")},
+            AlertDialog(onDismissRequest={photoTextRead=null},title={Text("Text from the photo")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     androidx.compose.foundation.text.selection.SelectionContainer{
                         Text(result.text,fontSize=22.sp)
                     }
-                    if(result.shortened)Text("Metin uzun olduğu için ilk 5.000 karakter gösteriliyor.")
-                    Text("Önemli bilgileri fotoğrafla karşılaştır.")
-                }},confirmButton={TextButton(onClick={photoTextRead=null}){Text("Kapat")}})
+                    if(result.shortened)Text("Showing the first 5,000 characters.")
+                    Text("Check important details against the original photo.")
+                }},confirmButton={TextButton(onClick={photoTextRead=null}){Text("Close")}})
         }
         photoTextNotice?.let{notice->
-            AlertDialog(onDismissRequest={photoTextNotice=null},title={Text("Fotoğraftaki yazı")},text={Text(notice)},
-                confirmButton={TextButton(onClick={photoTextNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={photoTextNotice=null},title={Text("Photo text")},text={Text(notice)},
+                confirmButton={TextButton(onClick={photoTextNotice=null}){Text("Close")}})
         }
         var clipPrompt by remember { mutableStateOf<com.universal.agent.core.AudioClip.Range?>(null) }
         var clipInput by remember { mutableStateOf<com.universal.agent.core.AudioClip.Range?>(null) }
@@ -1307,11 +1307,11 @@ class MainActivity : ComponentActivity() {
                     clipBusy=false
                     when(made){
                         is com.universal.agent.core.AudioClip.Result.Ready -> clipReady=uri to made.bytes
-                        com.universal.agent.core.AudioClip.Result.Outside -> clipNotice="Seçtiğin aralık kaydın süresini aşıyor."
-                        com.universal.agent.core.AudioClip.Result.Unsupported -> clipNotice="Kayıt kesilemedi. Bir AAC ses parçası içeren ve 20 MiB’ı aşmayan bir M4A seç."
+                        com.universal.agent.core.AudioClip.Result.Outside -> clipNotice="Your selection extends beyond the end of the recording."
+                        com.universal.agent.core.AudioClip.Result.Unsupported -> clipNotice="Could not trim the recording. Choose an M4A up to 20 MiB with one AAC audio track."
                     }
                 }
-            }else if(range!=null)clipNotice="Kayıt seçimi iptal edildi."
+            }else if(range!=null)clipNotice="Recording selection canceled."
         }
         val clipSave=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4")){dest->
             val pending=clipSavePending
@@ -1321,52 +1321,52 @@ class MainActivity : ComponentActivity() {
                 clipScope.launch{
                     val ok=withContext(Dispatchers.IO){com.universal.agent.core.PhotoCopy.writeBytes(contentResolver,pending.first,dest,pending.second)}
                     clipBusy=false
-                    clipNotice=if(ok)"Kesilen ses ayrı M4A dosyası olarak kaydedildi." else "Kopya kaydedilemedi. Orijinal kaydın üzerine yazılmadı."
+                    clipNotice=if(ok)"Audio clip saved as a separate M4A file." else "Could not save the copy. The original recording was not overwritten."
                 }
-            }else if(pending!=null)clipNotice="Kaydetme iptal edildi."
+            }else if(pending!=null)clipNotice="Save canceled."
         }
         clipPrompt?.let{range->
-            AlertDialog(onDismissRequest={clipPrompt=null},title={Text("Ses kaydını kes")},
-                text={Column{Text(range.label());Text("Bir M4A (AAC) kaydı seç. Orijinal kayıt değiştirilmez veya gönderilmez.")}},
+            AlertDialog(onDismissRequest={clipPrompt=null},title={Text("Trim audio recording")},
+                text={Column{Text(range.label());Text("Choose an M4A (AAC) recording. Orbit won’t change or send the original.")}},
                 confirmButton={TextButton(onClick={
                     clipPrompt=null
                     clipInput=range
                     if(runCatching{clipOpen.launch(com.universal.agent.core.AudioClip.picker())}.isFailure){
-                        clipInput=null;clipNotice="Dosya seçici açılamadı."
+                        clipInput=null;clipNotice="Could not open the file picker."
                     }
-                }){Text("Ses kaydı seç")}},
-                dismissButton={TextButton(onClick={clipPrompt=null}){Text("Vazgeç")}})
+                }){Text("Choose recording")}},
+                dismissButton={TextButton(onClick={clipPrompt=null}){Text("Cancel")}})
         }
         clipReady?.let{ready->
-            AlertDialog(onDismissRequest={clipReady=null},title={Text("Ses klibi hazır")},
-                text={Text("Kesim AAC kare sınırlarına hizalanır. Orijinal dosya değişmedi.")},
+            AlertDialog(onDismissRequest={clipReady=null},title={Text("Audio clip ready")},
+                text={Text("The cut aligns with AAC frame boundaries. The original file is unchanged.")},
                 confirmButton={TextButton(onClick={
                     clipReady=null;clipSavePending=ready
-                    if(runCatching{clipSave.launch("orbit-ses-klibi.m4a")}.isFailure){clipSavePending=null;clipNotice="Kayıt seçici açılamadı."}
-                }){Text("Kopyayı kaydet")}},dismissButton={TextButton(onClick={clipReady=null}){Text("Vazgeç")}})
+                    if(runCatching{clipSave.launch("orbit-audio-clip.m4a")}.isFailure){clipSavePending=null;clipNotice="Could not open the save dialog."}
+                }){Text("Save copy")}},dismissButton={TextButton(onClick={clipReady=null}){Text("Cancel")}})
         }
         clipNotice?.let{notice->
-            AlertDialog(onDismissRequest={clipNotice=null},title={Text("Ses kaydı")},text={Text(notice)},
-                confirmButton={TextButton(onClick={clipNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={clipNotice=null},title={Text("Audio recording")},text={Text(notice)},
+                confirmButton={TextButton(onClick={clipNotice=null}){Text("Close")}})
         }
         var screenDimming by remember { mutableStateOf<List<String>?>(null) }
         screenDimming?.let{rows->
-            AlertDialog(onDismissRequest={screenDimming=null},title={Text("Ekran neden kararmış olabilir?")},
-                text={Column{rows.forEach{Text(it)}}},confirmButton={TextButton(onClick={screenDimming=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={screenDimming=null},title={Text("Why might the screen be dim?")},
+                text={Column{rows.forEach{Text(it)}}},confirmButton={TextButton(onClick={screenDimming=null}){Text("Close")}})
         }
         var batteryTemperatureReport by remember { mutableStateOf<String?>(null) }
         batteryTemperatureReport?.let{result->
-            AlertDialog(onDismissRequest={batteryTemperatureReport=null},title={Text("Pil sıcaklığı")},text={Column{
+            AlertDialog(onDismissRequest={batteryTemperatureReport=null},title={Text("Battery temperature")},text={Column{
                 Text(result)
-                Text("Bu pilin ölçümüdür; işlemci sıcaklığı veya ısınmanın nedeni değildir.")
-            }},confirmButton={TextButton(onClick={batteryTemperatureReport=null}){Text("Kapat")}})
+                Text("This reading is for the battery. It does not show the CPU temperature or explain why the device is warm.")
+            }},confirmButton={TextButton(onClick={batteryTemperatureReport=null}){Text("Close")}})
         }
         var keyboardReport by remember { mutableStateOf<String?>(null) }
         keyboardReport?.let{result->
-            AlertDialog(onDismissRequest={keyboardReport=null},title={Text("Seçili ekran klavyesi")},text={Column{
+            AlertDialog(onDismissRequest={keyboardReport=null},title={Text("Current on-screen keyboard")},text={Column{
                 Text(result)
-                Text("Klavye değiştirilmedi. Yazdıkların okunmadı.")
-            }},confirmButton={TextButton(onClick={keyboardReport=null}){Text("Kapat")}})
+                Text("Orbit did not change the keyboard or read what you typed.")
+            }},confirmButton={TextButton(onClick={keyboardReport=null}){Text("Close")}})
         }
         var scanQrPrompt by remember { mutableStateOf(false) }
         var scanQrBusy by remember { mutableStateOf(false) }
@@ -1378,38 +1378,38 @@ class MainActivity : ComponentActivity() {
             scanQrPending=false
             val uri=activity.data?.data?.takeIf{activity.resultCode==android.app.Activity.RESULT_OK}
             if(pending){
-                if(uri==null)scanQrOutput="QR okuma iptal edildi" to "Görsel açılmadı."
+                if(uri==null)scanQrOutput="QR scan canceled" to "No image was opened."
                 else{
                     scanQrBusy=true
                     scanQrScope.launch{
                         val result=withContext(Dispatchers.IO){com.universal.agent.core.ScreenshotQr.read(contentResolver,uri)}
                         scanQrBusy=false
                         scanQrOutput=when(result){
-                            is com.universal.agent.core.ScreenshotQr.Result.Text -> "QR içeriği" to result.content
-                            com.universal.agent.core.ScreenshotQr.Result.NoCode -> "QR bulunamadı" to "Kodun tamamının göründüğü bir ekran görüntüsü seç."
-                            com.universal.agent.core.ScreenshotQr.Result.Multiple -> "Birden fazla QR bulundu" to "Yalnızca okumak istediğin kodu içeren bir görsel seç."
-                            com.universal.agent.core.ScreenshotQr.Result.UnsafeText -> "QR içeriği gösterilemedi" to "Kod çok uzun veya yazının görünümünü değiştiren işaretler içeriyor."
-                            com.universal.agent.core.ScreenshotQr.Result.InvalidImage -> "Görsel okunamadı" to "16 MB veya daha küçük bir PNG, JPEG ya da WebP görseli seç."
+                            is com.universal.agent.core.ScreenshotQr.Result.Text -> "QR code contents" to result.content
+                            com.universal.agent.core.ScreenshotQr.Result.NoCode -> "No QR code found" to "Choose a screenshot that shows the entire code."
+                            com.universal.agent.core.ScreenshotQr.Result.Multiple -> "Multiple QR codes found" to "Choose an image containing only the code you want to read."
+                            com.universal.agent.core.ScreenshotQr.Result.UnsafeText -> "Could not display QR code contents" to "The code is too long or contains characters that alter how the text appears."
+                            com.universal.agent.core.ScreenshotQr.Result.InvalidImage -> "Could not read the image" to "Choose a PNG, JPEG or WebP image up to 16 MB."
                         }
                     }
                 }
             }
         }
-        if(scanQrPrompt)AlertDialog(onDismissRequest={scanQrPrompt=false},title={Text("Ekran görüntüsünden QR oku")},
-            text={Text("Tek bir ekran görüntüsü veya fotoğraf seç. Orbit QR içeriğini telefonda okur; bağlantı varsa açmaz.")},
+        if(scanQrPrompt)AlertDialog(onDismissRequest={scanQrPrompt=false},title={Text("Read a QR code from a screenshot")},
+            text={Text("Choose one screenshot or photo. Orbit reads the QR code on your phone without opening any links.")},
             confirmButton={TextButton(onClick={
                 scanQrPrompt=false
                 scanQrPending=true
                 if(runCatching{scanQrPicker.launch(com.universal.agent.core.ScreenshotQr.picker())}.isFailure){
                     scanQrPending=false
-                    scanQrOutput="Görsel seçici açılamadı" to "Hiçbir dosya okunmadı."
+                    scanQrOutput="Could not open the image picker" to "No files were read."
                 }
-            }){Text("Görsel seç")}},dismissButton={TextButton(onClick={scanQrPrompt=false}){Text("Vazgeç")}})
+            }){Text("Choose image")}},dismissButton={TextButton(onClick={scanQrPrompt=false}){Text("Cancel")}})
         scanQrOutput?.let{(title,content)->
             AlertDialog(onDismissRequest={scanQrOutput=null},title={Text(title)},text={Column(Modifier.verticalScroll(rememberScrollState())){
                 Text(content)
-                if(title=="QR içeriği")Text("Kodun içeriği düz metindir. Hiçbir bağlantı açılmadı.")
-            }},confirmButton={TextButton(onClick={scanQrOutput=null}){Text("Kapat")}})
+                if(title=="QR code contents")Text("The code is displayed as plain text. No link was opened.")
+            }},confirmButton={TextButton(onClick={scanQrOutput=null}){Text("Close")}})
         }
         var compareStep by remember { mutableIntStateOf(0) }
         var comparePending by remember { mutableIntStateOf(0) }
@@ -1430,7 +1430,7 @@ class MainActivity : ComponentActivity() {
                 val first=compareFirst
                 if(uri==null){
                     closeCompare()
-                    compareResult="Karşılaştırma iptal edildi" to "Dosyalarda değişiklik yapılmadı."
+                    compareResult="Comparison canceled" to "No files were changed."
                 }else if(pending==1){
                     compareFirst=uri
                     compareStep=2
@@ -1441,15 +1441,15 @@ class MainActivity : ComponentActivity() {
                         val result=withContext(Dispatchers.IO){com.universal.agent.core.FileCompare.read(contentResolver,first,uri)}
                         compareBusy=false
                         val title=when(result){
-                            com.universal.agent.core.FileCompare.Result.IDENTICAL -> "İki dosyanın içeriği aynı"
-                            com.universal.agent.core.FileCompare.Result.DIFFERENT -> "İki dosyanın içeriği farklı"
-                            com.universal.agent.core.FileCompare.Result.SAME_SELECTION -> "Aynı dosyayı iki kere seçtin"
-                            com.universal.agent.core.FileCompare.Result.TOO_LARGE -> "Dosya boyutu karşılaştırma sınırını aştı"
-                            com.universal.agent.core.FileCompare.Result.UNREADABLE -> "Dosyalar karşılaştırılamadı"
+                            com.universal.agent.core.FileCompare.Result.IDENTICAL -> "The two files have identical contents"
+                            com.universal.agent.core.FileCompare.Result.DIFFERENT -> "The two files have different contents"
+                            com.universal.agent.core.FileCompare.Result.SAME_SELECTION -> "You selected the same file twice"
+                            com.universal.agent.core.FileCompare.Result.TOO_LARGE -> "File too large to compare"
+                            com.universal.agent.core.FileCompare.Result.UNREADABLE -> "Could not compare the files"
                         }
                         val detail=if(result==com.universal.agent.core.FileCompare.Result.TOO_LARGE)
-                            "Karşılaştırmak için 16 MiB veya daha küçük iki dosya seç."
-                        else "Dosyalar değiştirilmedi, silinmedi veya Orbit tarafından gönderilmedi."
+                            "Choose two files of 16 MiB or less each."
+                        else "Orbit did not change, delete or send the files."
                         compareResult=title to detail
                     }
                 }else closeCompare()
@@ -1457,57 +1457,57 @@ class MainActivity : ComponentActivity() {
         }
         if(compareStep!=0){
             val step=compareStep
-            val button=if(step==1)"İlk dosyayı seç" else "İkinci dosyayı seç"
-            AlertDialog(onDismissRequest={closeCompare()},title={Text("İki dosyayı karşılaştır")},
-                text={Text(if(step==1)"İki dosyanın içeriği okunup bu telefonda karşılaştırılır. Dosyalar değiştirilmez."
-                    else "İlk dosya seçildi. Şimdi karşılaştıracağın diğer dosyayı seç.")},
+            val button=if(step==1)"Choose first file" else "Choose second file"
+            AlertDialog(onDismissRequest={closeCompare()},title={Text("Compare two files")},
+                text={Text(if(step==1)"Orbit reads and compares both files on this phone. The files stay unchanged."
+                    else "First file selected. Now choose the second file.")},
                 confirmButton={TextButton(onClick={
                     compareStep=0
                     comparePending=step
                     if(runCatching{comparisonPicker.launch(com.universal.agent.core.FileCompare.picker())}.isFailure){
                         closeCompare()
-                        compareResult="Dosya seçici açılamadı" to "Hiçbir dosya değiştirilmedi."
+                        compareResult="Could not open the file picker" to "No files were changed."
                     }
                 }){Text(button)}},
-                dismissButton={TextButton(onClick={closeCompare()}){Text("Vazgeç")}})
+                dismissButton={TextButton(onClick={closeCompare()}){Text("Cancel")}})
         }
         compareResult?.let{(title,details)->
             AlertDialog(onDismissRequest={compareResult=null},title={Text(title)},text={Text(details)},
-                confirmButton={TextButton(onClick={compareResult=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={compareResult=null}){Text("Close")}})
         }
         var appVersion by remember { mutableStateOf<com.universal.agent.core.InstalledAppVersion.Report?>(null) }
         var appVersionNotice by remember { mutableStateOf<String?>(null) }
         appVersion?.let{report->
-            AlertDialog(onDismissRequest={appVersion=null},title={Text("${report.label} sürümü")},
+            AlertDialog(onDismissRequest={appVersion=null},title={Text("${report.label} version")},
                 text={Column{
-                    Text(if(report.version!=null)"Yüklü sürüm: ${report.version}" else "Yüklü sürüm adı okunamadı.")
-                    Text("Bu telefonda yüklü sürümdür; mağazadaki güncelleme durumu kontrol edilmedi.")
+                    Text(if(report.version!=null)"Installed version: ${report.version}" else "Could not read the installed version name.")
+                    Text("This is the version installed on your phone. Orbit did not check the store for updates.")
                 }},
-                confirmButton={TextButton(onClick={appVersion=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={appVersion=null}){Text("Close")}})
         }
         appVersionNotice?.let{msg->
-            AlertDialog(onDismissRequest={appVersionNotice=null},title={Text("Uygulama sürümü")},text={Text(msg)},
-                confirmButton={TextButton(onClick={appVersionNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={appVersionNotice=null},title={Text("App version")},text={Text(msg)},
+                confirmButton={TextButton(onClick={appVersionNotice=null}){Text("Close")}})
         }
         var contactPreview by remember { mutableStateOf<com.universal.agent.core.ContactDraft.Draft?>(null) }
         var contactNotice by remember { mutableStateOf<String?>(null) }
         contactPreview?.let{draft->
-            AlertDialog(onDismissRequest={contactPreview=null},title={Text("Rehber taslağı")},
+            AlertDialog(onDismissRequest={contactPreview=null},title={Text("Contact draft")},
                 text={Column{
                     Text(draft.name)
                     Text(draft.phone)
-                    Text("Yalnızca Android’in yeni kişi ekranı doldurulur. Kaydet’e sen basmadan kişi eklenmez.")
+                    Text("Orbit fills in the new contact form. The contact is added only when you tap Save.")
                 }},
                 confirmButton={TextButton(onClick={
                     contactPreview=null
                     if(!com.universal.agent.core.ContactDraft.open(this@MainActivity,draft))
-                        contactNotice="Uygun sistem Rehber uygulaması açılamadı. Kişi kaydedilmedi."
-                }){Text("Rehberde aç")}},
-                dismissButton={TextButton(onClick={contactPreview=null}){Text("Vazgeç")}})
+                        contactNotice="Could not open a compatible Contacts app. No contact was saved."
+                }){Text("Open in Contacts")}},
+                dismissButton={TextButton(onClick={contactPreview=null}){Text("Cancel")}})
         }
         contactNotice?.let{msg->
-            AlertDialog(onDismissRequest={contactNotice=null},title={Text("Rehber taslağı")},text={Text(msg)},
-                confirmButton={TextButton(onClick={contactNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={contactNotice=null},title={Text("Contact draft")},text={Text(msg)},
+                confirmButton={TextButton(onClick={contactNotice=null}){Text("Close")}})
         }
         var linkQrReady by remember { mutableStateOf<Triple<String,String?,android.graphics.Bitmap>?>(null) }
         var linkQrSaving by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -1517,8 +1517,8 @@ class MainActivity : ComponentActivity() {
         val linkQrSaver=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")){uri->
             val image=linkQrSaving
             linkQrSaving=null
-            if(uri==null)linkQrNote="PNG kaydı iptal edildi."
-            else if(image==null || uri.scheme!="content")linkQrNote="QR kopyası hazır değil, bir şey yazılmadı."
+            if(uri==null)linkQrNote="Saving the PNG was canceled."
+            else if(image==null || uri.scheme!="content")linkQrNote="The QR code is not ready. Nothing was written."
             else{
                 linkQrBusy=true
                 linkQrScope.launch{
@@ -1526,31 +1526,31 @@ class MainActivity : ComponentActivity() {
                         runCatching {contentResolver.openOutputStream(uri,"w")?.use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}==true}.getOrDefault(false)
                     }
                     linkQrBusy=false
-                    linkQrNote=if(ok)"QR kodu PNG olarak kaydedildi." else "PNG yazılamadı."
+                    linkQrNote=if(ok)"QR code saved as a PNG." else "Could not save the PNG."
                 }
             }
         }
         linkQrReady?.let{(payload,domain,image)->
-            AlertDialog(onDismissRequest={linkQrReady=null},title={Text(if(domain==null)"Metin QR kodu" else "Bağlantı QR kodu")},
+            AlertDialog(onDismissRequest={linkQrReady=null},title={Text(if(domain==null)"Text QR code" else "Link QR code")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
-                    if(domain!=null)Text("Alan adı: "+domain)
+                    if(domain!=null)Text("Domain: "+domain)
                     Text(payload)
-                    androidx.compose.foundation.Image(image.asImageBitmap(),contentDescription=if(domain==null)"Metnin QR kodu" else "Bağlantının QR kodu",
+                    androidx.compose.foundation.Image(image.asImageBitmap(),contentDescription=if(domain==null)"QR code for the text" else "QR code for the link",
                         modifier=Modifier.fillMaxWidth().heightIn(max=270.dp))
-                    Text(if(domain==null)"Metin gönderilmedi. QR kodunu okutan kişi metni görebilir." else "Bağlantı açılmadı veya gönderilmedi.")
+                    Text(if(domain==null)"No text was sent. Anyone who scans the code can see the text." else "The link was neither opened nor sent.")
                 }},
                 confirmButton={TextButton(onClick={
                     linkQrReady=null
                     linkQrSaving=image
-                    if(runCatching{linkQrSaver.launch(if(domain==null)"orbit-metin-qr.png" else "orbit-baglanti-qr.png")}.isFailure){
-                        linkQrSaving=null;linkQrNote="Android kayıt ekranı açılamadı."
+                    if(runCatching{linkQrSaver.launch(if(domain==null)"orbit-text-qr.png" else "orbit-link-qr.png")}.isFailure){
+                        linkQrSaving=null;linkQrNote="Could not open Android’s save dialog."
                     }
-                }){Text("PNG kaydet")}},
-                dismissButton={TextButton(onClick={linkQrReady=null}){Text("Kapat")}})
+                }){Text("Save PNG")}},
+                dismissButton={TextButton(onClick={linkQrReady=null}){Text("Close")}})
         }
         linkQrNote?.let{msg->
-            AlertDialog(onDismissRequest={linkQrNote=null},title={Text("QR kodu")},text={Text(msg)},
-                confirmButton={TextButton(onClick={linkQrNote=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={linkQrNote=null},title={Text("QR code")},text={Text(msg)},
+                confirmButton={TextButton(onClick={linkQrNote=null}){Text("Close")}})
         }
         var lockPrivacy by remember { mutableStateOf<com.universal.agent.core.LockNoticePrivacy.Goal?>(null) }
         var lockPrivacyUnavailable by remember { mutableStateOf(false) }
@@ -1562,49 +1562,49 @@ class MainActivity : ComponentActivity() {
                 confirmButton={TextButton(onClick={
                     lockPrivacy=null
                     lockPrivacyUnavailable=!com.universal.agent.core.DirectSettingsPages.open(this@MainActivity,page)
-                }){Text("Ayarları aç")}},
-                dismissButton={TextButton(onClick={lockPrivacy=null}){Text("Vazgeç")}})
+                }){Text("Open settings")}},
+                dismissButton={TextButton(onClick={lockPrivacy=null}){Text("Cancel")}})
         }
-        if(lockPrivacyUnavailable)AlertDialog(onDismissRequest={lockPrivacyUnavailable=false},title={Text("Bildirim ayarları açılamadı")},
-            text={Text("Android Ayarlar’da Kilit ekranında bildirimler bölümünü ara. Hiçbir ayar değişmedi.")},
-            confirmButton={TextButton(onClick={lockPrivacyUnavailable=false}){Text("Kapat")}})
+        if(lockPrivacyUnavailable)AlertDialog(onDismissRequest={lockPrivacyUnavailable=false},title={Text("Could not open notification settings")},
+            text={Text("Search for lock screen notifications in Android settings. No settings were changed.")},
+            confirmButton={TextButton(onClick={lockPrivacyUnavailable=false}){Text("Close")}})
         var capturePrompt by remember { mutableStateOf(false) }
         var captureBusy by remember { mutableStateOf(false) }
         var captureState by remember { mutableStateOf<Pair<String,String?>?>(null) }
         val captureScope=rememberCoroutineScope()
         val capturePicker=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-            if(uri==null)captureState="Fotoğraf seçimi iptal edildi." to null
+            if(uri==null)captureState="Photo selection canceled." to null
             else{
                 captureBusy=true
                 captureScope.launch{
                     val result=withContext(Dispatchers.IO){com.universal.agent.core.PhotoTakenTime.read(contentResolver,uri)}
                     captureBusy=false
                     captureState=when(result){
-                        is com.universal.agent.core.PhotoTakenTime.Result.Known -> "Çekim bilgisi: ${result.stamp.text}" to result.stamp.zone
-                        com.universal.agent.core.PhotoTakenTime.Result.Missing -> "Dosyada geçerli bir çekim tarihi yok. Dosya tarihini çekim tarihi olarak göstermiyorum." to null
-                        com.universal.agent.core.PhotoTakenTime.Result.Unreadable -> "Fotoğraf okunamadı. En fazla 12 MB boyutunda bir JPEG seç." to null
+                        is com.universal.agent.core.PhotoTakenTime.Result.Known -> "Capture details: ${result.stamp.text}" to result.stamp.zone
+                        com.universal.agent.core.PhotoTakenTime.Result.Missing -> "No valid capture date was found. The file date may differ from the capture date." to null
+                        com.universal.agent.core.PhotoTakenTime.Result.Unreadable -> "Could not read this photo. Choose a JPEG up to 12 MB." to null
                     }
                 }
             }
         }
-        if(capturePrompt)AlertDialog(onDismissRequest={capturePrompt=false},title={Text("Fotoğrafın çekim tarihi")},
-            text={Text("Bir JPEG seç. Yalnızca fotoğrafın kendi çekim tarihine ve varsa saat farkına bakılır. Dosya değiştirilmez.")},
+        if(capturePrompt)AlertDialog(onDismissRequest={capturePrompt=false},title={Text("Photo capture date")},
+            text={Text("Choose a JPEG. Orbit only checks the capture date and any recorded time zone offset. The file stays unchanged.")},
             confirmButton={TextButton(onClick={
                 capturePrompt=false
                 if(runCatching{capturePicker.launch(arrayOf("image/jpeg"))}.isFailure)
-                    captureState="Android fotoğraf seçicisi açılamadı." to null
-            }){Text("JPEG seç")}},
-            dismissButton={TextButton(onClick={capturePrompt=false}){Text("Vazgeç")}})
+                    captureState="Could not open the Android photo picker." to null
+            }){Text("Choose JPEG")}},
+            dismissButton={TextButton(onClick={capturePrompt=false}){Text("Cancel")}})
         captureState?.let { (value,zone) ->
-            AlertDialog(onDismissRequest={captureState=null},title={Text("Fotoğrafın çekim tarihi")},
+            AlertDialog(onDismissRequest={captureState=null},title={Text("Photo capture date")},
                 text={Column{
                     Text(value)
                     if(zone!=null){
                         Text(zone)
-                        Text("Bu bilgi fotoğraf dosyasına yazılmıştır; çekim anını bağımsız olarak doğrulamaz.")
+                        Text("These details come from the photo’s metadata. They do not independently verify when the photo was taken.")
                     }
                 }},
-                confirmButton={TextButton(onClick={captureState=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={captureState=null}){Text("Close")}})
         }
         var backupCheck by remember { mutableStateOf<com.universal.agent.core.BackupCheck.Scope?>(null) }
         var backupFailure by remember { mutableStateOf(false) }
@@ -1614,90 +1614,90 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={backupCheck=null},title={Text(subject.title)},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     Text(subject.guide)
-                    if(isPhone)Text(if(direct)"Ekran açılmazsa Ayarlar’da Yedekleme’yi ara."
-                        else "Bu cihazda doğrudan kısayol bulunamadı. Genel Ayarlar açılır; Yedekleme’yi ara.")
-                    Text("Orbit yedekleme başlatmaz, geri yüklemez veya ayar değiştirmez.")
+                    if(isPhone)Text(if(direct)"If the screen doesn’t open, search for Backup in Settings."
+                        else "This device has no direct shortcut. In Settings, search for Backup.")
+                    Text("Orbit won’t start a backup, restore data or change settings.")
                 }},
                 confirmButton={TextButton(onClick={
                     backupCheck=null
                     if(isPhone && !com.universal.agent.core.BackupCheck.openPhone(this@MainActivity))backupFailure=true
-                }){Text(if(!isPhone)"Kapat" else if(direct)"Yedekleme ayarlarını aç" else "Genel ayarları aç")}},
-                dismissButton={if(isPhone)TextButton(onClick={backupCheck=null}){Text("Vazgeç")}})
+                }){Text(if(!isPhone)"Close" else if(direct)"Open backup settings" else "Open general settings")}},
+                dismissButton={if(isPhone)TextButton(onClick={backupCheck=null}){Text("Cancel")}})
         }
-        if(backupFailure)AlertDialog(onDismissRequest={backupFailure=false},title={Text("Yedekleme ekranı açılamadı")},
-            text={Text("Telefonun Ayarlar uygulamasında Yedekleme’yi ara. Ayar değişmedi.")},
-            confirmButton={TextButton(onClick={backupFailure=false}){Text("Kapat")}})
+        if(backupFailure)AlertDialog(onDismissRequest={backupFailure=false},title={Text("Could not open the backup screen")},
+            text={Text("Search for Backup in your phone’s Settings app. No settings were changed.")},
+            confirmButton={TextButton(onClick={backupFailure=false}){Text("Close")}})
         var permissionReport by remember { mutableStateOf<com.universal.agent.core.AppPermissionHelp.Report?>(null) }
         var permissionNotice by remember { mutableStateOf<String?>(null) }
         permissionReport?.let { report ->
-            AlertDialog(onDismissRequest={permissionReport=null},title={Text("${report.target.label}: ${report.request.kind.label} izni")},
+            AlertDialog(onDismissRequest={permissionReport=null},title={Text("${report.target.label} • ${report.request.kind.label} permission")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     Text(report.state)
                     Text(report.guidance)
-                    Text("Orbit izinleri değiştirmez. Dilersen izinleri Android ayarlarından kendin yönetebilirsin.")
+                    Text("Orbit won’t change permissions. You can manage them in Android settings.")
                 }},
                 confirmButton={TextButton(onClick={
                     permissionReport=null
                     if(!com.universal.agent.core.AppPermissionHelp.open(this@MainActivity,report))
-                        permissionNotice="Bu uygulamanın Android bilgileri açılamadı. Hiçbir izin değiştirilmedi."
-                }){Text("Uygulama bilgilerini aç")}},
-                dismissButton={TextButton(onClick={permissionReport=null}){Text("Vazgeç")}})
+                        permissionNotice="Could not open app info. No permissions were changed."
+                }){Text("Open app info")}},
+                dismissButton={TextButton(onClick={permissionReport=null}){Text("Cancel")}})
         }
         permissionNotice?.let{msg->
-            AlertDialog(onDismissRequest={permissionNotice=null},title={Text("Uygulama izinleri")},text={Text(msg)},
-                confirmButton={TextButton(onClick={permissionNotice=null}){Text("Kapat")}})
+            AlertDialog(onDismissRequest={permissionNotice=null},title={Text("App permissions")},text={Text(msg)},
+                confirmButton={TextButton(onClick={permissionNotice=null}){Text("Close")}})
         }
         var headphoneHelp by remember { mutableStateOf<com.universal.agent.core.HeadphoneHelp.Summary?>(null) }
         headphoneHelp?.let { result ->
-            AlertDialog(onDismissRequest={headphoneHelp=null},title={Text("Kulaklık ve medya sesi")},
+            AlertDialog(onDismissRequest={headphoneHelp=null},title={Text("Headphones and media volume")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
-                    Text("Android’in bildirdiği çıkışlar: ${result.outputs}")
-                    Text("Yeni medya için beklenen çıkış: ${result.route}")
-                    Text("Medya sesi: ${result.volume}")
+                    Text("Outputs reported by Android: ${result.outputs}")
+                    Text("Expected output for new media: ${result.route}")
+                    Text("Media volume: ${result.volume}")
                     Text(result.advice)
-                    Text("Orbit ses çalmaz veya ayar değiştirmez.")
+                    Text("Orbit won’t play audio or change settings.")
                 }},
-                confirmButton={TextButton(onClick={headphoneHelp=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={headphoneHelp=null}){Text("Close")}})
         }
         var ringerHelp by remember { mutableStateOf<com.universal.agent.core.RingerHelp.Summary?>(null) }
         ringerHelp?.let { result ->
-            AlertDialog(onDismissRequest={ringerHelp=null},title={Text("Telefon neden çalmıyor?")},
+            AlertDialog(onDismissRequest={ringerHelp=null},title={Text("Why isn’t my phone ringing?")},
                 text={Column {
-                    Text("Zil modu: "+result.mode)
-                    Text("Zil sesi: "+result.ring)
-                    Text("Rahatsız Etmeyin: "+result.dnd)
+                    Text("Ringer mode: "+result.mode)
+                    Text("Ring volume: "+result.ring)
+                    Text("Do Not Disturb: "+result.dnd)
                     Text(result.advice)
                 }},
-                confirmButton={TextButton(onClick={ringerHelp=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={ringerHelp=null}){Text("Close")}})
         }
         var chargeHelp by remember { mutableStateOf<com.universal.agent.core.ChargeHelp.Summary?>(null) }
         chargeHelp?.let { charge ->
-            AlertDialog(onDismissRequest={chargeHelp=null},title={Text("Şarj kontrolü")},
+            AlertDialog(onDismissRequest={chargeHelp=null},title={Text("Charging status")},
                 text={Column {
-                    charge.percent?.let{Text("Pil: %"+it)}
+                    charge.percent?.let{Text("Battery: "+it+"%")}
                     Text(charge.finding)
                     Text(charge.next)
                 }},
-                confirmButton={TextButton(onClick={chargeHelp=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={chargeHelp=null}){Text("Close")}})
         }
         var internetHelp by remember { mutableStateOf<com.universal.agent.core.InternetHelp.Summary?>(null) }
         internetHelp?.let { result ->
-            AlertDialog(onDismissRequest={internetHelp=null},title={Text("İnternet bağlantısı")},
+            AlertDialog(onDismissRequest={internetHelp=null},title={Text("Internet connection")},
                 text={Column {
                     Text(result.finding)
                     Text(result.next)
-                    Text("Orbit bağlantıyı değiştirmedi ve dışarıya test isteği göndermedi.")
+                    Text("Orbit did not change your connection or send an external test request.")
                 }},
-                confirmButton={TextButton(onClick={internetHelp=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={internetHelp=null}){Text("Close")}})
         }
         var deviceStatus by remember { mutableStateOf<List<Pair<String,String>>?>(null) }
         deviceStatus?.let { rows ->
-            AlertDialog(onDismissRequest={deviceStatus=null},title={Text("Telefon durum özeti")},
+            AlertDialog(onDismissRequest={deviceStatus=null},title={Text("Phone status")},
                 text={Column {
                     rows.forEach { (label, value) -> Text("$label: $value") }
-                    Text("Bağlantı bilgisi Android’in son denetimine göre gösterilir.")
+                    Text("Connection details reflect Android’s most recent check.")
                 }},
-                confirmButton={TextButton(onClick={deviceStatus=null}){Text("Kapat")}})
+                confirmButton={TextButton(onClick={deviceStatus=null}){Text("Close")}})
         }
         var settingsPage by remember { mutableStateOf<com.universal.agent.core.DirectSettingsPages.Page?>(null) }
         var settingsUnavailable by remember { mutableStateOf(false) }
@@ -1709,32 +1709,32 @@ class MainActivity : ComponentActivity() {
                 confirmButton={ TextButton(onClick={
                     settingsUnavailable=!com.universal.agent.core.DirectSettingsPages.open(this@MainActivity,target)
                     settingsPage=null
-                }){ Text("Ayarları aç") } },
-                dismissButton={ TextButton(onClick={settingsPage=null}){Text("Vazgeç")} }
+                }){ Text("Open settings") } },
+                dismissButton={ TextButton(onClick={settingsPage=null}){Text("Cancel")} }
             )
         }
         if(settingsUnavailable) AlertDialog(
             onDismissRequest={settingsUnavailable=false},
-            title={Text("Bu ayar sayfası açılamadı")},
-            text={Text("Orbit bu cihazda istenen Android ayar sayfasına doğrudan erişemedi. Hiçbir ayar değiştirilmedi.")},
-            confirmButton={TextButton(onClick={settingsUnavailable=false}){Text("Tamam")}}
+            title={Text("Could not open this settings page")},
+            text={Text("Orbit could not access the requested Android settings page on this device. No settings were changed.")},
+            confirmButton={TextButton(onClick={settingsUnavailable=false}){Text("OK")}}
         )
         if (privateStop) AlertDialog(
             onDismissRequest = { privateStop = false },
-            title = { Text("Metin Groq’a gönderilmedi") },
-            text = { Text("Bu görev metni güvenli gönderim koşullarına uymuyor ve Orbit onu yerelde tanıyamadı. Gizli bilgi, bağlantı veya kod eklemeden yeniden yazabilirsin.") },
-            confirmButton = { TextButton(onClick = { privateStop = false }) { Text("Tamam") } }
+            title = { Text("No text was sent to Groq") },
+            text = { Text("Orbit couldn’t handle this request locally or send it safely. Try rephrasing it without private information, links or codes.") },
+            confirmButton = { TextButton(onClick = { privateStop = false }) { Text("OK") } }
         )
         if (fontHelp) AlertDialog(
             onDismissRequest = { fontHelp = false },
-            title = { Text("Yazı boyutu nasıl büyütülür?") },
+            title = { Text("How to make text larger") },
             text = { Text(checkNotNull(com.universal.agent.core.GroqIntent.HELP_FONT.guidance)) },
-            confirmButton = { TextButton(onClick = { fontHelp = false }) { Text("Tamam") } }
+            confirmButton = { TextButton(onClick = { fontHelp = false }) { Text("OK") } }
         )
         localHelp?.let { instructions ->
             AlertDialog(onDismissRequest = { localHelp = null },
-                title = { Text("Nasıl yapılır?") }, text = { Text(instructions) },
-                confirmButton = { TextButton(onClick = { localHelp = null }) { Text("Tamam") } })
+                title = { Text("How it works") }, text = { Text(instructions) },
+                confirmButton = { TextButton(onClick = { localHelp = null }) { Text("OK") } })
         }
         pendingScope?.let { task ->
             com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
@@ -1751,30 +1751,33 @@ class MainActivity : ComponentActivity() {
                         Text(value, Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()))
                     }
                 },
-                confirmButton = { TextButton(onClick = { textOutput = null }) { Text("Kapat") } }
+                confirmButton = { TextButton(onClick = { textOutput = null }) { Text("Close") } }
             )
         }
         if(showTextHelp) AlertDialog(
             onDismissRequest={showTextHelp=false},
             title={Text(com.universal.agent.core.LocalTextTools.helpTitle)},
             text={Text(com.universal.agent.core.LocalTextTools.help)},
-            confirmButton={TextButton(onClick={showTextHelp=false}){Text("Komutu düzenle")}}
+            confirmButton={TextButton(onClick={showTextHelp=false}){Text("Edit request")}}
         )
         if (rejectedList) AlertDialog(
             onDismissRequest = { rejectedList = false },
             title = { Text(com.universal.agent.core.LightPlan.rejectedListTitle) },
             text = { Text(com.universal.agent.core.LightPlan.listInstructions) },
-            confirmButton = { TextButton(onClick = { rejectedList = false }) { Text("Komutu düzenle") } }
+            confirmButton = { TextButton(onClick = { rejectedList = false }) { Text("Edit request") } }
         )
         if (needsConnection) AlertDialog(
             onDismissRequest = { needsConnection = false },
-            title = { Text("Bu görev için bağlantı gerekiyor") },
-            text = { Text("Ayarlar bölümünden ${settings.providerLabel} anahtarını ve izinlerini kontrol et. “Wi-Fi açık mı?” gibi görevler internetsiz çalışır.") },
-            confirmButton = { TextButton(onClick = { needsConnection = false; page = 1 }) { Text("Ayarlar") } },
-            dismissButton = { TextButton(onClick = { needsConnection = false }) { Text("Vazgeç") } }
+            title = { Text("This task needs a connection") },
+            text = { Text("Check your ${settings.providerLabel} API key and permissions in Settings. Tasks like “Is Wi-Fi on?” work offline.") },
+            confirmButton = { TextButton(onClick = { needsConnection = false; page = 1 }) { Text("Settings") } },
+            dismissButton = { TextButton(onClick = { needsConnection = false }) { Text("Cancel") } }
         )
         fun submitOrbitCommand(rawCommand: String, previewOnly: Boolean = false) {
-                val command=com.universal.agent.core.EverydayWording.rewrite(rawCommand)
+                val input = if (previewOnly) rawCommand else com.universal.agent.core.CommandCatalog.canonical(
+                    com.universal.agent.ui.QuickTask.canonical(rawCommand)
+                )
+                val command=com.universal.agent.core.EverydayWording.rewrite(input)
                 val route = if (previewOnly) TaskRouting.previewRoute(command) ?: return
                     else TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner,
                         groqFirst = settings.groqTextReady)
@@ -1800,12 +1803,12 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.DIAL_DRAFT -> {
                         val number=com.universal.agent.core.DialDraft.parse(command)
                         if(number!=null)dialDraft=number
-                        else dialNotice="Tek bir numara yaz. Kısa servis kodları, yıldız, kare ve dahili numaralar desteklenmez."
+                        else dialNotice="Enter one number. Short codes, asterisks, hash signs and extensions aren’t supported."
                     }
                     TaskRouting.Route.DAILY_ALARM -> {
                         val alarm=com.universal.agent.core.DailyAlarm.parse(command)
                         if(alarm!=null)dailyAlarmDraft=alarm to alarm.preview(java.time.ZonedDateTime.now())
-                        else dailyAlarmError="Saati net yaz. Örnek: Sabah 7’ye alarm kur veya saat 19:00’a alarm kur."
+                        else dailyAlarmError="Enter a specific time, such as 7 AM or 19:00."
                     }
                     TaskRouting.Route.APP_NOTIFICATION_HELP -> {
                         val request=com.universal.agent.core.AppNotificationHelp.parse(command)
@@ -1814,19 +1817,19 @@ class MainActivity : ComponentActivity() {
                                 com.universal.agent.core.AppNotificationHelp.visibleApps(this@MainActivity))
                             if(matches.size==1)appNotificationDraft=request to matches.single()
                             else appNotificationStatus=if(matches.isEmpty())
-                                "Bu adla bir uygulama bulunamadı. Ana ekrandaki uygulama adını tam yazmayı dene."
-                                else "Bu adla birden fazla uygulama var. Yanlış uygulamanın ayarları açılmadı."
+                                "No matching app was found. Enter the exact name shown on your home screen."
+                                else "Multiple apps share this name. No settings were opened."
                         }
                     }
                     TaskRouting.Route.DAILY_TIMER -> {
                         val t=com.universal.agent.core.DailyTimer.parse(command)
                         if(t!=null)dailyTimerDraft=t
-                        else dailyTimerError="1 saniye ile 60 dakika arasında tek bir süre yaz. Örnek: Çay için 5 dakika tut."
+                        else dailyTimerError="Enter a single duration between 1 second and 60 minutes."
                     }
                     TaskRouting.Route.PDF_SLICE -> if(!sliceBusy && sliceReading==null && sliceSaving==null){
                         val p=com.universal.agent.core.PdfSlice.parse(command)
                         if(p!=null)slicePrompt=p
-                        else sliceMessage="Birbirinden farklı en fazla beş geçerli sayfa yaz. Örnek: PDF’den sayfa ayır: 3, 1"
+                        else sliceMessage="Enter up to five distinct page numbers in the order you want them."
                     }
                     TaskRouting.Route.MULTI_PHOTO_PDF -> if(!pdfBusy && !addingPdfPage && pdfPending==null){pdfPages=emptyList();pdfPageNotice=null}
                     TaskRouting.Route.PHOTO_PDF -> if(!pdfBusy && !pdfReading && pdfPending==null)pdfPrompt=true
@@ -1834,25 +1837,25 @@ class MainActivity : ComponentActivity() {
                         if(!photoBusy && photoPending==null && photoSaving==null) {
                             val cap=com.universal.agent.core.PhotoCopy.limit(command)
                             if(cap!=null)photoPrompt=cap
-                            else photoMessage="Uzun kenar için 320 ile 1600 arasında bir piksel değeri yaz."
+                            else photoMessage="Enter a value between 320 and 1,600 pixels for the longest side."
                         }
                     }
                     TaskRouting.Route.ATTACHMENT_LIMIT -> {
                         if(!limitBusy && limitPending==null) {
                             val check=com.universal.agent.core.AttachmentLimit.parse(command)
                             if(check!=null)limitPrompt=check
-                            else limitError="Sınırı 5 MB veya 2,5 MB gibi yaz. Binlik ayıracı kullanma."
+                            else limitError="Enter a limit such as 5 MB or 2.5 MB. Don’t use thousands separators."
                         }
                     }
                     TaskRouting.Route.IMAGE_FACTS -> {
                         if(com.universal.agent.core.ImageFacts.accepts(command)){
                             if(!imagePickPending && !imageBusy)imagePrompt=true
-                        }else imageInfo="Örnek: Fotoğrafın boyutunu göster. Ardından tek fotoğraf seç."
+                        }else imageInfo="Specify that you want to check photo dimensions, then choose one photo."
                     }
                     TaskRouting.Route.TEXT_READER -> {
                         if(com.universal.agent.core.TextFileReader.accepts(command)){
                             if(!readPickPending && !readingFile)readPrompt=true
-                        }else readInfo="Örnek: Metin dosyasını büyük yazıyla aç. Dosyayı ardından kendin seçersin."
+                        }else readInfo="Ask to open a text file in large print, then select the file."
                     }
                     TaskRouting.Route.TEXT_EXPORT -> {
                         if(!exportWriting && pendingExport==null){
@@ -1886,18 +1889,18 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.SHIFT_LEDGER -> { shiftCommand=command }
                     TaskRouting.Route.PARCEL_TRACKING -> {
                         val q=com.universal.agent.core.ParcelTracking.parse(command)
-                        if(q==null)parcelNote="Taşıyıcıyı ve takip kodunu kontrol et. PTT, Yurtiçi Kargo ve Aras Kargo destekleniyor."
+                        if(q==null)parcelNote="Check the carrier and tracking code. Orbit supports PTT, Yurtiçi Kargo and Aras Kargo."
                         else{parcelCopied=false;parcelPreview=q}
                     }
                     TaskRouting.Route.LOCAL_REMINDER -> {
                         if(!reminderBusy){
                             if(com.universal.agent.core.LocalReminder.isCancel(command)){
                                 val current=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
-                                if(current==null)reminderNote="Bekleyen Orbit hatırlatması yok."
+                                if(current==null)reminderNote="No Orbit reminder is pending."
                                 else wantsReminderCancel=current
                             }else{
                                 val q=com.universal.agent.core.LocalReminder.parse(command)
-                                if(q==null)reminderNote="5 saniye ile 24 saat arasında ve bir başlıkla dene."
+                                if(q==null)reminderNote="Include a title and a delay between 5 seconds and 24 hours."
                                 else localReminder=q
                             }
                         }
@@ -1911,7 +1914,7 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.GROCERY_LIST -> {
                         if(!groceryBusy){
                             val request=com.universal.agent.core.GroceryList.parse(command)
-                            if(request==null)groceryError="Ne ekleyeceğini yaz. Örnek: Alışveriş listeme süt ve ekmek ekle."
+                            if(request==null)groceryError="Enter the items to add to your shopping list."
                             else{
                                 groceryBusy=true
                                 groceryScope.launch{
@@ -1922,7 +1925,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     groceryBusy=false
-                                    if(rows==null)groceryError="Liste okunamadı veya kaydedilemedi. En fazla 60 ürün saklanabilir."
+                                    if(rows==null)groceryError="Could not read or save the list. You can keep up to 60 items."
                                     else groceryRows=rows
                                 }
                             }
@@ -1936,7 +1939,7 @@ class MainActivity : ComponentActivity() {
                     }
                     TaskRouting.Route.MAP_LOOKUP -> {
                         val query=com.universal.agent.core.MapLookup.parse(command)
-                        if(query==null)mapNotice="Aramak istediğin yerin adını, gerekirse şehirle birlikte yaz. Örnek: Haritada ara: Samsun Garı"
+                        if(query==null)mapNotice="Enter a place name and, if needed, the city."
                         else mapPreview=query
                     }
                     TaskRouting.Route.PHOTO_TEXT -> {
@@ -1945,7 +1948,7 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.AUDIO_CLIP -> {
                         if(!clipBusy && clipInput==null && clipSavePending==null){
                             val range=com.universal.agent.core.AudioClip.parse(command)
-                            if(range==null)clipNotice="Geçerli ve en fazla 2 dakikalık bir aralık yaz."
+                            if(range==null)clipNotice="Enter a valid range of up to 2 minutes."
                             else clipPrompt=range
                         }
                     }
@@ -1955,11 +1958,11 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.BATTERY_TEMPERATURE_REPORT -> {
                         batteryTemperatureReport=runCatching{
                             com.universal.agent.core.BatteryStatus.read(this@MainActivity,com.universal.agent.core.PhoneTask.Action.BATTERY_TEMPERATURE)
-                        }.getOrDefault("Android pil sıcaklığını doğrulayamadı.")
+                        }.getOrDefault("Android could not verify the battery temperature.")
                     }
                     TaskRouting.Route.CURRENT_KEYBOARD -> {
                         val label=com.universal.agent.core.CurrentKeyboard.read(this@MainActivity)
-                        keyboardReport=if(label!=null)"Şu an seçili: "+label else "Seçili ekran klavyesi doğrulanamadı."
+                        keyboardReport=if(label!=null)"Currently selected: "+label else "Could not verify the current on-screen keyboard."
                     }
                     TaskRouting.Route.SCREENSHOT_QR -> {
                         if(!scanQrBusy && !scanQrPending){scanQrOutput=null;scanQrPrompt=true}
@@ -1976,21 +1979,21 @@ class MainActivity : ComponentActivity() {
                         if(query!=null){
                             val matches=com.universal.agent.core.InstalledAppVersion.resolve(this@MainActivity,query)
                             if(matches.size==1)appVersion=com.universal.agent.core.InstalledAppVersion.read(packageManager,matches.single())
-                            else appVersionNotice=if(matches.isEmpty())"Bu adla bir uygulama bulunamadı. Ana ekrandaki tam adı yaz."
-                                else "Aynı adla birden fazla uygulama bulundu; hiçbirini seçmedim."
+                            else appVersionNotice=if(matches.isEmpty())"No matching app was found. Enter the exact name shown on your home screen."
+                                else "Multiple apps share this name. None was selected."
                         }
                     }
                     TaskRouting.Route.CONTACT_DRAFT -> {
                         val draft=com.universal.agent.core.ContactDraft.parse(command)
                         if(draft!=null)contactPreview=draft
-                        else contactNotice="Tek isim ve tek numara yaz. Örnek: Rehber taslağı: Örnek Kişi | +12025550147"
+                        else contactNotice="Enter one name and one number separated by a vertical bar (|)."
                     }
                     TaskRouting.Route.LINK_QR, TaskRouting.Route.TEXT_QR -> if(!linkQrBusy && linkQrSaving==null) {
                         val isTextQr=com.universal.agent.core.TextQr.isRequest(command)
                         val target=if(isTextQr)null else com.universal.agent.core.LinkQr.parse(command)
                         val literal=if(isTextQr)com.universal.agent.core.TextQr.payload(command) else target?.url
-                        if(literal==null)linkQrNote=if(isTextQr)"Kısa bir metin yaz. Örnek: Metni QR koda çevir: Buluşma saat 14.00"
-                            else "Kimlik bilgisi içermeyen tek bir HTTPS bağlantısı yaz. Örnek: QR kod oluştur: https://example.org"
+                        if(literal==null)linkQrNote=if(isTextQr)"Enter a short message to turn into a QR code."
+                            else "Enter one HTTPS link without embedded credentials, such as https://example.org."
                         else{
                             linkQrBusy=true
                             linkQrScope.launch{
@@ -2002,7 +2005,7 @@ class MainActivity : ComponentActivity() {
                                     }.getOrNull()
                                 }
                                 linkQrBusy=false
-                                if(bitmap==null)linkQrNote="QR kodu hazırlanamadı." else linkQrReady=Triple(literal,target?.domain,bitmap)
+                                if(bitmap==null)linkQrNote="Could not create the QR code." else linkQrReady=Triple(literal,target?.domain,bitmap)
                             }
                         }
                     }
@@ -2014,8 +2017,8 @@ class MainActivity : ComponentActivity() {
                         if(query!=null){
                             val found=com.universal.agent.core.AppPermissionHelp.resolve(this@MainActivity,query)
                             if(found.size==1)permissionReport=com.universal.agent.core.AppPermissionHelp.read(this@MainActivity,query,found.single())
-                            else permissionNotice=if(found.isEmpty())"Bu adla bir uygulama bulunamadı. Ana ekrandaki tam adı yaz."
-                                else "Aynı adla birden fazla uygulama bulundu. Hiçbirinin ayarı açılmadı."
+                            else permissionNotice=if(found.isEmpty())"No matching app was found. Enter the exact name shown on your home screen."
+                                else "Multiple apps share this name. No app settings were opened."
                         }
                     }
                     TaskRouting.Route.HEADPHONE_HELP -> headphoneHelp=com.universal.agent.core.HeadphoneHelp.read(this@MainActivity)
@@ -2053,29 +2056,29 @@ class MainActivity : ComponentActivity() {
                 TextButton(onClick=onBack){Text("‹  Orbit",style=MaterialTheme.typography.titleLarge)}
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Görev", "Ayarlar", "Araçlar").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={if(i==0)onBack() else tab=i}, label={Text(label)}) }
+                listOf("Task", "Settings", "Tools").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={if(i==0)onBack() else tab=i}, label={Text(label)}) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if(tab == 1) {
-                    Text("Bağlantı ve güvenlik", style=MaterialTheme.typography.titleLarge)
+                    Text("Connection and privacy", style=MaterialTheme.typography.titleLarge)
                     ApiSettings()
                     HorizontalDivider()
-                    Button(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("Android kontrol servisi")}
-                    OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}) { Text("Bildirim izni") }
-                    OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Dosya klasörü seç (SAF)")}
-                    Text("Dosya araçları yalnızca seçtiğin klasörde çalışır. Silme aracı yoktur. Uygulamayı kaldırmak yerel ayarları ve anahtarı siler; seçtiğin klasörde oluşturulan belgeler kalır.", style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick=reopenSetup) {Text("Kurulum kılavuzunu aç")}
+                    Button(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("Android control service")}
+                    OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}) { Text("Notification permission") }
+                    OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Choose a folder")}
+                    Text("File tools only work in the folder you choose. They cannot delete files. Uninstalling Orbit removes local settings and the API key. Documents created in your folder remain there.", style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick=reopenSetup) {Text("Open setup guide")}
                     var clearDialog by remember { mutableStateOf(false) }
-                    OutlinedButton(onClick={clearDialog=true}) {Text("Anahtarı ve yerel ayarları sil")}
+                    OutlinedButton(onClick={clearDialog=true}) {Text("Delete API key and local settings")}
                     if (clearDialog) {
                         val scope = rememberCoroutineScope()
                         var clearing by remember { mutableStateOf(false) }
                         var failed by remember { mutableStateOf(false) }
                         AlertDialog(
                             onDismissRequest = { if (!clearing) clearDialog = false },
-                            title = { Text("Yerel verileri sil") },
-                            text = { Text(if (failed) "Bazı yerel veriler silinemedi. Tekrar dene."
-                                else "API anahtarı, tercihler, yerel akışlar, çalışma geçmişi ve tekrar kayıtları silinecek.") },
+                            title = { Text("Delete local data") },
+                            text = { Text(if (failed) "Some local data could not be deleted. Try again."
+                                else "This will delete your API key, preferences, local workflows, task history and replay recordings.") },
                             confirmButton = {
                                 TextButton(enabled = !clearing, onClick = {
                                     clearing = true
@@ -2103,30 +2106,30 @@ class MainActivity : ComponentActivity() {
                                             reopenSetup()
                                         }
                                     }
-                                }) { Text(if (clearing) "Siliniyor" else "Sil") }
+                                }) { Text(if (clearing) "Deleting…" else "Delete") }
                             },
-                            dismissButton = { TextButton(enabled = !clearing, onClick = { clearDialog = false }) { Text("Vazgeç") } }
+                            dismissButton = { TextButton(enabled = !clearing, onClick = { clearDialog = false }) { Text("Cancel") } }
                         )
                     }
                 } else {
-                    Text("Yerel MCP", style=MaterialTheme.typography.titleLarge)
-                    Text("Aynı telefondaki yetkilendirdiğin istemciler için. İnternete açılmaz. Oturum açıkken ekran verisine erişilebilir; dokunma ve kaydırma onaysızdır; yazma ve görüntü aktarımı onay gerektirir. Grok bu adrese doğrudan bağlanmaz.")
+                    Text("Local MCP", style=MaterialTheme.typography.titleLarge)
+                    Text("Authorize clients on this phone only. The service is not exposed to the internet. While the session is open, clients can read screen data, tap and swipe without approval. Typing and image sharing require approval. Grok does not connect directly to this address.")
                     var token by remember { mutableStateOf(LocalMcpServer.active?.token.orEmpty()) }
                     var mcpConsent by remember {mutableStateOf(false)}
-                    Button(onClick={if(LocalMcpServer.active==null) mcpConsent=true else {LocalMcpServer.active?.stop();token=""}}) {Text(if(LocalMcpServer.active==null) "MCP oturumu aç" else "MCP oturumunu kapat")}
-                    if(mcpConsent) AlertDialog(onDismissRequest={mcpConsent=false}, title={Text("Yerel istemci erişimi")}, text={Text("MCP anahtarını verdiğin uygulama, ekran metni ve izinli klasör listesini okuyabilir. Yalnızca güvendiğin istemciye ver. Uygulama kapanınca servis oturumu cihaz belleğinde açık kalabilir; Durdur ile kapat.")}, confirmButton={TextButton(onClick={mcpConsent=false;runCatching{ LocalMcpServer().also{it.start();token=it.token} }.onFailure{AgentState.log(it.message ?: "MCP açılamadı")}}){Text("Yerel erişimi etkinleştir")}}, dismissButton={TextButton(onClick={mcpConsent=false}){Text("Vazgeç")}})
+                    Button(onClick={if(LocalMcpServer.active==null) mcpConsent=true else {LocalMcpServer.active?.stop();token=""}}) {Text(if(LocalMcpServer.active==null) "Start MCP session" else "End MCP session")}
+                    if(mcpConsent) AlertDialog(onDismissRequest={mcpConsent=false}, title={Text("Local client access")}, text={Text("Any app with the MCP key can read screen text and list the contents of the authorized folder. Share it only with trusted clients. Closing Orbit may leave the session running in memory. End the session when you’re done.")}, confirmButton={TextButton(onClick={mcpConsent=false;runCatching{ LocalMcpServer().also{it.start();token=it.token} }.onFailure{AgentState.log(it.message ?: "Could not start MCP")}}){Text("Enable local access")}}, dismissButton={TextButton(onClick={mcpConsent=false}){Text("Cancel")}})
                     if(token.isNotBlank()) {
                         Text("http://127.0.0.1:8766/mcp")
-                        OutlinedTextField(value=token, onValueChange={}, readOnly=true, label={Text("Oturum Bearer anahtarı")}, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
-                        OutlinedButton(onClick={getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("MCP session token", token))}) {Text("Yerel istemci için anahtarı kopyala")}
+                        OutlinedTextField(value=token, onValueChange={}, readOnly=true, label={Text("Session bearer token")}, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
+                        OutlinedButton(onClick={getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("MCP session token", token))}) {Text("Copy key for local client")}
                     }
                     HorizontalDivider()
                     RoutineControls()
                     HorizontalDivider()
-                    Text("${ToolCatalog.all.size} gerçek araç", style=MaterialTheme.typography.titleMedium)
+                    Text("${ToolCatalog.all.size} available tools", style=MaterialTheme.typography.titleMedium)
                     ToolCatalog.all.forEach { def -> Text(def.name + "  ·  " + def.fields.keys.joinToString(), style=MaterialTheme.typography.bodySmall) }
                     HorizontalDivider()
-                    Text("Sınırlar: Gerçek zamanlı oyun, root, banka koruması aşma, gizli uygulama verileri ve yerel LLM bu sürümde yoktur. Ekran görüntüsü Android 11+ erişilebilirlik API'siyle, seçtiğin görüntü onayı kapsamında yakalanır.", style=MaterialTheme.typography.bodySmall)
+                    Text("This version does not support real-time gameplay, root access, bypassing banking protections, private app data or on-device language models. Orbit captures screenshots using Android’s accessibility API on Android 11 and later, subject to your image permissions.", style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -2134,13 +2137,13 @@ class MainActivity : ComponentActivity() {
     @Composable private fun ApiSettings() {
         var providerId by remember { mutableStateOf(settings.providerId) }
         val running by AgentState.running.collectAsState()
-        Text("API sağlayıcısı", style=MaterialTheme.typography.titleMedium)
+        Text("AI provider", style=MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("groq" to "Groq", "xai" to "xAI Grok").forEach { (id,label) ->
-                FilterChip(selected=providerId==id, enabled=!running, onClick={settings.providerId=id;providerId=id;AgentState.api.value="Sağlayıcı seçildi • bağlantıyı test edin"}, label={Text(label)})
+                FilterChip(selected=providerId==id, enabled=!running, onClick={settings.providerId=id;providerId=id;AgentState.api.value="Provider selected • Test your connection"}, label={Text(label)})
             }
         }
-        Text("Groq: console.groq.com  •  xAI Grok: console.x.ai\nAnahtarlar ve modeller birbirinin yerine kullanılamaz.",style=MaterialTheme.typography.bodySmall)
+        Text("Groq: console.groq.com  •  xAI Grok: console.x.ai\nEach provider requires its own keys and models.",style=MaterialTheme.typography.bodySmall)
         key(providerId) { ApiProviderSettings() }
     }
     @Composable private fun ApiProviderSettings() {
@@ -2162,22 +2165,22 @@ class MainActivity : ComponentActivity() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = textFirst, enabled = !taskRunning && !busy,
                     onCheckedChange = { textFirst = it; settings.groqTextFirst = it; if (!it) AgentController.stop() },
-                    modifier = Modifier.semantics { contentDescription = "Groq metin yorumlayıcısı" })
-                Text("Groq metin yorumlayıcısı (Qwen 3.8 27B)")
+                    modifier = Modifier.semantics { contentDescription = "Groq text interpretation" })
+                Text("Groq text interpretation (Qwen 3.8 27B)")
             }
-            Text("Önce telefon dener. Anlaşılmayan uygun komutların yalnızca metni onayınla Groq’a gider. Ekran ve dosyalar paylaşılmaz. En fazla 64 doğrulanmış durum sorgusunun özeti cihazda hatırlanır. Tekrarda da onay istenir.", style = MaterialTheme.typography.bodySmall)
+            Text("Orbit tries your phone first. If an eligible request isn’t recognized, Orbit asks before sending only its text to Groq. No screens or files are shared. Your phone remembers up to 64 verified status queries as hashes and asks for confirmation before repeating them.", style = MaterialTheme.typography.bodySmall)
             TextButton(enabled = !taskRunning && !busy, onClick = {
                 com.universal.agent.core.VerifiedPhrases.clear(this@MainActivity)
-                AgentState.api.value = "Hatırlanan sorgular silindi."
-            }) { Text("Hatırlanan sorguları sil") }
+                AgentState.api.value = "Saved queries cleared."
+            }) { Text("Clear saved queries") }
         }
-        OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "Yeni anahtar (mevcut anahtar saklı)" else "${settings.providerLabel} API anahtarı")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model değişti • yeniden test edin"}, label={Text("Model")}, enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "New key (current key hidden)" else "${settings.providerLabel} API key")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model changed • Test again"}, label={Text("Model")}, enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
         if(models.isNotEmpty()) {
-            Text("Hesabında görünen modeller (özellik uyumu bağlantı testinde sınanır):",style=MaterialTheme.typography.bodySmall)
-            models.take(25).forEach { name -> TextButton(onClick={model=name;settings.model=name;AgentState.api.value="Model seçildi • yeniden test edin"}) {Text(name)} }
+            Text("Models available on your account. Test the connection to check compatibility.",style=MaterialTheme.typography.bodySmall)
+            models.take(25).forEach { name -> TextButton(onClick={model=name;settings.model=name;AgentState.api.value="Model selected • Test again"}) {Text(name)} }
         }
-        Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Anahtar Keystore ile kaydedildi • test edin"}.onFailure{AgentState.api.value="Anahtar kaydedilemedi"}}, enabled=key.isNotBlank() && !busy) {Text("Anahtarı güvenli kaydet")}
+        Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Key saved using Android Keystore • Test your connection"}.onFailure{AgentState.api.value="Could not save the key"}}, enabled=key.isNotBlank() && !busy) {Text("Save key securely")}
         if (settings.providerId == "groq") {
             var showBackups by remember { mutableStateOf(false) }
             var backupKey by remember { mutableStateOf("") }
@@ -2190,16 +2193,16 @@ class MainActivity : ComponentActivity() {
                 backupKey = ""
                 backupError = ""
                 showBackups = true
-            }) { Text("Groq yedek anahtarları (${backupCount ?: "—"}/8)") }
+            }) { Text("Backup Groq keys (${backupCount ?: "—"}/8)") }
             if (showBackups) AlertDialog(
                 onDismissRequest = { backupKey = ""; showBackups = false },
-                title = { Text("Groq yedek anahtar ekle") },
+                title = { Text("Add a backup Groq key") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Anahtarlar cihazda şifrelenir. Aynı Groq organizasyonundaki anahtarlar ortak kotayı artırmaz.")
-                        Text(backupCount?.let { "Kayıtlı yedek: $it/8" } ?: "Kayıtlı yedekler okunamadı.")
+                        Text("Keys are encrypted on this device. Keys from the same Groq organization share a quota.")
+                        Text(backupCount?.let { "Saved backup keys: $it/8" } ?: "Could not read saved backup keys.")
                         OutlinedTextField(value = backupKey, onValueChange = { backupKey = it; backupError = "" },
-                            label = { Text("Yeni yedek anahtar") }, singleLine = true,
+                            label = { Text("New backup key") }, singleLine = true,
                             enabled = (backupCount ?: 8) < 8 && !taskRunning,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -2211,7 +2214,7 @@ class MainActivity : ComponentActivity() {
                     TextButton(enabled = backupKey.isNotBlank() && (backupCount ?: 8) < 8 && !taskRunning, onClick = {
                         val candidate = backupKey.trim()
                         if (!candidate.startsWith("gsk_") || candidate.length <= 4 || candidate.any(Char::isWhitespace)) {
-                            backupError = "Geçerli biçimde bir Groq anahtarı gir."
+                            backupError = "Enter a valid Groq key."
                         } else {
                             runCatching {
                                 val existing = settings.readBackupKeys()
@@ -2222,26 +2225,26 @@ class MainActivity : ComponentActivity() {
                                     true
                                 }
                             }.onSuccess { added ->
-                                backupError = if (added) "" else "Bu anahtar zaten kayıtlı."
+                                backupError = if (added) "" else "This key is already saved."
                                 if (added) {
                                     backupKey = ""
-                                    AgentState.api.value = "Yedek anahtar şifreli kaydedildi; bağlantı henüz sınanmadı."
+                                    AgentState.api.value = "Backup key saved and encrypted. The connection hasn’t been tested yet."
                                 }
-                            }.onFailure { backupError = "Yedek anahtar kaydedilemedi." }
+                            }.onFailure { backupError = "Could not save the backup key." }
                         }
-                    }) { Text("Yedeği güvenli kaydet") }
+                    }) { Text("Save backup key securely") }
                 },
-                dismissButton = { TextButton(onClick = { backupKey = ""; showBackups = false }) { Text("Kapat") } }
+                dismissButton = { TextButton(onClick = { backupKey = ""; showBackups = false }) { Text("Close") } }
             )
         }
-        Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("Görevlerde komut ve ekran metninin ${settings.providerLabel} servisine aktarılmasını kabul ediyorum.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        Text(if(settings.providerId=="groq") "Groq Free hesabındaki kota ve hız sınırlarını Console → Limits bölümünden kontrol et. Uygulama ücretli plana geçmez; 429 yanıtında verilen süreyi bekler; görev başına en fazla iki kez yeniden dener. Yerel sayaç gerçek kalan ücretsiz hak değildir." else "Ücretsiz bakiye doğrulanamaz. xAI Console → Billing: invoiced spending limit = $0 ve otomatik kredi yükleme kapalı olmalı. Yerel sayaç ödeme koruması değildir.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
-        Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("Seçilen sağlayıcının hesap, kota ve kullanım koşullarını kontrol ettim.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Gerekirse görüntü analizi kullan. Varsayılan olarak her yakalamada onay istenir.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(images) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Başlattığım yapay zekâ görevi boyunca görüntüleri ek onay almadan gönder. MCP oturumları her görüntüde onay ister.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(settings.providerId=="groq") Text("Normal adımlarda seçtiğin model kullanılır. Görüntü gerektiğinde hesabında varsa Qwen 3.8 görüntü modeli kullanılır; ardından seçtiğin modele dönülür. Görüntü modeli yoksa görüntü aracı sunulmaz.",style=MaterialTheme.typography.bodySmall)
+        Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("I agree to send requests and on-screen text to ${settings.providerLabel} for cloud tasks.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        Text(if(settings.providerId=="groq") "Check your Groq Free quota and rate limits under Console → Limits. Orbit won’t upgrade your plan. After a 429 response, it waits for the specified interval and retries up to twice per task. The local counter does not show your remaining free quota." else "Orbit can’t verify your free balance. In xAI Console → Billing, set the invoiced spending limit to $0 and turn off automatic credit purchases. The local counter does not prevent charges.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+        Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("I’ve checked the provider’s account details, limits and terms of use.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Orbit asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        if(images) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Send images without further approval during AI tasks I start. MCP sessions still require approval for each image.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        if(settings.providerId=="groq") Text("Orbit uses your selected model for regular steps. For images, it switches to a Qwen 3.8 vision model if your account has access, then switches back. Otherwise, image analysis is unavailable.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{models=ProviderFactory.create(settings).models();if(settings.providerId=="groq" && settings.model !in models){settings.model=com.universal.agent.grok.GroqModels.recommend(models);model=settings.model};AgentState.api.value="Model listesi alındı"}catch(e:Exception){AgentState.api.value=e.message?:"Bağlantı hatası"}finally{busy=false}}}) {Text("Modelleri getir")}
+            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{models=ProviderFactory.create(settings).models();if(settings.providerId=="groq" && settings.model !in models){settings.model=com.universal.agent.grok.GroqModels.recommend(models);model=settings.model};AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
                 busy=true;scope.launch {
                     try {
@@ -2250,13 +2253,13 @@ class MainActivity : ComponentActivity() {
                         val apiProvider=ProviderFactory.prepare(settings);model=settings.model
                         val response=apiProvider.respond(JSONArray().put(JSONObject().put("role","user").put("content","Call get_device_info. This is a tool protocol connectivity test.")),JSONArray().put(def.function()),"Return exactly one tool call.",JSONObject().put("type","function").put("name","get_device_info"))
                         val output=response.getJSONArray("output")
-                        check((0 until output.length()).any{output.getJSONObject(it).optString("type")=="function_call" && output.getJSONObject(it).optString("name")=="get_device_info"}){"Model araç çağrısı üretmedi"}
-                        AgentState.api.value="Bağlı • araç çağrısı doğrulandı ($model)"
-                    }catch(e:Exception){AgentState.api.value=e.message?:"API testi başarısız"}finally{busy=false}
+                        check((0 until output.length()).any{output.getJSONObject(it).optString("type")=="function_call" && output.getJSONObject(it).optString("name")=="get_device_info"}){"The model did not return a tool call"}
+                        AgentState.api.value="Connected • Tool call verified ($model)"
+                    }catch(e:Exception){AgentState.api.value=e.message?:"API test failed"}finally{busy=false}
                 }
-            }) {Text(if(busy) "Bekleniyor…" else "Bağlantıyı test et")}
+            }) {Text(if(busy) "Please wait…" else "Test connection")}
         }
         Text(api, style=MaterialTheme.typography.bodySmall)
-        Text("Toplam yerel istek sayısı: ${settings.requests}. Görev başına en fazla 120 adım; bu sayaç gerçek kalan kotayı göstermez.",style=MaterialTheme.typography.bodySmall)
+        Text("Requests counted on this device: ${settings.requests}. Each task allows up to 120 steps. This counter does not show your remaining quota.",style=MaterialTheme.typography.bodySmall)
     }
 }

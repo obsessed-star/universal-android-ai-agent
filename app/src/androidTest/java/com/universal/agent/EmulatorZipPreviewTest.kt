@@ -53,7 +53,7 @@ class EmulatorZipPreviewTest {
             fun t(s:String)=By.pkg(c.packageName).text(s)
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-            fun enter(s:String){n(field).text=s;tap(By.desc("Görevi başlat").enabled(true));tap(t("ZIP seç"))}
+            fun enter(s:String){n(field).text=s;tap(By.desc("Start task").enabled(true));tap(t("Choose ZIP"))}
             launch()
             if(!d.wait(Until.hasObject(field),6500)){
                 d.findObject(By.pkg("android").text(Pattern.compile("(?i)^wait$")))?.click()
@@ -61,22 +61,22 @@ class EmulatorZipPreviewTest {
             }
             enter("ZIP dosyasını incele")
             d.pressBack()
-            n(t("Arşiv seçimi iptal edildi."))
-            tap(t("Kapat"))
+            n(t("Archive selection canceled."))
+            tap(t("Close"))
             mark("1 PASS cancellation leaves source untouched")
             enter("ZIP’in içinde ne var?")
             tap(By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^orbit-qa-archive(?:\\.zip)?$")))
-            n(t("ZIP içindeki dosyalar"))
+            n(t("Files in this ZIP"))
             n(t("Ders/not.txt"))
             n(t("diger.txt"))
             mark("2 PASS lists both entries without exporting")
             tap(t("Ders/not.txt"))
-            n(t("ZIP kopyası hazır"))
-            tap(t("Kopyayı kaydet"))
+            n(t("ZIP entry ready to save"))
+            tap(t("Save copy"))
             tap(By.descContains("Show roots"))
             tap(By.text("Downloads"))
             tap(By.text(Pattern.compile("(?i)^save$")))
-            n(t("Seçilen dosyanın ayrı kopyası kaydedildi."))
+            n(t("Separate copy saved."))
             val copied=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("cat /sdcard/Download/orbit-not.txt")).use{it.readBytes()}
             assertArrayEquals(wanted,copied)
             assertArrayEquals(source,checkNotNull(r.openInputStream(u)).use{it.readBytes()})

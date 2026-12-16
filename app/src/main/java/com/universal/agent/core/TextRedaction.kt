@@ -26,10 +26,10 @@ internal object TextRedaction {
         if(text.isEmpty())return null
         var emails=0;var phones=0;var ibans=0
         val clean=iban.replace(text){ibans++; "[IBAN]"}
-            .let{ email.replace(it){emails++; "[E-POSTA]"} }
-            .let{ trPhone.replace(it){phones++; "[TELEFON]"} }
-            .let{ intlPhone.replace(it){phones++; "[TELEFON]"} }
-            .let{ labeledTr.replace(it){hit->phones++;hit.groupValues[1]+"[TELEFON]"} }
+            .let{ email.replace(it){emails++; "[EMAIL]"} }
+            .let{ trPhone.replace(it){phones++; "[PHONE]"} }
+            .let{ intlPhone.replace(it){phones++; "[PHONE]"} }
+            .let{ labeledTr.replace(it){hit->phones++;hit.groupValues[1]+"[PHONE]"} }
         return Result(clean,emails,phones,ibans)
     }
 }

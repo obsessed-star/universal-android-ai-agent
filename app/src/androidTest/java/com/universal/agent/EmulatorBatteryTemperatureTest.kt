@@ -29,7 +29,7 @@ class EmulatorBatteryTemperatureTest {
         assertTrue(measurement.getBooleanExtra(BatteryManager.EXTRA_PRESENT,false))
         val raw=measurement.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Int.MIN_VALUE)
         assertTrue(raw in -1000..1500)
-        val expected="Pil sıcaklığı: "+BigDecimal.valueOf(raw.toLong(),1).stripTrailingZeros().toPlainString().replace('.',',')+" °C"
+        val expected="Battery temperature: "+BigDecimal.valueOf(raw.toLong(),1).stripTrailingZeros().toPlainString().replace('.',',')+" °C"
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=550
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
@@ -44,11 +44,11 @@ class EmulatorBatteryTemperatureTest {
         }
         for((k,s) in listOf("Telefon çok ısındı, pil kaç derece?","Pil sıcaklğı kaç?").withIndex()){
             node(field).text=s
-            node(By.desc("Görevi başlat").enabled(true)).click()
-            node(t("Pil sıcaklığı"))
+            node(By.desc("Start task").enabled(true)).click()
+            node(t("Battery temperature"))
             node(t(expected))
-            node(By.pkg(c.packageName).textContains("işlemci sıcaklığı"))
-            node(t("Kapat")).click()
+            node(By.pkg(c.packageName).textContains("CPU temperature"))
+            node(t("Close")).click()
             mark((k+1).toString()+" PASS correctly reports Android battery temperature: raw="+raw)
         }
         assertEquals(c.packageName,d.currentPackageName)

@@ -82,11 +82,27 @@ internal enum class QuickTask(
     HEALTH(CARE, "Open e-Nabız sign-in", "Tahlil sonuçlarımı aç");
 
     companion object {
-        fun canonical(input: String): String =
-            entries.firstOrNull { it.label.equals(input.trim(), ignoreCase = true) }?.command ?: input
+        const val CONNECTION_AND_STORAGE = "Is Wi-Fi on? Then show free storage"
+        private const val CONNECTION_AND_STORAGE_COMMAND = "Wi-Fi açık mı, sonra boş alanı göster"
+        private const val SHIFT_EXAMPLE = "Log shift: 2026-12-15 18:00-02:00, 30 minute break"
+        private const val SHIFT_COMMAND = "Vardiya kaydı: 2026-12-15 18:00-02:00, 30 dakika mola"
 
-        fun display(input: String): String =
-            entries.firstOrNull { it.command == input }?.label ?: input
+        fun canonical(input: String): String {
+            val phrase = input.trim()
+            return when {
+                phrase.equals(CONNECTION_AND_STORAGE, ignoreCase = true) -> CONNECTION_AND_STORAGE_COMMAND
+                phrase.equals(SHIFT_EXAMPLE, ignoreCase = true) -> SHIFT_COMMAND
+                phrase.startsWith("Read aloud:", ignoreCase = true) -> "Sesli oku:" + input.substringAfter(':')
+                else -> entries.firstOrNull { it.label.equals(phrase, ignoreCase = true) }?.command ?: input
+            }
+        }
+
+        fun display(input: String): String = when {
+            input == CONNECTION_AND_STORAGE_COMMAND -> CONNECTION_AND_STORAGE
+            input == SHIFT_COMMAND -> SHIFT_EXAMPLE
+            input.startsWith("Sesli oku:") -> "Read aloud:" + input.substringAfter(':')
+            else -> entries.firstOrNull { it.command == input }?.label ?: input
+        }
     }
 }
 

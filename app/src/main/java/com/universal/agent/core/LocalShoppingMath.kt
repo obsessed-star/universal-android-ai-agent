@@ -21,7 +21,7 @@ internal object LocalShoppingMath {
     private val signal=Regex("""\b(?:indirim|indirimli|indirimle|kisiye|kisi basi|kilosu|litresi|tanesi|adedi)\b""")
     private fun norm(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ").trimEnd('?','!','.').trimEnd()
     private fun num(s:String)=s.replace(',','.').toBigDecimalOrNull()
-    private fun money(value:BigDecimal)=value.setScale(2,RoundingMode.HALF_UP).toPlainString().replace('.',',')+" TL"
+    private fun money(value:BigDecimal)=value.setScale(2,RoundingMode.HALF_UP).toPlainString()+" TL"
 
     fun isRequest(input:String):Boolean {
         val s=norm(input.take(230))
@@ -47,10 +47,12 @@ internal object LocalShoppingMath {
             val q=cents/count
             val remainder=cents%count
             val low=money(BigDecimal.valueOf(q,2))
-            if(remainder==0L)return "$low / kişi"
+            if(remainder==0L)return "$low per person"
             val high=money(BigDecimal.valueOf(q+1,2))
             val others=count-remainder
-            return "$remainder kişi $high, $others kişi $low"
+            fun share(people: Long, amount: String) =
+                if (people == 1L) "1 person pays $amount" else "$people people pay $amount each"
+            return share(remainder, high) + ", " + share(others, low)
         }
         units.matchEntire(s)?.let {
             val (q,u,p,target)=it.destructured
@@ -71,7 +73,7 @@ internal object LocalShoppingMath {
                 else -> {
                     if(u!="adet" && u!="tane")return null
                     if(amount.stripTrailingZeros().scale()>0)return null
-                    BigDecimal.ONE to "adet"
+                    BigDecimal.ONE to "item"
                 }
             }
             val scaled=price.multiply(base)

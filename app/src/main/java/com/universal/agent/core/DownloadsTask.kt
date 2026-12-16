@@ -41,9 +41,9 @@ internal object DownloadsTask {
     }
 
     fun preview(task: EverydayTask.Downloads):String = when {
-        task.name!=null -> "İndirilenler’de ${task.name} adlı dosyayı ara (dosya açılmaz veya paylaşılmaz)"
-        task.recent -> "Son kullanılan dosyalar bölümünü aç (dosya açılmaz)"
-        else -> "İndirilenler klasörünü göster (dosya açılmaz)"
+        task.name!=null -> "Search Downloads for ${task.name} without opening or sharing the file"
+        task.recent -> "Open recent files without opening a file"
+        else -> "Show the Downloads folder without opening a file"
     }
 
     internal fun sameFile(shown:String,requested:String):Boolean =
@@ -59,16 +59,16 @@ internal object DownloadsTask {
                 ?.activityInfo?.takeIf { it.exported && it.packageName==pkg &&
                     it.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0 &&
                     (it.permission.isNullOrEmpty() || service.checkSelfPermission(it.permission)==PackageManager.PERMISSION_GRANTED) }
-        } ?: failure("Android’in yerel İndirilenler ekranı bu cihazda bulunamadı.")
+        } ?: failure("Android's local Downloads screen is unavailable on this device.")
         val pkg=target.packageName
         if(!service.approval.confirm(preview(task))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) failure("Orbit ekranı değişti; Dosyalar açılmadı.")
+        if(!service.agentInForeground()) failure("The Orbit screen changed. Files did not open.")
         try {
             service.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
                 .setComponent(ComponentName(pkg,target.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        } catch (_:RuntimeException) { failure("İndirilenler ekranı açılamadı.") }
+        } catch (_:RuntimeException) { failure("Could not open Downloads.") }
         fun root():AccessibilityNodeInfo? {
             active()
             return service.rootInActiveWindow?.takeIf { service.foregroundPackage()==pkg &&
@@ -127,46 +127,46 @@ internal object DownloadsTask {
                 node.packageName?.toString()!=pkg || !node.isClickable ||
                 !node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) failure(message)
         }
-        val start=awaitFiles("İndirilenler klasörü doğrulanamadı.") { isSection(it,downloadsLabels) }
+        val start=awaitFiles("Could not verify the Downloads folder.") { isSection(it,downloadsLabels) }
         if(task.recent){
             val roots=namedControls(start,rootLabels).singleOrNull()
-            tap(roots,"Dosyalar yan menüsü açılamadı.")
-            val drawer=awaitFiles("Son kullanılanlar bölümü bulunamadı.") { part(it,"roots_list")!=null }
-            val list=part(drawer,"roots_list") ?: failure("Klasör listesi değişti.")
+            tap(roots,"Could not open the side menu in Files.")
+            val drawer=awaitFiles("Could not find Recent.") { part(it,"roots_list")!=null }
+            val list=part(drawer,"roots_list") ?: failure("The folder list changed.")
             val label=nodes(list,"android:id/title").singleOrNull { label(it) in recentLabels }
-                ?: failure("Son kullanılanlar seçeneği doğrulanamadı.")
+                ?: failure("Could not verify the Recent option.")
             var row=label
-            repeat(3) { if(!row.isClickable) row=row.parent ?: failure("Son kullanılanlar satırı bulunamadı.") }
-            tap(row,"Son kullanılanlar bölümü açılamadı.")
-            awaitFiles("Son kullanılanlar ekranı doğrulanamadı.") { isSection(it,recentLabels) }
-            return "Son kullanılan dosyalar bölümü açıldı; dosya açılmadı"
+            repeat(3) { if(!row.isClickable) row=row.parent ?: failure("Could not find Recent in the list.") }
+            tap(row,"Could not open Recent.")
+            awaitFiles("Could not verify the Recent screen.") { isSection(it,recentLabels) }
+            return "Opened Recent. No file was opened."
         }
-        val wanted=task.name ?: return "İndirilenler klasörü açıldı; dosya açılmadı"
+        val wanted=task.name ?: return "Opened Downloads. No file was opened."
         val search=part(start,"option_menu_search")?.takeIf {
             it.contentDescription?.toString() in openSearchLabels && !it.isEditable
         }
-        tap(search,"İndirilenler’de arama düğmesi bulunamadı.")
+        tap(search,"Could not find the search button in Downloads.")
         fun searchBox(root:AccessibilityNodeInfo)=part(root,"search_src_text")?.takeIf {
             it.isEditable && it.isEnabled && !it.isPassword &&
                 it.className?.toString()=="android.widget.AutoCompleteTextView"
         }
-        val searchWindow=awaitFiles("Yerel dosya arama kutusu bulunamadı.") { searchBox(it)!=null }
-        val edit=searchBox(searchWindow) ?: failure("Dosya arama kutusu değişti.")
+        val searchWindow=awaitFiles("Could not find the local file search field.") { searchBox(it)!=null }
+        val edit=searchBox(searchWindow) ?: failure("The file search field changed.")
         if(!edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,wanted)
-        })) failure("Dosya adı aramaya yazılamadı.")
-        val ready=awaitFiles("Dosya adı aramaya yazıldığında doğrulanamadı.") {
+        })) failure("Could not enter the file name in the search field.")
+        val ready=awaitFiles("Could not verify the file name in the search field.") {
             it.windowId==searchWindow.windowId && label(searchBox(it))==wanted
         }
         // Submit only the exact verified local-search field. No file is selected.
         if (android.os.Build.VERSION.SDK_INT >= 30)
             searchBox(ready)?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-        awaitFiles("İndirilenler’de bu tam dosya adı doğrulanamadı; dosya açılmadı.") { area ->
+        awaitFiles("Could not confirm an exact file name match in Downloads. No file was opened.") { area ->
             area.windowId==searchWindow.windowId && label(searchBox(area))==wanted &&
                 (nodes(area,"android:id/title")+nodes(area,"$pkg:id/title")).count {
                     !it.isEditable && sameFile(label(it),wanted)
                 }==1
         }
-        return "${wanted} İndirilenler’de bulundu; dosya açılmadı veya paylaşılmadı"
+        return "Found ${wanted} in Downloads. The file was not opened or shared."
     }
 }

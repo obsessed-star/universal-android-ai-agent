@@ -23,11 +23,11 @@ class ImageFactsTest {
 
     @Test fun reportsRawDimensionsAndAnUnknownSizeHonestly(){
         val facts=checkNotNull(ImageFacts.summarize(1920,1080,"image/png",1_250_000))
-        assertEquals(listOf("Piksel ölçüsü" to "1920 × 1080","En-boy oranı" to "16:9",
-            "Dosya biçimi" to "PNG","Dosya boyutu" to "1,2 MB"),facts.rows())
+        assertEquals(listOf("Dimensions" to "1920 × 1080","Aspect ratio" to "16:9",
+            "File format" to "PNG","File size" to "1.2 MB"),facts.rows())
         val noSize=checkNotNull(ImageFacts.summarize(1080,1920,"image/heic",-1))
         assertEquals("9:16",noSize.rows()[1].second)
-        assertEquals("Bilinmiyor",noSize.rows().last().second)
+        assertEquals("Unknown",noSize.rows().last().second)
         assertNull(ImageFacts.summarize(-1,1080,"image/png",100))
     }
 

@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class EmulatorRecentPromptSweepTest {
     data class Case(val id:String,val prompt:String,val evidence:String,val close:String)
-    @Test fun allFourRecentTasksAcceptNaturalTurkishAndKeepActionsUnconfirmed(){
+    @Test fun englishExamplesAndTurkishRequestsStayLocalAndKeepActionsUnconfirmed(){
         val i=InstrumentationRegistry.getInstrumentation()
         assumeTrue(android.os.Build.HARDWARE.contains("ranchu") &&
             InstrumentationRegistry.getArguments().getString("study")=="orbit-profile-qa")
@@ -42,28 +42,32 @@ class EmulatorRecentPromptSweepTest {
             d.wakeUp();d.pressHome();launch()
         }
         val cases=listOf(
-            Case("Q1","Metni QR koda çevir: Bugün çay saat 4’te.","Bugün çay saat 4’te.","Kapat"),
-            Case("Q2","Şu yazıyı karekoda çevir: Kapı: 03, Çarşamba.","Kapı: 03, Çarşamba.","Kapat"),
-            Case("Q3","Bu yazıyı QR koduna çevirir misin: İkinci kat, saat 14.30","İkinci kat, saat 14.30","Kapat"),
-            Case("Q4","Metin qr kdu oluştur: Görüşme No: 007","Görüşme No: 007","Kapat"),
-            Case("F1","Lütfen iki resmi alt alta koy.","Alt alta","Vazgeç"),
-            Case("F2","Bu iki resmi kırpmadan yan yana getirir misin?","Yan yana","Vazgeç"),
-            Case("F3","İki fotoyu üst üste değil yan yana koy.","Yan yana","Vazgeç"),
-            Case("F4","İki fotğrafı yanyana birleştir.","Yan yana","Vazgeç"),
-            Case("V1","Lütfen vardiyamı kaydet: 2031-01-31 20.00 ile 02.00, 30 dk mola","Net: 5 saat 30 dakika","Vazgeç"),
-            Case("V2","Bu ay kaç saat çalıştım?","Toplam net: 0 dakika","Kapat"),
-            Case("V3","Vardiya defterime işle: 2031-01-31 20:00-02:00, 30 dakika mola","Net: 5 saat 30 dakika","Vazgeç"),
-            Case("V4","Vardya kayıtlarım: 2031-01","Toplam net: 0 dakika","Kapat"),
-            Case("K1","Lütfen Aras kargo takip kodu: 001234567890.","Takip kodu: 001234567890","Vazgeç"),
-            Case("K2","PTT kargom nerede: RR 000012345 TR","Takip kodu: RR000012345TR","Vazgeç"),
-            Case("K3","Aras gönderimi sorgular mısın: 000012345678","Takip kodu: 000012345678","Vazgeç"),
-            Case("K4","Yurtiçi kargo takp: 000987654321","Takip kodu: 000987654321","Vazgeç"),
+            Case("EN1","How many milliliters are in 2.5 liters?","2500 mL","Close"),
+            Case("EN2","What day is January 1, 2027?","Friday, 1 January 2027","Close"),
+            Case("EN3","Find missing items: milk, bread | milk","Missing from the second list:\n• bread","Close"),
+            Case("EN4","Calculate my final exam target: midterm 20, weight 40%, goal 50","Minimum final exam score: 70 (midterm 40%, final 60%).","Close"),
+            Case("Q1","Metni QR koda çevir: Bugün çay saat 4’te.","Bugün çay saat 4’te.","Close"),
+            Case("Q2","Şu yazıyı karekoda çevir: Kapı: 03, Çarşamba.","Kapı: 03, Çarşamba.","Close"),
+            Case("Q3","Bu yazıyı QR koduna çevirir misin: İkinci kat, saat 14.30","İkinci kat, saat 14.30","Close"),
+            Case("Q4","Metin qr kdu oluştur: Görüşme No: 007","Görüşme No: 007","Close"),
+            Case("F1","Lütfen iki resmi alt alta koy.","Stacked","Cancel"),
+            Case("F2","Bu iki resmi kırpmadan yan yana getirir misin?","Side by side","Cancel"),
+            Case("F3","İki fotoyu üst üste değil yan yana koy.","Side by side","Cancel"),
+            Case("F4","İki fotğrafı yanyana birleştir.","Side by side","Cancel"),
+            Case("V1","Lütfen vardiyamı kaydet: 2031-01-31 20.00 ile 02.00, 30 dk mola","Net: 5 hr 30 min","Cancel"),
+            Case("V2","Bu ay kaç saat çalıştım?","Net hours: 0 min","Close"),
+            Case("V3","Vardiya defterime işle: 2031-01-31 20:00-02:00, 30 dakika mola","Net: 5 hr 30 min","Cancel"),
+            Case("V4","Vardya kayıtlarım: 2031-01","Net hours: 0 min","Close"),
+            Case("K1","Lütfen Aras kargo takip kodu: 001234567890.","Tracking code: 001234567890","Cancel"),
+            Case("K2","PTT kargom nerede: RR 000012345 TR","Tracking code: RR000012345TR","Cancel"),
+            Case("K3","Aras gönderimi sorgular mısın: 000012345678","Tracking code: 000012345678","Cancel"),
+            Case("K4","Yurtiçi kargo takp: 000987654321","Tracking code: 000987654321","Cancel"),
         )
         val fail=mutableListOf<String>()
         for((id,prompt,evidence,close) in cases){
             try{
                 x(field).text=prompt
-                tap(By.desc("Görevi başlat").enabled(true))
+                tap(By.desc("Start task").enabled(true))
                 x(By.pkg(c.packageName).textContains(evidence))
                 assertEquals(c.packageName,d.currentPackageName)
                 tap(t(close))

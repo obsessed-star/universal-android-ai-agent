@@ -30,8 +30,8 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         fun link(site: String, token: String): Link {
             val base = site.trim().toHttpUrlOrNull()
             require(base != null && base.isHttps && base.username.isEmpty() && base.password.isEmpty() &&
-                base.query == null && base.fragment == null && base.encodedPath == "/") { "Yalnızca HTTPS site adresini gir." }
-            require(token.matches(Regex("[0-9a-fA-F]{64}"))) { "64 haneli eşleştirme kodunu kontrol et." }
+                base.query == null && base.fragment == null && base.encodedPath == "/") { "Enter an HTTPS site address only." }
+            require(token.matches(Regex("[0-9a-fA-F]{64}"))) { "Check the 64-character pairing code." }
             return Link(base.newBuilder().addPathSegments(".netlify/functions/orbit-plan").build(),token)
         }
 
@@ -65,7 +65,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
 
     suspend fun groq(key: String, command: String, localPlanAvailable: Boolean = false): GroqIntent {
         require(eligible(command))
-        require(key.startsWith("gsk_") && key.none(Char::isWhitespace)) { "Groq API anahtarını kontrol et." }
+        require(key.startsWith("gsk_") && key.none(Char::isWhitespace)) { "Check your Groq API key." }
         val messages = JSONArray()
             .put(JSONObject().put("role","system").put("content", GroqIntent.INSTRUCTIONS + "\n" + GroqIntent.catalog +
                 "\nTrusted application signal: exact local plan available = $localPlanAvailable."))
@@ -96,19 +96,19 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 private fun fail() = continuation.resumeWithException(RemotePlanUnavailable(
-                    "Sunucu yanıtı doğrulanamadı. Telefonunda işlem yapılmadı."))
+                    "Couldn't verify the server response. No action taken."))
                 override fun onFailure(call: Call, e: IOException) = fail()
                 override fun onResponse(call: Call, response: Response) {
                     if (response.code == 429) {
                         response.close()
                         continuation.resumeWithException(RemotePlanUnavailable(
-                            "Groq veya sunucu istek sınırına ulaştı. Desteklenen telefon görevleri çalışmaya devam eder."))
+                            "Groq or the server reached its request limit. Local commands are still available."))
                         return
                     }
                     if (response.code != 200) {
                         response.close()
                         continuation.resumeWithException(RemotePlanUnavailable(
-                            "Plan alınamadı (HTTP ${response.code}). Telefonda işlem yapılmadı."))
+                            "Couldn't get a plan (HTTP ${response.code}). No action taken."))
                         return
                     }
                     val steps = runCatching {

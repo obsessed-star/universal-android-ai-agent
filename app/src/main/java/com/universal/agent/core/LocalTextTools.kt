@@ -4,9 +4,9 @@ import java.util.Locale
 
 /** Direct text transformations. The payload is never a second command or a remote input. */
 internal object LocalTextTools {
-    const val title = "Metin sonucu"
-    const val helpTitle = "Metin komutu eksik"
-    const val help = "Komutu iki noktayla metinden ayır. Örnek: Liste yap: ekmek, süt, elma. Ölçü dönüşümü örneği: 2,5 litre kaç mililitre? Tarih hesabı örneği: 1 Ocak 2027 hangi gün? Alışveriş hesabı örneği: 750 gram 120 TL ise kilosu kaç? Şehir saati örneği: Londrada saat kaç? Tarif örneği: Tarifi ölçekle: 4 -> 6: 200 g un; 2 yumurta. Not hesabı: Not hesapla: vize 20, vize %40, hedef 50. Liste örneği: Eksikleri bul: süt, ekmek | süt. Vardiya örneği: Vardiya: 18:00-02:00, 30 dakika mola"
+    const val title = "Text result"
+    const val helpTitle = "Incomplete text command"
+    const val help = "Use the command guide for examples of lists, unit conversions, dates, shopping, world time and grade calculations. For text tasks, separate the action from the text with a colon."
     private val tr=Locale.forLanguageTag("tr")
     private enum class Kind { UPPER, LOWER, WORDS, CHARS, LIST }
     private val words=Regex("""[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*""")
@@ -55,8 +55,8 @@ internal object LocalTextTools {
         return when(action){
             Kind.UPPER -> text.uppercase(tr)
             Kind.LOWER -> text.lowercase(tr)
-            Kind.WORDS -> "${words.findAll(text).count()} kelime"
-            Kind.CHARS -> "${grapheme.findAll(text.replace("\r\n","\n")).count()} karakter (boşluklar dahil)"
+            Kind.WORDS -> "Word count: ${words.findAll(text).count()}"
+            Kind.CHARS -> "Character count including spaces: ${grapheme.findAll(text.replace("\r\n","\n")).count()}"
             Kind.LIST -> listSeparator.split(text).map(String::trim).filter(String::isNotEmpty)
                 .takeIf{it.size in 1..50}?.joinToString("\n"){"• "+it}
         }

@@ -89,12 +89,15 @@ class OrbitNewTaskWordingTest {
     }
 
     @Test fun timerEvidenceRequiresTheLabeledCountdownAndExpectedDuration() {
-        val label = JSONObject().put("viewId","com.android.deskclock:id/timer_label").put("text","Orbit geri sayım")
+        val label = JSONObject().put("viewId","com.android.deskclock:id/timer_label").put("text","Orbit timer")
         val number = JSONObject().put("viewId","com.android.deskclock:id/timer_time_text").put("text","1:29").put("clickable",true)
         val screen = JSONObject().put("package","com.android.deskclock")
             .put("nodes",org.json.JSONArray().put(label).put(number))
         assertEquals(89, EverydayTaskRunner.timerValue(screen,90,1))
         assertNull(EverydayTaskRunner.timerValue(screen,60,1))
+        label.put("text","Another timer")
+        assertNull(EverydayTaskRunner.timerValue(screen,90,1))
+        label.put("text","Orbit timer")
         number.put("clickable",false)
         assertNull(EverydayTaskRunner.timerValue(screen,90,1))
     }

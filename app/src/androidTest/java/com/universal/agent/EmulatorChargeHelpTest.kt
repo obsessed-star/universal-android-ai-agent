@@ -28,7 +28,7 @@ class EmulatorChargeHelpTest {
         val cfg=SecureSettings(ctx)
         cfg.setupDone=true
         val requests=cfg.requests
-        val expected=if(charging)"Android telefonun şarj olduğunu bildiriyor." else "Güç algılanıyor ama telefon şu anda şarj olmuyor."
+        val expected=if(charging)"Android reports that your phone is charging." else "Power is connected, but your phone isn't charging."
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=500
         val edit=By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
@@ -38,11 +38,11 @@ class EmulatorChargeHelpTest {
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         for((k,goal) in cases.withIndex()){
             checkNotNull(d.wait(Until.findObject(edit),9500)).text=goal
-            checkNotNull(d.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000)).click()
-            assertTrue(goal,d.wait(Until.hasObject(t("Şarj kontrolü")),6500))
+            checkNotNull(d.wait(Until.findObject(By.desc("Start task").enabled(true)),5000)).click()
+            assertTrue(goal,d.wait(Until.hasObject(t("Charging status")),6500))
             assertTrue(goal,d.wait(Until.hasObject(t("Pil: %37")),5500))
             assertTrue(expected,d.wait(Until.hasObject(t(expected)),5500))
-            checkNotNull(d.wait(Until.findObject(t("Kapat")),5000)).click()
+            checkNotNull(d.wait(Until.findObject(t("Close")),5000)).click()
             i.sendStatus(2,Bundle().apply{putString("profileCase","${k+1} PASS "+expected)})
         }
         assertEquals(requests,cfg.requests)

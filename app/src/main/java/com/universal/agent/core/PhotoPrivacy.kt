@@ -14,7 +14,7 @@ import java.util.Locale
 internal object PhotoPrivacy {
     enum class Action { INSPECT, CLEAN }
     data class Fix(val lat:Double,val lon:Double) {
-        fun label()=String.format(Locale.ROOT,"Enlem: %.5f · Boylam: %.5f",lat,lon)
+        fun label()=String.format(Locale.ROOT,"Latitude: %.5f · Longitude: %.5f",lat,lon)
     }
     data class Original(val jpeg:ByteArray,val fix:Fix?)
     private val check=listOf(

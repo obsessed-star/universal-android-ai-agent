@@ -32,21 +32,21 @@ class EmulatorLockNoticePrivacyTest {
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
         fun submit(text:String){
             a(field).text=text
-            a(By.desc("Görevi başlat").enabled(true)).click()
-            a(t("Kilit ekranı bildirimleri"))
+            a(By.desc("Start task").enabled(true)).click()
+            a(t("Lock screen notifications"))
         }
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         submit("Telefon kilitliyken mesaj içeriği görünmesin")
-        a(By.pkg(c.packageName).textContains("Bildirimler kalsın"))
-        a(t("Vazgeç")).click()
+        a(By.pkg(c.packageName).textContains("To show notifications without details"))
+        a(t("Cancel")).click()
         a(field)
         mark("1 PASS content hint and cancellation")
-        for((idx,pair) in listOf("Telefon kilitliyken mesaj içeriği görünmesin" to "Bildirimler kalsın",
-            "Kilit ekranında hiç bildirim görünmesin" to "Bildirimleri gösterme").withIndex()){
+        for((idx,pair) in listOf("Telefon kilitliyken mesaj içeriği görünmesin" to "To show notifications without details",
+            "Kilit ekranında hiç bildirim görünmesin" to "option to hide notifications").withIndex()){
             submit(pair.first)
             a(By.pkg(c.packageName).textContains(pair.second))
-            a(t("Ayarları aç")).click()
+            a(t("Open settings")).click()
             a(By.pkg("com.android.settings").text(java.util.regex.Pattern.compile("(?i).*(?:lock screen|sensitive|notifications).*")))
             val top=shell("dumpsys activity activities").lineSequence().firstOrNull{it.contains("topResumedActivity")}?: ""
             assertTrue("Unexpected Settings destination: "+top,top.contains("LockScreenNotificationsSettingsActivity") ||

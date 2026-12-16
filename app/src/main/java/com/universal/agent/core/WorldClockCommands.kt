@@ -15,17 +15,17 @@ internal object WorldClockCommands {
     private val tr=Locale.forLanguageTag("tr-TR")
     private data class City(val label:String,val zone:String)
     private val cities=mapOf(
-        "istanbul" to City("İstanbul","Europe/Istanbul"),"samsun" to City("Samsun","Europe/Istanbul"),
-        "ankara" to City("Ankara","Europe/Istanbul"),"londra" to City("Londra","Europe/London"),
+        "istanbul" to City("Istanbul","Europe/Istanbul"),"samsun" to City("Samsun","Europe/Istanbul"),
+        "ankara" to City("Ankara","Europe/Istanbul"),"londra" to City("London","Europe/London"),
         "paris" to City("Paris","Europe/Paris"),"berlin" to City("Berlin","Europe/Berlin"),
-        "roma" to City("Roma","Europe/Rome"),"tokyo" to City("Tokyo","Asia/Tokyo"),
-        "seul" to City("Seul","Asia/Seoul"),"pekin" to City("Pekin","Asia/Shanghai"),
+        "roma" to City("Rome","Europe/Rome"),"tokyo" to City("Tokyo","Asia/Tokyo"),
+        "seul" to City("Seoul","Asia/Seoul"),"pekin" to City("Beijing","Asia/Shanghai"),
         "dubai" to City("Dubai","Asia/Dubai"),"new york" to City("New York","America/New_York"),
         "los angeles" to City("Los Angeles","America/Los_Angeles"),"toronto" to City("Toronto","America/Toronto"),
         "sydney" to City("Sydney","Australia/Sydney"),"melbourne" to City("Melbourne","Australia/Melbourne"),
-        "yeni delhi" to City("Yeni Delhi","Asia/Kolkata"),"kathmandu" to City("Katmandu","Asia/Kathmandu"),
-        "katmandu" to City("Katmandu","Asia/Kathmandu"),"moskova" to City("Moskova","Europe/Moscow"),
-        "baku" to City("Bakü","Asia/Baku"),"singapur" to City("Singapur","Asia/Singapore")
+        "yeni delhi" to City("New Delhi","Asia/Kolkata"),"kathmandu" to City("Kathmandu","Asia/Kathmandu"),
+        "katmandu" to City("Kathmandu","Asia/Kathmandu"),"moskova" to City("Moscow","Europe/Moscow"),
+        "baku" to City("Baku","Asia/Baku"),"singapur" to City("Singapore","Asia/Singapore")
     )
     private val place="""([a-z]+(?: [a-z]+){0,2}?)"""
     private val local="""$place'?(?:da|de|ta|te)"""
@@ -34,7 +34,7 @@ internal object WorldClockCommands {
     private val conversionHead="""(?:\d{4}-\d{2}-\d{2} (?:tarihinde )?)?$local saat \d{1,2}:\d{2}(?: ?iken|'ken|ken)"""
     private val convert=Regex("""(?:(\d{4}-\d{2}-\d{2}) (?:tarihinde )?)?$local saat (\d{1,2}:\d{2})(?: ?iken|'ken|ken) $local (?:saat )?kac(?: olur)?""")
     private val holdLocal=Regex("""^(?:[a-z]+(?: [a-z]+){0,1}'(?:da|de|ta|te) (?:su an )?saat kac|[a-z ]+ arasinda(?:ki)? saat farki|$conversionHead)""")
-    private val formatter=DateTimeFormatter.ofPattern("dd MMMM yyyy, HH:mm",tr)
+    private val formatter=DateTimeFormatter.ofPattern("dd MMMM yyyy, HH:mm", Locale.ENGLISH)
     private fun normalized(goal:String)=LocalSpelling.fold(goal.trim().lowercase(tr))
         .replace(Regex("[ \t]+")," ").trimEnd('?', '!', '.').trimEnd()
 
@@ -57,11 +57,11 @@ internal object WorldClockCommands {
                 val b=cities[y] ?: return null
                 val minutes=(ZoneId.of(b.zone).rules.getOffset(now).totalSeconds -
                     ZoneId.of(a.zone).rules.getOffset(now).totalSeconds)/60
-                if(minutes==0)return a.label+" ve "+b.label+" aynı saatte."
+                if(minutes==0)return a.label+" and "+b.label+" have the same time."
                 val magnitude=abs(minutes)
-                val time=listOfNotNull((magnitude/60).takeIf{it>0}?.let{"$it saat"},
-                    (magnitude%60).takeIf{it>0}?.let{"$it dakika"}).joinToString(" ")
-                return b.label+", "+a.label+" saatine göre "+time+(if(minutes>0)" ileride." else " geride.")
+                val time=listOfNotNull((magnitude/60).takeIf{it>0}?.let{"$it hr"},
+                    (magnitude%60).takeIf{it>0}?.let{"$it min"}).joinToString(" ")
+                return b.label+" is "+time+(if(minutes>0)" ahead of " else " behind ")+a.label+"."
             }
             convert.matchEntire(s)?.let {
                 val (date, a, hhmm, b)=it.destructured
@@ -73,8 +73,8 @@ internal object WorldClockCommands {
                 val (h,m)=hhmm.split(':').map(String::toInt)
                 val stamp=day.atTime(LocalTime.of(h,m))
                 val offsets=zone.rules.getValidOffsets(stamp)
-                if(offsets.isEmpty())return "Bu yerel saat, yaz saati geçişi nedeniyle yok. Başka bir saat seç."
-                if(offsets.size>1)return "Bu yerel saat iki kez yaşanıyor. Saat farkı geçişinden uzak başka bir saat seç."
+                if(offsets.isEmpty())return "This time falls in a daylight saving gap. Choose another time."
+                if(offsets.size>1)return "This time occurs twice. Choose a time away from the clock change."
                 val source=ZonedDateTime.ofStrict(stamp,offsets.single(),zone)
                 return from.label+": "+source.format(formatter)+"\n"+to.label+": "+source.withZoneSameInstant(ZoneId.of(to.zone)).format(formatter)
             }

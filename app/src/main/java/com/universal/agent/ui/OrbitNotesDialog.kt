@@ -31,12 +31,12 @@ internal fun OrbitNotesDialog(
             value=withContext(Dispatchers.IO){
                 runCatching{
                     when(current){
-                        is NoteCommand.Open -> store.find(current.title) ?: "Bu başlıkta bir Orbit notu yok."
-                        is NoteCommand.Present -> store.find(current.title) ?: "Bu başlıkta bir Orbit notu yok."
+                        is NoteCommand.Open -> store.find(current.title) ?: "No Orbit note has this title."
+                        is NoteCommand.Present -> store.find(current.title) ?: "No Orbit note has this title."
                         is NoteCommand.Search -> store.search(current.query)
                         else -> store.titles()
                     }
-                }.getOrElse{"Orbit notları okunamadı. Hiçbir not değiştirilmedi."}
+                }.getOrElse{"Could not read Orbit notes. No notes changed."}
             }
         }
     }
@@ -49,12 +49,12 @@ internal fun OrbitNotesDialog(
     val isWrite=action is NoteCommand.Draft || action is NoteCommand.Append
     AlertDialog(onDismissRequest={if(!writing)onClose()},
         title={Text(when(action){
-            is NoteCommand.Draft -> "Not taslağı"
-            is NoteCommand.Append -> "Nota eklenecek metin"
-            is NoteCommand.Open,is NoteCommand.Present -> "Orbit notu"
-            is NoteCommand.Search -> "Not arama sonuçları"
-            NoteCommand.ListNotes -> "Orbit notları"
-            NoteCommand.Invalid -> "Not komutunu tamamla"
+            is NoteCommand.Draft -> "Draft note"
+            is NoteCommand.Append -> "Append to note"
+            is NoteCommand.Open,is NoteCommand.Present -> "Orbit note"
+            is NoteCommand.Search -> "Note search results"
+            NoteCommand.ListNotes -> "Orbit notes"
+            NoteCommand.Invalid -> "Complete your note command"
         })},
         text={
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -62,40 +62,40 @@ internal fun OrbitNotesDialog(
                     is NoteCommand.Draft -> {
                         Text(current.title)
                         SelectionContainer{Text(current.body)}
-                        Text("Kaydet’e basarsan not yalnızca bu cihazda tutulur.")
+                        Text("Tap Save to keep this note on this device only.")
                     }
                     is NoteCommand.Append -> {
                         Text(current.title); SelectionContainer{Text(current.body)}
-                        Text("Ekle’ye basarsan bu metin mevcut notun sonuna eklenir.")
+                        Text("Tap Append to add this text to the end of your note.")
                     }
                     is NoteCommand.Present -> when(val resolved=view){
                         is String -> Text(resolved)
-                        else -> Text("Not açılıyor…")
+                        else -> Text("Opening note…")
                     }
                     is NoteCommand.Open -> when(val resolved=view){
                         is OrbitNotesStore.Note -> {
                             Text(resolved.title)
                             SelectionContainer{Text(resolved.body)}
                             Row {
-                                TextButton(onClick={onPresent(resolved,NoteCommand.Presentation.LARGE)}){Text("Büyük göster")}
-                                TextButton(onClick={onPresent(resolved,NoteCommand.Presentation.SPEECH)}){Text("Sesli okuma")}
+                                TextButton(onClick={onPresent(resolved,NoteCommand.Presentation.LARGE)}){Text("Large print")}
+                                TextButton(onClick={onPresent(resolved,NoteCommand.Presentation.SPEECH)}){Text("Read aloud")}
                             }
                         }
                         is String -> Text(resolved)
-                        else -> Text("Not açılıyor…")
+                        else -> Text("Opening note…")
                     }
                     NoteCommand.ListNotes,is NoteCommand.Search -> when(val resolved=view){
                         is List<*> -> {
                             if(resolved.isEmpty()) Text(if(current is NoteCommand.Search)
-                                "Aramana uyan not yok." else "Henüz kayıtlı Orbit notun yok.")
+                                "No notes match your search." else "You have no saved notes yet.")
                             resolved.filterIsInstance<String>().forEach{title->
                                 TextButton(onClick={action=NoteCommand.Open(title)}){Text(title)}
                             }
                         }
                         is String -> Text(resolved)
-                        else -> Text("Not başlıkları açılıyor…")
+                        else -> Text("Loading notes…")
                     }
-                    NoteCommand.Invalid -> Text("Örnek: Orbit notlarında ara: süt. Eklemek için: Orbit notuna ekle: Alışveriş | Yoğurt")
+                    NoteCommand.Invalid -> Text("Try “Search Orbit notes: milk” or “Append to Orbit note: Shopping | Yogurt”.")
                 }
                 feedback?.let{Text(it)}
             }
@@ -110,25 +110,25 @@ internal fun OrbitNotesDialog(
                             runCatching {
                                 when(current){
                                     is NoteCommand.Draft -> when(store.add(current)){
-                                        OrbitNotesStore.Save.SAVED -> "Not kaydedildi."
-                                        OrbitNotesStore.Save.EXISTS -> "Bu başlık daha önce kullanılmış. Mevcut not değiştirilmedi."
-                                        OrbitNotesStore.Save.FULL -> "Orbit not defteri dolu. Mevcut notlar değiştirilmedi."
+                                        OrbitNotesStore.Save.SAVED -> "Note saved."
+                                        OrbitNotesStore.Save.EXISTS -> "A note with this title already exists. It was left unchanged."
+                                        OrbitNotesStore.Save.FULL -> "Your notebook is full. No notes changed."
                                     }
                                     is NoteCommand.Append -> when(store.append(current)){
-                                        OrbitNotesStore.AppendResult.APPENDED -> "Metin notun sonuna eklendi."
-                                        OrbitNotesStore.AppendResult.MISSING -> "Bu başlıkta bir not yok. Yeni not oluşturulmadı."
-                                        OrbitNotesStore.AppendResult.TOO_LONG -> "Notun sınırı 1.200 karakter. Mevcut not değiştirilmedi."
-                                        OrbitNotesStore.AppendResult.REPEATED -> "Bu metin zaten notun sonunda."
+                                        OrbitNotesStore.AppendResult.APPENDED -> "Text added to the end of the note."
+                                        OrbitNotesStore.AppendResult.MISSING -> "No note has this title. No new note was created."
+                                        OrbitNotesStore.AppendResult.TOO_LONG -> "Notes can have up to 1,200 characters. Your note was left unchanged."
+                                        OrbitNotesStore.AppendResult.REPEATED -> "Your note already ends with this text."
                                     }
-                                    else -> "Not değiştirilmedi."
+                                    else -> "Your note was left unchanged."
                                 }
-                            }.getOrElse{"Not değişikliği doğrulanamadı."}
+                            }.getOrElse{"Could not verify the change to your note."}
                         }
                         writing=false
                     }
-                }){Text(if(writing)"Kaydediliyor…" else if(current is NoteCommand.Append)"Ekle" else "Kaydet")}
-            }else TextButton(onClick=onClose){Text("Kapat")}
+                }){Text(if(writing)"Saving…" else if(current is NoteCommand.Append)"Append" else "Save")}
+            }else TextButton(onClick=onClose){Text("Close")}
         },
-        dismissButton={if(isWrite && feedback==null)TextButton(enabled=!writing,onClick=onClose){Text("Vazgeç")}}
+        dismissButton={if(isWrite && feedback==null)TextButton(enabled=!writing,onClick=onClose){Text("Cancel")}}
     )
 }

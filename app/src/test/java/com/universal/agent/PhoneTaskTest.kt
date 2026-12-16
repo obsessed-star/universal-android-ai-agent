@@ -28,14 +28,14 @@ class PhoneTaskTest {
         val cellular = android.net.NetworkCapabilities.TRANSPORT_CELLULAR
         val vpn = android.net.NetworkCapabilities.TRANSPORT_VPN
         val label = com.universal.agent.core.ConnectionStatus
-        assertEquals("Orbit bağlantısı: Wi-Fi", label.routeLabel(true, setOf(wifi)))
-        assertEquals("Orbit bağlantısı: mobil veri", label.routeLabel(true, setOf(cellular)))
-        assertEquals("Orbit bağlantısı: VPN", label.routeLabel(true, setOf(vpn, wifi)))
-        assertEquals("Android birden fazla bağlantı türü bildirdi", label.routeLabel(true, setOf(wifi, cellular)))
-        assertEquals("Android etkin ağın türünü doğrulayamadı", label.routeLabel(true, null))
-        assertEquals("Orbit için etkin ağ bağlantısı yok", label.routeLabel(false, null))
-        assertEquals("Android ağ durumunu doğrulayamadı", label.internetLabel(true, null))
-        assertEquals("Bu ağ internete çıkmak için giriş istiyor", label.internetLabel(true, false, requiresLogin = true))
+        assertEquals("Orbit connection: Wi-Fi", label.routeLabel(true, setOf(wifi)))
+        assertEquals("Orbit connection: mobile data", label.routeLabel(true, setOf(cellular)))
+        assertEquals("Orbit connection: VPN", label.routeLabel(true, setOf(vpn, wifi)))
+        assertEquals("Android reported more than one connection type", label.routeLabel(true, setOf(wifi, cellular)))
+        assertEquals("Android couldn't identify the network type", label.routeLabel(true, null))
+        assertEquals("Orbit has no active network connection", label.routeLabel(false, null))
+        assertEquals("Android couldn't verify the network status", label.internetLabel(true, null))
+        assertEquals("Sign in to this network to access the internet", label.internetLabel(true, false, requiresLogin = true))
     }
 
     @Test fun mobileDataPreferenceDoesNotMeanTheActiveRoute() {
@@ -50,8 +50,8 @@ class PhoneTaskTest {
         assertEquals(listOf(com.universal.agent.core.LightStep.Phone(Action.MOBILE_DATA_STATUS),
             com.universal.agent.core.LightStep.Phone(Action.ACTIVE_CONNECTION)), plan)
         val status = com.universal.agent.core.ConnectionStatus
-        assertEquals("Mobil veri ayarı: açık", status.mobileDataLabel(true))
-        assertEquals("Mobil veri ayarı: kapalı", status.mobileDataLabel(false))
+        assertEquals("Mobile data is on", status.mobileDataLabel(true))
+        assertEquals("Mobile data is off", status.mobileDataLabel(false))
         assertNull(status.mobileDataLabel(null))
     }
 

@@ -15,14 +15,14 @@ import com.universal.agent.core.CommandCatalog
 internal fun CommandCatalogDialog(groups:List<CommandCatalog.Group>?,onClose:()->Unit){
     AlertDialog(
         onDismissRequest=onClose,
-        title={Text("Orbit komut rehberi")},
+        title={Text("Orbit command guide")},
         text={
             Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 when{
-                    groups==null -> Text("Örnek: Orbit komutları: not. Tüm örnekler için: Orbit neler yapabilir?")
-                    groups.isEmpty() -> Text("Bu konuda örnek yok. Başka bir konu yazabilir veya tüm rehberi açabilirsin.")
+                    groups==null -> Text("Try “Orbit commands: notes” or “What can Orbit do?” to see all examples.")
+                    groups.isEmpty() -> Text("No examples found. Try another topic or open the full guide.")
                     else -> {
-                        Text("Bunlar örnek komutlar. Rehberi açmak hiçbir komutu çalıştırmaz.")
+                        Text("These are examples. Opening the guide does not run any commands.")
                         for(group in groups){
                             Text(group.title,fontWeight=FontWeight.SemiBold)
                             SelectionContainer{
@@ -35,6 +35,6 @@ internal fun CommandCatalogDialog(groups:List<CommandCatalog.Group>?,onClose:()-
                 }
             }
         },
-        confirmButton={TextButton(onClick=onClose){Text("Kapat")}}
+        confirmButton={TextButton(onClick=onClose){Text("Close")}}
     )
 }

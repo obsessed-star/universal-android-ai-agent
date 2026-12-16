@@ -13,7 +13,7 @@ internal object LocalMeasures {
         CM(Family.LENGTH, "0.01", "cm", "cm", "santimetre"),
         M(Family.LENGTH, "1", "m", "m", "metre"),
         KM(Family.LENGTH, "1000", "km", "km", "kilometre"),
-        IN(Family.LENGTH, "0.0254", "inç", "inc", "inch"),
+        IN(Family.LENGTH, "0.0254", "in", "inc", "inch"),
         MI(Family.LENGTH, "1609.344", "mil", "mil", "mile"),
         G(Family.MASS, "0.001", "g", "g", "gram"),
         KG(Family.MASS, "1", "kg", "kg", "kilo", "kilogram"),
@@ -60,6 +60,6 @@ internal object LocalMeasures {
         }
         val rounded=result.setScale(12,RoundingMode.HALF_UP).stripTrailingZeros()
         if(rounded.signum()==0 && result.signum()!=0) return null
-        return (if(result.compareTo(rounded)==0) "" else "≈ ") + rounded.toPlainString().replace('.',',')+" "+to.label
+        return (if(result.compareTo(rounded)==0) "" else "≈ ") + rounded.toPlainString()+" "+to.label
     }
 }

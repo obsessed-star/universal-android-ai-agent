@@ -15,43 +15,43 @@ import java.util.Locale
 internal object DeviceStorage {
     fun display(action: PhoneTask.Action, free: Long?, total: Long?, format: (Long) -> String): String? =
         when (action) {
-            PhoneTask.Action.STORAGE_FREE -> free?.takeIf { it >= 0 }?.let { "Dahili depolamada ${format(it)} boş alan var" }
-            PhoneTask.Action.STORAGE_TOTAL -> total?.takeIf { it > 0 }?.let { "Toplam dahili depolama: ${format(it)}" }
+            PhoneTask.Action.STORAGE_FREE -> free?.takeIf { it >= 0 }?.let { "Internal storage: ${format(it)} free" }
+            PhoneTask.Action.STORAGE_TOTAL -> total?.takeIf { it > 0 }?.let { "Total internal storage: ${format(it)}" }
             PhoneTask.Action.STORAGE_SUMMARY -> if (free != null && total != null && total > 0 && free in 0..total)
-                "Dahili depolama: ${format(free)} boş alan, ${format(total)} toplam kapasite" else null
+                "Internal storage: ${format(free)} free of ${format(total)}" else null
             PhoneTask.Action.STORAGE_FREE_PERCENT -> if (free != null && total != null && total > 0 && free in 0..total)
-                "Dahili depolama boş alan oranı: " + freeShare(free, total) else null
+                "Free internal storage: " + freeShare(free, total) else null
             else -> null
         }
 
     // Compute from raw counts, never from the rounded GB values shown beside this answer.
     private fun freeShare(free: Long, total: Long): String {
-        if (free == 0L) return "%0"
-        if (free == total) return "%100"
+        if (free == 0L) return "0%"
+        if (free == total) return "100%"
         val whole = free.toBigDecimal().movePointRight(2).divide(total.toBigDecimal(), 0, RoundingMode.HALF_UP).toInt()
         return when (whole) {
-            0 -> "%1'den az"
-            100 -> "%99'dan fazla"
-            else -> "yaklaşık %$whole"
+            0 -> "less than 1%"
+            100 -> "more than 99%"
+            else -> "about $whole%"
         }
     }
 
     suspend fun read(context: Context, action: PhoneTask.Action): String = withContext(Dispatchers.IO) {
         val manager = context.getSystemService(StorageStatsManager::class.java)
-            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android depolama bilgisini vermedi.")
+            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android did not provide storage information.")
         val uuid = StorageManager.UUID_DEFAULT
         val result = try {
             val free = if (action != PhoneTask.Action.STORAGE_TOTAL) manager.getFreeBytes(uuid) else null
             val total = if (action != PhoneTask.Action.STORAGE_FREE) manager.getTotalBytes(uuid) else null
-            val turkish by lazy(LazyThreadSafetyMode.NONE) {
-                context.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag("tr-TR")) })
+            val english by lazy(LazyThreadSafetyMode.NONE) {
+                context.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
             }
-            display(action, free, total) { Formatter.formatShortFileSize(turkish, it) }
+            display(action, free, total) { Formatter.formatShortFileSize(english, it) }
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
             null
         }
-        result ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Dahili depolama bilgisi doğrulanamadı.")
+        result ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Could not verify internal storage information.")
     }
 }

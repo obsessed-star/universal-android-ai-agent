@@ -61,15 +61,15 @@ class EmulatorCommonPhoneSettingsTest {
                 require(activity.packageName in page.packages)
                 val expected=ComponentName(activity.packageName,activity.name).flattenToShortString()
                 requireNode(d.wait(Until.findObject(field),9000),"input").text=input
-                requireNode(d.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),6000),"start").click()
+                requireNode(d.wait(Until.findObject(By.desc("Start task").enabled(true)),6000),"start").click()
                 requireNode(d.wait(Until.findObject(localText(page.title)),5500),"confirmation")
-                if(fallback)requireNode(d.wait(Until.findObject(By.pkg(ctx.packageName).textStartsWith("Bu cihaz Gece Işığı")),5500),"missing fallback warning")
+                if(fallback)requireNode(d.wait(Until.findObject(By.pkg(ctx.packageName).textStartsWith("This device cannot open Night Light")),5500),"missing fallback warning")
                 if(index==0){
-                    requireNode(d.wait(Until.findObject(localText("Vazgeç")),5000),"cancel").click()
+                    requireNode(d.wait(Until.findObject(localText("Cancel")),5000),"cancel").click()
                     check(d.currentPackageName==ctx.packageName){"cancel navigated"}
-                    requireNode(d.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),6000),"start again").click()
+                    requireNode(d.wait(Until.findObject(By.desc("Start task").enabled(true)),6000),"start again").click()
                 }
-                requireNode(d.wait(Until.findObject(localText("Ayarları aç")),5500),"open").click()
+                requireNode(d.wait(Until.findObject(localText("Open settings")),5500),"open").click()
                 val deadline=SystemClock.elapsedRealtime()+6500
                 var launched=false
                 while(SystemClock.elapsedRealtime()<deadline && !launched){
@@ -88,7 +88,7 @@ class EmulatorCommonPhoneSettingsTest {
                 i.sendStatus(2,Bundle().apply{putString("profileCase","${index+1} FAIL ${page.name}: ${e.message}")})
             }finally{
                 if(!navigationVerified && (d.currentPackageName=="com.android.settings" ||
-                    d.hasObject(localText("Bu ayar sayfası açılamadı"))))d.pressBack()
+                    d.hasObject(localText("Could not open this settings page"))))d.pressBack()
             }
         }
         assertEquals(before,power.isPowerSaveMode)

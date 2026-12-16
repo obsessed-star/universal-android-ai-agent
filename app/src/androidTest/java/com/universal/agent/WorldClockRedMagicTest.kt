@@ -37,21 +37,21 @@ class WorldClockRedMagicTest {
             while(!test()){check(SystemClock.elapsedRealtime()<end){label};SystemClock.sleep(115)}
         }
         val cases=listOf(
-            "2026-12-15 İstanbul'da saat 23:30 iken Tokyo'da saat kaç?" to "İstanbul: 15 Aralık 2026, 23:30\nTokyo: 16 Aralık 2026, 05:30",
-            "2026-12-15 Londra’da saat 12:15 iken New York’ta saat kaç olur?" to "Londra: 15 Aralık 2026, 12:15\nNew York: 15 Aralık 2026, 07:15",
-            "2026-07-15 Londra'da saat 12:15 iken İstanbul'da saat kaç?" to "Londra: 15 Temmuz 2026, 12:15\nİstanbul: 15 Temmuz 2026, 14:15",
-            "2026-12-15 Samsun'da saat 12:00 iken Yeni Delhi'de kaç?" to "Samsun: 15 Aralık 2026, 12:00\nYeni Delhi: 15 Aralık 2026, 14:30",
-            "2026-12-15 İstanbul'da saat 12:00 iken Katmandu'da saat kaç?" to "İstanbul: 15 Aralık 2026, 12:00\nKatmandu: 15 Aralık 2026, 14:45",
-            "Samsun ve İstanbul arasındaki saat farkı ne kadar?" to "Samsun ve İstanbul aynı saatte.",
-            "2026-03-29 Londra'da saat 01:30 iken Paris'te saat kaç?" to "Bu yerel saat, yaz saati geçişi nedeniyle yok. Başka bir saat seç.",
-            "2026-10-25 Londra'da saat 01:30 iken Paris'te saat kaç?" to "Bu yerel saat iki kez yaşanıyor. Saat farkı geçişinden uzak başka bir saat seç."
+            "2026-12-15 İstanbul'da saat 23:30 iken Tokyo'da saat kaç?" to "Istanbul: 15 December 2026, 23:30\nTokyo: 16 December 2026, 05:30",
+            "2026-12-15 Londra’da saat 12:15 iken New York’ta saat kaç olur?" to "London: 15 December 2026, 12:15\nNew York: 15 December 2026, 07:15",
+            "2026-07-15 Londra'da saat 12:15 iken İstanbul'da saat kaç?" to "London: 15 July 2026, 12:15\nIstanbul: 15 July 2026, 14:15",
+            "2026-12-15 Samsun'da saat 12:00 iken Yeni Delhi'de kaç?" to "Samsun: 15 December 2026, 12:00\nNew Delhi: 15 December 2026, 14:30",
+            "2026-12-15 İstanbul'da saat 12:00 iken Katmandu'da saat kaç?" to "Istanbul: 15 December 2026, 12:00\nKathmandu: 15 December 2026, 14:45",
+            "Samsun ve İstanbul arasındaki saat farkı ne kadar?" to "Samsun and Istanbul have the same time.",
+            "2026-03-29 Londra'da saat 01:30 iken Paris'te saat kaç?" to "This time falls in a daylight saving gap. Choose another time.",
+            "2026-10-25 Londra'da saat 01:30 iken Paris'te saat kaç?" to "This time occurs twice. Choose a time away from the clock change."
         )
         val allowed=cases.map{it.first}+"Hizli ayarlari ac"
         val store=TaskRunStore(ctx)
         val failures=mutableListOf<String>()
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val input=By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
-        val trigger=By.desc("Görevi başlat").enabled(true)
+        val trigger=By.desc("Start task").enabled(true)
         for((goal,expected) in cases){
             awaitState("Typed text command"){
                 try {
@@ -64,7 +64,7 @@ class WorldClockRedMagicTest {
             val callCount=cfg.requests
             val permissionAvailable=AgentAccessibilityService.instance!=null
             checkNotNull(device.wait(Until.findObject(trigger),4500)).click()
-            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin sonucu")),5000)
+            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Text result")),5000)
             val exact=device.hasObject(By.pkg(ctx.packageName).text(expected))
             val noRun=startRun==store.recent().firstOrNull()?.optString("runId")
             val pass=header && exact && noRun && cfg.requests==callCount && device.currentPackageName==ctx.packageName
@@ -72,7 +72,7 @@ class WorldClockRedMagicTest {
                 .put("exactResult",exact).put("noPhoneRun",noRun).put("api",cfg.requests-callCount)
                 .put("accessibilityBound",permissionAvailable).toString())})
             if(!pass) failures+=goal
-            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Kapat")),3000)).click()
+            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Close")),3000)).click()
         }
 
         val field=checkNotNull(device.wait(Until.findObject(input),4000))
@@ -81,10 +81,10 @@ class WorldClockRedMagicTest {
         val before=store.recent().firstOrNull()?.optString("runId")
         val calls=cfg.requests
         checkNotNull(device.wait(Until.findObject(trigger),4000)).click()
-        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin komutu eksik")),4000)
+        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Incomplete text command")),4000)
         val noLeak=help && cfg.requests==calls && before==store.recent().firstOrNull()?.optString("runId")
         i.sendStatus(2,Bundle().apply{putString("incompleteTextStayedLocal",noLeak.toString())})
-        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Komutu düzenle"))).click()
+        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Edit request"))).click()
         if(noLeak) device.findObject(input)?.text=""
         assertTrue("Malformed text routed away",noLeak)
         assertTrue("Failed: $failures",failures.isEmpty())

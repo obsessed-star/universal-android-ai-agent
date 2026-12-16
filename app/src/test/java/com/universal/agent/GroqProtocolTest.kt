@@ -81,7 +81,7 @@ class GroqProtocolTest {
     @Test fun safelyReportsGroq400And429WithoutRawServerBody() {
         val error=GroqProvider.errorMessage(400,"""{"error":{"code":"tool_use_failed","message":"secret-key-should-not-appear"}}""")
         assertTrue(error.contains("400"));assertTrue(error.contains("tool_use_failed"));assertFalse(error.contains("secret-key"))
-        assertTrue(GroqProvider.errorMessage(429,"{}").contains("otomatik tekrar"))
+        assertTrue(GroqProvider.errorMessage(429,"{}").contains("without retrying"))
     }
     @Test fun malformedGenerationIsNotExecutedOrRetriedByTransport()=runBlocking {
         val server=MockWebServer();server.start()

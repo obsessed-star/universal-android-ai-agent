@@ -2,11 +2,24 @@ package com.universal.agent
 
 import com.universal.agent.core.CommandCatalog
 import com.universal.agent.core.RemotePlan
+import com.universal.agent.core.GroqIntent
 import com.universal.agent.ui.TaskRouting
 import org.junit.Assert.*
 import org.junit.Test
 
 class CommandCatalogTest {
+    @Test fun everyEnglishPreviewLabelOpensTheSameLocalPreviewWithoutGroq() {
+        for (intent in GroqIntent.entries) {
+            val example = intent.example ?: continue
+            val label = checkNotNull(intent.previewLabel)
+            assertEquals(label, CommandCatalog.display(example))
+            val command = CommandCatalog.canonical(label)
+            assertEquals(example, command)
+            val route = checkNotNull(TaskRouting.previewRoute(example))
+            assertEquals(label, route, TaskRouting.choose(command, true, true, true, true))
+        }
+    }
+
     @Test fun findsLocalExamplesEvenWithoutAccessibility(){
         val cases=mapOf(
             "Orbit commands: notes" to listOf("Notes"),

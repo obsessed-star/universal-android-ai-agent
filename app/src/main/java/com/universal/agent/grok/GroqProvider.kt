@@ -50,7 +50,7 @@ class GroqProvider(
         return java.security.MessageDigest.getInstance("SHA-256").digest((requestModel+recovery+frames).toByteArray(Charsets.UTF_8)).joinToString("") {"%02x".format(it)}
     }
     private val rejectedCredentials=mutableSetOf<String>()
-    private class AuthenticationRejected:IOException("Groq kayıtlı anahtarı reddetti (401)")
+    private class AuthenticationRejected:IOException("Groq rejected the saved key (401)")
     private val credentials=(listOf(key,fallbackKey)+fallbackKeys).filter {it.isNotBlank()}.distinct()
     private var lastQuotaModel=model
     internal fun quotaBucket(requestModel:String,credential:String=key):String {
@@ -81,7 +81,7 @@ class GroqProvider(
         return switchToBetterKey(lastQuotaModel,nextEstimates[lastQuotaModel] ?: 4000L,nextOutputEstimates[lastQuotaModel] ?: 1000L)
     }
     private fun modelFor(visual:Boolean):String=if(visual && model !in setOf("qwen/qwen3.8-27b","qwen/qwen3.6-27b"))
-        visionModel ?: error("Hesapta erişilebilir görüntü modeli yok; görüntü metin modeline gönderilmedi") else model
+        visionModel ?: error("No vision model is available on this account. No image was sent to the text model.") else model
     override fun readyWaitMillis(visual:Boolean):Long {
         val selected=modelFor(visual)
         // Preflight does not know the final request/model yet. Do not mutate credentials here.
@@ -113,9 +113,9 @@ class GroqProvider(
     }
     override suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any): JSONObject {
         com.universal.agent.core.AgentState.debugProviderError.value=""
-        require(key.isNotBlank()) { "Groq API anahtarı girilmemiş. console.groq.com anahtarını kaydedin." }
-        require(!key.startsWith("xai-")) { "xAI anahtarı Groq için kullanılamaz" }
-        require(!model.startsWith("grok-")) { "Grok modeli Groq'da kullanılamaz. Groq model listesinden seçim yapın." }
+        require(key.isNotBlank()) { "Enter a Groq API key from console.groq.com." }
+        require(!key.startsWith("xai-")) { "Groq cannot use an xAI key" }
+        require(!model.startsWith("grok-")) { "Grok models are unavailable on Groq. Choose a model from the Groq list." }
         val requestModel=modelFor(GroqImageBudget.pending(input))
         if(GroqImageBudget.pending(input) && (requestModel!=model || RewardDecisionTools.active(tools))) {
             val frameKey=visionKey(input,requestModel)
@@ -328,9 +328,9 @@ class GroqProvider(
         }
         rejectTruncated(response,outputKey,"schema=screen_observation")
         val choice=response.getJSONArray("choices").getJSONObject(0)
-        check(choice.optString("finish_reason")=="stop") {"Görsel gözlem tamamlanmadı; eksik gözlemle eylem seçilmedi"}
+        check(choice.optString("finish_reason")=="stop") {"Incomplete visual observation. No action selected."}
         val text=choice.getJSONObject("message").optString("content").trim().also {
-            check(it.isNotBlank() && it.length<=12000) {"Görüntü modeli geçerli gözlem vermedi; eylem seçilmedi"}
+            check(it.isNotBlank() && it.length<=12000) {"The vision model returned an invalid observation. No action selected."}
         }
         return try {com.universal.agent.core.VisualObservation.localClose(com.universal.agent.core.VisualObservation.parse(text,geometry),localCloseTargets,geometry).also {
             if(!recovering) learnValidatedOutput(body,response,outputKey,baseline,outputFloor)
@@ -413,12 +413,12 @@ class GroqProvider(
         val call = client.newCall(builder.build()); active = call; cont.invokeOnCancellation { call.cancel() }
         val startedAt=System.nanoTime()
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if(cont.isActive) cont.resumeWithException(IOException("Groq bağlantısı kesildi veya zaman aşımı oldu. Otomatik tekrar yapılmadı.")) }
+            override fun onFailure(call: Call, e: IOException) { if(cont.isActive) cont.resumeWithException(IOException("Groq disconnected or timed out. No automatic retry.")) }
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     try {
                         val text = response.body?.string().orEmpty()
-                        check(text.length <= 3_000_000) { "Groq yanıtı çok büyük" }
+                        check(text.length <= 3_000_000) { "Groq response too large" }
                         val tokenConstraint=if(response.code==429) GroqQuotaEstimate.tokenLimit(text) else null
                         val oversizedOutput=tokenConstraint?.let {it.outputOnly && it.requested>it.limit}==true
                         if(payload != null) GroqRateBudget.record(quotaBucket(payload.optString("model",model)), response.headers,if(oversizedOutput && response.header("retry-after").isNullOrBlank()) 400 else response.code,estimatedTokens=nextEstimates[payload.optString("model",model)] ?: 0)
@@ -457,15 +457,15 @@ class GroqProvider(
                                     throw GroqToolCallException(hint)
                                 }
                             }
-                            val retry = response.header("retry-after")?.toDoubleOrNull()?.let { " Yaklaşık ${kotlin.math.ceil(it).toLong()} saniye sonra yeniden başlatabilirsin." }.orEmpty()
+                            val retry = response.header("retry-after")?.toDoubleOrNull()?.let { " Try again in about ${kotlin.math.ceil(it).toLong()} seconds." }.orEmpty()
                             if(oversizedOutput) throw GroqToolCallException("${schemaHint.takeIf {it.isNotBlank()}?.let {"schema=$it"}.orEmpty()} output_budget_OTPM: per-request output exceeds provider output-token limit; cap learned. Replan with compact output, no action executed. Waiting or changing keys cannot make this unchanged request fit.")
                             if(response.code==429) throw GroqRateLimitException(
                                 GroqRateBudget.retryAfterMillis(response.headers),
                                 errorMessage(response.code,text)+retry,GroqQuotaEstimate.requestedTokens(text),GroqQuotaEstimate.quotaKind(text))
                             error(errorMessage(response.code, text) + if(response.code == 429) retry else "")
                         }
-                        val json = decoded ?: error("Groq geçerli JSON yanıtı vermedi")
-                        check(!json.has("error")) { "Groq hata yanıtı verdi" }
+                        val json = decoded ?: error("Invalid JSON from Groq")
+                        check(!json.has("error")) { "Groq returned an error" }
                         if(cont.isActive) cont.resume(json)
                     } catch(e: Exception) { if(cont.isActive) cont.resumeWithException(e) }
                 }
@@ -478,17 +478,17 @@ class GroqProvider(
             val code = detail?.optString("code").orEmpty().takeIf { it.matches(Regex("[a-zA-Z0-9_./-]{1,80}")) }.orEmpty()
             val param = detail?.optString("param").orEmpty().takeIf { it.matches(Regex("[a-zA-Z0-9_./-]{1,80}")) }.orEmpty()
             val help = when {
-                code == "tool_use_failed" -> "Model geçerli araç çağrısı üretemedi; bu istekte telefon işlemi uygulanmadı. Modelleri getir ile hesabınıza açık araç destekli modeli kontrol edin."
-                code in setOf("model_not_found", "model_decommissioned") -> "Model bulunamadı veya kullanım dışı. Modelleri getir ile güncel bir model seçin."
-                status == 401 -> "Groq anahtarı geçersiz. console.groq.com anahtarını kontrol edin."
-                status == 403 -> "Groq hesabında bu model için erişim izni yok."
-                status == 413 -> "Görev bağlamı Groq tek istek token/boyut sınırını aştı; bu yanıttan telefon işlemi uygulanmadı."
-                status == 429 -> "Groq kota veya hız sınırı doldu. Görev durdu; otomatik tekrar yapılmadı."
-                status == 402 -> "Groq bakiye/plan sınırı. Görev durdu; ücretli plana geçilmedi."
-                status in 500..599 -> "Groq servisi geçici olarak kullanılamıyor."
-                else -> "Groq isteği reddedildi. Seçilen modelin araç ve varsa görüntü desteğini kontrol edin."
+                code == "tool_use_failed" -> "The model returned an invalid tool call. Nothing ran on the phone. Refresh the list and choose a model with tool support."
+                code in setOf("model_not_found", "model_decommissioned") -> "Model unavailable. Refresh the model list and select another model."
+                status == 401 -> "Invalid Groq key. Check your key at console.groq.com."
+                status == 403 -> "This Groq account cannot access the selected model."
+                status == 413 -> "The request exceeded Groq's size or token limit. No phone action was taken."
+                status == 429 -> "Groq quota or rate limit reached. Task stopped without retrying."
+                status == 402 -> "Groq credit or plan limit reached. Task stopped without upgrading."
+                status in 500..599 -> "Groq is temporarily unavailable."
+                else -> "Groq rejected the request. Check whether the model supports tools and images when needed."
             }
-            return "$help ($status)" + if(code.isNotBlank() || param.isNotBlank()) " • kod=$code parametre=$param" else ""
+            return "$help ($status)" + if(code.isNotBlank() || param.isNotBlank()) " • code=$code parameter=$param" else ""
         }
     }
 }

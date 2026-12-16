@@ -32,9 +32,9 @@ class AlarmDestinationTest {
 
     @Test fun nextAlarmIncludesDateAndUsesLocalTimeAcrossMidnight() {
         val whenUtc = java.time.Instant.parse("2026-12-14T22:05:00Z").toEpochMilli()
-        assertEquals("Sıradaki alarm: 15 Aralık 2026 Salı saat 01:05",
+        assertEquals("Next alarm: Tuesday, 15 December 2026 at 01:05",
             com.universal.agent.core.DeviceClock.nextAlarm(whenUtc, java.time.ZoneId.of("Europe/Istanbul")))
-        assertEquals("Android planlanmış bir alarm bildirmiyor",
+        assertEquals("Android reports no scheduled alarms.",
             com.universal.agent.core.DeviceClock.nextAlarm(null, java.time.ZoneId.of("UTC")))
     }
 
@@ -43,10 +43,10 @@ class AlarmDestinationTest {
             com.universal.agent.core.TaskCompletion.recover(name, "Önceki sonuç", wasRunning)
         assertNull(restore("", false))
         assertNull(restore("unrecognized", false))
-        assertEquals("Kısmi sonuç", restore("PARTIAL_SUCCESS", false)?.title)
+        assertEquals("Partial result", restore("PARTIAL_SUCCESS", false)?.title)
         assertEquals("Önceki sonuç", restore("SUCCESS", false)?.summary)
-        assertEquals("Durduruldu", restore("SUCCESS", true)?.title)
-        assertTrue(restore("SUCCESS", true)?.summary.orEmpty().contains("otomatik devam etmedi"))
+        assertEquals("Stopped", restore("SUCCESS", true)?.title)
+        assertTrue(restore("SUCCESS", true)?.summary.orEmpty().contains("did not resume it automatically"))
     }
 
     @Test fun naturalAlarmNavigationDoesNotAllowChangingAlarms() {

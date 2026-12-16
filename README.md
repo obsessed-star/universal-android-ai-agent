@@ -4,7 +4,9 @@ Orbit runs user-started Android tasks for mobile QA, accessibility research, and
 
 ## Install and try it
 
-**[Download Orbit dev.228 for Android](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.228/Orbit-dev.228.apk)** · [Release notes](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228) · Debug APK for Android 11 and later
+**[Download Orbit dev.282 for Android](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.282/Orbit-dev.282.apk)** · [Release notes](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.282) · Debug APK for Android 11 and later
+
+Orbit uses English for setup, task suggestions, approvals and results. Try “Open Wi-Fi settings” or “How many milliliters are in 2.5 liters?” Commands can still be written in other languages. Coverage varies by language and task.
 
 Orbit tries supported commands on the phone first. When Groq text interpretation is enabled, Orbit asks before sending an eligible unmatched command. For up to 64 verified device status queries, it stores a hash of the phrase and an intent on the device. Repeating one of these queries still requires confirmation. You can clear the saved queries in Settings.
 
@@ -13,7 +15,7 @@ Orbit tries supported commands on the phone first. When Groq text interpretation
 1. Build the debug APK with JDK 17 and Android SDK 36. Run `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on Linux or macOS.
 2. Install `app/build/outputs/apk/debug/app-debug.apk` on Android 11 or later, then enable the Orbit service in Android Accessibility settings and complete Orbit's setup.
 3. Choose **Open display settings** or **Open Wi-Fi settings**. Orbit confirms which Settings page opened without requiring an API key.
-4. To record a reusable Settings workflow, open **Workflows**, choose **Start recording**, perform the supported steps, and save the sequence. The library supports replay, import, and export.
+4. To record a reusable Settings workflow, open **Workflows**, choose **Start recording**, perform the supported steps, and save the sequence. The library supports replay, import, and export. You choose recorded workflows from the library. Groq can suggest built-in actions, but it cannot yet select a recording by name or turn an arbitrary task into a new recording.
 
 ## How Orbit handles a task
 

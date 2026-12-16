@@ -37,25 +37,25 @@ class LocalShoppingMathRedMagicTest {
             while(!test()){check(SystemClock.elapsedRealtime()<end){label};SystemClock.sleep(115)}
         }
         val cases=listOf(
-            "800 TL'ye yüzde 25 indirim olursa kaça düşer?" to "600,00 TL",
-            "179,90 lira %15 indirimle ne kadar öderim?" to "152,92 TL",
-            "250₺ %100 indirimli fiyatı kaç?" to "0,00 TL",
-            "200 tl %12,5 indirim uygula" to "175,00 TL",
-            "100 TL 3 kişiye eşit böl" to "1 kişi 33,34 TL, 2 kişi 33,33 TL",
-            "Hesap 240 lira 4 kişiyiz, kişi başı ne kadar düşer?" to "60,00 TL / kişi",
-            "89,99 TL hesap 2 kişiye böl" to "1 kişi 45,00 TL, 1 kişi 44,99 TL",
-            "450 TL 9 kisiye bol" to "50,00 TL / kişi",
-            "750 gram 120 TL ise kilosu kaç lira?" to "160,00 TL / kg",
-            "500 ml 42,50 lira litresi ne kadar eder?" to "85,00 TL / L",
-            "6 adet 105₺ tanesi kaç olur?" to "17,50 TL / adet",
-            "3 tane 100 TL adedi ne kadar?" to "≈ 33,33 TL / adet"
+            "800 TL'ye yüzde 25 indirim olursa kaça düşer?" to "600.00 TL",
+            "179,90 lira %15 indirimle ne kadar öderim?" to "152.92 TL",
+            "250₺ %100 indirimli fiyatı kaç?" to "0.00 TL",
+            "200 tl %12,5 indirim uygula" to "175.00 TL",
+            "100 TL 3 kişiye eşit böl" to "1 person pays 33.34 TL, 2 people pay 33.33 TL each",
+            "Hesap 240 lira 4 kişiyiz, kişi başı ne kadar düşer?" to "60.00 TL per person",
+            "89.99 TL hesap 2 kişiye böl" to "1 person pays 45.00 TL, 1 person pays 44.99 TL",
+            "450 TL 9 kisiye bol" to "50.00 TL per person",
+            "750 gram 120 TL ise kilosu kaç lira?" to "160.00 TL / kg",
+            "500 ml 42,50 lira litresi ne kadar eder?" to "85.00 TL / L",
+            "6 adet 105₺ tanesi kaç olur?" to "17.50 TL / item",
+            "3 tane 100 TL adedi ne kadar?" to "≈ 33.33 TL / item"
         )
         val allowed=cases.map{it.first}+"Hizli ayarlari ac"
         val store=TaskRunStore(ctx)
         val failures=mutableListOf<String>()
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val input=By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
-        val trigger=By.desc("Görevi başlat").enabled(true)
+        val trigger=By.desc("Start task").enabled(true)
         for((goal,expected) in cases){
             awaitState("Typed text command"){
                 try {
@@ -68,7 +68,7 @@ class LocalShoppingMathRedMagicTest {
             val callCount=cfg.requests
             val permissionAvailable=AgentAccessibilityService.instance!=null
             checkNotNull(device.wait(Until.findObject(trigger),4500)).click()
-            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin sonucu")),5000)
+            val header=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Text result")),5000)
             val exact=device.hasObject(By.pkg(ctx.packageName).text(expected))
             val noRun=startRun==store.recent().firstOrNull()?.optString("runId")
             val pass=header && exact && noRun && cfg.requests==callCount && device.currentPackageName==ctx.packageName
@@ -76,7 +76,7 @@ class LocalShoppingMathRedMagicTest {
                 .put("exactResult",exact).put("noPhoneRun",noRun).put("api",cfg.requests-callCount)
                 .put("accessibilityBound",permissionAvailable).toString())})
             if(!pass) failures+=goal
-            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Kapat")),3000)).click()
+            if(header)checkNotNull(device.wait(Until.findObject(By.pkg(ctx.packageName).text("Close")),3000)).click()
         }
 
         val field=checkNotNull(device.wait(Until.findObject(input),4000))
@@ -85,10 +85,10 @@ class LocalShoppingMathRedMagicTest {
         val before=store.recent().firstOrNull()?.optString("runId")
         val calls=cfg.requests
         checkNotNull(device.wait(Until.findObject(trigger),4000)).click()
-        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Metin komutu eksik")),4000)
+        val help=device.wait(Until.hasObject(By.pkg(ctx.packageName).text("Incomplete text command")),4000)
         val noLeak=help && cfg.requests==calls && before==store.recent().firstOrNull()?.optString("runId")
         i.sendStatus(2,Bundle().apply{putString("incompleteTextStayedLocal",noLeak.toString())})
-        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Komutu düzenle"))).click()
+        if(help) checkNotNull(device.findObject(By.pkg(ctx.packageName).text("Edit request"))).click()
         if(noLeak) device.findObject(input)?.text=""
         assertTrue("Malformed text routed away",noLeak)
         assertTrue("Failed: $failures",failures.isEmpty())

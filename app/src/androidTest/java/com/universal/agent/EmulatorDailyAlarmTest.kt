@@ -25,22 +25,22 @@ class EmulatorDailyAlarmTest{
         fun t(s:String)=By.pkg(c.packageName).text(s)
         fun submit(s:String){
             await(By.pkg(c.packageName).clazz("android.widget.EditText")).text=s
-            await(By.desc("Görevi başlat").enabled(true)).click()
+            await(By.desc("Start task").enabled(true)).click()
         }
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         submit("Sabah yedide beni uyandır")
         await(By.pkg(c.packageName).textContains("07:00"))
-        await(t("Vazgeç")).click()
+        await(t("Cancel")).click()
         await(By.pkg(c.packageName).clazz("android.widget.EditText"))
         mark("1 PASS morning preview cancelled")
         submit("7 alarm kur")
         await(By.pkg(c.packageName).textContains("Saati net"))
-        await(t("Tamam")).click()
+        await(t("OK")).click()
         mark("2 PASS ambiguous hour rejected")
         submit("Saat 16:25’e alarm kurar mısın?")
         await(By.pkg(c.packageName).textContains("16:25"))
-        await(t("Alarmı kur")).click()
+        await(t("Set alarm")).click()
         val pkg="com.android.deskclock"
         val time=java.util.regex.Pattern.compile(".*(?:16:25|4:25).*")
         await(By.pkg(pkg).text(time))

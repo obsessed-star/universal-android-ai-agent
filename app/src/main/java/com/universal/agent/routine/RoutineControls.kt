@@ -24,15 +24,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class Change(val question: String, val detail: String, val accept: String, val success: String) {
-    IMPORT("Yeni akış kullanılsın mı?",
-        "Seçtiğin JSON doğrulanırsa mevcut akışın yerini alacak. Yalnızca güvendiğin dosyaları kullan. Görev kendiliğinden başlamaz.",
-        "Doğrula ve yükle", "Yeni ödül akışı kaydedildi."),
-    RESET("Standart akışa dönülsün mü?",
-        "İçe aktarılan kopya silinecek. Seçtiğin asıl dosya değişmez.",
-        "Standart akışa dön", "Standart ödül akışı geri yüklendi."),
-    CLEAR("Tekrar kayıtları silinsin mi?",
-        "Kaydedilmiş oyun ekranları, metinler ve adımlar kalıcı olarak silinecek. Kayıt tercihin değişmez.",
-        "Kayıtları sil", "Tekrar kayıtları silindi.")
+    IMPORT("Use this reward routine?",
+        "If the JSON passes validation, it will replace your current routine. Use only trusted files. The task will not start automatically.",
+        "Validate and load", "New reward routine saved."),
+    RESET("Restore the default routine?",
+        "Orbit will delete its imported copy and keep the original file unchanged.",
+        "Restore default", "Default reward routine restored."),
+    CLEAR("Delete replay recordings?",
+        "This permanently deletes saved game screenshots, text and actions. Your recording preference stays the same.",
+        "Delete recordings", "Replay recordings deleted.")
 }
 
 @Composable
@@ -57,39 +57,39 @@ internal fun RoutineControls() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("MLBB ödül akışı", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text("MLBB reward routine", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Text(when (imported) {
-            true -> "İçe aktarılan JSON seçili."
-            false -> "Orbit’in standart akışı seçili."
-            null -> "Akış kontrol ediliyor."
+            true -> "Using the imported JSON routine."
+            false -> "Using the default Orbit routine."
+            null -> "Checking routine…"
         })
-        if (running) Text("Akışı veya kayıt tercihini değiştirmek için önce görevi durdur.")
+        if (running) Text("Stop the task before changing the routine or recording settings.")
         OutlinedButton(enabled = enabled, onClick = {
             try {
                 picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             } catch (_: ActivityNotFoundException) {
-                status = "Dosya seçici açılamadı."
+                status = "Could not open the file picker."
             }
-        }) { Text("Ödül akışı seç (JSON, en fazla 64 KiB)") }
+        }) { Text("Choose routine (JSON, up to 64 KiB)") }
         if (imported == true) {
-            OutlinedButton(enabled = enabled, onClick = { pending = Change.RESET }) { Text("Standart akışa dön") }
+            OutlinedButton(enabled = enabled, onClick = { pending = Change.RESET }) { Text("Restore default") }
         }
-        Text("Tekrar testi, oyun ekran görüntülerini, okunan metinleri ve yapılan işlemleri yalnızca bu telefona kaydeder. Oyuncu adları da kayda girebilir.")
+        Text("Replay recordings store game screenshots, recognized text and actions on this phone only. They may include player names.")
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
                 value = recording, role = Role.Switch, enabled = enabled,
                 onValueChange = {
                     RoutineFiles.setRecording(context, it)
                     recording = it
-                    status = if (it) "Sonraki ödül görevleri kaydedilecek." else "Kayıt kapatıldı. Eski kayıtlar duruyor."
+                    status = if (it) "Orbit will record future reward tasks." else "Recording is off. Previous recordings are still available."
                 }
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Tekrar testi için yerel kayıt", Modifier.weight(1f))
+            Text("Record locally for replay tests", Modifier.weight(1f))
             Switch(checked = recording, onCheckedChange = null, enabled = enabled)
         }
-        OutlinedButton(enabled = enabled, onClick = { pending = Change.CLEAR }) { Text("Tekrar kayıtlarını sil") }
+        OutlinedButton(enabled = enabled, onClick = { pending = Change.CLEAR }) { Text("Delete replay recordings") }
         if (status.isNotBlank()) Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 
@@ -102,13 +102,13 @@ internal fun RoutineControls() {
             onDismissRequest = { dismiss() },
             title = { Text(change.question) },
             text = { Text(change.detail) },
-            dismissButton = { TextButton(onClick = { dismiss() }) { Text("Vazgeç") } },
+            dismissButton = { TextButton(onClick = { dismiss() }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
                     val uri = selected
                     dismiss()
                     busy = true
-                    status = "İşlem sürüyor."
+                    status = "Working…"
                     scope.launch {
                         try {
                             imported = withContext(Dispatchers.IO) {
@@ -129,8 +129,8 @@ internal fun RoutineControls() {
                             throw e
                         } catch (_: Exception) {
                             status = if (change == Change.IMPORT)
-                                "Akış yüklenemedi. Dosya iznini, JSON biçimini ve boyutunu kontrol et."
-                            else "İşlem tamamlanamadı. Tekrar dene."
+                                "Could not load the routine. Check the file permissions, JSON format and size."
+                            else "Could not complete the action. Try again."
                         } finally {
                             busy = false
                         }

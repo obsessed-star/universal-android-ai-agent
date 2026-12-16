@@ -31,11 +31,11 @@ class SpokenResultRedMagicTest {
         val volume=audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         val cases=listOf(
             "2,5 litre kaç mililitre, cevabı sesli söyle." to "2500 mL",
-            "Sonucu sesli oku: 1 inç kaç santimetre?" to "2,54 cm",
-            "1 Ocak 2027 hangi gün? Sonra sonucu sesli oku." to "1 Ocak 2027 Cuma",
-            "Hesapla ve sesli oku: 15/12/2026 ile 01/01/2027 arasında kaç gün var?" to "17 gün",
-            "750 gram 120 TL ise kilosu kaç lira ve sonucu sesli oku" to "160,00 TL / kg",
-            "100 TL 3 kişiye eşit böl; ardından sonucunu sesli söyle" to "1 kişi 33,34 TL, 2 kişi 33,33 TL"
+            "Sonucu sesli oku: 1 inç kaç santimetre?" to "2.54 cm",
+            "1 Ocak 2027 hangi gün? Sonra sonucu sesli oku." to "Friday, 1 January 2027",
+            "Hesapla ve sesli oku: 15/12/2026 ile 01/01/2027 arasında kaç gün var?" to "17 days",
+            "750 gram 120 TL ise kilosu kaç lira ve sonucu sesli oku" to "160.00 TL / kg",
+            "100 TL 3 kişiye eşit böl; ardından sonucunu sesli söyle" to "1 person pays 33.34 TL, 2 people pay 33.33 TL each"
         )
         val prompts=cases.map { it.first }
         val invalid="Wi-Fi aç ve sonucu sesli oku"
@@ -46,20 +46,20 @@ class SpokenResultRedMagicTest {
             val f=checkNotNull(device.wait(Until.findObject(field),5500))
             check(f.text.isNullOrEmpty() || f.text in prompts || f.text==invalid){"Unrelated draft preserved"}
             f.text=goal
-            checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+            checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
         }
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val beforeCalls=cfg.requests
         val beforeRun=runs.recent().firstOrNull()?.optString("runId")
         enter(prompts.first())
-        press("Vazgeç")
-        assertFalse(device.hasObject(label("Sesli okuma")))
+        press("Cancel")
+        assertFalse(device.hasObject(label("Read aloud")))
         val ends=LocalSpeechPlayer.State.entries.filter{it in setOf(LocalSpeechPlayer.State.DONE,
             LocalSpeechPlayer.State.NO_VOICE, LocalSpeechPlayer.State.ERROR)}
         for((goal,result) in cases){
             enter(goal)
             assertTrue(device.wait(Until.hasObject(label(result)),4500))
-            press("Sesli oku")
+            press("Read aloud")
             var end:LocalSpeechPlayer.State?=null
             val finished=device.wait({ d ->
                 end=ends.singleOrNull{d.hasObject(label(it.label))}
@@ -69,11 +69,11 @@ class SpokenResultRedMagicTest {
             i.sendStatus(2,Bundle().apply{putString("speechCase",JSONObject().put("goal",goal)
                 .put("state",end?.name).put("sameVolume",audio.getStreamVolume(AudioManager.STREAM_MUSIC)==volume).toString())})
             assertEquals(LocalSpeechPlayer.State.DONE,end)
-            press("Kapat")
+            press("Close")
         }
         enter(invalid)
-        assertTrue(device.wait(Until.hasObject(label("Sesli okunacak sonuç hesaplanamadı")),4500))
-        press("Komutu düzenle")
+        assertTrue(device.wait(Until.hasObject(label("Could not calculate a result to read aloud")),4500))
+        press("Edit request")
         device.findObject(field)?.takeIf{it.text==invalid}?.text=""
         assertEquals(beforeCalls,cfg.requests)
         assertEquals(beforeRun,runs.recent().firstOrNull()?.optString("runId"))

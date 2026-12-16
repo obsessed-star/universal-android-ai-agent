@@ -33,7 +33,7 @@ internal object PhotoTakenTime {
         if(local.year<1900)return null
         val candidate=off?.takeIf{Regex("""[+-][0-9]{2}:[0-9]{2}""").matches(it) && it!="-00:00"}
         val offset=candidate?.let{runCatching{ZoneOffset.of(it)}.getOrNull()}
-        return Stamp(local.format(display),if(offset==null)"Saat dilimi kayıtlı değil." else "Saat farkı: UTC"+candidate)
+        return Stamp(local.format(display),if(offset==null)"No time zone recorded." else "UTC offset: UTC"+candidate)
     }
     fun read(resolver:ContentResolver,uri:Uri):Result {
         if(uri.scheme!=ContentResolver.SCHEME_CONTENT)return Result.Unreadable

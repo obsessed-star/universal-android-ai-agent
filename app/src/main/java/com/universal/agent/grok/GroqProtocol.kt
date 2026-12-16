@@ -123,7 +123,7 @@ object GroqProtocol {
     }
     fun normalize(response: JSONObject): JSONObject {
         val choice = response.getJSONArray("choices").getJSONObject(0)
-        check(choice.optString("finish_reason") !in setOf("length", "content_filter")) { "Groq yanıtı tamamlanmadı; işlem durdu" }
+        check(choice.optString("finish_reason") !in setOf("length", "content_filter")) { "Incomplete Groq response. Task stopped." }
         val message = choice.getJSONObject("message"); val output = JSONArray()
         val calls = message.optJSONArray("tool_calls") ?: JSONArray()
         for(i in 0 until calls.length()) {
@@ -132,7 +132,7 @@ object GroqProtocol {
             output.put(JSONObject().put("type", "function_call").put("call_id", call.getString("id")).put("name",decoded?.first ?: function.getString("name")).put("arguments",decoded?.second?.toString() ?: function.getString("arguments")))
         }
         if(calls.length() == 0 && !message.isNull("content") && message.optString("content").isNotBlank()) output.put(JSONObject().put("type", "message").put("role", "assistant").put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", message.optString("content")))))
-        check(output.length()>0) { "Groq yanıtında uygulanabilir araç veya görünür sonuç yok; bitiş=${choice.optString("finish_reason")}. Görev durdu." }
+        check(output.length()>0) { "Groq returned no usable action or visible result. Task stopped (finish reason: ${choice.optString("finish_reason")})." }
         return JSONObject().put("status", "completed").put("output", output).put("finish_reason",choice.optString("finish_reason"))
     }
 }

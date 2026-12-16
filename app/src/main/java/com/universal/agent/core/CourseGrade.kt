@@ -22,7 +22,7 @@ internal object CourseGrade {
     private val divider=Regex(""";|\r?\n|,(?=\s|\p{L})|\?\s+""")
     private val hundred=BigDecimal(100)
     private fun normalize(input:String)=LocalSpelling.fold(input.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
-    private fun shown(n:BigDecimal)=n.stripTrailingZeros().toPlainString().replace('.',',')
+    private fun shown(n:BigDecimal)=n.stripTrailingZeros().toPlainString()
 
     fun isRequest(input:String):Boolean{
         val s=normalize(input.take(320))
@@ -62,20 +62,20 @@ internal object CourseGrade {
         if(midWeight.signum()<=0 || finalWeight.signum()<=0 || (midWeight+finalWeight).compareTo(hundred)!=0)return null
         if(askedAverage && askedFinal || final!=null && askedFinal || final==null && askedAverage)return null
         val fixed=mid.multiply(midWeight).movePointLeft(2)
-        val weights=" (vize %"+shown(midWeight)+", final %"+shown(finalWeight)+")."
+        val weights=" (midterm "+shown(midWeight)+"%, final "+shown(finalWeight)+"%)."
         if(final!=null){
             val result=fixed+final.multiply(finalWeight).movePointLeft(2)
-            return "Ağırlıklı not: "+shown(result)+weights
+            return "Weighted grade: "+shown(result)+weights
         }
         if(target==null)return null
         val remaining=target-fixed
         if(remaining.signum()<=0)
-            return "Bu ağırlıklı ortalama hedefi için finalden 0 yeterli"+weights
+            return "A final exam score of zero is enough to reach this target"+weights
         if(remaining>finalWeight)
-            return "Finalden 100 alsan da ağırlıklı not en fazla "+shown(fixed+finalWeight)+" olur"+weights
+            return "Even with 100 on the final, the highest possible grade is "+shown(fixed+finalWeight)+weights
         val twoDecimals=remaining.movePointRight(2).divide(finalWeight,2,RoundingMode.CEILING)
         val whole=remaining.movePointRight(2).divide(finalWeight,0,RoundingMode.CEILING)
-        return "Final hedefi: en az "+shown(twoDecimals)+
-            (if(twoDecimals.compareTo(whole)==0)"" else "; notlar tam sayıysa "+shown(whole))+weights
+        return "Minimum final exam score: "+shown(twoDecimals)+
+            (if(twoDecimals.compareTo(whole)==0)"" else ". For whole-number grades, use "+shown(whole))+weights
     }
 }

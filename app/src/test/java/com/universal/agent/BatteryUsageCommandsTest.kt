@@ -27,8 +27,8 @@ class BatteryUsageCommandsTest {
     }
     @Test fun fallbackSaysWhereToLookInsteadOfClaimingDirectUsage(){
         val main=DirectSettingsPages.Page.BATTERY_USAGE
-        assertTrue(DirectSettingsPages.guidance(main,true).contains("Pil ayarları açılacak"))
-        assertTrue(DirectSettingsPages.guidance(main,false).contains("Android’in pil kullanım ekranı"))
-        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.NIGHT_DISPLAY,true).contains("Gece Işığı"))
+        assertTrue(DirectSettingsPages.guidance(main,true).contains("Battery settings that open next"))
+        assertTrue(DirectSettingsPages.guidance(main,false).contains("Android's Battery usage page"))
+        assertTrue(DirectSettingsPages.guidance(DirectSettingsPages.Page.NIGHT_DISPLAY,true).contains("Night Light"))
     }
 }

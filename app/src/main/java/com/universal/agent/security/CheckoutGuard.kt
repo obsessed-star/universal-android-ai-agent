@@ -50,7 +50,7 @@ object CheckoutGuard {
 
     fun rejection(name: String, screen: JSONObject): String? =
         if (name !in exits && isCheckout(screen))
-            "Ödeme veya elmas harcama onayında otomatik işlem engellendi. Geri çıkılabilir."
+            "Orbit blocked automatic action on a payment or diamond confirmation screen. You can go back."
         else null
 
     internal fun spendingLabel(value: String): Boolean {
@@ -129,7 +129,7 @@ object CheckoutGuard {
                 args.has(xKey) && args.has(yKey) && paidPoint(args.optInt(xKey), args.optInt(yKey))
             }
         }
-        return if (blocked) "Elmas harcama ve gerçek para satın alımı engellendi." else null
+        return if (blocked) "Orbit blocked spending diamonds or making a purchase." else null
     }
 
     private fun rows(screen: JSONObject): List<JSONObject> {

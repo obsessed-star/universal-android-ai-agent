@@ -49,16 +49,16 @@ internal object LocalReminder {
         return Request(text,seconds).takeIf{seconds in 5..86400}
     }
     fun duration(seconds:Int):String=when{
-        seconds%3600==0 -> (seconds/3600).toString()+" saat"
-        seconds%60==0 -> (seconds/60).toString()+" dakika"
-        else->seconds.toString()+" saniye"
+        seconds%3600==0 -> (seconds/3600).toString()+" hr"
+        seconds%60==0 -> (seconds/60).toString()+" min"
+        else->seconds.toString()+" sec"
     }
     private fun prefs(c:Context)=c.getSharedPreferences("orbit_reminder_v1",Context.MODE_PRIVATE)
     private fun nm(c:Context)=c.getSystemService(NotificationManager::class.java)
     private fun alarm(c:Context)=c.getSystemService(AlarmManager::class.java)
     private fun channel(c:Context) {
-        nm(c).createNotificationChannel(NotificationChannel(CH,"Orbit hatırlatmaları",NotificationManager.IMPORTANCE_DEFAULT)
-            .apply{description="Yalnızca kullanıcının kurduğu yerel hatırlatmalar"})
+        nm(c).createNotificationChannel(NotificationChannel(CH,"Orbit reminders",NotificationManager.IMPORTANCE_DEFAULT)
+            .apply{description="Local reminders you set"})
     }
     private fun noticeReady(c:Context):Boolean =
         !(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) &&
@@ -106,7 +106,7 @@ internal object LocalReminder {
         if(!noticeReady(c))return
         val launch=PendingIntent.getActivity(c,ID,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE)
         nm(c).notify(ID,Notification.Builder(c,CH).setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("Orbit hatırlatma").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentTitle("Orbit reminder").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
     }
 }

@@ -19,9 +19,9 @@ internal object ScreenDimming {
         return variants.any{it.matches(line)}
     }
     internal fun details(brightness:String?,saving:Boolean?):List<String> = listOf(
-        brightness ?: "Android parlaklık ayarını doğrulayamadı.",
-        when(saving){true->"Pil tasarrufu açık";false->"Pil tasarrufu kapalı";null->"Pil tasarrufu durumu okunamadı."},
-        "Bunlar mevcut ayarlardır; ekranın neden karardığını kesinleştirmez. Hiçbir ayar değiştirilmedi."
+        brightness ?: "Couldn't verify brightness.",
+        when(saving){true->"Battery Saver is on";false->"Battery Saver is off";null->"Could not read Battery Saver status."},
+        "These settings alone cannot explain the dimming. Nothing changed."
     )
     fun read(c:Context):List<String> = details(
         runCatching{DisplayStatus.read(c,includeLevel=true)}.getOrNull(),

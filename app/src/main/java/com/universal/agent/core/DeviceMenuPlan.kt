@@ -27,11 +27,11 @@ internal object DeviceMenuPlan {
     )
     fun supported(target: String) = target in topics
     fun title(target: String): String = when (target) {
-        "font" -> "Yazı boyutu"
-        "brightness" -> "Ekran parlaklığı"
-        "keyboard" -> "Klavye"
-        "battery" -> "Pil"
-        "notifications" -> "Bildirimler"
+        "font" -> "Font size"
+        "brightness" -> "Screen brightness"
+        "keyboard" -> "Keyboard"
+        "battery" -> "Battery"
+        "notifications" -> "Notifications"
         else -> LocalTaskPlanner.label(target)
     }
 
@@ -77,7 +77,7 @@ internal object DeviceMenuPlan {
         }
         if (english != null && (proposal == null || proposal == listOf(english))) {
             val label = when (language.substringBefore('-')) {
-                "tr" -> title(target)
+                "tr" -> if (target == "battery") "Pil" else "Bildirimler"
                 "en" -> english
                 else -> null
             }

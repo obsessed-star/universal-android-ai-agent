@@ -14,7 +14,7 @@ internal object RingVolume {
     suspend fun raise(service: AgentAccessibilityService, ensureActive: () -> Unit,
                       media: Boolean = false, maximum: Boolean = false): String {
         val stream = if (media) AudioManager.STREAM_MUSIC else AudioManager.STREAM_RING
-        val label = if (media) "Medya sesi" else "Zil sesi"
+        val label = if (media) "Media volume" else "Ring volume"
         val audio = service.getSystemService(AudioManager::class.java)
         val alerts = service.getSystemService(NotificationManager::class.java)
         return raise(
@@ -32,7 +32,7 @@ internal object RingVolume {
             checkSession = {
                 ensureActive()
                 check(AgentAccessibilityService.instance === service && service.unlocked() && service.agentInForeground()) {
-                    "Orbit ekranı veya erişim değişti. Ses ayarına dokunulmadı."
+                    "The screen or access changed. Volume stayed the same."
                 }
             },
             label = label, maximum = maximum, media = media,
@@ -67,33 +67,33 @@ internal object RingVolume {
 
     internal suspend fun raise(
         read: () -> Level, confirm: suspend (String) -> Boolean, checkSession: () -> Unit,
-        label: String = "Zil sesi", maximum: Boolean = false, media: Boolean = false, write: (Int) -> Unit
+        label: String = "Ring volume", maximum: Boolean = false, media: Boolean = false, write: (Int) -> Unit
     ): String {
         checkSession()
         val before = read()
-        check(!before.fixed && before.max > 0 && before.current in 0..before.max) { "Ses seviyesi değiştirilemiyor." }
+        check(!before.fixed && before.max > 0 && before.current in 0..before.max) { "Volume control unavailable." }
         if (before.restricted || (maximum && before.externalOutput)) {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                if (before.restricted) "Arama veya iletişim modu açık. Ses değiştirilmedi."
-                else "Harici ses çıkışı bağlı ya da hoparlör doğrulanamadı. Medya sesi en yükseğe alınmadı.")
+                if (before.restricted) "A call or communication session is active. Volume stayed the same."
+                else "An external output is connected or the speaker couldn't be verified. Media volume was not maximized.")
         }
         val fromZeroMedia = media && before.current == 0
         if (before.dnd || (!fromZeroMedia && (before.muted || before.current == 0))) {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, if (before.dnd)
-                "Rahatsız Etmeyin modunun kapalı olduğu doğrulanamadı. $label değiştirilmedi."
-                else "$label kapalı. Sessiz veya titreşim modu değiştirilmedi.")
+                "Couldn't confirm that Do Not Disturb is off. $label stayed the same."
+                else "$label is off. Silent or vibrate mode stayed on.")
         }
-        if (before.current == before.max) return "$label zaten en yüksek seviyede (${before.max}/${before.max})."
+        if (before.current == before.max) return "$label is already at maximum (${before.max}/${before.max})."
         val target = if (maximum) before.max else before.current + 1
-        val change = if (maximum) "en yüksek seviyeye çıkarılsın mı?" else "bir kademe yükseltilsin mi?"
+        val change = if (maximum) "increase to maximum?" else "increase by one step?"
         val prompt = "$label $change (${before.current}/${before.max} → $target/${before.max})"
         if (!confirm(prompt)) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
-        check(read() == before) { "Onay sırasında ses ayarları değişti. İşlem durduruldu." }
+        check(read() == before) { "Audio settings changed during approval. Action canceled." }
         checkSession()
         write(target)
         checkSession()
-        check(read() == before.copy(current = target, muted = false)) { "$label hedef seviyeye ulaşmadı. İşlem tekrarlanmadı." }
-        return "$label yükseltildi ($target/${before.max})."
+        check(read() == before.copy(current = target, muted = false)) { "$label didn't reach the requested level. No retry." }
+        return "$label increased ($target/${before.max})."
     }
 }

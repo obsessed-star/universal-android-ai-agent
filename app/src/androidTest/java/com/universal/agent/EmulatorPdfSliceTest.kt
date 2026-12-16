@@ -82,18 +82,18 @@ class EmulatorPdfSliceTest {
             fun downloads(){tap(By.descContains("Show roots"),2500);tap(By.text("Downloads"),4500)}
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             checkNotNull(node(By.pkg(c.packageName).clazz("android.widget.EditText").enabled(true),10500)).text="PDF’den sayfa ayır: 3, 1"
-            assertTrue(tap(By.desc("Görevi başlat").enabled(true)))
-            assertTrue(d.wait(Until.hasObject(t("Seçilen sayfalar: 3, 1")),5500))
-            assertTrue(tap(t("PDF seç")))
+            assertTrue(tap(By.desc("Start task").enabled(true)))
+            assertTrue(d.wait(Until.hasObject(t("Selected pages: 3, 1")),5500))
+            assertTrue(tap(t("Choose PDF")))
             tap(By.desc(Pattern.compile("(?i)^(?:switch to )?list view$")),1500)
             if(!tap(By.text(name),3200)){downloads();assertTrue(tap(By.text(name)))}
-            assertTrue(d.wait(Until.hasObject(t("Ayrı PDF hazır")),12000))
-            assertTrue(d.wait(Until.hasObject(t("Sayfa sırası: 3, 1")),5000))
+            assertTrue(d.wait(Until.hasObject(t("New PDF ready")),12000))
+            assertTrue(d.wait(Until.hasObject(t("Page order: 3, 1")),5000))
             i.sendStatus(2,Bundle().apply{putString("profileCase","1 PASS Android PDF picker and ordered preview")})
-            assertTrue(tap(t("Ayrı PDF’yi kaydet")))
+            assertTrue(tap(t("Save new PDF")))
             val save=By.text(Pattern.compile("^save$",Pattern.CASE_INSENSITIVE))
             if(!tap(save)){downloads();assertTrue(tap(save))}
-            assertTrue(d.wait(Until.hasObject(t("Ayrı PDF kaydedildi.")),9000))
+            assertTrue(d.wait(Until.hasObject(t("Separate PDF saved.")),9000))
             assertArrayEquals(bytes,checkNotNull(r.openInputStream(source)).use{it.readBytes()})
             assertEquals(calls,cfg.requests)
             i.sendStatus(2,Bundle().apply{putString("profileCase","2 PASS separate saved PDF, input unchanged")})

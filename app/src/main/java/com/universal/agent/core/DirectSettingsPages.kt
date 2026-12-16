@@ -11,20 +11,20 @@ import java.util.Locale
 /** Opens a fixed Android settings page only. No accessibility service, no data and no writes. */
 internal object DirectSettingsPages {
     enum class Page(val title:String,val action:String,val packages:Set<String>,val fallbackAction:String?=null){
-        LOCK_NOTICE_PRIVACY("Kilit ekranı bildirimleri","android.settings.LOCK_SCREEN_NOTIFICATIONS_SETTINGS",setOf("com.android.settings"),"android.settings.NOTIFICATION_SETTINGS"),
-        NOTIFICATION_HISTORY("Bildirim geçmişi","android.settings.NOTIFICATION_HISTORY",setOf("com.android.settings")),
-        STORAGE_BREAKDOWN("Depolama kullanımı","android.settings.INTERNAL_STORAGE_SETTINGS",setOf("com.android.settings")),
-        MOBILE_DATA_USAGE("Mobil veri kullanımı",android.provider.Settings.ACTION_DATA_USAGE_SETTINGS,setOf("com.android.settings")),
-        DATA_SAVER("Veri tasarrufu ayarları","android.settings.DATA_SAVER_SETTINGS",setOf("com.android.settings"),android.provider.Settings.ACTION_DATA_USAGE_SETTINGS),
-        BATTERY_USAGE("Pil kullanımı","com.android.settings.battery.action.POWER_USAGE_ADVANCED",setOf("com.android.settings"),"android.intent.action.POWER_USAGE_SUMMARY"),
-        BATTERY_SAVER("Pil tasarrufu ayarları","android.settings.BATTERY_SAVER_SETTINGS",setOf("com.android.settings")),
-        HOTSPOT("İnternet paylaşımı ayarları","android.settings.TETHER_SETTINGS",setOf("com.android.settings")),
-        TEXT_READING("Ekran ve yazı boyutu","android.settings.TEXT_READING_SETTINGS",setOf("com.android.settings")),
-        NIGHT_DISPLAY("Gece ışığı ayarları","android.settings.NIGHT_DISPLAY_SETTINGS",setOf("com.android.settings"),"android.settings.DISPLAY_SETTINGS"),
-        CAPTIONS("Altyazı tercihleri","android.settings.CAPTIONING_SETTINGS",setOf("com.android.settings")),
-        DEFAULTS("Varsayılan uygulamalar","android.settings.MANAGE_DEFAULT_APPS_SETTINGS",
+        LOCK_NOTICE_PRIVACY("Lock screen notifications","android.settings.LOCK_SCREEN_NOTIFICATIONS_SETTINGS",setOf("com.android.settings"),"android.settings.NOTIFICATION_SETTINGS"),
+        NOTIFICATION_HISTORY("Notification history","android.settings.NOTIFICATION_HISTORY",setOf("com.android.settings")),
+        STORAGE_BREAKDOWN("Storage usage","android.settings.INTERNAL_STORAGE_SETTINGS",setOf("com.android.settings")),
+        MOBILE_DATA_USAGE("Mobile data usage",android.provider.Settings.ACTION_DATA_USAGE_SETTINGS,setOf("com.android.settings")),
+        DATA_SAVER("Data Saver settings","android.settings.DATA_SAVER_SETTINGS",setOf("com.android.settings"),android.provider.Settings.ACTION_DATA_USAGE_SETTINGS),
+        BATTERY_USAGE("Battery usage","com.android.settings.battery.action.POWER_USAGE_ADVANCED",setOf("com.android.settings"),"android.intent.action.POWER_USAGE_SUMMARY"),
+        BATTERY_SAVER("Battery Saver settings","android.settings.BATTERY_SAVER_SETTINGS",setOf("com.android.settings")),
+        HOTSPOT("Hotspot and tethering settings","android.settings.TETHER_SETTINGS",setOf("com.android.settings")),
+        TEXT_READING("Display size and text","android.settings.TEXT_READING_SETTINGS",setOf("com.android.settings")),
+        NIGHT_DISPLAY("Night Light settings","android.settings.NIGHT_DISPLAY_SETTINGS",setOf("com.android.settings"),"android.settings.DISPLAY_SETTINGS"),
+        CAPTIONS("Caption preferences","android.settings.CAPTIONING_SETTINGS",setOf("com.android.settings")),
+        DEFAULTS("Default apps","android.settings.MANAGE_DEFAULT_APPS_SETTINGS",
             setOf("com.android.settings","com.google.android.permissioncontroller","com.android.permissioncontroller")),
-        KEYBOARDS("Ekran klavyeleri","android.settings.INPUT_METHOD_SETTINGS",setOf("com.android.settings"))
+        KEYBOARDS("On-screen keyboards","android.settings.INPUT_METHOD_SETTINGS",setOf("com.android.settings"))
     }
     private val tr=Locale.forLanguageTag("tr")
     private val nav="""(?:ac(?:ar misin)?|goster|gotur|git)"""
@@ -59,13 +59,13 @@ internal object DirectSettingsPages {
         page.fallbackAction?.let{systemComponent(pm,page,page.action)==null && systemComponent(pm,page,it)!=null}==true
 
     fun guidance(page:Page,fallback:Boolean):String = when {
-        page==Page.NIGHT_DISPLAY && fallback -> "Bu cihaz Gece Işığı sayfasını doğrudan açamıyor. Ekran ayarları açılacak; Gece Işığı burada yoksa cihaz desteklemiyor olabilir."
-        page==Page.MOBILE_DATA_USAGE -> "Veri kullanımı ayarları açılacak. Uygulama veri kullanımı bölümüne bak. Operatörde kalan paket miktarı farklıdır. Hiçbir ayar değişmez."
-        page==Page.DATA_SAVER && fallback -> "Veri Tasarrufu sayfası doğrudan açılamıyor. Veri kullanımı ayarları açılacak; Veri Tasarrufu seçeneğine bak."
-        page==Page.DATA_SAVER -> "Yalnızca Veri Tasarrufu sayfası açılır; ayar değişmez."
-        page==Page.BATTERY_USAGE && fallback -> "Bu cihazda ayrıntılı ekran doğrudan açılamıyor. Pil ayarları açılacak. Orada Pil kullanımı seçeneğine bak."
-        page==Page.BATTERY_USAGE -> "Android’in pil kullanım ekranı açılır. Varsa sistemin ölçtüğü uygulama tüketimini orada görebilirsin. Hiçbir ayar değişmez."
-        else -> "Yalnızca Android ayar sayfası açılır; hiçbir ayar değişmez."
+        page==Page.NIGHT_DISPLAY && fallback -> "This device cannot open Night Light directly. Orbit will open Display settings. If Night Light is missing, your device may not support it."
+        page==Page.MOBILE_DATA_USAGE -> "Orbit will open Data usage settings. Look for App data usage. Your carrier may report a different remaining allowance. No settings will change."
+        page==Page.DATA_SAVER && fallback -> "Data Saver cannot open directly. Look for Data Saver in the Data usage settings that open next."
+        page==Page.DATA_SAVER -> "Orbit will open the Data Saver page without changing the setting."
+        page==Page.BATTERY_USAGE && fallback -> "This device cannot open the detailed view directly. Look for Battery usage in the Battery settings that open next."
+        page==Page.BATTERY_USAGE -> "Orbit will open Android's Battery usage page. Check usage by app there if available. No settings will change."
+        else -> "Orbit will open the Android settings page without changing any settings."
     }
 
     fun open(owner:ComponentActivity,page:Page):Boolean {

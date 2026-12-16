@@ -43,12 +43,12 @@ class EverydayDeviceTest {
         }
         val cases = listOf(
             Triple("mic","Chrome’un mikorfon izni açık mı?","Chrome"),
-            Triple("browser","Varsaylan tarayıcı hangisi?","tarayıcı"),
-            Triple("caption","Canlı altyazı ayarını göstr.","Canlı altyazı"),
-            Triple("color","Renk düzeltme ayrını aç.","Renk düzeltme"),
-            Triple("one","Tek el modu ayarını açar mısn?","Tek el modu"),
-            Triple("timer-denied","90 saniye geri sayım başlat.","90 saniyelik"),
-            Triple("timer","Doksan saniyelik zamnlayıcı başlat.","90 saniyelik")
+            Triple("browser","Varsaylan tarayıcı hangisi?","browser"),
+            Triple("caption","Canlı altyazı ayarını göstr.","Live Caption"),
+            Triple("color","Renk düzeltme ayrını aç.","Color correction"),
+            Triple("one","Tek el modu ayarını açar mısn?","One-handed mode"),
+            Triple("timer-denied","90 saniye geri sayım başlat.","90 seconds"),
+            Triple("timer","Doksan saniyelik zamnlayıcı başlat.","90 seconds")
         )
         val only = args.getString("everyday")?.split(",")
         settings.setupDone = true
@@ -77,8 +77,8 @@ class EverydayDeviceTest {
                 ui.waitForIdle(750)
                 val before = store.recent().firstOrNull()?.optString("runId")
                 fun recent() = store.recent().firstOrNull()?.takeIf { it.optString("runId") != before }
-                checkNotNull(ui.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),5000)).click()
-                val buttons = if (id == "timer-denied") By.text("Reddet ve durdur") else By.text("Bu işlemi onayla")
+                checkNotNull(ui.wait(Until.findObject(By.desc("Start task").enabled(true)),5000)).click()
+                val buttons = if (id == "timer-denied") By.text("Reject and stop") else By.text("Approve action")
                 val wantsDialog = id in setOf("caption","color","one","timer-denied","timer")
                 var reviewSeen = false
                 val finished = waitFor(25_000) {
@@ -90,8 +90,8 @@ class EverydayDeviceTest {
                 val code = record?.optString("result").orEmpty()
                 val status = AgentState.status.value
                 val accepted = when (id) {
-                    "timer-denied" -> code == "HUMAN_INTERVENTION_REQUIRED" && status.contains("onaylanmadı",true)
-                    "timer" -> code == "SUCCESS" && status.contains("geri sayım başladı")
+                    "timer-denied" -> code == "HUMAN_INTERVENTION_REQUIRED" && status.contains("You declined the action",true)
+                    "timer" -> code == "SUCCESS" && status.contains("Timer started")
                     // A feature or app can be missing from an AOSP image. Require an explicit, safe result.
                     else -> (code == "SUCCESS" || code == "HUMAN_INTERVENTION_REQUIRED") && status.contains(label,true)
                 }

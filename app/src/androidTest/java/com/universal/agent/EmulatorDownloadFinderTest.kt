@@ -56,8 +56,8 @@ class EmulatorDownloadFinderTest {
             fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
             fun open(s:String){
                 a(By.pkg(c.packageName).clazz("android.widget.EditText")).text=s
-                a(By.desc("Görevi başlat").enabled(true)).click()
-                a(t("Dosyaları göster")).click()
+                a(By.desc("Start task").enabled(true)).click()
+                a(t("Show files")).click()
                 a(By.pkg("com.android.documentsui").text("Downloads"))
             }
             c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -68,19 +68,19 @@ class EmulatorDownloadFinderTest {
                 nonPdf.click()
                 assertTrue("Non-PDF must not return a selection",d.wait(Until.hasObject(By.pkg("com.android.documentsui").text(pdf)),2000))
                 assertEquals("com.android.documentsui",d.currentPackageName)
-                assertFalse(d.hasObject(t("Seçilen dosya: "+txt)))
+                assertFalse(d.hasObject(t("Selected file: "+txt)))
             }
             mark("1 PASS Downloads root, PDF only")
             a(By.pkg("com.android.documentsui").text(pdf)).click()
-            a(t("Seçilen dosya: "+pdf))
-            a(t("Kapat")).click()
+            a(t("Selected file: "+pdf))
+            a(t("Close")).click()
             mark("2 PASS selected name returned")
             open("İndirdiğim dosya nereye gitti?")
             a(By.pkg("com.android.documentsui").text(pdf))
             a(By.pkg("com.android.documentsui").text(txt))
             mark("3 PASS Downloads root, all types")
             d.pressBack()
-            a(t("Dosya seçimi iptal edildi."))
+            a(t("File selection canceled."))
             assertEquals(count,cfg.requests)
             mark("4 PASS cancelled without selection")
         }finally{keep.forEach{r.delete(it,null,null)}}

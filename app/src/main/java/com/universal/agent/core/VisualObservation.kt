@@ -41,44 +41,44 @@ object VisualObservation {
         }
         require(data.get("blockingOverlay") is Boolean)
         val description=data.getString("description").trim()
-        require(description.isNotBlank() && description.length<=600) {"Görsel başlık açıklaması geçersiz; kısa tutun"}
+        require(description.isNotBlank() && description.length<=600) {"Invalid image title. Use a shorter title."}
         val width=geometry?.optInt("width") ?: 0;val height=geometry?.optInt("height") ?: 0
         val imageWidth=geometry?.optInt("imageWidth") ?: 0;val imageHeight=geometry?.optInt("imageHeight") ?: 0
-        require(width in 1..20000 && height in 1..20000 && imageWidth in 1..4096 && imageHeight in 1..4096) {"Özgün ekran ve gönderilen görüntü boyutları gerekli"}
+        require(width in 1..20000 && height in 1..20000 && imageWidth in 1..4096 && imageHeight in 1..4096) {"Screen and image dimensions required"}
         val left=geometry!!.optInt("cropLeft");val top=geometry.optInt("cropTop")
         val cropWidth=geometry.optInt("cropWidth",width);val cropHeight=geometry.optInt("cropHeight",height)
-        require(left>=0 && top>=0 && cropWidth>0 && cropHeight>0 && left+cropWidth<=width && top+cropHeight<=height) {"Yakın görüntü ekran sınırları dışında"}
-        require(kotlin.math.abs(cropWidth.toDouble()*imageHeight-cropHeight.toDouble()*imageWidth)/(cropWidth.toDouble()*imageHeight)<0.01) {"Görsel hedef ekran yönü/oranı değişti"}
+        require(left>=0 && top>=0 && cropWidth>0 && cropHeight>0 && left+cropWidth<=width && top+cropHeight<=height) {"Crop outside the screen"}
+        require(kotlin.math.abs(cropWidth.toDouble()*imageHeight-cropHeight.toDouble()*imageWidth)/(cropWidth.toDouble()*imageHeight)<0.01) {"Target orientation or aspect ratio changed"}
         val b=data.getJSONObject("foregroundBounds")
         val coords=listOf("left","top","right","bottom").map {key->
-            val value=b.get(key);require(value is Number && value.toDouble()==value.toInt().toDouble()) {"Görsel sınır tam sayı olmalı"}
-            value.toInt().also {require(it in 0..(if(key in setOf("left","right")) imageWidth else imageHeight)) {"Görsel sınır görüntü dışında"}}
+            val value=b.get(key);require(value is Number && value.toDouble()==value.toInt().toDouble()) {"Bounds must be integers"}
+            value.toInt().also {require(it in 0..(if(key in setOf("left","right")) imageWidth else imageHeight)) {"Bounds outside image"}}
         }
-        require(coords[0]<coords[2] && coords[1]<coords[3]) {"Görsel pencere sınırları geçersiz"}
+        require(coords[0]<coords[2] && coords[1]<coords[3]) {"Invalid window bounds"}
         val blocking=data.getBoolean("blockingOverlay")
         val constraint=if(blocking || focused) JSONObject().put("width",width).put("height",height)
             .put("bounds",JSONArray(coords.mapIndexed {i,v->(if(i%2==0) left else top)+v*(if(i%2==0) cropWidth else cropHeight)/(if(i%2==0) imageWidth else imageHeight)})) else null
         val controls=data.getJSONArray("controls")
-        require(controls.length()<=6) {"En fazla6 görsel kontrol adayı gerekli"}
+        require(controls.length()<=6) {"Maximum of six visual controls"}
         val targets=JSONArray()
         val columns=geometry?.optInt("gridColumns") ?: 0;val rows=geometry?.optInt("gridRows") ?: 0
         val guided=columns>0 || rows>0
-        if(guided) require(columns in 1..24 && rows in 1..24) {"Görsel hücre düzeni geçersiz"}
+        if(guided) require(columns in 1..24 && rows in 1..24) {"Invalid grid layout"}
         val hash=Integer.toUnsignedString((controls.toString()+"/$width/$height/$imageWidth/$imageHeight/$columns/$rows/$left/$top/$cropWidth/$cropHeight").hashCode(),16)
         for(i in 0 until controls.length()) {
             val raw=controls.get(i)
             val c=if(raw is JSONArray) {
-                require(raw.length()==if(guided) 4 else 5) {"Görsel kontrol satırı geçersiz"}
+                require(raw.length()==if(guided) 4 else 5) {"Invalid control row"}
                 JSONObject().put("label",raw.getString(0)).put("role",raw.getString(1)).put("state",raw.getString(2)).also {
                     if(guided) it.put("cell",raw.getString(3)) else it.put("x",raw.get(3)).put("y",raw.get(4))
                 }
             } else controls.getJSONObject(i)
             val label=c.getString("label").trim();val role=c.getString("role");val state=c.getString("state")
-            require(label.length in 1..100 && role in roles && state in states) {"Görsel kontrol etiketi/rolü/durumu geçersiz"}
-            require(!label.startsWith("REPLACE with",ignoreCase=true)) {"Görsel örnek şablon gerçek hedef olarak kullanılamaz"}
+            require(label.length in 1..100 && role in roles && state in states) {"Invalid control label, role or state"}
+            require(!label.startsWith("REPLACE with",ignoreCase=true)) {"Example controls cannot be used as targets."}
             fun coordinate(key:String,extent:Int,imageExtent:Int):Int {
                 val v=c.get(key)
-                require(v is Number && v.toDouble()==v.toInt().toDouble() && v.toInt() in 0 until imageExtent) {"Görsel hedef konumu gönderilen görüntünün piksel sınırları içinde tam sayı olmalı"}
+                require(v is Number && v.toDouble()==v.toInt().toDouble() && v.toInt() in 0 until imageExtent) {"Target coordinates must be whole pixels within the image."}
                 return (v.toInt()*extent/imageExtent).coerceIn(0,extent-1)
             }
             val local=if(guided) VisualCellGuides.center(c.getString("cell"),columns,rows,cropWidth,cropHeight)
@@ -98,9 +98,9 @@ object VisualObservation {
 
     fun target(targets:JSONArray?,id:String,screen:JSONObject):JSONObject {
         val found=targets?.let {list->(0 until list.length()).map {list.getJSONObject(it)}.singleOrNull {it.optString("id")==id}}
-        require(found!=null) {"Görsel hedef güncel listede yok; eski veya uydurma kimlik uygulanmadı"}
-        require(found.getInt("width")==screen.optInt("width") && found.getInt("height")==screen.optInt("height")) {"Görsel hedef ekran boyutu değişti"}
-        require(found.optString("state") !in setOf("claimed","disabled")) {"Görsel hedef alınmış veya devre dışı; işlem uygulanmadı"}
+        require(found!=null) {"Target unavailable. Invalid ID rejected."}
+        require(found.getInt("width")==screen.optInt("width") && found.getInt("height")==screen.optInt("height")) {"Target screen size changed"}
+        require(found.optString("state") !in setOf("claimed","disabled")) {"Target already claimed or disabled. No action taken."}
         return JSONObject(found.toString())
     }
 

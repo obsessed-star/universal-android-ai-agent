@@ -102,10 +102,10 @@ internal object FontSizeTask {
     suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, increase: Boolean,
         ensureActive: () -> Unit, located: Boolean = false): String {
         ensureActive()
-        val pkg = if (located) executor.settingsPackage("general") ?: handoff("Ayarlar doğrulanamadı.") else {
+        val pkg = if (located) executor.settingsPackage("general") ?: handoff("Could not verify Settings.") else {
             val opened = executor.execute("open_settings", JSONObject().put("section", "display"))
-            if (!opened.optBoolean("ok")) throw MenuUnavailable("font","Ekran ayarları açılamadı.")
-            if (opened.optString("requestedSection") != "display") handoff("Ayar hedefi değişti.")
+            if (!opened.optBoolean("ok")) throw MenuUnavailable("font","Could not open display settings.")
+            if (opened.optString("requestedSection") != "display") handoff("The selected setting changed.")
             opened.getString("expectedPackage")
         }
         fun current(): JSONObject? {
@@ -118,8 +118,8 @@ internal object FontSizeTask {
                 delay(200)
                 current()?.takeIf(test)?.let { return it }
             }
-            if (!located) throw MenuUnavailable("font","Yazı boyutu denetimi bulunamadı.")
-            handoff("Yazı boyutu denetimi doğrulanamadı.")
+            if (!located) throw MenuUnavailable("font","Could not find the font size control.")
+            handoff("Could not verify the font size control.")
         }
         if (!located) {
             DisplayRows.seek(service,pkg,ensureActive) { row(it,pkg) != null }
@@ -127,7 +127,7 @@ internal object FontSizeTask {
             val id = row(display, pkg)
             if (id == null || current()?.let { row(it, pkg) } != id ||
                 !executor.execute("tap", JSONObject().put("id", id)).optBoolean("ok")) {
-                handoff("Yazı boyutu satırı açılamadı.")
+                handoff("Could not open the font size setting.")
             }
         }
         val page = await {
@@ -135,7 +135,7 @@ internal object FontSizeTask {
             title != null && (title !in setOf("font", "yazı tipi") ||
                 nodes(it).any { n -> n.optString("viewId") == "$pkg:id/font_status" })
         }
-        if (!increase) return "Yazı boyutu ayarları açıldı"
+        if (!increase) return "Font size settings opened"
         fun scale() = Settings.System.getFloat(service.contentResolver, Settings.System.FONT_SCALE,
             service.resources.configuration.fontScale)
         val before = scale()
@@ -143,43 +143,43 @@ internal object FontSizeTask {
             repeat(24) {
                 delay(200)
                 ensureActive()
-                if (scale() > before) return "Telefonun yazı boyutu büyütüldü"
+                if (scale() > before) return "Increased the phone font size"
             }
-            handoff("Yazı boyutu artışı doğrulanamadı. Ayarı ekranda kontrol et.")
+            handoff("Could not verify the font size increase. Check the setting on screen.")
         }
         val option = choice(page, pkg)
         if (option != null && radio(service, pkg, option)) {
-            if (!service.approval.confirm("Telefonun yazı boyutu bir kademe büyütülsün mü? (${option.from} → ${option.to})")) {
+            if (!service.approval.confirm("Increase your phone's font size by one step? (${option.from} → ${option.to})")) {
                 throw ActionDeclined()
             }
             currentCoroutineContext().ensureActive()
             if (current()?.let { choice(it, pkg) } != option || !radio(service, pkg, option) || scale() != before) {
-                handoff("Onay sırasında yazı boyutu ekranı değişti.")
+                handoff("The font size screen changed during approval.")
             }
             if (!executor.execute("tap", JSONObject().put("id", option.id)).optBoolean("ok")) {
-                handoff("Daha büyük yazı boyutu seçilemedi.")
+                handoff("Could not select a larger font size.")
             }
             return verified()
         }
-        val slider = control(service, pkg, page) ?: handoff("Yazı boyutu ayarları açıldı. Boyut seçimi sana kaldı.")
+        val slider = control(service, pkg, page) ?: handoff("Font size settings are open. Choose a size to continue.")
         val range = slider.rangeInfo
         val set = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS
         val target = range?.takeIf { it.type == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT }
             ?.let { next(it.current, it.min, it.max) }
         if (!slider.isEnabled || set !in slider.actionList || target == null) {
-            handoff("Yazı boyutu bir kademe artırılamıyor. Ayarı kontrol et.")
+            handoff("Cannot increase the font size by one step. Check your settings.")
         }
-        if (!service.approval.confirm("Telefonun yazı boyutu bir kademe büyütülsün mü?")) throw ActionDeclined()
+        if (!service.approval.confirm("Increase the phone font size by one step?")) throw ActionDeclined()
         currentCoroutineContext().ensureActive()
         val live = current()?.let { control(service, pkg, it) }
         if (live == null || live != slider || !live.isEnabled || set !in live.actionList ||
             live.rangeInfo?.current != range?.current || scale() != before) {
-            handoff("Onay sırasında yazı boyutu ekranı değişti.")
+            handoff("The font size screen changed during approval.")
         }
         ensureActive()
         if (!live.performAction(set.id, Bundle().apply {
                 putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, target)
-            })) handoff("Daha büyük yazı boyutu seçilemedi.")
+            })) handoff("Could not select a larger font size.")
         return verified()
     }
 }

@@ -28,10 +28,10 @@ class CalendarInviteTest{
     @Test fun keepsFloatingAndAllDayDistinctAndRejectsBadOrMultipleEvents(){
         fun parse(body:String)=CalendarInvite.parse(file("BEGIN:VEVENT\r\n"+body+"\r\nEND:VEVENT"),ist)
         val floating=(parse("DTSTART:20261222T170000") as CalendarInvite.Result.Ready).preview
-        assertTrue(floating.start.contains("saat dilimi yazılmamış"))
+        assertTrue(floating.start.contains("no time zone specified"))
         val dates=(parse("DTSTART;VALUE=DATE:20261222\r\nDTEND;VALUE=DATE:20261223") as CalendarInvite.Result.Ready).preview
-        assertTrue(dates.start.contains("tüm gün"))
-        assertTrue(dates.notes.any{it.contains("dahil değildir")})
+        assertTrue(dates.start.contains("all day"))
+        assertTrue(dates.notes.any{it.contains("exclude the end date")})
         assertEquals(CalendarInvite.Result.Invalid,parse("DTSTART:20260230T170000"))
         assertEquals(CalendarInvite.Result.Multiple,CalendarInvite.parse(file(
             "BEGIN:VEVENT\r\nDTSTART:20261222T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART:20261223T170000\r\nEND:VEVENT"),ist))

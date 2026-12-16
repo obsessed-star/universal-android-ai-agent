@@ -16,13 +16,13 @@ import com.universal.agent.core.ReadingScale
 @Composable
 internal fun LargePrintDialog(text:String,onClose:()->Unit){
     var size by remember(text){mutableStateOf(ReadingScale.EXTRA_LARGE)}
-    AlertDialog(onDismissRequest=onClose,title={Text("Büyük yazıyla okuma")},
+    AlertDialog(onDismissRequest=onClose,title={Text("Large print")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Bu görünüm: "+size.sp+" sp")
+                Text("Text size: "+size.sp+" sp")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    TextButton(onClick={size=size.smaller()},enabled=size!=ReadingScale.LARGE){Text("Küçült")}
-                    TextButton(onClick={size=size.bigger()},enabled=size!=ReadingScale.MAXIMUM){Text("Büyüt")}
+                    TextButton(onClick={size=size.smaller()},enabled=size!=ReadingScale.LARGE){Text("Smaller")}
+                    TextButton(onClick={size=size.bigger()},enabled=size!=ReadingScale.MAXIMUM){Text("Larger")}
                 }
                 Box(Modifier.fillMaxWidth().heightIn(max=290.dp).verticalScroll(rememberScrollState())
                     .background(Color.Black).padding(12.dp)){
@@ -31,5 +31,5 @@ internal fun LargePrintDialog(text:String,onClose:()->Unit){
                 }
             }
         },
-        confirmButton={TextButton(onClick=onClose){Text("Kapat")}})
+        confirmButton={TextButton(onClick=onClose){Text("Close")}})
 }

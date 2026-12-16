@@ -41,7 +41,7 @@ class HarderWorkflowRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Telefon kontrolü")
+            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -63,7 +63,7 @@ class HarderWorkflowRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Telefon kontrolü hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -80,7 +80,7 @@ class HarderWorkflowRedMagicTest {
             EverydayTask.Page.DISPLAY to Pair("com.android.settings","Ekran")
         )
         fun expectedFacts(page: EverydayTask.Page): List<String> = when (page) {
-            EverydayTask.Page.ABOUT_DEVICE -> listOf("Telefon modeli:", "Android sürümü: "+android.os.Build.VERSION.RELEASE)
+            EverydayTask.Page.ABOUT_DEVICE -> listOf("Phone model:", "Android version: "+android.os.Build.VERSION.RELEASE)
             EverydayTask.Page.LOCATION -> listOf(
                 ConnectionStatus.read(ctx.getSystemService(android.net.ConnectivityManager::class.java), reportRoute=true),
                 "Wi-Fi ağına"
@@ -124,24 +124,24 @@ class HarderWorkflowRedMagicTest {
                 val original=systemState()
                 val requests=cfg.requests
                 val visibleFacts = expectedFacts(page)
-                checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+                checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
                 var menuApproved=false
                 var textApproved=false
                 var planApproved=false
                 val deadline=SystemClock.elapsedRealtime()+40000L
                 while(SystemClock.elapsedRealtime()<deadline) {
-                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("İşlem onayı"))?.text }.getOrNull()
+                    val body=runCatching { device.findObject(By.pkg(ctx.packageName).textContains("Review action"))?.text }.getOrNull()
                     val menuText=page.label+" ayarını aç (ayar değişmez)"
                     val matchesText=cloud && !textApproved && body?.contains(RemotePlan.GROQ_MODEL)==true &&
-                        body.contains("Ekran paylaşılmaz") && body.contains(goal)
-                    val matchesPlan=cloud && textApproved && !planApproved && body?.contains("Bu adımlar uygulansın mı?")==true &&
-                        (body.contains(menuText) || (body.contains("yalnızca telefonda uygulayacak") && body.contains(goal)))
+                        body.contains("Your screen stays private") && body.contains(goal)
+                    val matchesPlan=cloud && textApproved && !planApproved && body?.contains("Run these steps?")==true &&
+                        (body.contains(menuText) || (body.contains("on your phone only") && body.contains(goal)))
                     val matchesMenu=!menuApproved && (body?.contains(menuText)==true ||
-                        (goal=="Erişebilirlik menüsünü aç." && body?.contains("Görev için Android Ayarlar ekranı açılacak: accessibility")==true)) &&
-                        body?.contains("Bu adımlar uygulansın mı?") == false
+                        (goal=="Erişebilirlik menüsünü aç." && body?.contains("Open Android settings: accessibility")==true)) &&
+                        body?.contains("Run these steps?") == false
                     if(matchesMenu) check(visibleFacts.all { body?.contains(it,ignoreCase=true)==true }) { "Readings not shown before leaving Orbit" }
                     if(matchesText || matchesPlan || matchesMenu) {
-                        val button=device.findObject(By.pkg(ctx.packageName).text("Bu işlemi onayla"))
+                        val button=device.findObject(By.pkg(ctx.packageName).text("Approve action"))
                         if(button!=null && runCatching { button.click() }.isSuccess) {
                             if(matchesText)textApproved=true
                             if(matchesPlan)planApproved=true
@@ -178,7 +178,7 @@ class HarderWorkflowRedMagicTest {
             }
             val lastRun=store.recent().firstOrNull()?.optString("runId")
             val calls=cfg.requests
-            checkNotNull(device.wait(Until.findObject(By.desc("Görevi başlat").enabled(true)),4500)).click()
+            checkNotNull(device.wait(Until.findObject(By.desc("Start task").enabled(true)),4500)).click()
             val rejected=device.wait(Until.hasObject(By.pkg(ctx.packageName).text(LightPlan.rejectedListTitle)),4500)
             val noAction=rejected && cfg.requests==calls && !AgentState.running.value &&
                 lastRun==store.recent().firstOrNull()?.optString("runId") && device.currentPackageName==ctx.packageName

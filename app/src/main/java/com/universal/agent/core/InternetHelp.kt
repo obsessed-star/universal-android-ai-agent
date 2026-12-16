@@ -19,14 +19,14 @@ internal object InternetHelp {
     data class Summary(val state:State,val finding:String,val next:String)
     fun diagnose(airplane:Boolean,active:Boolean?,transport:String?,internet:Boolean=false,
                  validated:Boolean=false,portal:Boolean=false):Summary = when {
-        active==null -> Summary(State.UNKNOWN,"Bağlantının durumu okunamadı.","Bağlantı ayarlarını açıp Wi-Fi veya mobil veri durumuna bak.")
-        !active && airplane -> Summary(State.AIRPLANE_OFFLINE,"Etkin bağlantı yok; uçak modu açık.","Uçak modu açık kalsın istiyorsan Wi-Fi’a bağlanmayı dene; gerekmiyorsa uçak modunu kapatmayı değerlendirebilirsin.")
-        !active -> Summary(State.OFFLINE,"Telefon şu anda etkin bir ağa bağlı görünmüyor.","Wi-Fi’a bağlanmayı dene. Mobil veri kullanacaksan paketin olduğunu kontrol et.")
-        portal && !validated -> Summary(State.PORTAL,"Android, bu ağda bir giriş sayfası olduğunu bildiriyor.","Tanıdığın bir ağsa Android’in ağ giriş bildirimini aç. Tanımadığın sayfaya şifre girme.")
-        internet && validated -> Summary(State.VALIDATED,"Android internet erişimini doğruladı.","Yalnızca bir uygulama açılmıyorsa tarayıcıda başka bir sayfa dene. Orbit o uygulamanın çalıştığını doğrulamadı.")
-        transport=="wifi" -> Summary(State.WIFI_UNVERIFIED,"Wi-Fi bağlı, ancak Android internet erişimini doğrulamadı.","Aynı Wi-Fi’a bağlı başka bir cihazda interneti dene. O da açmıyorsa sorun telefona özgü olmayabilir.")
-        transport=="cell" -> Summary(State.MOBILE_UNVERIFIED,"Mobil ağ bağlı, ancak Android internet erişimini doğrulamadı.","Çekim gücüne ve mobil veri paketine bak. Orbit paketin bitip bitmediğini göremez.")
-        else -> Summary(State.OTHER_UNVERIFIED,"Bir ağ bağlı, ancak Android internet erişimini doğrulamadı.","Bağlantı ayarlarına bak ve güvendiğin başka bir bağlantı dene.")
+        active==null -> Summary(State.UNKNOWN,"Couldn't read the connection status.","Check Wi-Fi or mobile data in connection settings.")
+        !active && airplane -> Summary(State.AIRPLANE_OFFLINE,"No active connection. Airplane mode is on.","Try connecting to Wi-Fi to keep airplane mode on. Otherwise, you can turn airplane mode off.")
+        !active -> Summary(State.OFFLINE,"Your phone appears to be offline.","Try Wi-Fi or check your mobile data plan.")
+        portal && !validated -> Summary(State.PORTAL,"Android reports that this network requires sign-in.","If you trust this network, open the Android sign-in notification. Never enter a password on an unfamiliar page.")
+        internet && validated -> Summary(State.VALIDATED,"Android confirmed internet access.","If one app won't open, try another page in your browser. Orbit hasn't verified that app.")
+        transport=="wifi" -> Summary(State.WIFI_UNVERIFIED,"Connected to Wi-Fi. Android couldn't confirm internet access.","Try another device on the same Wi-Fi. If it also fails, the problem may be with the network.")
+        transport=="cell" -> Summary(State.MOBILE_UNVERIFIED,"Connected to mobile data. Android couldn't confirm internet access.","Check signal strength and your data allowance. Orbit cannot see your remaining data.")
+        else -> Summary(State.OTHER_UNVERIFIED,"Connected to a network. Android couldn't confirm internet access.","Check your connection settings and try another trusted network.")
     }
 
     fun read(context:Context):Summary {

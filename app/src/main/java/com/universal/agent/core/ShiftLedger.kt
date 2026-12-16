@@ -17,8 +17,8 @@ internal object ShiftLedger {
         fun label():String {
             val end=start+gross
             return day.toString()+" • "+LocalTime.ofSecondOfDay(start*60L)+"–"+
-                LocalTime.ofSecondOfDay((end%1440)*60L)+(if(end>=1440)" (ertesi gün)" else "")+
-                " • Mola: "+ShiftHours.shown(rest)+" • Net: "+ShiftHours.shown(net)
+                LocalTime.ofSecondOfDay((end%1440)*60L)+(if(end>=1440)" (next day)" else "")+
+                " • Break: "+ShiftHours.shown(rest)+" • Net: "+ShiftHours.shown(net)
         }
         fun line()=listOf(day,start,gross,rest).joinToString("|")
     }

@@ -599,9 +599,9 @@ class RewardCoverage {
     }
     fun remainingAttentionAreas():List<String> =
         areas.filterKeys {attention[it]==true}.values.map {it.getString("area")} +
-            listOfNotNull("Üst etkinlik afişi".takeIf {bannerMarked},"Günlük Sürpriz".takeIf {dailySurpriseMarked}) +
+            listOfNotNull("Top event banner".takeIf {bannerMarked},"Daily Surprise".takeIf {dailySurpriseMarked}) +
             outerTabs.values.mapIndexedNotNull {index,tab->
-                if(tab.optBoolean("attentionBadge")) "Etkinlik kategorisi ${index+1}" else null
+                if(tab.optBoolean("attentionBadge")) "Event category ${index+1}" else null
             }
 
     internal fun canFinishLocalSweep(unconfirmedNavigation: Boolean, unconfirmedClaim: Boolean): Boolean =

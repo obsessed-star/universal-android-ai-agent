@@ -75,7 +75,7 @@ class EmulatorPhotoPrivacyTest {
             }
             fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
             fun pick(s:String,name:String){
-                x(field).text=s;tap(By.desc("Görevi başlat").enabled(true));tap(t("JPEG seç"))
+                x(field).text=s;tap(By.desc("Start task").enabled(true));tap(t("Choose JPEG"))
                 val row=By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^"+name+"(?:\\.jpg)?$"))
                 val list=By.desc(Pattern.compile("(?i)^(?:switch to )?list view$"))
                 if(!d.wait(Until.hasObject(row),1500)){
@@ -90,19 +90,19 @@ class EmulatorPhotoPrivacyTest {
                 d.wakeUp();d.pressHome();launch()
             }
             pick("Fotoğraftaki konumu göster","orbit-qa-photo-located")
-            x(t("Enlem: -12.50000 · Boylam: 20.25000"))
+            x(t("Latitude: -12.50000 · Longitude: 20.25000"))
             assertEquals(c.packageName,d.currentPackageName)
-            tap(t("Kapat"))
+            tap(t("Close"))
             mark("1 PASS actual synthetic GPS metadata read without map")
             pick("Fotoğrafta kayıtlı GPS var mı?","orbit-qa-photo-no-location")
-            x(t("Kayıtlı konum okunamadı"))
-            tap(t("Kapat"))
+            x(t("Could not read the saved location"))
+            tap(t("Close"))
             mark("2 PASS missing GPS not guessed")
             pick("Fotoğrafı konum bilgisi olmadan kaydet","orbit-qa-photo-located")
-            x(t("Konumsuz kopya hazır"))
-            tap(t("Kopyayı kaydet"))
+            x(t("Copy ready without location data"))
+            tap(t("Save copy"))
             tap(By.descContains("Show roots"));tap(By.text("Downloads"));tap(By.text(Pattern.compile("(?i)^save$")))
-            x(t("Konumsuz JPEG kopyası kaydedildi"))
+            x(t("JPEG copy saved without location data"))
             val copied=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("cat /sdcard/Download/orbit-konumsuz.jpg")).use{it.readBytes()}
             val out=ExifInterface(ByteArrayInputStream(copied))
             assertFalse(out.getLatLong(FloatArray(2)))

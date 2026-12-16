@@ -27,12 +27,12 @@ class EmulatorProfileTest {
         fun text(s:String)=By.pkg(ctx.packageName).text(s)
         fun node(sel:BySelector)=d.wait(Until.findObject(sel),6500)
         val cases=listOf(
-            listOf("Bunu not olarak saklar mısın: Market | Yoğurt ve çay", "Not taslağı","Yoğurt ve çay","Vazgeç"),
-            listOf("Defterimdeki notu açarmısın: Testte bulunmayan başlık", "Orbit notu","Bu başlıkta bir Orbit notu yok.","Kapat"),
-            listOf("Bana bir takvim kaydı taslağı yap: yarın 14:30 45 dakika | Dişçi", "Takvim taslağı","Dişçi","Vazgeç"),
-            listOf("Göndermeden kısa mesaj taslağı oluştur: 2025550148 | Evdeyim.", "SMS taslağı","Evdeyim.","Vazgeç"),
-            listOf("Küçük yazıyı okuyamıyorum, şunu büyük göster: 14.30 yazıyor.", "14.30 yazıyor.","Bu görünüm: 36 sp","Kapat"),
-            listOf("Pilim kaç, boş yerim ne kadar, internet var mı?", "Telefon durum özeti",null,"Kapat")
+            listOf("Bunu not olarak saklar mısın: Market | Yoğurt ve çay", "Draft note","Yoğurt ve çay","Cancel"),
+            listOf("Defterimdeki notu açarmısın: Testte bulunmayan başlık", "Orbit note","No Orbit note has this title.","Close"),
+            listOf("Bana bir takvim kaydı taslağı yap: yarın 14:30 45 dakika | Dişçi", "Calendar draft","Dişçi","Cancel"),
+            listOf("Göndermeden kısa mesaj taslağı oluştur: 2025550148 | Evdeyim.", "SMS draft","Evdeyim.","Cancel"),
+            listOf("Küçük yazıyı okuyamıyorum, şunu büyük göster: 14.30 yazıyor.", "14.30 yazıyor.","Text size: 36 sp","Close"),
+            listOf("Pilim kaç, boş yerim ne kadar, internet var mı?", "Phone status",null,"Close")
         )
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val failures=mutableListOf<String>()
@@ -40,10 +40,10 @@ class EmulatorProfileTest {
             val (goal,title,body,close)=row
             try {
                 checkNotNull(node(edit)){"input"}.text=checkNotNull(goal)
-                checkNotNull(node(By.desc("Görevi başlat").enabled(true))){"start"}.click()
+                checkNotNull(node(By.desc("Start task").enabled(true))){"start"}.click()
                 checkNotNull(node(text(checkNotNull(title)))){"title "+title}
                 if(body!=null) checkNotNull(node(text(body))){"body "+body}
-                else checkNotNull(node(By.pkg(ctx.packageName).textStartsWith("Pil:"))){"battery"}
+                else checkNotNull(node(By.pkg(ctx.packageName).textStartsWith("Battery:"))){"battery"}
                 checkNotNull(node(text(checkNotNull(close)))){"close"}.click()
                 i.sendStatus(2,Bundle().apply{putString("profileCase","${j+1} PASS")})
             } catch(e:Exception) {

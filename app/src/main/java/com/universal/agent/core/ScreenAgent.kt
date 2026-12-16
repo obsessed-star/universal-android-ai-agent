@@ -81,7 +81,7 @@ internal class ScreenAgent(
 
     private fun requireRule(pipeline: PipelineSession, detector: Detector, screen: JSONObject): Rule =
         pipeline.match(detector,screen) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-            "Ekran kayıtlı akışla eşleşmedi. İşlem yapılmadı.")
+            "Screen doesn't match the saved workflow. No action taken.")
 
     suspend fun execute(providerOverride: AiProvider?): TaskResult {
         val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && DailyGoal.usesRecordedPipeline(command)) {
@@ -109,13 +109,13 @@ internal class ScreenAgent(
                 while(service.foregroundPackage()!=targetPackage) delay(200)
                 true
             }
-            check(entered==true) {"Görev uygulamasının açıldığı doğrulanamadı"}
+            check(entered==true) {"Couldn't confirm that the target app opened."}
         } else if(service.agentInForeground()) {
             val activity=context as? android.app.Activity
             if(activity != null) activity.moveTaskToBack(true) else service.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         }
         if (usesCloud && CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
-            throw TaskFailure(TaskResult.UNSAFE_STATE, "Özel uygulama ekrandayken bulut görevi başlatılmadı")
+            throw TaskFailure(TaskResult.UNSAFE_STATE, "A private app is visible. Cloud task canceled.")
         }
         val initialState=DeviceObservation.capture(service)
         val memory=TaskMemory()
@@ -138,13 +138,13 @@ internal class ScreenAgent(
             val badges=if(TaskMemory.requiresClearedRewardBadges(command)) memory.rewardCoverage.remainingAttentionAreas()
                 else emptyList()
             val result=if (evidence)
-                "Ücretsiz ödül alımı gözlendi. Tüm ödül alanları doğrulanamadı • $reason"
-                else "Ödül alımı doğrulanamadı • $reason"
-            AgentState.log(if(badges.isEmpty()) result else "$result • Kırmızı nokta kalan bölüm: ${badges.size} (${badges.take(3).joinToString()})")
+                "Free reward observed. Some areas remain unverified • $reason"
+                else "Couldn't verify a reward • $reason"
+            AgentState.log(if(badges.isEmpty()) result else "$result • Areas with red dots: ${badges.size} (${badges.take(3).joinToString()})")
         }
 
-        val needsProvider = if(usesCloud) "Sonraki adım için kullanılabilir model bağlantısı gerekli"
-            else "Yerelde doğrulanabilen başka adım bulunamadı"
+        val needsProvider = if(usesCloud) "The next step requires a model connection."
+            else "No more steps could be verified locally."
         val ineffective=IneffectiveActions()
         val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
         var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
@@ -172,13 +172,13 @@ internal class ScreenAgent(
         var invitationWaitUntil=0L
         repeat(AgentLimits.MAX_STEPS) { step ->
             currentCoroutineContext().ensureActive()
-            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
+            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Reading the screen")
             val recent=verifiedScreen
             var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
                 !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else observation.await()
             actions.requireTargetPackage(screen)
             if (usesCloud && CloudPrivacy.blockedScreen(screen)) {
-                throw TaskFailure(TaskResult.UNSAFE_STATE, "Hassas ekran bulut sağlayıcısına gönderilmedi")
+                throw TaskFailure(TaskResult.UNSAFE_STATE, "Sensitive screen withheld from the cloud provider")
             }
             verifiedScreen=null
             if(localRewardRun && visionDegraded && targetPackage==MLBB_PACKAGE &&
@@ -187,7 +187,7 @@ internal class ScreenAgent(
                 val now=android.os.SystemClock.elapsedRealtime()
                 if(invitationWaitUntil==0L) {
                     invitationWaitUntil=now+18_000
-                    AgentState.log("Davetin kendiliğinden kapanması bekleniyor • Groq isteği: 0")
+                    AgentState.log("Waiting for the invitation to expire • Groq requests: 0")
                 }
                 while(android.os.SystemClock.elapsedRealtime()<invitationWaitUntil &&
                     GameInterruptionDismissal.declineTarget(screen)!=null) {
@@ -222,7 +222,7 @@ internal class ScreenAgent(
                         if (backdrop != null) trace?.begin(backdrop,fresh,JSONObject().put("x",point.x).put("y",point.y),memory.rewardCoverage.context())
                         val accepted = executor.tapRewardBackdrop(point.x, point.y, fresh)
                         if (accepted && pipeline==null) localNavigation.markCatalogReturned(fresh, memory.rewardCoverage.context())
-                        AgentState.log("Görev paneli kapatma denemesi • API isteği: 0")
+                        AgentState.log("Trying to close the task panel • API requests: 0")
                         kotlinx.coroutines.delay(300)
                         val after=observation.await()
                         val closed=if (backdrop != null) {
@@ -233,7 +233,7 @@ internal class ScreenAgent(
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         input.put(JSONObject().put("role","user").put("content",
                             "LOCAL NAVIGATION RESULT (not reward receipt): task drawer backdrop gesture accepted=$accepted; independently observed drawer closed=$closed. Coverage remains unaudited until inner rows/list ends/tiers are checked."))
-                        AgentState.log(if(closed) "Görev panelinin kapandığı ve etkinlik menüsünün geri geldiği doğrulandı" else "Panel kapanışı doğrulanmadı; aynı yerel dokunuş tekrarlanmayacak")
+                        AgentState.log(if(closed) "Panel closed and event menu restored" else "Panel may still be open. Orbit won't repeat the tap.")
                         verifiedScreen=after;verifiedAt=android.os.SystemClock.elapsedRealtime()
                         return@repeat
                     }
@@ -241,11 +241,11 @@ internal class ScreenAgent(
                     val checks=(panelStabilityWaits[panelKey] ?: 0)+1
                     panelStabilityWaits[panelKey]=checks
                     if(checks<3) {
-                        AgentState.log("Panel dışı alan hareketli; dokunmadan yerel yeniden kontrol $checks/3 • Groq isteği: 0")
+                        AgentState.log("Background moving. Checking again without tapping $checks/3 • Groq requests: 0")
                     } else {
                         localNavigation.markCatalogReturned(fresh,memory.rewardCoverage.context())
                         needsVisualRecovery=true
-                        AgentState.log("Kararlı panel kapatma alanı bulunamadı; dokunulmadı, görsel inceleme gerekli")
+                        AgentState.log("No stable dismissal area. Visual review required.")
                     }
                     return@repeat
                 }
@@ -258,7 +258,7 @@ internal class ScreenAgent(
                     delay(350)
                     return@repeat
                 }
-                stopBeforeCloud("Ön plan penceresi örtüyor; güvenli bir kapatma doğrulanamadı")
+                stopBeforeCloud("An overlay blocks the screen. No safe way to close it was found.")
                 return outcome
             }
             if (preview.detector == null) {
@@ -269,12 +269,12 @@ internal class ScreenAgent(
                     return@repeat
                 }
                 if (pipeline != null && (pipeline.receipts > 0 || !singleReward) && memory.rewardCoverage.canFinishLocalSweep(pipeline.unconfirmedNavigation, pipeline.unconfirmedClaim)) {
-                    AgentState.log(if(pipeline.receipts > 0) "Tüm ödül alanları ve yeni ödüller doğrulandı" else "Tüm ödül alanları doğrulandı; alınacak ücretsiz ödül kalmadı")
+                    AgentState.log(if(pipeline.receipts > 0) "All reward areas and new rewards verified" else "All reward areas checked. No free rewards left.")
                     return TaskResult.SUCCESS
                 }
                 val grok = model.providerForDecision()
                 if (grok == null) {
-                    if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                    if (!localRewardRun) error("Request limit reached. Task incomplete.")
                     if (consecutiveLocalMisses < 3) {
                         consecutiveLocalMisses++
                         delay(300)
@@ -287,13 +287,13 @@ internal class ScreenAgent(
                 val remainingTime=(taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)).coerceAtLeast(0)
                 val quotaWait=grok.readyWaitMillis(pendingVisual)
                 if (quotaWait >= remainingTime && localRewardRun) {
-                    stopBeforeCloud("Model kota beklemesi görev süresini aşıyor")
+                    stopBeforeCloud("Model quota wait exceeds the task deadline.")
                     return outcome
                 }
-                check(quotaWait<remainingTime) {"Groq kota beklemesi ${(quotaWait+999)/1000} saniye; bu görevde kalan süreden uzun. Görev tamamlanmadı; sonuçlar korunuyor."}
+                check(quotaWait<remainingTime) {"The ${(quotaWait+999)/1000} second Groq wait exceeds the time remaining. Partial results saved."}
                 try {grok.awaitReady(pendingVisual)}
                 catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
-                    AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                    AgentState.log("Quota wait interrupted by an invitation • Groq requests: 0")
                     return@repeat
                 }
                 if(quotaWait>0) {
@@ -317,12 +317,12 @@ internal class ScreenAgent(
                 val corner=navigationCorner
                 val captured=actions.execute(if(corner==null) "get_screen" else "inspect_navigation",
                     JSONObject().also {if(corner!=null) it.put("corner",corner)})
-                check(captured.optBoolean("ok")) {captured.optString("error","Görsel ekran yakalanamadı")}
+                check(captured.optBoolean("ok")) {captured.optString("error","Couldn't capture the screen.")}
                 navigationCorner=null
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                 appendScreenImage(input,captured,captured.getString("image"))
                 pendingImageFrame=executor.lastImageFrame
-                AgentState.log("Oyun/görsel ekran: güncel görüntüyle karar veriliyor")
+                AgentState.log("Checking the current game screen")
             }
             val decisionFrame=if(com.universal.agent.grok.GroqImageBudget.pending(input)) pendingImageFrame else service.targetFrame
             val decisionHasImage=com.universal.agent.grok.GroqImageBudget.pending(input)
@@ -372,28 +372,28 @@ internal class ScreenAgent(
                 consecutiveLocalMisses=0
                 if(dismissInterruption) interruptions.markAttempt(screen) else if(resolvedReturn) localNavigation.markResolvedAreaReturned(screen,memory.rewardCoverage.context()) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
                 val localArgs=checkNotNull(proposal.arguments)
-                localArgs.put("task_step",if(choosingReason) "İzin verilen çıkmak üzereyim ret nedenini işaretle" else if(closingReply) "Ret nedeni penceresini gözlenen X ile kapat" else if(declineInterruption!=null) "Güncel maç davetini Reddet ile geri çevir" else if(dismissInterruption) "Ret nedeni ekranından mesaj göndermeden geri çık" else if(resolvedReturn) "Denetlenen etkinlikten ana etkinlik listesine bir kez dön" else if(catalogReturn) "Kataloğu keşfetmek için açık görev panelinden bir kez geri çık" else if(cancelExit) "Gözlenen çıkış onayını İptal ile kapat" else if(localScroll!=null) "Gözlenen etkinlik menüsünü kaydır" else if(localRoute!=null) "Görünür görev girişini bir kez aç" else "Gözlenen ücretsiz ödül düğmesi").put("remaining_steps",
+                localArgs.put("task_step",if(choosingReason) "Select the approved leaving reason" else if(closingReply) "Close the reason dialog using the visible X" else if(declineInterruption!=null) "Decline the current match invitation" else if(dismissInterruption) "Go back without sending a reply" else if(resolvedReturn) "Return to the event list" else if(catalogReturn) "Go back once to check more events" else if(cancelExit) "Cancel the exit prompt" else if(localScroll!=null) "Scroll the event menu" else if(localRoute!=null) "Open the visible task once" else "Visible free reward button").put("remaining_steps",
                     memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
-                        ?: JSONArray().put(if(singleReward) "Yalnız istenen ödülü doğrula" else "Diğer ödül bölümlerini keşfet ve doğrula"))
-                if(sendingReason) localArgs.put("task_step","İzin verilen çıkmak üzereyim hazır yanıtını gönder")
-                if(closePromotion) localArgs.put("task_step","Tanıtımı gözlenen X ile kapat")
-                if(localCategory!=null) localArgs.put("task_step","Gözlenen dış etkinlik kategorisini aç")
+                        ?: JSONArray().put(if(singleReward) "Verify only the requested reward" else "Check other reward areas"))
+                if(sendingReason) localArgs.put("task_step","Send the approved leaving reply")
+                if(closePromotion) localArgs.put("task_step","Close the promotion using the visible X")
+                if(localCategory!=null) localArgs.put("task_step","Open the visible event category")
                 when(localArgs.optString("id")) {
-                    DailySurprisePixels.BANNER -> localArgs.put("task_step","İşaretli üst etkinlik afişini aç")
-                    DailySurprisePixels.CHEST -> localArgs.put("task_step","İşaretli Günlük Sürpriz sandığını al")
+                    DailySurprisePixels.BANNER -> localArgs.put("task_step","Open the marked event banner")
+                    DailySurprisePixels.CHEST -> localArgs.put("task_step","Claim the marked Daily Surprise chest")
                 }
-                if(returnToLobby) localArgs.put("task_step","Diğer ödül menülerini kontrol etmek için lobiye dön")
-                AgentState.log((if(closePromotion) "Tanıtım gözlenen X ile yerel kapatılıyor" else if(sendingReason) "İzin verilen çıkmak üzereyim hazır yanıtı yerel gönderiliyor" else if(choosingReason) "Çıkmak üzereyim ret nedeni yerel işaretleniyor" else if(closingReply) "Ret nedeni penceresi gözlenen X ile yerel kapatılıyor" else if(declineInterruption!=null) "Maç daveti Reddet ile yerel reddediliyor" else if(dismissInterruption) "Ret nedeni/davet ekranından geri çıkılıyor" else if(resolvedReturn) "Denetlenen etkinlikten listeye yerel dönülüyor" else if(catalogReturn) "Katalog keşfi için görev panelinden bir kez geri çıkılıyor" else if(cancelExit) "Çıkış onayındaki İptal yerel yürütülüyor" else if(localScroll!=null) "Etkinlik menüsü yerel kaydırılıyor" else if(localCategory!=null) "Gözlenen dış etkinlik kategorisi yerel açılıyor" else if(localRoute!=null) "Görünür görev girişi yerel açılıyor" else "Güncel ödül düğmesi yerel yürütülüyor")+" • Groq isteği: 0")
+                if(returnToLobby) localArgs.put("task_step","Return to the lobby to check other menus")
+                AgentState.log((if(closePromotion) "Closing the promotion" else if(sendingReason) "Sending the approved leaving reply" else if(choosingReason) "Selecting the leaving reason" else if(closingReply) "Closing the reason dialog" else if(declineInterruption!=null) "Declining the invitation" else if(dismissInterruption) "Leaving the invitation dialog" else if(resolvedReturn) "Returning to the event list" else if(catalogReturn) "Leaving the task panel to check the catalog" else if(cancelExit) "Canceling the exit prompt" else if(localScroll!=null) "Scrolling the event menu" else if(localCategory!=null) "Opening the event category" else if(localRoute!=null) "Opening the task" else "Using the current reward button")+" • Groq requests: 0")
                 JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                     .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || returnToLobby) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
             } else {
                 if (pipeline != null && (pipeline.receipts > 0 || !singleReward) && memory.rewardCoverage.canFinishLocalSweep(pipeline.unconfirmedNavigation, pipeline.unconfirmedClaim)) {
-                    AgentState.log(if(pipeline.receipts > 0) "Tüm ödül alanları ve yeni ödüller doğrulandı" else "Tüm ödül alanları doğrulandı; alınacak ücretsiz ödül kalmadı")
+                    AgentState.log(if(pipeline.receipts > 0) "All reward areas and new rewards verified" else "All reward areas checked. No free rewards left.")
                     return TaskResult.SUCCESS
                 }
                 val grok = model.providerForDecision()
                 if (grok == null) {
-                    if (!localRewardRun) error("Deneme istek sınırına ulaşıldı; görev tamamlanmadı")
+                    if (!localRewardRun) error("Request limit reached. Task incomplete.")
                     if (consecutiveLocalMisses < 3) {
                         consecutiveLocalMisses++
                         delay(300)
@@ -404,31 +404,31 @@ internal class ScreenAgent(
                 }
                 consecutiveLocalMisses=0
                 try {
-                    AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} sonraki adımı seçiyor")
+                    AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} is choosing the next step")
                     grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
                 }
                 catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
-                    AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                    AgentState.log("Quota wait interrupted by an invitation • Groq requests: 0")
                     return@repeat
                 }
                 catch(e:com.universal.agent.grok.GroqRateLimitException) {
-                    val quotaLabel=if(e.quotaKind=="TPD") "Groq günlük token kotası (TPD)" else if(e.quotaKind=="RPD") "Groq günlük istek kotası (RPD)" else "Groq hız/kota sınırı"
+                    val quotaLabel=if(e.quotaKind=="TPD") "Groq daily token limit (TPD)" else if(e.quotaKind=="RPD") "Groq daily request limit (RPD)" else "Groq rate or quota limit"
                     if(grok.tryAlternateQuotaKey()) {
                         val otherWait=grok.readyWaitMillis(com.universal.agent.grok.GroqImageBudget.pending(input))
                         check(otherWait<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                            "$quotaLabel • Diğer kayıtlı anahtarın da beklemesi ${(otherWait+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
+                            "$quotaLabel • The other key needs ${(otherWait+999)/1000} seconds. Not enough time to finish."
                         }
-                        AgentState.log("Groq kotası • Şifreli yedek anahtara geçildi; görev ilerlemesi korunuyor")
+                        AgentState.log("Groq quota reached. Switched to an encrypted backup key and kept progress.")
                         return@repeat
                     }
                     check(e.retryAfterMillis<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                        "$quotaLabel • Bekleme ${(e.retryAfterMillis+999)/1000} saniye; görevde kalan süre yetmiyor. Görev tamamlanmadı."
+                        "$quotaLabel • The wait of ${(e.retryAfterMillis+999)/1000} seconds exceeds the remaining time. Task incomplete."
                     }
-                    check(rateLimitRecoveries++ < 2) { "Groq hız sınırı iki beklemeye rağmen sürüyor; görev tamamlanmadı" }
-                    AgentState.log("$quotaLabel • İlerleme korunuyor; ${(e.retryAfterMillis+999)/1000} saniye bekleniyor (${rateLimitRecoveries}/2). Durdur ile iptal edebilirsin.")
+                    check(rateLimitRecoveries++ < 2) { "Groq rate limit persists after two waits. Task incomplete." }
+                    AgentState.log("$quotaLabel • Progress saved. Waiting ${(e.retryAfterMillis+999)/1000} seconds (${rateLimitRecoveries}/2). Tap Stop to cancel.")
                     try {com.universal.agent.grok.QuotaWait.await(e.retryAfterMillis,quotaObserver)}
                     catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
-                        AgentState.log("Kota beklemesi yerel davet için kesildi • Groq isteği: 0")
+                        AgentState.log("Quota wait interrupted by an invitation • Groq requests: 0")
                     }
                     // No tool call was returned or executed. Re-observe before the next decision.
                     return@repeat
@@ -438,58 +438,58 @@ internal class ScreenAgent(
                         TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
                         visionDegraded=true;observation.rewardTextOnly=pipeline!=null;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
-                        AgentState.log("Görsel gözlem iki kez başarısız; belirsiz hedefler bırakılıp okunabilir diğer bölümlere geçiliyor")
+                        AgentState.log("Visual check failed twice. Skipping uncertain targets.")
                         input.put(JSONObject().put("role","user").put("content",
                             "PROTOCOL FEEDBACK: Screenshot perception failed twice. No rejected image observation or coordinates may be used. Image tools are unavailable for the rest of this run. Use only fresh observed OCR/native IDs for clear navigation, or press_back once to leave this area. Record uncertain areas blocked and visit other pending menus. Never infer a reward or mark the entire task verified; finish incomplete with missing visual checks."))
                         return@repeat
                     }
-                    check(protocolRecoveries++<1) { "Model iki kez geçersiz araç çağrısı üretti; görev tamamlanmadı" }
-                    AgentState.log("Geçersiz model çağrısı uygulanmadı; taze ekranla bir kez yeniden planlanıyor")
+                    check(protocolRecoveries++<1) { "Two invalid model actions. Task incomplete." }
+                    AgentState.log("Invalid action skipped. Rechecking the screen once.")
                     input.put(JSONObject().put("role","user").put("content",
                         "PROTOCOL FEEDBACK: The provider rejected the generated function call. Validation feedback: ${e.recoveryHint.ifBlank { "invalid tool call" }}. No device action was executed. Read the next fresh screen and return exactly one offered function with valid schema arguments, task_step and remaining_steps. Do not repeat completed actions or invent a receipt."))
                     return@repeat
                 }
             }
             com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
-            check(response.optString("status", "completed") == "completed") { "Model yanıtı tamamlanmadı; görev durdu" }
+            check(response.optString("status", "completed") == "completed") { "Incomplete model response. Task stopped." }
             if(response.has("visualTargets") && !decisionFocusedImage) memory.rewardCoverage.recordOverview(screen)
             response.optJSONArray("visualTargets")?.let {memory.rewardCoverage.recordOuterCatalog(screen,it)}
             protocolRecoveries=0;rateLimitRecoveries=0
-            val output = response.optJSONArray("output") ?: error("Model araç yanıtı vermedi")
+            val output = response.optJSONArray("output") ?: error("No tool response from the model")
             var call: JSONObject? = null
-            for (i in 0 until output.length()) { val item = output.getJSONObject(i); input.put(item); if (item.optString("type") == "function_call") { check(call == null) { "Birden fazla araç çağrısı reddedildi" }; call = item } }
+            for (i in 0 until output.length()) { val item = output.getJSONObject(i); input.put(item); if (item.optString("type") == "function_call") { check(call == null) { "Multiple tool calls rejected" }; call = item } }
             if(call == null) {
                 val visible=(0 until output.length()).joinToString("\n") { i ->
                     val parts=output.getJSONObject(i).optJSONArray("content") ?: JSONArray()
                     (0 until parts.length()).joinToString("\n") { parts.getJSONObject(it).optString("text") }
                 }.trim().take(1600)
-                AgentState.log("Tamamlanamadı: " + visible.ifBlank { "Model doğrulanabilir araç çağrısı üretmedi." })
+                AgentState.log("Incomplete: " + visible.ifBlank { "No verifiable model action." })
                 return outcome
             }
             val action = call!!
             val name = action.getString("name")
             if (targetPackage != null && name in scopeExternalTools) {
-                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Model görev kapsamı dışında bir araç seçti")
+                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The model selected a tool outside the task scope.")
             }
             val proposedArgs=JSONObject(action.getString("arguments"))
             val args=if(name=="tap") TapGrounding.preferObservedText(proposedArgs,response.optJSONArray("visualTargets"),screen) else proposedArgs
             action.put("arguments",args.toString())
             if(TaskMemory.requiresRewardReceipt(command) && localReward==null && localRewards.repeatedBulk(name,args,screen)) {
-                AgentState.log("Aynı toplu alma düğmesi tekrar denenmedi; diğer sekme/etkinliğe geçiliyor")
+                AgentState.log("Skipping the repeated claim and checking another tab.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error","This task panel's collect-all was already attempted. Do not tap or inspect it again. Check the other task tab/list end, then leave for an unvisited event/menu. This is not proof of rewards received or of the whole area being exhausted.").toString()))
                 return@repeat
             }
             val visualTarget=if(name=="tap" && args.optString("id").startsWith("visual.")) try {
                 VisualObservation.target(response.optJSONArray("visualTargets"),args.getString("id"),screen).also {
-                    require(!CheckoutGuard.spendingLabel(it.optString("label"))) {"Görselde harcama veya satın alma hedefi seçildi"}
-                    require(FreeRewardGuard.rejectionForVisualTarget(command,it,screen)==null) {"Ücretsiz ödül görevinde görsel harcama/oyun hedefi uygulanmadı"}
+                    require(!CheckoutGuard.spendingLabel(it.optString("label"))) {"The target would spend resources or make a purchase."}
+                    require(FreeRewardGuard.rejectionForVisualTarget(command,it,screen)==null) {"Blocked a purchase or gameplay action during reward collection."}
                     require(!TaskMemory.requiresRewardReceipt(command) || it.optString("role")!="claim" || it.optBoolean("focused")) {
                         "Full-screen reward position is uncertain. Use inspect_target with its current observed threshold/item label; then choose the actual reward ICON from the focused visual.* targets. No tap executed."
                     }
                 }
             } catch(e:IllegalArgumentException) {
-                check(replans++ < 2) {"Görsel hedef doğrulanamadı; görev tamamlanmadı"}
+                check(replans++ < 2) {"Couldn't verify the visual target. Task incomplete."}
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error",e.message).toString()))
                 return@repeat
@@ -509,7 +509,7 @@ internal class ScreenAgent(
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error",
                         "Full-screen unlabelled game icon taps are disabled: a guessed close icon can be an invite/friend control. No action executed. Use inspect_navigation for the actual close/back corner or inspect_target for a current observed label, then select the real control in that focused image. Never select friends or invite controls.").toString()))
-                AgentState.log("Etiketsiz oyun simgesi için yakın inceleme gerekli; dokunuş uygulanmadı")
+                AgentState.log("Unlabeled icon needs a closer look. No tap sent.")
                 return@repeat
             }
             if(ScreenImagePolicy.unidentifiedRewardCoordinate(command,name,args,screen,visualTarget!=null)) {
@@ -521,22 +521,22 @@ internal class ScreenAgent(
                 needsVisualRecovery=true
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error","No current image grounds this coordinate action. No action executed. Use a unique current OCR/native row id for an actual visible caption, or get_screen/inspect_target to locate an icon. Never guess coordinates.").toString()))
-                AgentState.log("Metinle eşleşmeyen koordinat uygulanmadı; güncel görüntü gerekli")
+                AgentState.log("Coordinates don't match the text. A new image is required.")
                 return@repeat
             }
             try {
                 memory.acceptPlan(name,args)
             } catch(e:IllegalArgumentException) {
-                check(invalidPlanCorrections++<1) {"Model düzeltmeden sonra da geçerli bir görev planı üretmedi"}
+                check(invalidPlanCorrections++<1) {"The revised task plan is still invalid."}
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error",
                         "No action executed. Use a nonempty task_step of at most 400 characters and at most 12 short, nonempty remaining_steps strings, each at most 300 characters. If work remains, do not report verified completion. Reobserve and continue.").toString()))
-                AgentState.log("Modelin görev planı uygulanmadı. Kısa bir planla yeniden denenecek")
+                AgentState.log("Invalid plan skipped. Retrying with a shorter plan.")
                 return@repeat
             }
             invalidPlanCorrections=0
             AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
-            check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
+            check(enabledTools.any { it.name == name }) { "The model requested an unavailable tool: $name" }
             val currentScreen = observation.await()
             actions.requireTargetPackage(currentScreen)
             if(currentScreen.optString("package")==screen.optString("package") &&
@@ -608,7 +608,7 @@ internal class ScreenAgent(
                     .put("observationSource","decision snapshot; read-only model assessment")}
                     .getOrElse {JSONObject().put("ok",false).put("error",it.message ?: "Invalid coverage evidence")}
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id")).put("output",audit.toString()))
-                AgentState.log("Ödül kapsam kaydı • ${if(audit.optBoolean("ok")) args.optString("area")+": "+args.optString("status") else audit.optString("error")}")
+                AgentState.log("Reward coverage • ${if(audit.optBoolean("ok")) args.optString("area")+": "+args.optString("status") else audit.optString("error")}")
                 AgentState.debugTaskEvidence.value=memory.context().toString()
                 return@repeat
             }
@@ -629,7 +629,7 @@ internal class ScreenAgent(
                     localNavigation.recordTaskListSwipe(screen,currentScreen,memory.rewardCoverage.context(),false)
                     return@repeat
                 }
-                AgentState.log("Ücretsiz görev listesi yerel kaydırılıyor • Groq isteği: 0")
+                AgentState.log("Scrolling free tasks • Groq requests: 0")
             }
             val individualMailClaim=localReward!=null &&
                 RewardMailTabs.individualCompensationClaim(screen)?.optString("id")==localReward.optString("id")
@@ -655,7 +655,7 @@ internal class ScreenAgent(
                 args.put("id",freshId)
                 action.put("arguments",args.toString())
             }
-            if(freshRoute!=null) AgentState.log("Macera puanı görevleri gözlenen girişten açılıyor • Groq isteği: 0")
+            if(freshRoute!=null) AgentState.log("Opening Adventure Point tasks • Groq requests: 0")
             val visualPoint=if(name=="tap" && observedTarget!=null && observedTarget.optString("source") in setOf("ocr","local-shape")) observedTarget.getJSONArray("bounds").let {
                 Pair((it.getInt(0)+it.getInt(2))/2,(it.getInt(1)+it.getInt(3))/2)
             } else if(name=="tap" && args.optString("id").isBlank() && args.has("x") && args.has("y")) Pair(args.getInt("x"),args.getInt("y")) else null
@@ -681,9 +681,9 @@ internal class ScreenAgent(
                 if(visualTarget!=null) executor.recoveryCellGuides=true
                 if(visualTarget!=null && visualPoint!=null) {
                     val difference=service.targetFrame?.let {decisionFrame?.difference(it,visualPoint.first,visualPoint.second)}
-                    AgentState.log("Görsel hedef kontrolü • örnek=${difference?.samples ?: 0}, ortalama fark=${difference?.meanDelta ?: -1}, değişen oran=${difference?.changedFraction ?: -1}")
+                    AgentState.log("Target check • samples=${difference?.samples ?: 0}, mean difference=${difference?.meanDelta ?: -1}, changed fraction=${difference?.changedFraction ?: -1}")
                 }
-                AgentState.log("Bekleme sırasında ekran değişti; eski ekran için seçilen işlem uygulanmadı")
+                AgentState.log("Screen changed. Previous action skipped.")
                 input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", "{\"ok\":false,\"error\":\"Screen changed while waiting. No action executed. If OCR lacks the navigation icon or the same coordinate action keeps being rejected, use get_screen to observe it rather than guessing another coordinate. Plan from the next fresh observation.\"}"))
                 return@repeat
             }
@@ -692,14 +692,14 @@ internal class ScreenAgent(
             if(forbiddenRewardAction!=null) {
                 trace?.blocked(RoutineTrace.Block.FREE_ACTION_REJECTED)
                 val trace=FreeRewardGuard.rejectionTrace(name,args,currentScreen,visualTarget)
-                AgentState.log("Ödül engeli: $trace | $forbiddenRewardAction")
+                AgentState.log("Reward blocked: $trace • $forbiddenRewardAction")
                 if(TaskMemory.requiresRewardCoverage(command)) {
                     // This target remains blocked; other independently checked routes
                     // may proceed. Session-wide request, step and time limits still apply.
                     if(visualTarget==null && name=="tap") localNavigation.defer(args,currentScreen,memory.rewardCoverage.context())
                     if(localScroll!=null && name=="swipe") localNavigation.deferSwipe(args,memory.rewardCoverage.context())
                 } else {
-                    check(replans++ < 2) { "Ödül işlemi art arda engellendi; görev tamamlanmadı. Son engel: $trace" }
+                    check(replans++ < 2) { "Repeated reward blocks. Task incomplete. Last reason: $trace" }
                 }
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error",forbiddenRewardAction)
@@ -708,8 +708,8 @@ internal class ScreenAgent(
                 return@repeat
             }
             if(!VisualObservation.allows(response.optJSONObject("visualConstraint"),name,args,screen)) {
-                check(replans++ < 2) { "Ön plan penceresine rağmen geçersiz hedefler tekrarlandı; görev tamamlanmadı" }
-                AgentState.log("Ön plandaki pencerenin dışındaki işlem uygulanmadı; önce pencere kapatılmalı")
+                check(replans++ < 2) { "Repeated invalid targets behind the overlay. Task incomplete." }
+                AgentState.log("Close the overlay before interacting with other controls.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error","A blocking foreground overlay was observed. No action executed: target is outside its foreground bounds or cannot be located. Dismiss it using a visible foreground close control or press_back; do not tap dimmed background controls. Reobserve before continuing.").toString()))
                 return@repeat
@@ -725,33 +725,33 @@ internal class ScreenAgent(
                 trace?.blocked(RoutineTrace.Block.INEFFECTIVE_REPEAT)
                 needsVisualRecovery=true;executor.recoveryCellGuides=true
                 if(name=="press_back") navigationCorner="top_left"
-                check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }
-                AgentState.log("Aynı ekranda aynı işlem tekrarlandı; yeniden dokunmadan alternatif plan isteniyor")
+                check(replans++ < 2) { "Repeated ineffective action. Task stopped." }
+                AgentState.log("Repeated action detected. Requesting a different plan without tapping again.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output","{\"ok\":false,\"error\":\"This same action on this same screen already had no effect. Do not repeat it. Use another actual clickable control or navigation. Check read-only state and completed receipts; if the goal was already applied, go to its result screen and finish.\"}"))
                 return@repeat
             }
             val coverageIssue=if(visionDegraded) "Screenshot perception failed; unresolved visual checks remain. Report verified=false and missing areas." else if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue(TaskMemory.requiresClearedRewardBadges(command)) else null
             if(name=="finish_task" && args.optBoolean("verified") && pipeline != null && (pipeline.receipts == 0 || pipeline.unconfirmedNavigation || pipeline.unconfirmedClaim)) {
-                stopBeforeCloud("Bu çalıştırmada kazanılan yeni ödül doğrulanmadı")
+                stopBeforeCloud("No new rewards confirmed in this run")
                 return outcome
             }
             if(name=="finish_task" && args.optBoolean("verified") && coverageIssue!=null) {
-                if(unsupportedCompletions++>=2) {AgentState.log("Tamamlanamadı: Ödül bölümlerinin tamamı doğrulanmadı.");return outcome}
-                AgentState.log("Eksik ödül kapsamı; erken başarı bildirimi reddedildi")
+                if(unsupportedCompletions++>=2) {AgentState.log("Incomplete. Some reward areas remain unverified.");return outcome}
+                AgentState.log("Success rejected due to incomplete coverage.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error",coverageIssue).toString()))
                 return@repeat
             }
             if(name=="finish_task" && args.optBoolean("verified") && TaskMemory.requiresRewardReceipt(command) && !memory.hasRewardReceipt() &&
                 !TaskMemory.requiresRewardCoverage(command)) {
-                if(unsupportedCompletions++>=2) {AgentState.log("Tamamlanamadı: Ödülün alındığını gösteren bir sonuç gözlenmedi; başarı bildirimi reddedildi.");return outcome}
-                AgentState.log("Ödül alındı kanıtı yok; modelin erken başarı bildirimi reddedildi")
+                if(unsupportedCompletions++>=2) {AgentState.log("Incomplete. No evidence of a collected reward.");return outcome}
+                AgentState.log("Model success rejected. No reward evidence.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",JSONObject().put("ok",false).put("error","No observed claimed/received reward receipt exists. Progress 1/1 or 2/2 means eligible, NOT already claimed. Event countdowns are not claim cooldowns. Inspect the actual free collect/claim button, tap it and verify the receipt. If you cannot verify it, finish_task verified=false with an honest incomplete report; never invent success.").toString()))
                 return@repeat
             }
-            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Araç: $name")
+            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Tool: $name")
             if(name=="inspect_target") executor.bindInspection(screen,args.getString("id"))
             val claimTarget=observedTarget?.takeIf {localRewardRun && name=="tap" &&
                 (rule?.detector?.proof == "reward" || claimShopReward || resourceClaim || surpriseId==DailySurprisePixels.CHEST ||
@@ -759,7 +759,7 @@ internal class ScreenAgent(
             val priorReceipts = claimTarget?.let {memory.rewardReceiptIdentities()}
             if (rule != null && pipeline != null) {
                 check(name == rule.detector.action && pipeline.match(rule.detector,currentScreen) == rule) {
-                    "İşlemden önce ekran değişti. Akış durduruldu."
+                    "Screen changed before execution. Workflow stopped."
                 }
                 trace?.begin(rule,screen,checkNotNull(proposal.arguments),memory.rewardCoverage.context())
             }
@@ -784,7 +784,7 @@ internal class ScreenAgent(
                 check(result.optBoolean("ok")) { result.optString("error") }
                 outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
                 // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
-                AgentState.log((if (result.optBoolean("verified")) "Model değerlendirmesi: " else "Tamamlanamadı: ") + result.optString("summary") + " • Kanıt: " + result.optString("evidence"))
+                AgentState.log((if (result.optBoolean("verified")) "Model assessment: " else "Incomplete: ") + result.optString("summary") + " • Evidence: " + result.optString("evidence"))
                 return outcome
             }
             if(result.optBoolean("ok")) {
@@ -806,14 +806,14 @@ internal class ScreenAgent(
                 if(!gatedNavigation && localCategory!=null && result.optBoolean("accepted") && visualPoint!=null)
                     memory.rewardCoverage.recordOuterNavigation(screen,after,visualPoint.first,visualPoint.second)
                 if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
-                    "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")
+                    "Match invitation closed" else "Checking the reason dialog after declining")
                 if(declineInterruption!=null && !GameInterruptionDismissal.foregroundInvitation(after)) {
                     repeats=0;previousAction="";previousSelection="";previousScreen=null;previousStateSignature=""
                 }
                 if(name=="swipe" && taskListScroll!=null) {
                     localNavigation.recordTaskListSwipe(screen,after,memory.rewardCoverage.context(),true)?.let { header ->
                         memory.rewardCoverage.recordFreeTaskListEnd(header)
-                        AgentState.log("Ücretsiz görev listesi sonu ve kapalı toplu alım doğrulandı")
+                        AgentState.log("Reached the end of the free task list. Claim All is disabled")
                     }
                 } else if(name=="swipe") memory.rewardCoverage.recordMenuScroll(args,screen,after)
                 if((gatedNavigation || (shopReturn || mailboxReturn || proposal.mailDetailReturn || proposal.historyReturn || lobbyReturn) && rule!=null) && result.optBoolean("ok"))
@@ -854,7 +854,7 @@ internal class ScreenAgent(
                         run.event("rewardReceipt",SystemClock.elapsedRealtime(),if(receipt) "observed" else "earned_use_increased")
                         if(earnedUse) {
                             memory.rewardCoverage.observedReceipt(after.getString("package"))
-                            AgentState.log("Ücretsiz görev hakkı artışı doğrulandı • API isteği: 0")
+                            AgentState.log("Increase in free task credit confirmed • API requests: 0")
                         }
                     }
                 }
@@ -866,7 +866,7 @@ internal class ScreenAgent(
                     if(lobbyReturn && proof) localNavigation.markReturnedToLobby()
                     if(!proof && (mailboxReturn || lobbyReturn)) {
                         trace?.result(after,accepted,false)
-                        stopBeforeCloud("Geri dönüşten sonra ana lobi doğrulanamadı; kırmızı nokta denetimi eksik")
+                        stopBeforeCloud("Couldn't verify the lobby. Red dot check incomplete.")
                         return outcome
                     }
                     if(gatedNavigation) rewardEvidence.updateRewardArrival(rule,screen,after,observedTarget,accepted,proof,name,
@@ -880,14 +880,14 @@ internal class ScreenAgent(
                         memory.rewardCoverage.confirmedLocalRewardMayChangeDots()
                         run.verifiedSteps++
                         run.event("rewardReceipt",SystemClock.elapsedRealtime(),rule.id)
-                        AgentState.log("Yeni ödül kanıtı doğrulandı • Toplam: "+pipeline.receipts)
+                        AgentState.log("New reward confirmed • Total: "+pipeline.receipts)
                     } else if (!proof && rule.detector.proof in setOf("reward","collection")) {
                         if (accepted && rule.detector == Detector.BULK && observedTarget != null &&
                             RewardTaskRows.bulkClearedWithoutReceipt(screen,after,observedTarget)) {
                             run.event("rewardReceipt",SystemClock.elapsedRealtime(),"unconfirmed_bulk_cleared")
-                            AgentState.log("Görev satırı değişti; ödül kanıtı yok. Aynı düğmeye tekrar basılmayacak.")
+                            AgentState.log("Task changed without reward evidence. No repeat tap.")
                         } else {
-                            stopBeforeCloud("İşlem sonrası beklenen ödül veya etkinlik ekranı doğrulanamadı")
+                            stopBeforeCloud("Couldn't verify the expected reward or event screen.")
                             return outcome
                         }
                     }
@@ -905,7 +905,7 @@ internal class ScreenAgent(
                 memory.recordChanges(step+1,name,previousState,stateAfter)
                 AgentState.debugTaskEvidence.value=memory.context().toString()
                 val changes=DeviceObservation.changes(observedState,stateAfter)
-                if(changes.length()>0) AgentState.log("Cihaz değişikliği: $changes")
+                if(changes.length()>0) AgentState.log("Device changes: $changes")
                 val progressArgs=JSONObject(args.toString()).also {a->
                     // OCR hash churn must not turn an ineffective action into progress.
                     if(name=="tap" && observedTarget?.optString("source") in setOf("ocr","local-shape") && visualPoint!=null) {
@@ -932,16 +932,16 @@ internal class ScreenAgent(
                 verifiedAt=android.os.SystemClock.elapsedRealtime()
             }
             failures = if (!result.optBoolean("ok")) failures+1 else 0
-            if (!result.optBoolean("ok")) AgentState.log("Araç hatası: ${result.optString("error")}")
-            check(failures < 2) { "İki ardışık araç hatası; görev durdu" }
+            if (!result.optBoolean("ok")) AgentState.log("Tool error: ${result.optString("error")}")
+            check(failures < 2) { "Two consecutive tool errors. Task stopped." }
             val image = result.optString("image")
             result.remove("image")
             input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", CloudPrivacy.forProvider(result).toString()))
             if(image.isNotBlank()) {pendingImageFrame=executor.lastImageFrame}
             if(image.isNotBlank()) appendScreenImage(input,result,image)
-            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • İşlem sonrası ekran doğrulanıyor")
+            AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Verifying the result")
         }
-        error("${AgentLimits.MAX_STEPS} adım sınırına ulaşıldı; görev tamamlanmış sayılmadı")
+        error("Limit of ${AgentLimits.MAX_STEPS} steps reached. Task incomplete.")
 
     }
 

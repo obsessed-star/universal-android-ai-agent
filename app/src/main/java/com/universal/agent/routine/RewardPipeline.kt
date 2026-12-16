@@ -37,11 +37,11 @@ internal class RewardPipeline private constructor(
     companion object {
         const val PACKAGE = "com.mobile.legends"
         private fun JSONObject.keysOnly(vararg keys: String) {
-            require(keys().asSequence().all { it in keys }) { "Bilinmeyen alan" }
+            require(keys().asSequence().all { it in keys }) { "Unknown field" }
         }
         private fun JSONObject.number(key: String, range: IntRange): Int {
             val n = get(key)
-            require(n is Int && n in range) { "Geçersiz sınır" }
+            require(n is Int && n in range) { "Invalid limit" }
             return n
         }
         private fun JSONObject.list(key: String, captions: Boolean = false): Set<String> {
@@ -58,7 +58,7 @@ internal class RewardPipeline private constructor(
         fun parse(raw: String): RewardPipeline {
             StrictJson.check(raw)
             val parser = org.json.JSONTokener(raw)
-            val doc = parser.nextValue() as? JSONObject ?: error("JSON nesnesi gerekli")
+            val doc = parser.nextValue() as? JSONObject ?: error("Expected a JSON object")
             require(parser.nextClean() == '\u0000')
             doc.keysOnly("schema","package","revision","maxSteps","start","interrupts","steps","dailyTitles","taskTitles","lobbyOrder","taskEntries","briefRetryMs")
             require(doc.number("schema",1..1) == 1 && doc.get("package") == PACKAGE)

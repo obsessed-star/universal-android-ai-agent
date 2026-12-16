@@ -24,10 +24,10 @@ class RandomChoiceEngineRedMagicTest {
         queries.forEachIndexed{index,goal->
             val result=RandomChoice.draw(goal,rng)
             val value=when(index){
-                0,1 -> result in setOf("Seçilen: Ece","Seçilen: Deniz")
+                0,1 -> result in setOf("Selected: Ece","Selected: Deniz")
                 2,3 -> result?.lines()?.map{it.substringAfter(": ")}?.sorted()==listOf("Deniz","Ece")
-                4 -> result=="Seçilen sayı: 4"
-                else -> result=="Seçilen sayı: -2"
+                4 -> result=="Selected number: 4"
+                else -> result=="Selected number: -2"
             }
             val pass=value && TaskRouting.choose(goal,true,true,true,true)==TaskRouting.Route.RANDOM_CHOICE && !RemotePlan.eligible(goal)
             i.sendStatus(2,Bundle().apply{putString("choiceCase",(index+1).toString()+" pass="+pass)})

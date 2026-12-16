@@ -23,10 +23,10 @@ class PhoneModeStatusTest {
     }
 
     @Test fun reportsFiltersSeparatelyAndDoesNotTreatUnknownAsOff() {
-        assertEquals("Rahatsız etmeyin kapalı", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_ALL))
-        assertEquals("Rahatsız etmeyin açık (öncelikli bildirimler)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_PRIORITY))
-        assertEquals("Rahatsız etmeyin açık (yalnızca alarmlar)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_ALARMS))
-        assertEquals("Rahatsız etmeyin açık (kesinti yok)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_NONE))
+        assertEquals("Do Not Disturb is off", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_ALL))
+        assertEquals("Do Not Disturb is on (priority notifications only)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_PRIORITY))
+        assertEquals("Do Not Disturb is on (alarms only)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_ALARMS))
+        assertEquals("Do Not Disturb is on (no interruptions)", PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_NONE))
         assertNull(PhoneTask.dndStatus(NotificationManager.INTERRUPTION_FILTER_UNKNOWN))
     }
 }

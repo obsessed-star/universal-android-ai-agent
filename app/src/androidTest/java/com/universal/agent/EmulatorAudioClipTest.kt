@@ -106,32 +106,32 @@ class EmulatorAudioClipTest {
                 fun t(s:String)=By.pkg(c.packageName).text(s)
                 fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
                 fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
-                fun enter(s:String){n(field).text=s;tap(By.desc("Görevi başlat").enabled(true))}
+                fun enter(s:String){n(field).text=s;tap(By.desc("Start task").enabled(true))}
                 launch()
                 if(!d.wait(Until.hasObject(field),6500)){
                     d.findObject(By.pkg("android").text(Pattern.compile("(?i)^wait$")))?.click()
                     d.wakeUp();d.pressHome();launch()
                 }
                 enter("Ses kaydını kes: 00:05-00:03")
-                n(t("Geçerli ve en fazla 2 dakikalık bir aralık yaz."))
-                tap(t("Kapat"))
+                n(t("Enter a valid range of up to 2 minutes."))
+                tap(t("Close"))
                 mark("1 PASS inverted range refused")
                 enter("Ses kaydının 00:02 ile 00:05 arasını kes")
                 n(t("00:02 – 00:05"))
-                tap(t("Ses kaydı seç"))
+                tap(t("Choose recording"))
                 val row=By.pkg("com.android.documentsui").text(Pattern.compile("(?i)^orbit-qa-audio-source(?:\\.m4a)?$"))
                 if(find(row,1800)==null){
                     tap(By.desc(Pattern.compile("(?i)^(?:switch to )?list view$")),false)
                     if(find(row,1800)==null){tap(By.descContains("Show roots"),false);tap(By.text("Downloads"),false)}
                 }
                 tap(row)
-                n(t("Ses klibi hazır"))
+                n(t("Audio clip ready"))
                 mark("2 PASS selected AAC window produced a clip")
-                tap(t("Kopyayı kaydet"))
+                tap(t("Save copy"))
                 tap(By.descContains("Show roots"))
                 tap(By.text("Downloads"))
                 tap(By.text(Pattern.compile("(?i)^save$")))
-                n(t("Kesilen ses ayrı M4A dosyası olarak kaydedildi."))
+                n(t("Audio clip saved as a separate M4A file."))
                 val copied=ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("cat /sdcard/Download/orbit-ses-klibi.m4a")).use{it.readBytes()}
                 saved.writeBytes(copied)
                 val ex=MediaExtractor()

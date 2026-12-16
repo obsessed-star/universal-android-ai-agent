@@ -29,7 +29,7 @@ class GrokProvider(
         return (0 until data.length()).map { data.getJSONObject(it).getString("id") }.sorted()
     }
     override suspend fun respond(input: JSONArray, tools: JSONArray, instructions: String, toolChoice: Any): JSONObject {
-        require(key.isNotBlank()) { "API anahtarı boş" }; require(model.isNotBlank()) { "Model seçilmemiş" }
+        require(key.isNotBlank()) { "API key is empty" }; require(model.isNotBlank()) { "No model selected" }
         beforeRequest()
         val body = JSONObject().put("model", model).put("store", false).put("input", input).put("instructions", instructions)
             .put("tools", tools).put("tool_choice", toolChoice).put("parallel_tool_calls", false).put("max_output_tokens", 1400)
@@ -41,15 +41,15 @@ class GrokProvider(
         val call = client.newCall(builder.build()); active = call
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(IOException("Grok bağlantısı kesildi veya zaman aşımına uğradı. İşlem durdu.")) }
+            override fun onFailure(call: Call, e: IOException) { if (cont.isActive) cont.resumeWithException(IOException("Grok disconnected or timed out. Task stopped.")) }
             override fun onResponse(call: Call, response: Response) {
                 response.use {
                     try {
                         if (!response.isSuccessful) error(errorMessage(response.code))
-                        val text = response.body?.string() ?: error("Boş API yanıtı")
-                        require(text.length <= 3_000_000) { "API yanıtı çok büyük" }
+                        val text = response.body?.string() ?: error("Empty API response")
+                        require(text.length <= 3_000_000) { "API response too large" }
                         val json = JSONObject(text)
-                        if (json.has("error") && !json.isNull("error")) error("Grok hata yanıtı verdi; görev durduruldu")
+                        if (json.has("error") && !json.isNull("error")) error("Grok returned an error. Task stopped.")
                         if (cont.isActive) cont.resume(json)
                     } catch (e: Exception) { if (cont.isActive) cont.resumeWithException(e) }
                 }
@@ -58,13 +58,13 @@ class GrokProvider(
     }
     companion object {
         fun errorMessage(code: Int) = when(code) {
-            401 -> "API anahtarı geçersiz veya süresi dolmuş (401)."
-            402 -> "Bakiye/kredi yetersiz (402). Ücretli kullanıma geçilmedi; görev durdu."
-            403 -> "Model veya API erişimine izin verilmiyor (403)."
-            404 -> "Model veya API yolu bulunamadı (404). Model listesini yenileyin."
-            429 -> "Kota ya da hız sınırı (429). Otomatik tekrar yapılmadı; görev durdu."
-            in 500..599 -> "xAI servisi geçici olarak kullanılamıyor ($code). Görev durdu."
-            else -> "Grok isteği reddedildi ($code). Model ve parametreleri kontrol edin."
+            401 -> "Invalid or expired API key (401)."
+            402 -> "Insufficient credit (402). Task stopped without switching to paid usage."
+            403 -> "Model or API access denied (403)."
+            404 -> "Model or API endpoint not found (404). Refresh the model list."
+            429 -> "Quota or rate limit reached (429). Task stopped without retrying."
+            in 500..599 -> "xAI is temporarily unavailable ($code). Task stopped."
+            else -> "Grok rejected the request ($code). Check the model and parameters."
         }
     }
 }

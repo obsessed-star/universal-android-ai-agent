@@ -10,20 +10,20 @@ import java.util.Locale
 
 /** Read the device clock, including the current system zone. No location, network or clock writes. */
 internal object DeviceClock {
-    private val tr = Locale.forLanguageTag("tr-TR")
-    private val time24 = DateTimeFormatter.ofPattern("HH:mm", tr)
-    private val time12 = DateTimeFormatter.ofPattern("hh:mm", tr)
+    private val english = Locale.ENGLISH
+    private val time24 = DateTimeFormatter.ofPattern("HH:mm", english)
+    private val time12 = DateTimeFormatter.ofPattern("hh:mm", english)
 
     private fun timeLabel(time: ZonedDateTime, clock24: Boolean): String =
-        if (clock24) time.format(time24) else time.format(time12) + if (time.hour < 12) " ÖÖ" else " ÖS"
-    private val date = DateTimeFormatter.ofPattern("d MMMM uuuu EEEE", tr)
+        if (clock24) time.format(time24) else time.format(time12) + if (time.hour < 12) " AM" else " PM"
+    private val date = DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu", english)
     private val offset = DateTimeFormatter.ofPattern("xxx", Locale.ROOT)
 
     fun automaticPreferenceLabel(state: Int, zone: Boolean): String? {
-        val label = if (zone) "Otomatik saat dilimi ayarı" else "Otomatik tarih ve saat ayarı"
+        val label = if (zone) "Automatic time zone" else "Automatic date and time"
         return when (state) {
-            0 -> "$label: kapalı"
-            1 -> "$label: açık"
+            0 -> "$label: off"
+            1 -> "$label: on"
             else -> null
         }
     }
@@ -34,26 +34,26 @@ internal object DeviceClock {
         val state = try { Settings.Global.getInt(resolver, key, -1) } catch (_: SecurityException) { -1 }
         return automaticPreferenceLabel(state, zone)
             ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                if (zone) "Android otomatik saat dilimi ayarını doğrulayamadı."
-                else "Android otomatik tarih ve saat ayarını doğrulayamadı.")
+                if (zone) "Android could not verify automatic time zone settings."
+                else "Android could not verify automatic date and time settings.")
     }
 
     fun nextAlarm(triggerMillis: Long?, zone: ZoneId = ZoneId.systemDefault(), clock24: Boolean = true): String {
-        if (triggerMillis == null) return "Android planlanmış bir alarm bildirmiyor"
+        if (triggerMillis == null) return "Android reports no scheduled alarms."
         val alarm = Instant.ofEpochMilli(triggerMillis).atZone(zone)
-        return "Sıradaki alarm: " + alarm.format(date) + " saat " + timeLabel(alarm, clock24)
+        return "Next alarm: " + alarm.format(date) + " at " + timeLabel(alarm, clock24)
     }
 
     fun read(action: PhoneTask.Action, now: ZonedDateTime = ZonedDateTime.now(), clock24: Boolean = true): String = when (action) {
-        PhoneTask.Action.CLOCK_TIME -> "Telefon saati: " + timeLabel(now, clock24)
-        PhoneTask.Action.CLOCK_FORMAT -> if (clock24) "Saat biçimi: 24 saat" else "Saat biçimi: 12 saat (ÖÖ/ÖS)"
+        PhoneTask.Action.CLOCK_TIME -> "Phone time: " + timeLabel(now, clock24)
+        PhoneTask.Action.CLOCK_FORMAT -> if (clock24) "Time format: 24-hour" else "Time format: 12-hour (AM/PM)"
         PhoneTask.Action.CLOCK_FORMAT_12, PhoneTask.Action.CLOCK_FORMAT_24 -> {
-            val prefix = if (clock24 == (action == PhoneTask.Action.CLOCK_FORMAT_24)) "Evet" else "Hayır"
-            val format = if (clock24) "24 saat biçiminde" else "12 saat biçiminde (ÖÖ/ÖS)"
-            "$prefix, telefon $format."
+            val prefix = if (clock24 == (action == PhoneTask.Action.CLOCK_FORMAT_24)) "Yes" else "No"
+            val format = if (clock24) "24-hour time" else "12-hour time (AM/PM)"
+            "$prefix, your phone uses $format."
         }
-        PhoneTask.Action.CALENDAR_DATE -> "Bugün " + now.format(date)
-        PhoneTask.Action.CLOCK_ZONE -> "Telefonun saat dilimi: UTC" + now.format(offset) + " (" + now.zone.id + ")"
-        else -> error("Saat veya tarih komutu bekleniyordu.")
+        PhoneTask.Action.CALENDAR_DATE -> "Today is " + now.format(date)
+        PhoneTask.Action.CLOCK_ZONE -> "Phone time zone: UTC" + now.format(offset) + " (" + now.zone.id + ")"
+        else -> error("Expected a time or date command.")
     }
 }

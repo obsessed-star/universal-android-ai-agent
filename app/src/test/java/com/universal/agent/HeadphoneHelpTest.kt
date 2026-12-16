@@ -20,11 +20,11 @@ class HeadphoneHelpTest{
         val speaker=setOf(Output.SPEAKER)
         val connected=speaker+Output.BT_MEDIA
         val result=HeadphoneHelp.explain(connected,speaker,5,15,false)
-        assertTrue(result.outputs.contains("Bluetooth medya"))
-        assertEquals("Telefon hoparlörü",result.route)
-        assertTrue(result.advice.contains("Kulaklık görünüyor"))
-        assertTrue(HeadphoneHelp.explain(speaker,null,0,15,false).advice.contains("kapalı veya sıfır"))
-        assertTrue(HeadphoneHelp.explain(speaker+Output.BT_CALL,null,5,15,false).advice.contains("arama kanalı"))
-        assertEquals("Okunamadı",HeadphoneHelp.explain(null,null,null,null,null).route)
+        assertTrue(result.outputs.contains("Bluetooth media"))
+        assertEquals("Phone speaker",result.route)
+        assertTrue(result.advice.contains("Headphones detected"))
+        assertTrue(HeadphoneHelp.explain(speaker,null,0,15,false).advice.contains("muted or at zero"))
+        assertTrue(HeadphoneHelp.explain(speaker+Output.BT_CALL,null,5,15,false).advice.contains("Bluetooth calls"))
+        assertEquals("Unavailable",HeadphoneHelp.explain(null,null,null,null,null).route)
     }
 }

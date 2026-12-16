@@ -35,20 +35,20 @@ class EmulatorBatteryUsageCommandsTest {
         val field=By.pkg(c.packageName).clazz("android.widget.EditText")
         fun submit(s:String){
             a(field).text=s
-            a(By.desc("Görevi başlat").enabled(true)).click()
-            a(t("Pil kullanımı"))
+            a(By.desc("Start task").enabled(true)).click()
+            a(t("Battery usage"))
         }
         fun mark(s:String){i.sendStatus(2,Bundle().apply{putString("profileCase",s)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         submit("Hangi uygulama pili en çok tüketiyor?")
-        a(t("Vazgeç")).click()
+        a(t("Cancel")).click()
         a(field)
         assertEquals(c.packageName,d.currentPackageName)
         mark("1 PASS cancel stays in Orbit")
         val cases=listOf("Hangi uygulama pili en çok tüketiyor?","Şarjım niye bu kadar çabuk bitiyor?","Hangi uygulama sarji cok harciyor")
         for((index,s) in cases.withIndex()){
             submit(s)
-            a(t("Ayarları aç")).click()
+            a(t("Open settings")).click()
             val deadline=SystemClock.elapsedRealtime()+9000
             var verified=false
             while(SystemClock.elapsedRealtime()<deadline && !verified){

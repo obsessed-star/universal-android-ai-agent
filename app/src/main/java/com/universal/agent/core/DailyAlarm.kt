@@ -18,7 +18,7 @@ internal object DailyAlarm {
             return if(today.isAfter(now))today else today.plusDays(1)
         }
         fun preview(now:ZonedDateTime):String =
-            next(now).format(DateTimeFormatter.ofPattern("d MMMM EEEE, HH:mm",Locale.forLanguageTag("tr")))
+            next(now).format(DateTimeFormatter.ofPattern("EEEE, MMMM d, HH:mm",Locale.ENGLISH))
     }
     private val tr=Locale.forLanguageTag("tr")
     private val wordHours=mapOf("bir" to 1,"iki" to 2,"uc" to 3,"dort" to 4,"bes" to 5,"alti" to 6,"yedi" to 7,"sekiz" to 8,"dokuz" to 9,"on" to 10,"on bir" to 11,"on iki" to 12)
