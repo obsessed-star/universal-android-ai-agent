@@ -81,17 +81,17 @@ class GameInterruptionDismissal {
     private var attemptCount=0
     private val chosenReasons=linkedSetOf<String>()
     private fun reasonKey(screen:JSONObject)=screen.optString("package")+"/"+screen.optInt("windowId")
-    fun candidate(goal:String,screen:JSONObject):Boolean {
+    fun candidate(goal:String,screen:JSONObject,resetWhenClear:Boolean=true):Boolean {
         if(!TaskMemory.requiresRewardReceipt(goal)) return false
         val identity=identity(screen) ?: run {
-            if(!foregroundInvitation(screen)) {attempted.clear();chosenReasons.clear();attemptCount=0}
+            if(resetWhenClear && !foregroundInvitation(screen)) {attempted.clear();chosenReasons.clear();attemptCount=0}
             return false
         }
         if(attemptCount>=8) return false
         return identity !in attempted
     }
-    fun declineCandidate(goal:String,screen:JSONObject):JSONObject? =
-        if(candidate(goal,screen)) (declineTarget(screen) ?: leavingReasonTarget(screen)?.takeIf {reasonKey(screen) !in chosenReasons}
+    fun declineCandidate(goal:String,screen:JSONObject,resetWhenClear:Boolean=true):JSONObject? =
+        if(candidate(goal,screen,resetWhenClear)) (declineTarget(screen) ?: leavingReasonTarget(screen)?.takeIf {reasonKey(screen) !in chosenReasons}
             ?: sendReasonTarget(screen)?.takeIf {leavingReplyAuthorized(goal)} ?: replyCloseTarget(screen))?.let {JSONObject().put("id",it.getString("id"))} else null
     private fun identity(screen:JSONObject):String? {
         val nodes=screen.optJSONArray("nodes") ?: return null

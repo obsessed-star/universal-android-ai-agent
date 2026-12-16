@@ -12,6 +12,73 @@ class RewardCoverage {
     private var catalogPackage=""
     private var overflow=false
     private var lastSelectedArea=""
+    private var previousLocalLobby:JSONObject?=null
+    private var localLobbyZeroDots=false
+    private val verifiedLocalRoots=linkedSetOf<com.universal.agent.routine.RewardArrival.Kind>()
+
+    internal fun recordVerifiedLocalRoot(kind:com.universal.agent.routine.RewardArrival.Kind) {
+        if(kind in LocalCatalogEligibility.roots) verifiedLocalRoots.add(kind)
+    }
+
+    private fun locallyAuditedCatalog():Boolean=outerCatalogObserved && LocalCatalogEligibility.complete(
+        verifiedLocalRoots, localLobbyZeroDots, nestedDots.validated(), remainingAttentionAreas().size,
+        overflow, outerTabs.values.map {it.optBoolean("visited")}, menuLists.values.toList(),
+        areas.values.map {it.optString("status")}
+    )
+
+    private fun resetLobbyProof() {
+        previousLocalLobby=null
+        localLobbyZeroDots=false
+    }
+
+    internal fun currentLobbyHasNoRedDots():Boolean = localLobbyZeroDots
+
+    private fun observeLocalLobbyBadges(screen:JSONObject) {
+        // Missing OCR or a modal is not a cleared dot. Recheck the independently recognized paired
+        // lobby controls twice after navigation; never promote a trace of a hidden page to zero dots.
+        if(!screen.optBoolean("rewardTextOnly") ||
+            !com.universal.agent.routine.PipelineSession.usable(screen) ||
+            com.universal.agent.routine.RewardInterruption.blocked(screen) ||
+            RewardMenuCatalog.entries(screen).isNotEmpty() || RewardShopLayout.storefront(screen) ||
+            RewardMailTabs.entries(screen).isNotEmpty()) {
+            resetLobbyProof()
+            return
+        }
+        val nodes=screen.getJSONArray("nodes")
+        val rows=(0 until nodes.length()).map(nodes::getJSONObject)
+        val routes=listOf("Mağaza","Etkinlikler").map { label ->
+            rows.singleOrNull {it.optString("source")=="ocr" && it.optString("rewardLobbyRoute")==label &&
+                it.optJSONArray("bounds")?.length()==4 && it.has("attentionBadge") && !it.optBoolean("attentionBadge")}
+        }
+        val mailbox=rows.singleOrNull { it.optString("source")=="local-shape" &&
+            it.optString("id")=="shape.reward-mailbox" && it.optJSONArray("bounds")?.length()==4 &&
+            it.opt("attentionBadge")==false }
+        if(mailbox==null || routes.any {it==null} || rows.any {
+            it.optBoolean("attentionBadge") || it.optBoolean("upperBannerBadge") || it.optBoolean("dailySurpriseBadge")
+        }) {
+            resetLobbyProof()
+            return
+        }
+        val prior=previousLocalLobby
+        if(prior===screen) return
+        val width=screen.optInt("width"); val height=screen.optInt("height")
+        localLobbyZeroDots=prior!=null && prior.optInt("windowId")==screen.optInt("windowId") &&
+            width>0 && height>0 && prior.optInt("width")==width && prior.optInt("height")==height &&
+            (routes+mailbox).all { fresh ->
+                requireNotNull(fresh)
+                val oldArray=prior.getJSONArray("nodes")
+                val old=(0 until oldArray.length()).map(oldArray::getJSONObject).singleOrNull {
+                    if(fresh===mailbox) it.optString("id")==fresh.optString("id") &&
+                        it.optString("source")=="local-shape" && it.opt("attentionBadge")==false
+                    else it.optString("rewardLobbyRoute")==fresh.optString("rewardLobbyRoute")
+                }?.optJSONArray("bounds") ?: return@all false
+                val freshBounds=fresh.getJSONArray("bounds")
+                (0..3).all { i ->
+                    kotlin.math.abs(old.optInt(i)-freshBounds.optInt(i)) <= (if(i%2==0) width else height)*.018
+                }
+            }
+        previousLocalLobby=screen
+    }
     private val aliases=linkedMapOf<String,String>()
     private data class MenuEntry(val label:String,val y:Int,val firstLine:String)
     private var previousMenu=emptyList<MenuEntry>()
@@ -19,6 +86,67 @@ class RewardCoverage {
     private var previousMenuPackage=""
     private var previousMenuGroup=""
     private val attention=linkedMapOf<String,Boolean>()
+    private val nestedDots=ObservedRedDots()
+    internal fun nestedDotCount(state:ObservedRedDots.State)=nestedDots.tally(state)
+
+    internal fun confirmedLocalRewardMayChangeDots() {
+        resetLobbyProof()
+        nestedDots.invalidateClearEvidence()
+        catalogPackage=""
+    }
+
+    internal fun localDotChecks()=JSONObject().put("lobbyClear",localLobbyZeroDots)
+        .put("nestedPresent",nestedDots.tally(ObservedRedDots.State.PRESENT))
+        .put("nestedUnknown",nestedDots.tally(ObservedRedDots.State.UNKNOWN))
+        .put("nestedClear",nestedDots.tally(ObservedRedDots.State.CLEAR))
+        .put("allObservedNestedClear",nestedDots.validated())
+        .put("catalogAudited",catalogPackage.isNotBlank() || locallyAuditedCatalog())
+        .put("localRootsVerified",verifiedLocalRoots.size)
+        .put("localCatalogAudited",locallyAuditedCatalog())
+
+    private fun observeNestedDots(screen:JSONObject, entries:List<JSONObject>, mailTabs:List<JSONObject>) {
+        if(!screen.optBoolean("rewardTextOnly") ||
+            !com.universal.agent.routine.PipelineSession.usable(screen) ||
+            com.universal.agent.routine.RewardInterruption.blocked(screen)) {
+            nestedDots.interrupt()
+            return
+        }
+        val nodes=screen.getJSONArray("nodes")
+        val read=linkedMapOf<String,Boolean?>()
+        fun put(id:String, node:JSONObject) {
+            val badge=node.opt("attentionBadge") as? Boolean
+            read[id]=when {
+                !read.containsKey(id) -> badge
+                read[id]==true || badge==true -> true
+                else -> null // Ambiguous duplicate must not serve as clear evidence.
+            }
+        }
+        if(currentMenuGroup.isNotBlank()) for(n in entries) {
+            val label=n.optString("rewardCatalogArea")
+            if(label.isNotBlank()) put("event/$currentMenuGroup/"+caption(label),n)
+        }
+        for(n in mailTabs) {
+            val label=n.optString("rewardCatalogArea")
+            if(label.isNotBlank()) put("mail/"+caption(label),n)
+        }
+        if(RewardShopLayout.openDraws(screen)) for(n in RewardShopLayout.drawNavigation(screen)) {
+            put("draw/"+RewardShopLayout.label(n),n)
+        }
+        for(i in 0 until nodes.length()) {
+            val n=nodes.getJSONObject(i)
+            if(n.optBoolean("rewardCategoryControl") && n.optString("source")=="local-shape" &&
+                outerCatalogObserved && entries.size>=3){
+                val b=n.optJSONArray("bounds") ?: continue
+                if(b.length()!=4 || screen.optInt("width")<=0 || screen.optInt("height")<=0) continue
+                val id=tabKey(screen,(b.optInt(0)+b.optInt(2))/2,(b.optInt(1)+b.optInt(3))/2)
+                if(id in outerTabs) put("category/"+id,n)
+            }
+            val tab=n.optString("rewardTaskTab")
+            if(tab.isNotBlank() && lastSelectedArea.isNotBlank() && n.optString("source")=="ocr")
+                put("task/"+outerCategory+"/"+caption(lastSelectedArea)+"/"+caption(tab),n)
+        }
+        nestedDots.observe(screen,read)
+    }
     private var bannerMarked=false
     private var dailySurpriseMarked=false
     private val menuLists=linkedMapOf<String,Boolean>()
@@ -27,6 +155,18 @@ class RewardCoverage {
     private var lastAssessmentNavigation=-1
     private var lastAssessmentArea=""
     private var outerCategory=""
+    private var awaitingLocalEventCategory=false
+
+    /** Called only after independently proving a lobby-to-Events transition. */
+    internal fun beginVerifiedEventEntry() {
+        if (!outerCatalogObserved) return
+        outerCategory=""
+        awaitingLocalEventCategory=true
+        previousMenuGroup=""
+        previousMenu=emptyList()
+        pendingMenuEnd=null
+        lastSelectedArea=""
+    }
     private var outerCatalogRequired=false
     private var outerCatalogObserved=false
     private val outerTabs=linkedMapOf<String,JSONObject>()
@@ -97,6 +237,25 @@ class RewardCoverage {
         val base=RewardMenuCatalog.groupKey(screen) ?: return null
         val raw=if(outerCategory.isBlank()) base else "$base/category:$outerCategory"
         if(raw in menuLists) return raw
+        // The same observed News pane alternates between Haber and Haberler
+        // on successive OCR frames. The title alone cannot merge two catalogs.
+        val equivalentNewsHeadings=setOf("haber","haberler")
+        val notedHeading=raw.removePrefix(prefix).substringBefore("/category:")
+        if(outerCategory.isNotBlank() && outerTabs[outerCategory]?.optBoolean("visited")==true &&
+            notedHeading in equivalentNewsHeadings) {
+            val fresh=RewardMenuCatalog.entries(screen)
+            val alias=menuLists.keys.singleOrNull {known->
+                known.startsWith(prefix) && known.endsWith("/category:$outerCategory") &&
+                    known.removePrefix(prefix).substringBefore("/category:") in equivalentNewsHeadings &&
+                    fresh.size>=3 && fresh.count { row ->
+                        val y=row.getJSONArray("bounds").getInt(1)
+                        seenMenuCaptions[known]?.values?.count {old->
+                            kotlin.math.abs(y-old.y)<=12 && OcrCaptionIdentity.similar(row.optString("text"),old.label)
+                        }==1
+                    } >= kotlin.math.ceil(fresh.size*.8).toInt()
+            }
+            if(alias!=null) return alias
+        }
         if(previousMenuGroup.startsWith(prefix) && previousMenuGroup.substringAfter("/category:","")==outerCategory &&
             RewardMenuCatalog.entries(screen).count { entry ->
                 val label=entry.optString("text")
@@ -176,6 +335,7 @@ class RewardCoverage {
         catalogPackage=""
     }
     fun observe(screen:JSONObject) {
+        observeLocalLobbyBadges(screen)
         val nodes=screen.getJSONArray("nodes")
         if(screen.optString("package")=="com.mobile.legends") {
             val offer=PromotionDismissal.membershipOffer(nodes,screen.optInt("width"),screen.optInt("height"))
@@ -184,13 +344,17 @@ class RewardCoverage {
                     .any {OcrCaptionIdentity.similar(it.optString("text"),lastSelectedArea)}
                 if(selectedDraw) areas[key(screen.getString("package"),lastSelectedArea)]?.put("status","conditional")
                     ?.put("observedEvidence",JSONArray().put(offer))
+                nestedDots.interrupt()
                 return
             }
         }
         if(GameInterruptionDismissal.foregroundInvitation(screen) || ExitConfirmationDismissal.mobileDataPrompt(screen) ||
             ExitConfirmationDismissal.exitPrompt(screen) ||
             PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height")) ||
-            RewardReceiptDismissal.candidate(screen)!=null) return
+            RewardReceiptDismissal.candidate(screen)!=null) {
+            nestedDots.interrupt()
+            return
+        }
         pendingMenuEnd?.let { if(group(screen)!=it.first || !RewardMenuCatalog.sameViewport(it.second,screen)) pendingMenuEnd=null }
         RewardPanelLayout.bounds(screen)?.let {screen.put("rewardPanelBounds",it)}
         val pkg=screen.getString("package")
@@ -202,16 +366,17 @@ class RewardCoverage {
             val observedTabs=(0 until nodes.length()).map(nodes::getJSONObject).filter {
                 it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"
             }
-            if(needsOuterCatalog() && screen.optBoolean("rewardTextOnly")) {
+            if(screen.optBoolean("rewardTextOnly")) {
                 val localTabs=observedTabs.map {node ->
                     val b=node.getJSONArray("bounds")
                     JSONObject().put("navigationCorner","left_edge").put("role","navigate")
                         .put("x",(b.getInt(0)+b.getInt(2))/2).put("y",(b.getInt(1)+b.getInt(3))/2)
                         .put("label",node.optString("description"))
                 }
-                recordOuterCatalog(screen,JSONArray(localTabs))
+                val discovering=needsOuterCatalog()
+                if(discovering) recordOuterCatalog(screen,JSONArray(localTabs))
                 val selected=observedTabs.indexOfFirst {it.optBoolean("rewardCategorySelected")}
-                if(outerCatalogObserved && selected>=0 && observedTabs.count {it.optBoolean("rewardCategorySelected")}==1) {
+                if(outerCatalogObserved && outerCategory.isBlank() && selected>=0 && observedTabs.count {it.optBoolean("rewardCategorySelected")}==1) {
                     val point=localTabs[selected]
                     val key=tabKey(screen,point.getInt("x"),point.getInt("y"))
                     val tab=outerTabs[key]
@@ -223,11 +388,18 @@ class RewardCoverage {
                                         kotlin.math.abs(y-n.getJSONArray("bounds").getInt(1))<screen.optInt("height")*.025
                                 }}>=2
                         }
-                        tab.put("visited",true)
-                        outerCategory=key
-                        if(provisional!=null) group(screen)?.takeIf {it!=provisional}?.let {resolved ->
-                            menuLists[resolved]=menuLists.remove(provisional)==true
-                            seenMenuCaptions.remove(provisional)?.let {seenMenuCaptions[resolved]=it}
+                        // OCR can see the rail before its active highlight arrives. Recover the initial
+                        // category only when the unchanged sidebar anchors that delayed observation.
+                        // Once a category is known, only a verified navigation can switch it.
+                        if(discovering || provisional!=null || awaitingLocalEventCategory) {
+                            tab.put("visited",true)
+                            outerCategory=key
+                            val wasReentry=awaitingLocalEventCategory
+                            awaitingLocalEventCategory=false
+                            if(provisional!=null && !wasReentry) group(screen)?.takeIf {it!=provisional}?.let {resolved ->
+                                menuLists[resolved]=menuLists.remove(provisional)==true
+                                seenMenuCaptions.remove(provisional)?.let {seenMenuCaptions[resolved]=it}
+                            }
                         }
                     }
                 }
@@ -319,6 +491,7 @@ class RewardCoverage {
                 attention[id]=badge
             }
         }
+        observeNestedDots(screen,entries,mailTabs)
         screen.put("rewardMenuEntries",JSONArray((entries+mailTabs).map {n->
             val label=n.optString("text").ifBlank {n.optString("description")}
             JSONArray().put(n.getString("id")).put(n.getString("rewardCatalogArea")).put(areas[key(pkg,label)]?.optString("status") ?: "pending")
@@ -335,7 +508,11 @@ class RewardCoverage {
         }
     }
     fun recordNavigation(name:String,args:JSONObject,before:JSONObject) {
-        if(name in setOf("tap","swipe","long_press","press_back","press_home","launch_app")) navigationVersion++
+        if(name in setOf("tap","swipe","long_press","press_back","press_home","launch_app")) {
+            navigationVersion++
+            resetLobbyProof()
+            nestedDots.interrupt()
+        }
         if(name!="tap") return
         val nodes=before.optJSONArray("nodes") ?: JSONArray()
         val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")}
@@ -427,7 +604,15 @@ class RewardCoverage {
                 if(tab.optBoolean("attentionBadge")) "Etkinlik kategorisi ${index+1}" else null
             }
 
-    fun completionIssue(requireNoAttention:Boolean=false):String? {
+    internal fun canFinishLocalSweep(unconfirmedNavigation: Boolean, unconfirmedClaim: Boolean): Boolean =
+        !unconfirmedNavigation && !unconfirmedClaim && locallyAuditedCatalog() &&
+            completionIssue(requireNoAttention = true, requireLocalLobbyRecheck = true) == null
+
+    fun completionIssue(requireNoAttention:Boolean=false,requireLocalLobbyRecheck:Boolean=false):String? {
+        if(requireLocalLobbyRecheck && !currentLobbyHasNoRedDots())
+            return "Return to the lobby and verify the visible reward dots are gone on two fresh readings."
+        if(requireLocalLobbyRecheck && !nestedDots.validated())
+            return "Nested reward dots still need a clear repeat reading; a hidden or unread row is not cleared."
         if(requireNoAttention) {
             val remaining=remainingAttentionAreas()
             if(remaining.isNotEmpty()) return "Red attention badges remain: "+remaining.joinToString()+
@@ -436,7 +621,8 @@ class RewardCoverage {
         if(overflow) return "Discovery exceeded the coverage ledger capacity; report incomplete."
         outerIssue()?.let {return it}
         if(menuLists.values.any {!it}) return "Observed event menu lists still have unverified ends; scroll the menu pane, not its task body."
-        if(areas.isEmpty() || catalogPackage.isBlank()) return "Reward catalog discovery is not audited. Explore actual menu entries, event names, tabs, scrollable lists and follow-up rewards, then record the catalog audit."
+        val catalogVerified=catalogPackage.isNotBlank() || requireLocalLobbyRecheck && locallyAuditedCatalog()
+        if(areas.isEmpty() || !catalogVerified) return "Reward catalog discovery is not audited. Explore actual menu entries, event names, tabs, scrollable lists and follow-up rewards, then record the catalog audit."
         val unresolved=areas.values.filter {it.getString("status") in setOf("pending","blocked")}
         if(unresolved.isNotEmpty()) return "Unaudited or blocked reward areas: "+unresolved.joinToString {it.getString("area")}
         return null
@@ -455,11 +641,13 @@ class RewardCoverage {
         .put("observedFreeTaskListEnds",JSONArray(exploredFreeTaskLists.map { (area, header) -> JSONArray(listOf(area,header)) }))
         .put("visuallyInspectedAreas",JSONArray(areas.filterKeys {it in inspectedOverviews}.values.map {it.getString("area")}))
         .put("outerCategoryCatalogRequired",outerCatalogRequired).put("outerCategoryCatalogObserved",outerCatalogObserved)
-        .put("outerCategories",JSONArray(outerTabs.values.map {JSONObject(it.toString())}))
+        .put("outerCategories",JSONArray(outerTabs.map {(grid,state)->JSONObject(state.toString()).put("grid",grid)
+            .put("historicalMarkedChild",nestedDots.hasMarkedEventChild(grid))}))
         .put("currentAreaAlreadyAudited",lastSelectedArea.isNotBlank() && lastAssessmentArea==lastSelectedArea && lastAssessmentNavigation==navigationVersion)
         .put("taskPanelAssessments",JSONArray(areas.values.filter {it.has("taskPanelAssessment")}.map {
             JSONArray(listOf(it.getString("package"),it.getString("area"),it.getString("taskPanelAssessment"))) }))
         .put("attentionAreas",JSONArray(remainingAttentionAreas()))
+        .put("localDotChecks",localDotChecks())
         .put("currentMenuGroup",currentMenuGroup).put("menuLists",JSONArray(menuLists.map {(id,end)->JSONObject().put("id",id).put("endObserved",end)}))
     companion object {
         fun contentEvidence(node:JSONObject):Boolean {

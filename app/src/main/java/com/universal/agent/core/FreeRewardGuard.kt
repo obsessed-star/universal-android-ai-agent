@@ -149,6 +149,7 @@ object FreeRewardGuard {
     fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
         if(!rewardScope(goal)) return null
         if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null
+        if(RewardHistoryOverlay.visible(screen)) return "Reward history covers the page. Only Back may close it."
         restrictedScene(goal,screen)?.let {return it}
         if(name=="swipe") {
             if(PromotionDismissal.announcement(screen.getJSONArray("nodes"),screen.optInt("width"),screen.optInt("height")))
@@ -218,10 +219,13 @@ object FreeRewardGuard {
         val controls=targets.filterNot {it in mailboxTabs}
         if(controls.any {node ->
                 val captions=listOf(node.optString("text"),node.optString("description")).map(::canonical)
-                captions.any {modifying.matches(it)}
+                val authorizedMailRead=name=="tap" && targets.size==1 && args.optString("id")==node.optString("id") &&
+                    com.universal.agent.routine.DailyGoal.allowsMailRead(goal) &&
+                    RewardMailTabs.markReadTarget(screen)===node
+                captions.any {modifying.matches(it)} && !authorizedMailRead
             }) return "Reward collection does not authorize using items, selecting reward options or modifying mail."
         return if(controls.any {(it.optString("text")+" "+it.optString("description")).let {label->
-                spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
+                canonical(label).trim().startsWith("elmas yatir") || spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
                     Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
                     (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
                     (canonical(label).trim() in setOf("git","go","enter","continue") &&

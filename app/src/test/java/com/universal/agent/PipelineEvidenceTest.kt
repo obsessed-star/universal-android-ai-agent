@@ -240,6 +240,46 @@ class PipelineEvidenceTest {
         assertFalse(claim(tasks(),page(row("ticker","Tebrikler!",110,740,32),row("noise","Kahramanlar",430))))
     }
 
+    @Test fun blockedDecisionCountersAreRecordedButNeverReplayEvidence() {
+        val directory = java.nio.file.Files.createTempDirectory("orbit-decision-counts").toFile()
+        try {
+            val trace = com.universal.agent.routine.RoutineTrace(directory, spec.revision)
+            repeat(2) { trace.blocked(com.universal.agent.routine.RoutineTrace.Block.FRESH_PROPOSAL_REJECTED) }
+            trace.blocked(com.universal.agent.routine.RoutineTrace.Block.NO_PROPOSAL)
+            trace.frame(tasks())
+            trace.finish(com.universal.agent.core.TaskResult.TIMEOUT, 0, 0)
+            val lines = directory.listFiles()!!.single().readLines()
+            val counts = JSONObject(lines.last()).getJSONObject("decisionBlocks")
+            assertEquals(2, counts.length())
+            assertEquals(2, counts.getInt("FRESH_PROPOSAL_REJECTED"))
+            assertEquals(1, counts.getInt("NO_PROPOSAL"))
+            val replay = com.universal.agent.routine.OfflineReplay.evaluate(lines.asSequence(), spec)
+            assertEquals(0, replay.attempts)
+            assertEquals(0, replay.verified)
+            assertFalse(replay.reconstructedLocalCatalog)
+        } finally {
+            directory.listFiles()?.forEach { it.delete() }
+            directory.delete()
+        }
+    }
+
+    @Test fun replayDoesNotTrustReportedClearanceWithoutIndependentCoverage() {
+        val directory = java.nio.file.Files.createTempDirectory("orbit-audit").toFile()
+        try {
+            val trace = com.universal.agent.routine.RoutineTrace(directory,spec.revision)
+            trace.frame(tasks())
+            trace.finish(com.universal.agent.core.TaskResult.TIMEOUT,0,0,
+                JSONObject().put("lobbyClear",true).put("allObservedNestedClear",true).put("localCatalogAudited",true))
+            val result=directory.listFiles()!!.single().useLines { com.universal.agent.routine.OfflineReplay.evaluate(it,spec) }
+            assertFalse(result.reconstructedLobbyClear)
+            assertFalse(result.reconstructedNestedClear)
+            assertFalse(result.reconstructedLocalCatalog)
+        } finally {
+            directory.listFiles()?.forEach { it.delete() }
+            directory.delete()
+        }
+    }
+
     @Test fun traceRequiresCompletePairsAndRechecksBothDecisionAndProof() {
         val before = tasks()
         val directory = java.nio.file.Files.createTempDirectory("orbit-test").toFile()
@@ -271,5 +311,31 @@ class PipelineEvidenceTest {
             directory.listFiles()?.forEach { it.delete() }
             directory.delete()
         }
+    }
+
+
+    @Test fun finalTimeoutRetainsEarlierReceiptsButNeverCreditsAnInterruptedTap() {
+        val before=tasks()
+        val args=checkNotNull(LocalRewardActions(spec.taskTitles).candidate(goal,before))
+        val dir=java.nio.file.Files.createTempDirectory("orbit-timeout-case").toFile()
+        try {
+            val trace=com.universal.agent.routine.RoutineTrace(dir,spec.revision)
+            trace.frame(before)
+            val claim=checkNotNull(PipelineSession(spec).match(Detector.BULK,before))
+            trace.begin(claim,before,args,JSONObject())
+            trace.result(receipt(),true,true)
+            trace.begin(claim,before,args,JSONObject())
+            trace.finish(com.universal.agent.core.TaskResult.TIMEOUT,0,1)
+            val lines=dir.listFiles()!!.single().readLines()
+            fun replay(data:List<String>)=com.universal.agent.routine.OfflineReplay.evaluate(data.asSequence(),spec)
+            assertEquals("TIMEOUT", replay(lines).result)
+            assertEquals(1,replay(lines).receipts)
+            assertEquals(1,replay(lines).verified)
+            assertEquals(2,replay(lines).attempts)
+            val falseFinish=lines.toMutableList()
+            falseFinish[falseFinish.lastIndex]=JSONObject(falseFinish.last()).put("result","SUCCESS").toString()
+            assertThrows(IllegalArgumentException::class.java) { replay(falseFinish) }
+            assertThrows(IllegalArgumentException::class.java) { replay(lines.dropLast(1)) }
+        } finally { dir.deleteRecursively() }
     }
 }

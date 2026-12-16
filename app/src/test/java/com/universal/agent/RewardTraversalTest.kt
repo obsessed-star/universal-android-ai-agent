@@ -113,6 +113,94 @@ class RewardTraversalTest {
         val area=(0 until areas.length()).map {areas.getJSONArray(it)}.single {it.getString(1)==row.getString("text")}
         assertEquals("pending",area.getString(2))
     }
+    @Test fun verifiedCategoryFrontierCanYieldToOtherRootsWithoutClearingPendingMenu() {
+        val s=page().put("package","com.mobile.legends").put("rewardTextOnly",true)
+        val w=s.getInt("width");val h=s.getInt("height")
+        val points=listOf(9,17,25)
+        val observed=JSONArray()
+        for ((i, gy) in points.withIndex()) {
+            val x=w*3/50+2;val y=h*gy/50+2
+            s.getJSONArray("nodes").put(JSONObject().put("id","shape.reward-category.$i")
+                .put("source","local-shape").put("rewardCategoryControl",true)
+                .put("bounds",JSONArray(listOf(x-5,y-5,x+5,y+5))))
+            observed.put(JSONObject().put("grid","3,$gy").put("visited",true))
+        }
+        val group="menu/category:3,25"
+        val menus=JSONArray().put(JSONObject().put("id",group).put("endObserved",false))
+            .put(JSONObject().put("id","menu/category:3,9").put("endObserved",true))
+        val coverage=JSONObject().put("outerCategoryCatalogObserved",true).put("outerCategories",observed)
+            .put("currentMenuGroup",group).put("menuLists",menus)
+        val nav=LocalRewardNavigation()
+        assertTrue(nav.canReturnToLobby(goal,s,coverage))
+        assertFalse(menus.getJSONObject(0).getBoolean("endObserved"))
+        observed.getJSONObject(1).put("visited",false)
+        assertFalse(nav.canReturnToLobby(goal,s,coverage))
+        observed.getJSONObject(1).put("visited",true).put("grid","8,17")
+        assertFalse(nav.canReturnToLobby(goal,s,coverage))
+        observed.getJSONObject(1).put("grid","3,17")
+        nav.markReturnedToLobby()
+        assertFalse(nav.canReturnToLobby(goal,s,coverage))
+    }
+    @Test fun newsTitleOcrVariantsReuseOnlyTheProvenSameHistoricalMenu() {
+        fun news(title:String, prefix:String, selected:Boolean=false):JSONObject {
+            val s=page().put("package","com.mobile.legends").put("rewardTextOnly",true)
+            val nodes=s.getJSONArray("nodes")
+            (0 until nodes.length()).map(nodes::getJSONObject).first {
+                val b=it.getJSONArray("bounds")
+                b.getInt(0) in 268..1075 && b.getInt(1)<90 && it.optString("text").any(Char::isLetter)
+            }.put("text",title)
+            RewardMenuCatalog.entries(s).forEachIndexed {i,item->
+                item.put("text",when(prefix) {
+                    "Original" -> listOf("Weekend rankings","Treasure adventure","Spring notice","Morning parcel","Weekly forecast")[i%5]
+                    "Distinct" -> listOf("Golden ticket","Island ceremony","Premium wardrobe","Return to camp","Different headlines")[i%5]
+                    else -> listOf("Special alert","Updated settings","Animal collection","Desert route","Night sky")[i%5]
+                })
+            }
+            for ((i,y) in listOf(200,400,600).withIndex()) {
+                nodes.put(JSONObject().put("id","shape.reward-category.$i").put("source","local-shape")
+                    .put("rewardCategoryControl",true).put("rewardCategorySelected",selected && i==1)
+                    .put("bounds",JSONArray(listOf(155,y-5,165,y+5))))
+            }
+            return s
+        }
+        val original=news("Haber","Original",true)
+        val cover=RewardCoverage()
+        cover.observe(original)
+        val first=cover.context().getString("currentMenuGroup")
+        assertTrue(first.contains("/haber/category:"))
+        cover.observe(news("Other pane","Distinct"))
+        cover.observe(news("Haberler","Original"))
+        assertEquals(first,cover.context().getString("currentMenuGroup"))
+        cover.observe(news("Haberler","Unrelated"))
+        assertNotEquals(first,cover.context().getString("currentMenuGroup"))
+    }
+
+    @Test fun verifiedEventsReentryAnchorsToFreshSelectedCategoryWithoutDiscardingEarlierCoverage() {
+        fun frame(selected: Int): JSONObject {
+            val screen=page().put("package","com.mobile.legends").put("rewardTextOnly",true)
+            val nodes=screen.getJSONArray("nodes")
+            for ((i,y) in listOf(200,400,600).withIndex()) {
+                nodes.put(JSONObject().put("id","shape.reward-category.$i").put("source","local-shape")
+                    .put("rewardCategoryControl",true).put("rewardCategorySelected",selected==i)
+                    .put("bounds",JSONArray(listOf(155,y-5,165,y+5))))
+            }
+            return screen
+        }
+        val cover=RewardCoverage()
+        cover.observe(frame(2))
+        val old=cover.context().getString("currentMenuGroup")
+        assertTrue(old.contains("/category:"))
+        cover.beginVerifiedEventEntry()
+        cover.observe(frame(0))
+        val state=cover.context()
+        assertTrue(state.getString("currentMenuGroup").contains("/category:"))
+        assertNotEquals(old,state.getString("currentMenuGroup"))
+        val history=state.getJSONArray("menuLists")
+        assertTrue((0 until history.length()).any {history.getJSONObject(it).getString("id")==old})
+        val tabs=state.getJSONArray("outerCategories")
+        assertEquals(2,(0 until tabs.length()).count {tabs.getJSONObject(it).getBoolean("visited")})
+    }
+
     @Test fun noLocalMenuScrollWhileAnyVisibleAreaIsStillPendingOrAFieldIsPrivate() {
         val s=page();val ledger=RewardCoverage();ledger.observe(s)
         assertNull(LocalRewardNavigation().scrollCandidate(goal,s,ledger.context()))

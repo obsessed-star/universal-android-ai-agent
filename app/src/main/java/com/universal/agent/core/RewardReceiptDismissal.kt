@@ -115,7 +115,11 @@ object RewardReceiptDismissal {
         val drawTitle=if (closeIcon != null) drawReceiptHeading(screen) else null
         val items=nodes.filter {node->normalized(node.optString("text")).let {it.isNotBlank() && !heading(it) &&
             it !in acknowledgements && it !in useActions && it != "onayla" && !it.contains("fps") && !it.matches(Regex("[\\d\\s:./×x]+"))}}
-        if(items.isEmpty() || nodes.any {it !== button && unsafe.containsMatchIn(label(it))}) return null
+        val unsafeRows=nodes.filter {it !== button && unsafe.containsMatchIn(label(it))}
+        if(items.isEmpty()) return null
+        if(unsafeRows.isNotEmpty()) {
+            return backgroundExchangeReceipt(screen,button,nodes,unsafeRows)
+        }
         val bounds=button.optJSONArray("bounds") ?: return null
         if(bounds.length()!=4 || bounds.optInt(2)<=bounds.optInt(0) || bounds.optInt(3)<=bounds.optInt(1)) return null
         if(button.optString("id").isBlank() || !button.optBoolean("enabled",true)) return null
@@ -134,6 +138,44 @@ object RewardReceiptDismissal {
             }==true }) return null
         }
         return JSONObject().put("id",button.getString("id"))
+    }
+
+    /**
+     * Some event receipts cover a fixed, read-only Exchange tab caption. Only accept
+     * the centered OK with independent receipt quantity/item evidence; the payment guard still applies.
+     */
+    private fun backgroundExchangeReceipt(
+        screen:JSONObject, button:JSONObject, rows:List<JSONObject>, risky:List<JSONObject>
+    ):JSONObject? {
+        val w=screen.optInt("width"); val h=screen.optInt("height")
+        if(screen.optString("package")!="com.mobile.legends" ||
+            screen.optString("observationMode")!="on-device OCR" || w<=0 || h<=0 ||
+            screen.optBoolean("modal") || GameInterruptionDismissal.foregroundInvitation(screen) ||
+            ExitConfirmationDismissal.exitPrompt(screen) || ExitConfirmationDismissal.mobileDataPrompt(screen)) return null
+        fun inArea(n:JSONObject,x:ClosedFloatingPointRange<Double>,y:ClosedFloatingPointRange<Double>):Boolean {
+            val b=n.optJSONArray("bounds") ?: return false
+            return b.length()==4 && b.optInt(2)>b.optInt(0) && b.optInt(3)>b.optInt(1) &&
+                n.optString("source")=="ocr" && !n.optBoolean("focusedLocalText") &&
+                (b.optInt(0)+b.optInt(2))/(2.0*w) in x && (b.optInt(1)+b.optInt(3))/(2.0*h) in y
+        }
+        val correctCaption=risky.singleOrNull { n ->
+            val label=com.universal.agent.routine.fold(n.optString("text")).replace('ı','i')
+            inArea(n,.68.. .86,.08.. .17) &&
+                label in setOf("odul takasi turnuva isinmalari","reward exchange tournament warm-up")
+        } ?: return null
+        if(risky.size!=1 || correctCaption===button ||
+            normalized(button.optString("text")) !in acknowledgements || button.optString("id").isBlank() ||
+            !button.optBoolean("enabled",true) || !inArea(button,.43.. .57,.84.. .94)) return null
+        if(rows.count { heading(normalized(it.optString("text"))) && inArea(it,.40.. .60,.075.. .20) }!=1 ||
+            rows.count { inArea(it,.43.. .57,.46.. .59) &&
+                Regex("""^(?:[x×]\s*)?[1-9][0-9]{0,3}$""").matches(it.optString("text").trim()) }!=1 ||
+            rows.none { row ->
+                inArea(row,.40.. .60,.54.. .66) && row.optString("text").count(Char::isLetter)>=5 &&
+                    !heading(normalized(row.optString("text"))) &&
+                    !com.universal.agent.security.CheckoutGuard.spendingLabel(row.optString("text"))
+            }) return null
+        val target=JSONObject().put("id",button.getString("id"))
+        return target.takeIf {com.universal.agent.security.CheckoutGuard.actionRejection("tap",it,screen)==null}
     }
 
     /** A two-button receipt can offer immediate use. Only the left acknowledgement is eligible. */

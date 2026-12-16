@@ -3,41 +3,63 @@ package com.universal.agent.core
 import com.universal.agent.control.DailySurprisePixels
 import com.universal.agent.routine.Detector
 import com.universal.agent.routine.rows
+import com.universal.agent.routine.PipelineSession
+import com.universal.agent.routine.RewardInterruption
 import org.json.JSONObject
 
 /** Maps validated, visible game controls to the finite capabilities available to a pipeline. */
 internal class RewardProposal(
     command: String, screen: JSONObject, coverage: JSONObject,
     localRewards: LocalRewardActions, localNavigation: LocalRewardNavigation,
-    interruptions: GameInterruptionDismissal
+    interruptions: GameInterruptionDismissal, session: PipelineSession? = null
 ) {
-    val reward=localRewards.candidate(command,screen)
-    val resolvedReturn=reward==null && localNavigation.needsResolvedAreaReturn(command,screen,coverage)
-    val catalogReturn=resolvedReturn || (reward==null && localNavigation.needsCatalogReturn(command,screen,coverage))
+    val historyReturn = session!=null && RewardHistoryOverlay.visible(screen)
+    private val card = if(session!=null) com.universal.agent.control.BangBangCard.target(screen)?.let {
+        val args=JSONObject().put("id",it.getString("id"))
+        args.takeIf { FreeRewardGuard.rejection(command,"tap",args,screen)==null }
+    } else null
+    private val interruptCandidates = if(session==null) emptyMap() else buildMap {
+        localRewards.promotionCandidate(screen)?.let { put(Detector.PROMOTION,it) }
+        RewardReceiptDismissal.candidate(screen)?.let { put(Detector.RECEIPT,it) }
+        ExitConfirmationDismissal.candidate(screen)?.let { put(Detector.EXIT,it) }
+        interruptions.declineCandidate(command,screen,resetWhenClear=false)?.let { put(Detector.INVITE,it) }
+    }
+    val coveringLayer = session!=null && (historyReturn || interruptCandidates.isNotEmpty() || RewardInterruption.blocked(screen))
+    private val interrupt=if(session==null) null else RewardInterruption.select(session,screen,interruptCandidates)
+    private val regular= !coveringLayer
+    val reward=if(regular) localRewards.candidate(command,screen)
+        else interrupt?.takeUnless {it.first==Detector.INVITE}?.second
+    val resolvedReturn=regular && reward==null && localNavigation.needsResolvedAreaReturn(command,screen,coverage)
+    val catalogReturn=resolvedReturn || (regular && reward==null && localNavigation.needsCatalogReturn(command,screen,coverage))
     val localReward=if(catalogReturn) null else reward
-    val taskListScroll=if(localReward==null && !catalogReturn) localNavigation.taskListSwipe(command,screen,coverage) else null
-    val localRoute=if(localReward==null && taskListScroll==null && !catalogReturn) localNavigation.candidate(command,screen,coverage) else null
-    val localScroll=taskListScroll ?: if(localReward==null && localRoute==null && !catalogReturn)
+    val taskListScroll=if(regular && localReward==null && !catalogReturn) localNavigation.taskListSwipe(command,screen,coverage) else null
+    val localRoute=if(card!=null && (interrupt==null || interrupt.first==Detector.RECEIPT)) card else if(regular && localReward==null && taskListScroll==null && !catalogReturn) localNavigation.candidate(command,screen,coverage) else null
+    val localScroll=taskListScroll ?: if(regular && localReward==null && localRoute==null && !catalogReturn)
         localNavigation.scrollCandidate(command,screen,coverage) else null
-    val localCategory=if(localReward==null && localRoute==null && localScroll==null && !catalogReturn)
-        localNavigation.outerCandidate(command,screen) else null
-    val exploreOtherRoots=localReward==null && localRoute==null && localScroll==null && localCategory==null && !catalogReturn
+    private val hasProvenCategoryOrigin = session == null || screen.rows().count {
+        it.optString("source") == "local-shape" && it.optBoolean("rewardCategoryControl") &&
+            it.optBoolean("rewardCategorySelected")
+    } == 1
+    val localCategory=if(regular && localReward==null && localRoute==null && localScroll==null && !catalogReturn && hasProvenCategoryOrigin)
+        localNavigation.outerCandidate(command,screen,coverage) else null
+    val exploreOtherRoots=regular && localReward==null && localRoute==null && localScroll==null && localCategory==null && !catalogReturn
     val shopReturn=exploreOtherRoots && localNavigation.canLeaveShop(command,screen)
-    val mailboxReturn=exploreOtherRoots && localNavigation.canLeaveMailbox(command,screen,coverage)
+    val mailDetailReturn=exploreOtherRoots && RewardMailTabs.compensationDetail(screen)
+    val mailboxReturn=exploreOtherRoots && !mailDetailReturn && localNavigation.canLeaveMailbox(command,screen,coverage)
     val lobbyReturn=exploreOtherRoots && localNavigation.canReturnToLobby(command,screen,coverage)
     val collectionReturn=exploreOtherRoots && localRewards.canLeaveCollection(command,screen)
-    val returnToLobby=lobbyReturn || shopReturn || mailboxReturn || collectionReturn
+    val returnToLobby=historyReturn || lobbyReturn || shopReturn || mailboxReturn || mailDetailReturn || collectionReturn
     val cancelExit=localReward!=null && ExitConfirmationDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
     val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
     val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
     val claimShopReward=localReward!=null && localRewards.isFreeShopClaim(command,screen,localReward)
-    val declineInterruption=interruptions.declineCandidate(command,screen)
+    val declineInterruption=if(session==null) interruptions.declineCandidate(command,screen) else interrupt?.takeIf {it.first==Detector.INVITE}?.second
     val choosingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
     val sendingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReplyAuthorized(command) && GameInterruptionDismissal.sendReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
     val closingReply=declineInterruption!=null && GameInterruptionDismissal.replyCloseTarget(screen)?.optString("id")==declineInterruption.optString("id")
-    val dismissInterruption=declineInterruption==null && interruptions.candidate(command,screen)
+    val dismissInterruption=session==null && declineInterruption==null && interruptions.candidate(command,screen)
 
-    val detector = when {
+    val detector = if(historyReturn) Detector.RETURN else if(card!=null && (interrupt==null || interrupt.first==Detector.RECEIPT)) Detector.ROUTE else interrupt?.first ?: when {
         declineInterruption != null -> Detector.INVITE
         dismissInterruption || returnToLobby || catalogReturn -> Detector.RETURN
         closePromotion -> Detector.PROMOTION
@@ -55,6 +77,6 @@ internal class RewardProposal(
         localScroll != null -> Detector.SCROLL
         else -> null
     }
-    val arguments = declineInterruption ?: if (dismissInterruption || catalogReturn || returnToLobby) JSONObject()
+    val arguments = if(historyReturn) JSONObject() else if(card!=null && detector==Detector.ROUTE) card else declineInterruption ?: if (dismissInterruption || catalogReturn || returnToLobby) JSONObject()
         else localReward ?: localRoute ?: localCategory ?: localScroll
 }

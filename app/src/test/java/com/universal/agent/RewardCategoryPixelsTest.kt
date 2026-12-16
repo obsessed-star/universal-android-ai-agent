@@ -6,6 +6,7 @@ import com.universal.agent.core.RewardCoverage
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,4 +80,24 @@ class RewardCategoryPixelsTest {
         RewardPixels.annotate(w,h,pixels,rows,readRewardCategories=true)
         for(i in 0..4) assertEquals(i==3,rows.getJSONObject(i).getBoolean("attentionBadge"))
     }
+    @Test fun recordedCategorySelectionCanSurviveRingDilutionButNotAmbiguity() {
+        fun select(vararg readings:Pair<Int,Int>)=RewardCategoryPixels.selectedMarkerIndex(readings.toList())
+        assertEquals(0,select(34 to 150,0 to 187,0 to 150))
+        assertEquals(1,select(0 to 216,33 to 216,0 to 150))
+        assertEquals(null,select(0 to 216,33 to 216,31 to 216))
+        assertEquals(null,select(0 to 216,18 to 150,0 to 150))
+        assertEquals(null,select(0 to 0,33 to 216,0 to 150))
+        assertEquals(null,select(34 to 150,0 to 216,35 to 150))
+    }
+
+    @Test fun recordedLowerRightCategoryMarkerNeedsUniqueTallBrightCore() {
+        val dark=List(7) {0 to 6}
+        val measured=listOf(3,4,4,5,5,4,3).map {it to 6}
+        assertEquals(2,RewardCategoryPixels.selectedOffsetMarker(listOf(dark,dark,measured)))
+        assertNull(RewardCategoryPixels.selectedOffsetMarker(listOf(measured,dark,measured)))
+        assertNull(RewardCategoryPixels.selectedOffsetMarker(listOf(dark,dark,measured.take(3))))
+        assertNull(RewardCategoryPixels.selectedOffsetMarker(listOf(dark,dark,List(7) {1 to 6})))
+        assertNull(RewardCategoryPixels.selectedOffsetMarker(listOf(dark,dark,listOf(6,6,6,6,0,0,0).map {it to 6})))
+    }
+
 }

@@ -18,65 +18,76 @@ import androidx.compose.ui.window.Dialog
 import com.universal.agent.ui.QuickGroup.*
 
 internal enum class QuickGroup(val title: String, val hint: String) {
-    CHECK("Telefonu kontrol et", "Sonucu burada görebilirsin."),
-    ADJUST("Yazı, ışık ve ses", "Orbit bir ayarı değiştirmeden önce sana sorar."),
-    SETTINGS("Telefon ayarları", "Ayarın olduğu ekran açılır. Değişikliği sen yaparsın."),
-    CONNECT("İnternet ve Bluetooth", "Bir bağlantıyı açıp kapatmadan ayarlarını gösterir."),
-    PHONE("Ana ekran, alarm ve arama", "Kişi seçmek ve arama yapmak sana kalır."),
-    MEDIA("Kamera ve fotoğraflar", "Fotoğraflar cihazında kalır. Orbit paylaşım yapmaz."),
-    WEB("Chrome", "Açık sekmen görünebilir. Arama yaparsan sorgun Chrome’un arama motoruna gider."),
-    CARE("Sağlık hizmetleri", "Sayfa Chrome’da açılır. Giriş, randevu ve sonuçları görüntüleme sana aittir.")
+    CHECK("Check my phone", "Results appear here."),
+    ADJUST("Text, brightness and sound", "Orbit asks before changing a setting."),
+    SETTINGS("Phone settings", "Orbit opens the page. You make any changes."),
+    CONNECT("Internet and Bluetooth", "View connection settings without turning anything on or off."),
+    PHONE("Home, alarms and calls", "You choose the contact and place the call."),
+    MEDIA("Camera and photos", "Photos stay on your phone. Orbit does not share them."),
+    WEB("Chrome", "Your current tab may be visible. Chrome sends searches to your search engine."),
+    CARE("Health services", "Orbit opens Chrome. You sign in, book appointments and view results.")
 }
 
 /** Fixed commands use the same parser, approval and verification as a typed request. */
 internal enum class QuickTask(
     val group: QuickGroup,
     val label: String,
-    val command: String = label,
+    val command: String,
     val exposure: String? = null
 ) {
-    WIFI(CHECK, "Wi-Fi açık mı?"),
-    SPACE(CHECK, "Ne kadar boş yer kaldı?", "Telefonumda ne kadar boş yer var?"),
+    WIFI(CHECK, "Is Wi-Fi on?", "Wi-Fi açık mı?"),
+    SPACE(CHECK, "How much storage is free?", "Telefonumda ne kadar boş yer var?"),
 
-    TEXT(ADJUST, "Yazıları büyüt"),
-    KEYBOARD(ADJUST, "Klavye harflerini büyüt"),
-    BRIGHTNESS(ADJUST, "Ekran parlaklığını artır"),
-    RING(ADJUST, "Zil sesini yükselt", "Zil sesini yükselt"),
+    TEXT(ADJUST, "Make text larger", "Yazıları büyüt"),
+    KEYBOARD(ADJUST, "Make keyboard letters larger", "Klavye harflerini büyüt"),
+    BRIGHTNESS(ADJUST, "Increase screen brightness", "Ekran parlaklığını artır"),
+    RING(ADJUST, "Turn up the ringtone", "Zil sesini yükselt"),
 
-    GENERAL(SETTINGS, "Ayarları aç"),
-    DISPLAY(SETTINGS, "Ekran ayarlarını aç"),
-    FONT(SETTINGS, "Yazı boyutu ayarlarını aç"),
-    SOUND(SETTINGS, "Ses ayarlarını aç"),
-    STORAGE(SETTINGS, "Depolama ayarlarını aç"),
-    APPS(SETTINGS, "Uygulama ayarlarını aç"),
-    ACCESSIBILITY(SETTINGS, "Erişilebilirlik ayarlarını aç"),
+    GENERAL(SETTINGS, "Open settings", "Ayarları aç"),
+    DISPLAY(SETTINGS, "Open display settings", "Ekran ayarlarını aç"),
+    FONT(SETTINGS, "Open font size settings", "Yazı boyutu ayarlarını aç"),
+    SOUND(SETTINGS, "Open sound settings", "Ses ayarlarını aç"),
+    STORAGE(SETTINGS, "Open storage settings", "Depolama ayarlarını aç"),
+    APPS(SETTINGS, "Open app settings", "Uygulama ayarlarını aç"),
+    ACCESSIBILITY(SETTINGS, "Open accessibility settings", "Erişilebilirlik ayarlarını aç"),
 
-    INTERNET(CONNECT, "İnternet ayarlarını göster"),
-    WIFI_SETTINGS(CONNECT, "Wi-Fi ayarlarını aç"),
-    BLUETOOTH(CONNECT, "Bluetooth ayarlarını aç"),
+    INTERNET(CONNECT, "Show internet settings", "İnternet ayarlarını göster"),
+    WIFI_SETTINGS(CONNECT, "Open Wi-Fi settings", "Wi-Fi ayarlarını aç"),
+    BLUETOOTH(CONNECT, "Open Bluetooth settings", "Bluetooth ayarlarını aç"),
 
-    HOME(PHONE, "Ana ekrana dön"),
-    ALARMS(PHONE, "Alarmları aç", "Alarm listesini aç"),
-    CONTACTS(PHONE, "Kişilerimi aç", exposure = "Rehberindeki adlar ve telefon numaraları ekranda görünebilir."),
-    VIDEO(PHONE, "WhatsApp aramalarını aç", "WhatsApp'ta görüntülü arama ekranını aç",
-        "Sohbetlerin ve arama geçmişin görünebilir. Orbit kimseyi aramaz."),
+    HOME(PHONE, "Go to the home screen", "Ana ekrana dön"),
+    ALARMS(PHONE, "Show alarms", "Alarm listesini aç"),
+    CONTACTS(PHONE, "Open contacts", "Kişilerimi aç",
+        "Contact names and numbers may appear on screen."),
+    VIDEO(PHONE, "Open WhatsApp calls", "WhatsApp'ta görüntülü arama ekranını aç",
+        "Chats and call history may appear. Orbit will not place a call."),
 
-    CAMERA(MEDIA, "Kamerayı aç", exposure = "Kamera önizlemesi açılır. Orbit fotoğraf çekmez."),
-    PHOTOS(MEDIA, "Fotoğraflarımı aç", exposure = "Özel fotoğrafların ekranda görünebilir."),
-    RECENT(MEDIA, "Son çektiğim fotoğrafı göster", "Son çektiğim fotoğrafı paylaşmadan göster"),
-    SCREENSHOT(MEDIA, "Ekran görüntüsü al"),
+    CAMERA(MEDIA, "Open the camera", "Kamerayı aç",
+        "The camera preview will open. Orbit will not take a photo."),
+    PHOTOS(MEDIA, "Open photos", "Fotoğraflarımı aç",
+        "Your private photos may appear on screen."),
+    RECENT(MEDIA, "Show my latest photo", "Son çektiğim fotoğrafı paylaşmadan göster"),
+    SCREENSHOT(MEDIA, "Take a screenshot", "Ekran görüntüsü al"),
 
-    BROWSER(WEB, "Chrome’u aç", "Chrome'u aç"),
-    TAB(WEB, "Yeni sekme aç", "Chrome'da yeni sekme aç"),
-    ZOOM(WEB, "Sayfadaki yazıyı büyüt", "Chrome'da bu sayfadaki yazıyı büyüt"),
-    SCROLL(WEB, "Sayfayı aşağı kaydır", "Chrome'da sayfayı aşağı kaydır"),
-    BACK(WEB, "Önceki sayfaya dön", "Chrome'da önceki sayfaya dön"),
-    FIND(WEB, "Sayfada “randevu” kelimesini bul", "Chrome'da sayfada randevu kelimesini bul"),
-    SEARCH(WEB, "Samsun Belediyesi çalışma saatlerini ara", "Chrome'da Samsun belediyesi çalışma saatlerini ara"),
+    BROWSER(WEB, "Open Chrome", "Chrome'u aç"),
+    TAB(WEB, "Open a new tab in Chrome", "Chrome'da yeni sekme aç"),
+    ZOOM(WEB, "Make text larger on this page", "Chrome'da bu sayfadaki yazıyı büyüt"),
+    SCROLL(WEB, "Scroll down in Chrome", "Chrome'da sayfayı aşağı kaydır"),
+    BACK(WEB, "Go back in Chrome", "Chrome'da önceki sayfaya dön"),
+    FIND(WEB, "Find the Turkish word for “appointment” on this page", "Chrome'da sayfada randevu kelimesini bul"),
+    SEARCH(WEB, "Search for Samsun Municipality opening hours", "Chrome'da Samsun belediyesi çalışma saatlerini ara"),
 
-    PORTAL(CARE, "MHRS ana sayfasını aç", "Chrome'da MHRS ana sayfasını aç"),
-    APPOINTMENT(CARE, "MHRS randevu sayfasını aç", "MHRS'de randevu sayfasını aç"),
-    HEALTH(CARE, "e-Nabız girişini aç", "Tahlil sonuçlarımı aç")
+    PORTAL(CARE, "Open the MHRS home page", "Chrome'da MHRS ana sayfasını aç"),
+    APPOINTMENT(CARE, "Open the MHRS appointments page", "MHRS'de randevu sayfasını aç"),
+    HEALTH(CARE, "Open e-Nabız sign-in", "Tahlil sonuçlarımı aç");
+
+    companion object {
+        fun canonical(input: String): String =
+            entries.firstOrNull { it.label.equals(input.trim(), ignoreCase = true) }?.command ?: input
+
+        fun display(input: String): String =
+            entries.firstOrNull { it.command == input }?.label ?: input
+    }
 }
 
 @Composable
@@ -99,7 +110,7 @@ internal fun QuickTasks(onChoose: (String) -> Unit) {
         onClick = { focus.clearFocus(); visible = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
     ) {
-        Text("Yazmadan görev seç", fontSize = 19.sp, lineHeight = 25.sp)
+        Text("Choose a quick task", fontSize = 19.sp, lineHeight = 25.sp)
     }
     if (!visible) return
     val review = pending
@@ -108,8 +119,8 @@ internal fun QuickTasks(onChoose: (String) -> Unit) {
             onDismissRequest = { pending = null },
             title = { Text(review.label) },
             text = { Text(requireNotNull(review.exposure)) },
-            confirmButton = { TextButton(onClick = { choose(review) }) { Text("Aç") } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("Vazgeç") } }
+            confirmButton = { TextButton(onClick = { choose(review) }) { Text("Open") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } }
         )
         return
     }
@@ -145,7 +156,7 @@ internal fun QuickTasks(onChoose: (String) -> Unit) {
                         }
                         if (index) {
                             Text(
-                                "Diğer görevler", Modifier.padding(top = 12.dp).semantics { heading() },
+                                "More tasks", Modifier.padding(top = 12.dp).semantics { heading() },
                                 fontSize = 21.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold
                             )
                             QuickGroup.entries.filter { it != CHECK }.forEach { category ->
@@ -164,7 +175,7 @@ internal fun QuickTasks(onChoose: (String) -> Unit) {
                 }
                 HorizontalDivider()
                 TextButton(onClick = { back() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                    Text(if (index) "Vazgeç" else "Konulara dön", fontSize = 18.sp, lineHeight = 24.sp)
+                    Text(if (index) "Cancel" else "Back to categories", fontSize = 18.sp, lineHeight = 24.sp)
                 }
             }
         }

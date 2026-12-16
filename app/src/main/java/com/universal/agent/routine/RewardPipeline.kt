@@ -30,7 +30,7 @@ internal data class Rule(
 }
 
 internal class RewardPipeline private constructor(
-    val revision: Int, val steps: List<Rule>, val start: Set<String>, val interrupts: Set<String>,
+    val revision: Int, val steps: List<Rule>, val start: Set<String>, val interrupts: List<String>,
     val maxSteps: Int, val dailyTitles: Set<String>, val taskTitles: Set<String>,
     val lobbyOrder: List<String>, val taskEntries: Set<String>, val retryMs: List<Long>
 ) {
@@ -63,7 +63,7 @@ internal class RewardPipeline private constructor(
             doc.keysOnly("schema","package","revision","maxSteps","start","interrupts","steps","dailyTitles","taskTitles","lobbyOrder","taskEntries","briefRetryMs")
             require(doc.number("schema",1..1) == 1 && doc.get("package") == PACKAGE)
             val start = doc.list("start")
-            val interrupts = doc.list("interrupts")
+            val interrupts = doc.list("interrupts").toList()
             val data = doc.getJSONArray("steps")
             require(data.length() in 1..48)
             val rules = (0 until data.length()).map { i ->
@@ -110,14 +110,18 @@ internal class PipelineSession(val spec: RewardPipeline) {
     private var next = spec.start
     private val visits = mutableMapOf<String,Int>()
     private var count = 0
+    private val pendingArrivals = linkedSetOf<RewardArrival.Destination>()
+    val unconfirmedNavigation: Boolean get() = pendingArrivals.isNotEmpty()
+    var unconfirmedClaim = false
+        private set
     var receipts = 0
         private set
 
     fun match(detector: Detector, screen: JSONObject): Rule? {
         if (count >= spec.maxSteps || !usable(screen)) return null
         val texts = screen.rows().filter { it.optString("source") == "ocr" }.map { fold(it.optString("text")) }.toSet()
-        return spec.steps.firstOrNull {
-            it.detector == detector && (it.id in next || it.id in spec.interrupts) &&
+        val order = if (spec.interrupts.any { id -> spec.steps.any { it.id==id && it.detector==detector } }) spec.interrupts.map { id -> spec.steps.single { it.id==id } } else spec.steps.filter { it.id !in spec.interrupts }
+            return order.firstOrNull { it.detector == detector && (it.id in next || it.id in spec.interrupts) &&
                 visits.getOrDefault(it.id, 0) < it.maxHits && it.matches(texts)
         }
     }
@@ -126,14 +130,17 @@ internal class PipelineSession(val spec: RewardPipeline) {
         require(match(rule.detector,before) == rule)
         count++
         visits[rule.id] = visits.getOrDefault(rule.id,0) + 1
+        val arrival = RewardArrival.expected(rule.detector,before,target)
+        if (arrival != null) pendingArrivals.add(arrival)
         if (!accepted || !usable(after) || before.optInt("windowId",-1) != after.optInt("windowId",-2)) return false
         val changed = signature(before) != signature(after)
-        val proof = when (rule.detector.proof) {
-            "collection" -> after.rows().any { it.has("dailySurpriseBadge") } &&
+        val proof = when {
+            RewardArrival.isNavigation(rule.detector) || RewardArrival.isExitProof(arrival) -> RewardArrival.evidence(rule.detector,before,after,target)==RewardArrival.Evidence.DESTINATION_MATCHED
+            rule.detector.proof == "collection" -> after.rows().any { it.has("dailySurpriseBadge") } &&
                 before.rows().none { it.has("dailySurpriseBadge") }
-            "reward" -> target != null && changed && claimEvidence(before,after,target)
-            "closed" -> RewardPanelDismissal.verifiedClosed(before,after)
-            "scroll" -> changed || !ScreenConsistency.sameProgressContext("swipe",JSONObject(),before,after)
+            rule.detector.proof == "reward" -> target != null && changed && claimEvidence(before,after,target)
+            rule.detector.proof == "closed" -> RewardPanelDismissal.verifiedClosed(before,after)
+            rule.detector.proof == "scroll" -> changed || !ScreenConsistency.sameProgressContext("swipe",JSONObject(),before,after)
             else -> changed && when (rule.detector) {
                 Detector.PROMOTION -> PromotionDismissal.candidate(after) == null ||
                     PromotionDismissal.headline(before) != PromotionDismissal.headline(after)
@@ -144,8 +151,11 @@ internal class PipelineSession(val spec: RewardPipeline) {
                 else -> true
             }
         }
+        if (!proof && rule.detector.proof == "reward") unconfirmedClaim = true
         if (proof) {
-            if (rule.detector.proof == "reward") receipts++
+            if (arrival != null) pendingArrivals.remove(arrival)
+            if (rule.detector.proof == "reward" || arrival?.kind==RewardArrival.Kind.BANG_BANG_CARD &&
+                com.universal.agent.control.BangBangCard.stage(before)==3 && com.universal.agent.control.BangBangCard.receipt(after)) receipts++
             if (rule.id !in spec.interrupts) next = rule.next
         }
         return proof

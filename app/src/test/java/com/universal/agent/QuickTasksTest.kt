@@ -48,6 +48,8 @@ class QuickTasksTest {
 
     @Test fun everyButtonParsesAsTheIntendedSingleLocalOperation() {
         for (task in QuickTask.entries) {
+            assertEquals(task.command, QuickTask.canonical(task.label))
+            assertEquals(task.label, QuickTask.display(task.command))
             val expected = when (task) {
                 QuickTask.GENERAL -> LightStep.Settings("general")
                 QuickTask.DISPLAY -> LightStep.Settings("display")

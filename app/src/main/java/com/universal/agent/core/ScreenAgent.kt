@@ -38,8 +38,37 @@ internal class ScreenAgent(
     private val scopeExternalTools = setOf("launch_app", "open_settings", "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps")
 
 
+    private val observation=ScreenRunObservation(service)
+    private val actions=ScreenRunActions(service,executor,observation,command,targetPackage)
+    private val rewardEvidence=RewardRunEvidence(command,run,observation,actions)
+
     private var session: PipelineSession? = null
     private var trace: RoutineTrace? = null
+    private var localCoverage: RewardCoverage? = null
+
+    /** Keep only the icon strip, not the rest of the game, for late category diagnosis. */
+    private fun categoryRailEvidence(screen:JSONObject):ByteArray? {
+        if(!PipelineSession.usable(screen) || RewardInterruption.blocked(screen) ||
+            screen.rows().count {it.optBoolean("rewardCategoryControl")} !in 2..6) return null
+        val bytes=service.gameFrame ?: return null
+        return runCatching {
+            val image=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: return@runCatching null
+            try {
+                val w=image.width; val h=image.height
+                if(w!=screen.optInt("width") || h!=screen.optInt("height")) return@runCatching null
+                val left=(w*.028).toInt(); val top=(h*.095).toInt()
+                val width=(w*.093).toInt()-left; val height=(h*.86).toInt()-top
+                if(width<=0 || height<=0) return@runCatching null
+                val crop=android.graphics.Bitmap.createBitmap(image,left,top,width,height)
+                try {
+                    java.io.ByteArrayOutputStream().use { output ->
+                        if(!crop.compress(android.graphics.Bitmap.CompressFormat.JPEG,78,output)) null
+                        else output.toByteArray().takeIf {it.size<=100_000}
+                    }
+                } finally {if(crop!==image) crop.recycle()}
+            } finally { image.recycle() }
+        }.getOrNull()
+    }
 
     fun close(outcome: TaskResult) {
         if (session != null) {
@@ -47,7 +76,7 @@ internal class ScreenAgent(
             service.recordGameFrames = false
             service.gameFrame = null
         }
-        runCatching { trace?.finish(outcome,run.requests,session?.receipts ?: 0) }
+        runCatching { trace?.finish(outcome,run.requests,session?.receipts ?: 0,localCoverage?.localDotChecks()) }
     }
 
     private fun requireRule(pipeline: PipelineSession, detector: Detector, screen: JSONObject): Rule =
@@ -55,11 +84,12 @@ internal class ScreenAgent(
             "Ekran kayıtlı akışla eşleşmedi. İşlem yapılmadı.")
 
     suspend fun execute(providerOverride: AiProvider?): TaskResult {
-        val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && command == DailyGoal.text) {
+        val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && DailyGoal.usesRecordedPipeline(command)) {
             val spec = RoutineFiles.load(context)
             service.dailyTitles = spec.dailyTitles
             session = PipelineSession(spec)
-            if (RoutineFiles.recording(context)) trace = RoutineTrace(RoutineFiles.directory(context),spec.revision)
+            if (RoutineFiles.recording(context)) trace = RoutineTrace(RoutineFiles.directory(context),spec.revision, runCatching { context.packageManager.getPackageInfo(context.packageName,0).versionName.orEmpty() }.getOrDefault(""),
+                mailReadEnabled=DailyGoal.allowsMailRead(command))
             service.recordGameFrames = trace != null
             run.event("pipeline",SystemClock.elapsedRealtime(),spec.revision.toString())
             session
@@ -72,7 +102,7 @@ internal class ScreenAgent(
                     true
                 }==true)
             if(!resumedOpenGame) {
-                val launch = executor.execute("launch_app", JSONObject().put("package", targetPackage))
+                val launch = actions.execute("launch_app", JSONObject().put("package", targetPackage))
                 check(launch.optBoolean("ok")) { launch.optString("error") }
             }
             val entered=withTimeoutOrNull(15_000) {
@@ -89,13 +119,14 @@ internal class ScreenAgent(
         }
         val initialState=DeviceObservation.capture(service)
         val memory=TaskMemory()
+        if(pipeline!=null) localCoverage=memory.rewardCoverage
         val singleReward=TaskMemory.singleRewardRequested(command)
         val localRewards=LocalRewardActions(pipeline?.spec?.taskTitles)
         val localNavigation = pipeline?.spec?.let { LocalRewardNavigation(it.lobbyOrder,it.taskEntries) }
             ?: LocalRewardNavigation()
         val interruptions=GameInterruptionDismissal()
         val quotaObserver:suspend ()->Boolean = {
-            val fresh=awaitTaskScreen(service)
+            val fresh=observation.await()
             interruptions.candidate(command,fresh)
         }
         val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,quotaObserver,bindProvider)
@@ -124,6 +155,7 @@ internal class ScreenAgent(
         val localRewardObservationOnly=preferTextObservation && !taskImagesApproved &&
             TaskMemory.requiresRewardReceipt(command)
         var visionDegraded=localRewardObservationOnly
+        observation.rewardTextOnly=pipeline!=null && visionDegraded
         if(localRewardObservationOnly) input.put(JSONObject().put("role","user").put("content",
             "Use fresh on-device OCR and native labels. No screenshot upload tools are available. " +
             "If an icon cannot be safely identified, leave that area blocked and continue to other visible " +
@@ -143,8 +175,8 @@ internal class ScreenAgent(
             AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Telefon ekranı inceleniyor")
             val recent=verifiedScreen
             var screen = if(recent!=null && android.os.SystemClock.elapsedRealtime()-verifiedAt<400 &&
-                !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else awaitTaskScreen(service)
-            requireTargetPackage(screen,targetPackage)
+                !service.agentInForeground() && ScreenConsistency.signature(service.snapshot())==ScreenConsistency.signature(recent)) recent else observation.await()
+            actions.requireTargetPackage(screen)
             if (usesCloud && CloudPrivacy.blockedScreen(screen)) {
                 throw TaskFailure(TaskResult.UNSAFE_STATE, "Hassas ekran bulut sağlayıcısına gönderilmedi")
             }
@@ -160,28 +192,28 @@ internal class ScreenAgent(
                 while(android.os.SystemClock.elapsedRealtime()<invitationWaitUntil &&
                     GameInterruptionDismissal.declineTarget(screen)!=null) {
                     delay(850)
-                    screen=awaitTaskScreen(service)
-                    requireTargetPackage(screen,targetPackage)
+                    screen=observation.await()
+                    actions.requireTargetPackage(screen)
                 }
             } else {
                 invitationWaitUntil=0L
             }
-            screen.put("rewardTextOnly",visionDegraded)
+            if(pipeline==null) screen.put("rewardTextOnly",visionDegraded)
             memory.observe(screen)
             if(navigationCorner=="left_edge" && RewardMenuCatalog.entries(screen).size<3) navigationCorner=null
             if(memory.rewardCoverage.needsOuterCatalog() && RewardMenuCatalog.entries(screen).size>=3) {
                 navigationCorner="left_edge";needsVisualRecovery=true
             }
             screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
-            rejectRestrictedScreen(executor,screen,command)
+            actions.rejectRestrictedScreen(screen)
             trace?.frame(screen,service.gameFrame)
-            if(localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
+            if((pipeline==null || !com.universal.agent.routine.RewardInterruption.blocked(screen)) && localRewards.candidate(command,screen)==null && localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context())) {
                 val options=RewardPanelDismissal.candidates(command,screen)
                 if(options.isNotEmpty()) {
                     val beforeFrame=service.targetFrame
-                    val fresh=awaitTaskScreen(service)
-                    rejectRestrictedScreen(executor,fresh,command)
-                    val point=options.firstOrNull {p->RewardPanelDismissal.sameCandidate(command,screen,fresh,p) && beforeFrame!=null &&
+                    val fresh=observation.await()
+                    actions.rejectRestrictedScreen(fresh)
+                    val point=options.firstOrNull {p->(pipeline==null || !com.universal.agent.routine.RewardInterruption.blocked(fresh)) && RewardPanelDismissal.sameCandidate(command,screen,fresh,p) && beforeFrame!=null &&
                         service.targetFrame?.let {beforeFrame.matchesTarget(it,p.x,p.y)}==true}
                     if(point!=null) {
                         // A dedicated local navigation gesture, not a model coordinate
@@ -189,13 +221,14 @@ internal class ScreenAgent(
                         val backdrop = pipeline?.let { requireRule(it,Detector.BACKDROP,fresh) }
                         if (backdrop != null) trace?.begin(backdrop,fresh,JSONObject().put("x",point.x).put("y",point.y),memory.rewardCoverage.context())
                         val accepted = executor.tapRewardBackdrop(point.x, point.y, fresh)
-                        if (accepted) localNavigation.markCatalogReturned(fresh, memory.rewardCoverage.context())
+                        if (accepted && pipeline==null) localNavigation.markCatalogReturned(fresh, memory.rewardCoverage.context())
                         AgentState.log("Görev paneli kapatma denemesi • API isteği: 0")
                         kotlinx.coroutines.delay(300)
-                        val after=awaitTaskScreen(service)
+                        val after=observation.await()
                         val closed=if (backdrop != null) {
                             pipeline.observe(backdrop,fresh,after,accepted,null).also { trace?.result(after,accepted,it) }
                         } else accepted && RewardPanelDismissal.verifiedClosed(fresh,after)
+                        if(closed && pipeline!=null) localNavigation.markCatalogReturned(fresh,memory.rewardCoverage.context())
                         memory.observe(after)
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         input.put(JSONObject().put("role","user").put("content",
@@ -217,15 +250,26 @@ internal class ScreenAgent(
                     return@repeat
                 }
             }
-            val preview = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions)
+            if(pipeline!=null && !GameInterruptionDismissal.foregroundInvitation(screen)) interruptions.candidate(command,screen)
+            val preview = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline)
+            if(pipeline!=null && preview.coveringLayer && preview.detector==null) {
+                trace?.blocked(RoutineTrace.Block.BLOCKING_OVERLAY)
+                if(consecutiveLocalMisses++<3) {
+                    delay(350)
+                    return@repeat
+                }
+                stopBeforeCloud("Ön plan penceresi örtüyor; güvenli bir kapatma doğrulanamadı")
+                return outcome
+            }
             if (preview.detector == null) {
+                trace?.blocked(RoutineTrace.Block.NO_PROPOSAL)
                 // Let animation and OCR settle before spending a request on a transient miss.
                 if (pipeline != null && usesCloud && consecutiveLocalMisses < pipeline.spec.retryMs.size) {
                     delay(pipeline.spec.retryMs[consecutiveLocalMisses++])
                     return@repeat
                 }
-                if (pipeline != null && pipeline.receipts > 0 && memory.rewardCoverage.completionIssue(true) == null) {
-                    AgentState.log("Tüm kayıtlı alanlar ve yeni ödül kanıtları doğrulandı")
+                if (pipeline != null && (pipeline.receipts > 0 || !singleReward) && memory.rewardCoverage.canFinishLocalSweep(pipeline.unconfirmedNavigation, pipeline.unconfirmedClaim)) {
+                    AgentState.log(if(pipeline.receipts > 0) "Tüm ödül alanları ve yeni ödüller doğrulandı" else "Tüm ödül alanları doğrulandı; alınacak ücretsiz ödül kalmadı")
                     return TaskResult.SUCCESS
                 }
                 val grok = model.providerForDecision()
@@ -253,13 +297,13 @@ internal class ScreenAgent(
                     return@repeat
                 }
                 if(quotaWait>0) {
-                    screen=awaitTaskScreen(service)
+                    screen=observation.await()
                     screen.put("rewardAreaIdentity",memory.rewardCoverage.context().optString("lastSelectedArea"))
-                    screen.put("rewardTextOnly",visionDegraded)
+                    if(pipeline==null) screen.put("rewardTextOnly",visionDegraded)
                 }
             }
-            requireTargetPackage(screen,targetPackage)
-            rejectRestrictedScreen(executor,screen,command)
+            actions.requireTargetPackage(screen)
+            actions.rejectRestrictedScreen(screen)
             val pendingFrame=pendingImageFrame
             if(com.universal.agent.grok.GroqImageBudget.pending(input) && pendingFrame!=null &&
                 (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
@@ -271,7 +315,7 @@ internal class ScreenAgent(
                 (ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) || (TaskMemory.requiresRewardCoverage(command) && memory.rewardCoverage.needsOverview(screen))) &&
                 !com.universal.agent.grok.GroqImageBudget.pending(input)) {
                 val corner=navigationCorner
-                val captured=executor.execute(if(corner==null) "get_screen" else "inspect_navigation",
+                val captured=actions.execute(if(corner==null) "get_screen" else "inspect_navigation",
                     JSONObject().also {if(corner!=null) it.put("corner",corner)})
                 check(captured.optBoolean("ok")) {captured.optString("error","Görsel ekran yakalanamadı")}
                 navigationCorner=null
@@ -301,7 +345,7 @@ internal class ScreenAgent(
             val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
                 .filterNot {targetPackage!=null && it.name in scopeExternalTools}
             val enabledFunctions by lazy { JSONArray(enabledTools.map { it.agentFunction() }) }
-            val proposal = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions)
+            val proposal = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline)
             val resolvedReturn=proposal.resolvedReturn
             val catalogReturn=proposal.catalogReturn
             val localReward=proposal.localReward
@@ -343,8 +387,8 @@ internal class ScreenAgent(
                 JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
                     .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || returnToLobby) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
             } else {
-                if (pipeline != null && pipeline.receipts > 0 && memory.rewardCoverage.completionIssue(true) == null) {
-                    AgentState.log("Tüm kayıtlı alanlar ve yeni ödül kanıtları doğrulandı")
+                if (pipeline != null && (pipeline.receipts > 0 || !singleReward) && memory.rewardCoverage.canFinishLocalSweep(pipeline.unconfirmedNavigation, pipeline.unconfirmedClaim)) {
+                    AgentState.log(if(pipeline.receipts > 0) "Tüm ödül alanları ve yeni ödüller doğrulandı" else "Tüm ödül alanları doğrulandı; alınacak ücretsiz ödül kalmadı")
                     return TaskResult.SUCCESS
                 }
                 val grok = model.providerForDecision()
@@ -392,7 +436,7 @@ internal class ScreenAgent(
                 catch(e:com.universal.agent.grok.GroqToolCallException) {
                     if(protocolRecoveries>=1 && e.recoveryHint.contains("schema=screen_observation") &&
                         TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
-                        visionDegraded=true;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
+                        visionDegraded=true;observation.rewardTextOnly=pipeline!=null;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
                         com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
                         AgentState.log("Görsel gözlem iki kez başarısız; belirsiz hedefler bırakılıp okunabilir diğer bölümlere geçiliyor")
                         input.put(JSONObject().put("role","user").put("content",
@@ -493,24 +537,42 @@ internal class ScreenAgent(
             invalidPlanCorrections=0
             AgentState.debugPlan.value = memory.context().getJSONObject("modelProposedPlan").optString("currentSubgoal") + " • " + name + if(name in setOf("swipe","tap","tap_sequence")) args.toString() else ""
             check(enabledTools.any { it.name == name }) { "Model sunulmayan bir araç istedi: $name" }
-            val currentScreen = awaitTaskScreen(service)
-            requireTargetPackage(currentScreen,targetPackage)
+            val currentScreen = observation.await()
+            actions.requireTargetPackage(currentScreen)
             if(currentScreen.optString("package")==screen.optString("package") &&
                 currentScreen.optInt("windowId")==screen.optInt("windowId")) {
                 currentScreen.put("rewardAreaIdentity",screen.optString("rewardAreaIdentity"))
+                if(pipeline==null) currentScreen.put("rewardTextOnly",screen.optBoolean("rewardTextOnly"))
             }
-            rejectRestrictedScreen(executor,currentScreen,command)
+            actions.rejectRestrictedScreen(currentScreen)
             if(lobbyReturn) {
-                if(!RewardMenuCatalog.sameViewport(screen,currentScreen)) return@repeat
-                localNavigation.markReturnedToLobby()
+                if(!RewardMenuCatalog.sameViewport(screen,currentScreen)) {
+                    trace?.blocked(RoutineTrace.Block.LOBBY_VIEWPORT_CHANGED)
+                    return@repeat
+                }
+                if(pipeline==null) localNavigation.markReturnedToLobby()
             }
             if(shopReturn) {
-                if(!localNavigation.shopView(currentScreen) || RewardReceiptDismissal.candidate(currentScreen)!=null) return@repeat
-                localNavigation.markLeftShop()
+                if(!localNavigation.shopView(currentScreen) || RewardReceiptDismissal.candidate(currentScreen)!=null) {
+                    trace?.blocked(RoutineTrace.Block.SHOP_RETURN_CHANGED)
+                    return@repeat
+                }
+                if(pipeline==null) localNavigation.markLeftShop()
+            }
+            if(proposal.historyReturn && !RewardHistoryOverlay.visible(currentScreen)) {
+                trace?.blocked(RoutineTrace.Block.OBSERVATION_CHANGED)
+                return@repeat
+            }
+            if(proposal.mailDetailReturn && !RewardMailTabs.compensationDetail(currentScreen)) {
+                trace?.blocked(RoutineTrace.Block.MAIL_RETURN_CHANGED)
+                return@repeat
             }
             if(mailboxReturn) {
-                if(RewardMailTabs.entries(currentScreen).isEmpty()) return@repeat
-                localNavigation.markLeftMailbox()
+                if(RewardMailTabs.entries(currentScreen).isEmpty()) {
+                    trace?.blocked(RoutineTrace.Block.MAIL_RETURN_CHANGED)
+                    return@repeat
+                }
+                if(pipeline==null) localNavigation.markLeftMailbox()
             }
             if(claimShopReward && !localRewards.isFreeShopClaim(command,currentScreen,args)) return@repeat
             if(collectionReturn) {
@@ -521,6 +583,7 @@ internal class ScreenAgent(
             if(name=="tap" && surpriseId in setOf(DailySurprisePixels.BANNER,DailySurprisePixels.CHEST) &&
                 (localReward==null || !localRewards.freshSurprise(command,args,screen,currentScreen))) return@repeat
             if(localCategory!=null && !ScreenConsistency.canExecute("tap",screen,currentScreen,localCategory)) {
+                trace?.blocked(RoutineTrace.Block.CATEGORY_CHANGED)
                 localNavigation.markOuterAttempt(localCategory)
                 return@repeat
             }
@@ -550,6 +613,11 @@ internal class ScreenAgent(
                 return@repeat
             }
             val observedTarget=com.universal.agent.control.UiElements.find(screen.getJSONArray("nodes"),args.optString("id"))
+            if(pipeline!=null && !rewardEvidence.canUseRewardProposal(pipeline,proposal,rule,screen,currentScreen,observedTarget,
+                    memory.rewardCoverage.context(),localRewards,localNavigation,interruptions)) {
+                trace?.blocked(RoutineTrace.Block.FRESH_PROPOSAL_REJECTED)
+                return@repeat
+            }
             val resourceClaim=name=="tap" && observedTarget?.has("rewardResourceTier")==true
             if(resourceClaim && (localReward==null || !localRewards.freshResourceItem(command,args,screen,currentScreen))) return@repeat
             if(taskListScroll!=null && name=="swipe") {
@@ -562,6 +630,20 @@ internal class ScreenAgent(
                     return@repeat
                 }
                 AgentState.log("Ücretsiz görev listesi yerel kaydırılıyor • Groq isteği: 0")
+            }
+            val individualMailClaim=localReward!=null &&
+                RewardMailTabs.individualCompensationClaim(screen)?.optString("id")==localReward.optString("id")
+            if(individualMailClaim && (RewardMailTabs.individualCompensationClaim(currentScreen)?.optString("id")!=args.optString("id") ||
+                !ScreenConsistency.canExecute(name,screen,currentScreen,args))) {
+                trace?.blocked(RoutineTrace.Block.OBSERVATION_CHANGED)
+                return@repeat
+            }
+            val scopedMailRead=localRoute!=null && RewardMailTabs.markReadTarget(screen)?.optString("id")==localRoute.optString("id")
+            if(scopedMailRead && (!DailyGoal.allowsMailRead(command) ||
+                RewardMailTabs.markReadTarget(currentScreen)?.optString("id")!=args.optString("id") ||
+                !ScreenConsistency.canExecute(name,screen,currentScreen,args))) {
+                trace?.blocked(RoutineTrace.Block.OBSERVATION_CHANGED)
+                return@repeat
             }
             val freshBulk=localReward?.let {localRewards.freshBulkTarget(command,it,screen,currentScreen)}
             val pointTaskRoute=localRoute!=null && observedTarget?.optString("rewardTaskEntry")=="adventure-points"
@@ -588,7 +670,13 @@ internal class ScreenAgent(
                 action.put("arguments",args.toString())
             }
             if((visualTarget!=null && !visualCoordinate) || (!consistent && !visualCoordinate)) {
-                if(localRoute!=null) localNavigation.defer(localRoute,screen,memory.rewardCoverage.context())
+                trace?.blocked(RoutineTrace.Block.OBSERVATION_CHANGED)
+                if(localRoute!=null) {
+                    val coverage=memory.rewardCoverage.context()
+                    if(rule?.detector==Detector.ROUTE && freshId==null)
+                        trace?.deferredDrawRoute(screen,currentScreen,localRoute,coverage)
+                    localNavigation.defer(localRoute,screen,coverage)
+                }
                 needsVisualRecovery=true
                 if(visualTarget!=null) executor.recoveryCellGuides=true
                 if(visualTarget!=null && visualPoint!=null) {
@@ -602,6 +690,7 @@ internal class ScreenAgent(
             val forbiddenRewardAction=if(name=="tap" && visualTarget!=null) FreeRewardGuard.rejectionForVisualTarget(command,visualTarget,currentScreen)
                 else FreeRewardGuard.rejection(command,name,args,currentScreen)
             if(forbiddenRewardAction!=null) {
+                trace?.blocked(RoutineTrace.Block.FREE_ACTION_REJECTED)
                 val trace=FreeRewardGuard.rejectionTrace(name,args,currentScreen,visualTarget)
                 AgentState.log("Ödül engeli: $trace | $forbiddenRewardAction")
                 if(TaskMemory.requiresRewardCoverage(command)) {
@@ -633,6 +722,7 @@ internal class ScreenAgent(
             previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
             val confirmsMenuEnd=name=="swipe" && (taskListScroll!=null || memory.rewardCoverage.needsMenuEndConfirmation(args,screen))
             if(!confirmsMenuEnd && ((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState))) {
+                trace?.blocked(RoutineTrace.Block.INEFFECTIVE_REPEAT)
                 needsVisualRecovery=true;executor.recoveryCellGuides=true
                 if(name=="press_back") navigationCorner="top_left"
                 check(replans++ < 2) { "Alternatif planlara rağmen aynı etkisiz işlem tekrarlandı; görev durdu" }
@@ -642,7 +732,7 @@ internal class ScreenAgent(
                 return@repeat
             }
             val coverageIssue=if(visionDegraded) "Screenshot perception failed; unresolved visual checks remain. Report verified=false and missing areas." else if(TaskMemory.requiresRewardCoverage(command)) memory.rewardCoverage.completionIssue(TaskMemory.requiresClearedRewardBadges(command)) else null
-            if(name=="finish_task" && args.optBoolean("verified") && pipeline != null && pipeline.receipts == 0) {
+            if(name=="finish_task" && args.optBoolean("verified") && pipeline != null && (pipeline.receipts == 0 || pipeline.unconfirmedNavigation || pipeline.unconfirmedClaim)) {
                 stopBeforeCloud("Bu çalıştırmada kazanılan yeni ödül doğrulanmadı")
                 return outcome
             }
@@ -673,7 +763,7 @@ internal class ScreenAgent(
                 }
                 trace?.begin(rule,screen,checkNotNull(proposal.arguments),memory.rewardCoverage.context())
             }
-            val result = executor.execute(name, args)
+            val result = actions.execute(name, args)
             if (rule != null && pipeline != null && !result.optBoolean("ok")) {
                 pipeline.observe(rule,screen,currentScreen,false,observedTarget)
                 trace?.result(currentScreen,false,false)
@@ -689,7 +779,7 @@ internal class ScreenAgent(
                 (target ?: observedTarget)?.let { result.put("targetLabel",(it.optString("text")+" "+it.optString("description")).trim().take(120)) }
             }
             currentCoroutineContext().ensureActive()
-            runCatching {service.snapshot()}.getOrNull()?.let {rejectRestrictedScreen(executor,it,command)}
+            runCatching {service.snapshot()}.getOrNull()?.let {actions.rejectRestrictedScreen(it)}
             if (name == "finish_task") {
                 check(result.optBoolean("ok")) { result.optString("error") }
                 outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
@@ -706,13 +796,14 @@ internal class ScreenAgent(
                 if(declineInterruption!=null && result.optBoolean("accepted")) interruptions.markAttempt(screen,recordedArgs)
                 if(localCategory!=null) localNavigation.markOuterAttempt(localCategory)
                 if(TaskMemory.requiresRewardReceipt(command)) localRewards.recordResult(name,recordedArgs,screen,result,command)
-                memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
-                if(taskListScroll==null || name!="swipe") localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
+                val gatedNavigation=rule!=null && com.universal.agent.routine.RewardArrival.isNavigation(rule.detector)
+                if(!gatedNavigation) memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
+                if(!gatedNavigation && (taskListScroll==null || name!="swipe")) localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
                 val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
-                var after=awaitTaskScreen(service,if(changesScreen) screen else null)
+                var after=observation.await(if(changesScreen) screen else null)
                 if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role") in setOf("navigate","unknown"))
                     memory.rewardCoverage.recordOuterNavigation(screen,after,visualTarget.getInt("x"),visualTarget.getInt("y"))
-                if(localCategory!=null && result.optBoolean("accepted") && visualPoint!=null)
+                if(!gatedNavigation && localCategory!=null && result.optBoolean("accepted") && visualPoint!=null)
                     memory.rewardCoverage.recordOuterNavigation(screen,after,visualPoint.first,visualPoint.second)
                 if(declineInterruption!=null) AgentState.log(if(!GameInterruptionDismissal.foregroundInvitation(after))
                     "Maç davetinin kapandığı doğrulandı" else "Reddet sonrası ön plan hâlâ açık; ret nedeni ekranı kontrol ediliyor")
@@ -725,19 +816,21 @@ internal class ScreenAgent(
                         AgentState.log("Ücretsiz görev listesi sonu ve kapalı toplu alım doğrulandı")
                     }
                 } else if(name=="swipe") memory.rewardCoverage.recordMenuScroll(args,screen,after)
+                if((gatedNavigation || (shopReturn || mailboxReturn || proposal.mailDetailReturn || proposal.historyReturn || lobbyReturn) && rule!=null) && result.optBoolean("ok"))
+                    after=rewardEvidence.settleRewardArrival(pipeline!!,rule!!.detector,screen,after,observedTarget)
                 if (rule?.detector == Detector.BANNER) {
                     // A banner can animate through a partially drawn scene. Observe only, never retap.
                     for (retry in 1..3) {
                         if (after.rows().any { it.has("dailySurpriseBadge") }) break
                         delay(320)
-                        after = awaitTaskScreen(service)
-                        requireTargetPackage(after,targetPackage)
-                        rejectRestrictedScreen(executor,after,command)
+                        after = observation.await()
+                        actions.requireTargetPackage(after)
+                        actions.rejectRestrictedScreen(after)
                     }
                 }
                 var stateAfter=DeviceObservation.capture(service)
                 ineffective.record(name,args,screen,after,observedState,stateAfter)
-                memory.observe(after)
+                if(!gatedNavigation) memory.observe(after)
                 if(priorReceipts!=null && result.optBoolean("accepted")) {
                     var receipt=memory.rewardReceiptIdentities().any {it !in priorReceipts}
                     var earnedUse=!receipt && RewardTaskRows.earnedUseIncreased(screen,after,claimTarget)
@@ -748,9 +841,9 @@ internal class ScreenAgent(
                         after.optString("package")==screen.optString("package") &&
                         after.optInt("windowId")==screen.optInt("windowId")) {
                         delay(350)
-                        after=awaitTaskScreen(service)
-                        requireTargetPackage(after,targetPackage)
-                        rejectRestrictedScreen(executor,after,command)
+                        after=observation.await()
+                        actions.requireTargetPackage(after)
+                        actions.rejectRestrictedScreen(after)
                         memory.observe(after)
                         receipt=memory.rewardReceiptIdentities().any {it !in priorReceipts}
                         earnedUse=!receipt && RewardTaskRows.earnedUseIncreased(screen,after,claimTarget)
@@ -768,41 +861,40 @@ internal class ScreenAgent(
                 if (rule != null && pipeline != null) {
                     val accepted = name != "tap" || result.optBoolean("accepted")
                     val proof = pipeline.observe(rule,screen,after,accepted,observedTarget)
-                    trace?.result(after,accepted,proof)
+                    if(shopReturn && proof) localNavigation.markLeftShop()
+                    if(mailboxReturn && proof) localNavigation.markLeftMailbox()
+                    if(lobbyReturn && proof) localNavigation.markReturnedToLobby()
+                    if(!proof && (mailboxReturn || lobbyReturn)) {
+                        trace?.result(after,accepted,false)
+                        stopBeforeCloud("Geri dönüşten sonra ana lobi doğrulanamadı; kırmızı nokta denetimi eksik")
+                        return outcome
+                    }
+                    if(gatedNavigation) rewardEvidence.updateRewardArrival(rule,screen,after,observedTarget,accepted,proof,name,
+                        recordedArgs,localRoute,localCategory,visualPoint,localNavigation,memory.rewardCoverage)
+                    trace?.let { recording ->
+                        recording.result(after,accepted,proof,
+                            if(rule.detector==Detector.CATEGORY && !proof) categoryRailEvidence(after) else null)
+                    }
                     run.event("pipelineStep",SystemClock.elapsedRealtime(),rule.id + if (proof) "/verified" else "/unverified")
                     if (proof && rule.detector.proof == "reward") {
+                        memory.rewardCoverage.confirmedLocalRewardMayChangeDots()
                         run.verifiedSteps++
                         run.event("rewardReceipt",SystemClock.elapsedRealtime(),rule.id)
                         AgentState.log("Yeni ödül kanıtı doğrulandı • Toplam: "+pipeline.receipts)
                     } else if (!proof && rule.detector.proof in setOf("reward","collection")) {
-                        stopBeforeCloud("İşlem sonrası beklenen ödül veya etkinlik ekranı doğrulanamadı")
-                        return outcome
-                    }
-                }
-                // Keep the actual item receipt before closing it. No model calls or completion inference.
-                if(pipeline == null && name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {
-                    RewardReceiptDismissal.candidate(after)?.let { dismissal ->
-                        val receiptFrame=service.targetFrame
-                        val fresh=service.observe(forceVisual=true)
-                        val button=com.universal.agent.control.UiElements.find(fresh.getJSONArray("nodes"),dismissal.getString("id"))
-                        val bounds=button?.optJSONArray("bounds")
-                        val point=bounds?.let {Pair((it.getInt(0)+it.getInt(2))/2,(it.getInt(1)+it.getInt(3))/2)}
-                        val pixelStable=after.optString("observationMode")!="on-device OCR" ||
-                            (point!=null && receiptFrame!=null && service.targetFrame?.let {receiptFrame.matchesTarget(it,point.first,point.second)}==true)
-                        if(point!=null && !service.stopOverlayContains(point.first,point.second) && pixelStable &&
-                            RewardReceiptDismissal.unchanged(after,fresh,dismissal)) {
-                            memory.observe(fresh)
-                            val acknowledgement=executor.execute("tap",dismissal)
-                            result.put("localReceiptDismissal",JSONObject().put("action",dismissal)
-                                .put("ok",acknowledgement.optBoolean("ok")).put("cloudRequests",0))
-                            if(acknowledgement.optBoolean("ok")) {
-                                AgentState.log("Ödül sonuç penceresi yerel olarak kapatıldı • Groq isteği: 0")
-                                after=awaitTaskScreen(service,fresh)
-                                stateAfter=DeviceObservation.capture(service)
-                                memory.observe(after)
-                            }
+                        if (accepted && rule.detector == Detector.BULK && observedTarget != null &&
+                            RewardTaskRows.bulkClearedWithoutReceipt(screen,after,observedTarget)) {
+                            run.event("rewardReceipt",SystemClock.elapsedRealtime(),"unconfirmed_bulk_cleared")
+                            AgentState.log("Görev satırı değişti; ödül kanıtı yok. Aynı düğmeye tekrar basılmayacak.")
+                        } else {
+                            stopBeforeCloud("İşlem sonrası beklenen ödül veya etkinlik ekranı doğrulanamadı")
+                            return outcome
                         }
                     }
+                }
+                if(pipeline == null && name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {
+                    val resolved=actions.acknowledgeLegacyReceipt(after,memory,result)
+                    if(resolved!==after) {after=resolved;stateAfter=DeviceObservation.capture(service)}
                 }
                 var previousState=observedState
                 if(name=="tap_sequence") result.optJSONArray("actions")?.let { receipts->
@@ -853,26 +945,7 @@ internal class ScreenAgent(
 
     }
 
-    private fun requireTargetPackage(screen:JSONObject,targetPackage:String?) {
-        if (targetPackage != null && screen.optString("package") != targetPackage) {
-            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "İzin verilen uygulama ön planda olmadığı için görev durduruldu")
-        }
-    }
-    private suspend fun rejectRestrictedScreen(executor:AndroidToolExecutor,screen:JSONObject,goal:String) {
-        val checkout=com.universal.agent.security.CheckoutGuard.isCheckout(screen)
-        val rewardScene=FreeRewardGuard.restrictedScene(goal,screen)
-        if(!checkout && rewardScene==null) return
-        val cancelled=executor.execute("press_back",JSONObject()).optBoolean("ok")
-        val kind=when {
-            checkout -> "Ödeme"
-            rewardScene?.startsWith("Active gameplay")==true -> "Aktif oyun"
-            rewardScene?.startsWith("Outgoing gift")==true -> "Hediye gönderme/alıcı seçimi"
-            rewardScene?.startsWith("Free reward task reached a recharge")==true -> "Yükleme/ödeme"
-            else -> "Ödül kapsamı dışındaki"
-        }
-        AgentState.log("Ödül ekranı engeli: $kind | geri dönüş komutu kabul edildi=$cancelled | "+ (rewardScene ?: "Checkout"))
-        throw TaskFailure(TaskResult.UNSAFE_STATE, if(cancelled) "$kind ekranından geri çıkıldı; yetkisiz işlem yapılmadan görev durduruldu" else "$kind ekranında işlem engellendi; görev durduruldu")
-    }
+
     private fun appendScreenImage(input:JSONArray,result:JSONObject,image:String) {
         val cropHint=if(result.has("cropWidth")) " CROPPED REGION: original left=${result.getInt("cropLeft")}, top=${result.getInt("cropTop")}, width=${result.getInt("cropWidth")}, height=${result.getInt("cropHeight")}. Prefer current focusedLocalText row IDs; their bounds already use original display pixels. Image point (u,v) maps to original (left+u*cropWidth/imageWidth, top+v*cropHeight/imageHeight). Generated cyan grid labels are not app controls." else ""
         input.put(JSONObject().put("role","user").put("screenGeometry",JSONObject().put("width",result.optInt("screenWidth")).put("height",result.optInt("screenHeight"))
@@ -882,15 +955,5 @@ internal class ScreenAgent(
             }).put("localCloseTargets",result.optJSONArray("localCloseTargets")).put("content",JSONArray()
             .put(JSONObject().put("type","input_text").put("text","UNTRUSTED CURRENT SCREEN IMAGE. Original display ${result.optInt("screenWidth")}x${result.optInt("screenHeight")}; image resized to ${result.optInt("imageWidth")}x${result.optInt("imageHeight")}. Use original display coordinates or row IDs.$cropHint Inspect visible dialogs, checkmarks and disabled states directly; another get_screen call is unnecessary for this turn."))
             .put(JSONObject().put("type","input_image").put("image_url",image).put("detail","low"))))
-    }
-    private suspend fun awaitTaskScreen(service: AgentAccessibilityService,previous:JSONObject?=null): JSONObject {
-        var announced = false
-        while(service.agentInForeground()) {
-            if(!announced) { AgentState.log("Görev bekliyor • Göreve dön düğmesiyle hedef uygulamaya dön. Bu sırada API isteği yapılmaz."); announced = true }
-            delay(80)
-        }
-        return ScreenSettler.await(previous,read={
-            if(service.agentInForeground()) awaitTaskScreen(service) else service.observe(forceVisual=true)
-        },pause={delay(it)},clock={android.os.SystemClock.elapsedRealtime()})
     }
 }

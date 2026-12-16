@@ -19,6 +19,11 @@ class RewardPixelsTest {
         for(y in 30..31) for(x in 839..854) pixels[y*w+x]=0
         RewardMailboxPixels.annotate(w,h,pixels,lobby)
         assertEquals("shape.reward-mailbox",lobby.getJSONObject(2).optString("id"))
+        assertFalse(lobby.getJSONObject(2).getBoolean("attentionBadge"))
+        for(y in 15..21) for(x in 857..863) pixels[y*w+x]=0xffee345a.toInt()
+        val marked=JSONArray().put(row("Mağaza",195)).put(row("Etkinlikler",254))
+        RewardMailboxPixels.annotate(w,h,pixels,marked)
+        assertTrue(marked.getJSONObject(2).getBoolean("attentionBadge"))
         val other=JSONArray().put(row("Mağaza",195))
         RewardMailboxPixels.annotate(w,h,pixels,other)
         assertEquals(1,other.length())

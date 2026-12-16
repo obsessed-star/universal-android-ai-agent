@@ -1,5 +1,6 @@
 package com.universal.agent.core
 
+import com.universal.agent.routine.rows
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,24 +14,74 @@ class LocalRewardNavigation(
     private val deferred=linkedSetOf<String>()
     private val attemptedCategories=linkedSetOf<String>()
     private var returnedFromEventCatalog=false
+    private var retriedMarkedEvents=false
+    private var retriedRail=false
+    private var retriedMarkedSidebar=false
     private var returnedFromShop=false
     private var returnedFromMailbox=false
     private val visitedDrawMenu=linkedSetOf<String>()
-    fun outerCandidate(goal:String,screen:JSONObject):JSONObject? {
+    fun outerCandidate(goal:String,screen:JSONObject,coverage:JSONObject=JSONObject()):JSONObject? {
         if(!TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
             screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
             GameInterruptionDismissal.foregroundInvitation(screen) || RewardReceiptDismissal.candidate(screen)!=null ||
             FreeRewardGuard.restrictedScene(goal,screen)!=null) return null
         val rows=screen.getJSONArray("nodes")
-        val candidate=(0 until rows.length()).map(rows::getJSONObject).sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
+        val candidate=orderOuterCategoryRows(screen,coverage,(0 until rows.length()).map(rows::getJSONObject)).firstOrNull {node ->
             val id=node.optString("id")
             node.optBoolean("rewardCategoryControl") && node.optString("source")=="local-shape" &&
-                id !in attemptedCategories && !node.optBoolean("rewardCategorySelected") && !node.optBoolean("excludedFromRewardScope") &&
+                (id !in attemptedCategories || retriedMarkedEvents && !retriedRail &&
+                    (node.opt("attentionBadge")==true || markedChildRecheck(screen,coverage,node))) &&
+                !node.optBoolean("rewardCategorySelected") && !node.optBoolean("excludedFromRewardScope") &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",id),screen)==null
         } ?: return null
         return JSONObject().put("id",candidate.getString("id"))
     }
-    fun markOuterAttempt(args:JSONObject) { attemptedCategories.add(args.getString("id")) }
+    internal fun markedChildRecheck(screen:JSONObject,coverage:JSONObject,node:JSONObject):Boolean {
+        if(!retriedMarkedEvents || retriedRail || returnedFromEventCatalog ||
+            coverage.optJSONObject("localDotChecks")?.optInt("localRootsVerified")!=3 ||
+            node.optString("source")!="local-shape" || !node.optBoolean("rewardCategoryControl") ||
+            node.optBoolean("rewardCategorySelected")) return false
+        val selected=screen.rows().singleOrNull {it.optString("source")=="local-shape" &&
+            it.optBoolean("rewardCategoryControl") && it.optBoolean("rewardCategorySelected")} ?: return false
+        val known=observedCategoryGrids(coverage)
+        val origin=matchedCategoryGrid(screen,selected,known) ?: return false
+        val destination=matchedCategoryGrid(screen,node,known) ?: return false
+        if(!origin.third || !destination.third || origin==destination ||
+            !coverage.optString("currentMenuGroup").endsWith("/category:"+origin.first+","+origin.second)) return false
+        val rows=coverage.optJSONArray("outerCategories") ?: return false
+        return (0 until rows.length()).map(rows::getJSONObject).singleOrNull {
+            it.optString("grid")==destination.first.toString()+","+destination.second
+        }?.optBoolean("historicalMarkedChild")==true
+    }
+
+    internal fun orderOuterCategoryRows(screen:JSONObject,coverage:JSONObject,rows:List<JSONObject>):List<JSONObject> {
+        val known=observedCategoryGrids(coverage)
+        // A red dot changes priority, not eligibility.
+        return rows.sortedWith(compareBy<JSONObject> {matchedCategoryGrid(screen,it,known)?.third==true}
+            .thenByDescending {it.optBoolean("attentionBadge")})
+    }
+    private fun observedCategoryGrids(coverage:JSONObject):List<Triple<Int,Int,Boolean>> {
+        val known=coverage.optJSONArray("outerCategories") ?: return emptyList()
+        return (0 until known.length()).map(known::getJSONObject).mapNotNull { entry ->
+            val point=entry.optString("grid").split(',')
+            if(point.size!=2) null
+            else point[0].toIntOrNull()?.let {x -> point[1].toIntOrNull()?.let {y -> Triple(x,y,entry.optBoolean("visited"))} }
+        }
+    }
+    private fun matchedCategoryGrid(screen:JSONObject,row:JSONObject,known:List<Triple<Int,Int,Boolean>>):Triple<Int,Int,Boolean>? {
+        val w=screen.optInt("width");val h=screen.optInt("height")
+        val bounds=row.optJSONArray("bounds") ?: return null
+        if(w<=0 || h<=0 || bounds.length()!=4 || !row.optBoolean("rewardCategoryControl") ||
+            row.optString("source")!="local-shape") return null
+        val gx=(bounds.getInt(0)+bounds.getInt(2))/2*50/w
+        val gy=(bounds.getInt(1)+bounds.getInt(3))/2*50/h
+        return known.singleOrNull {(x,y,_)->kotlin.math.abs(x-gx)<=1 && kotlin.math.abs(y-gy)<=1}
+    }
+
+    fun markOuterAttempt(args:JSONObject) {
+        if(retriedMarkedEvents) retriedRail=true
+        attemptedCategories.add(args.getString("id"))
+    }
     fun canReturnToLobby(goal:String,screen:JSONObject,coverage:JSONObject):Boolean {
         if(returnedFromEventCatalog || !TaskMemory.requiresRewardCoverage(goal) || !screen.optBoolean("rewardTextOnly") ||
             screen.optString("package")!="com.mobile.legends" || RewardMenuCatalog.entries(screen).size<3 ||
@@ -39,11 +90,24 @@ class LocalRewardNavigation(
         val nodes=screen.getJSONArray("nodes")
         val categories=(0 until nodes.length()).map(nodes::getJSONObject)
             .filter {it.optBoolean("rewardCategoryControl") && it.optString("source")=="local-shape"}
-        if(categories.size<2 || categories.any {it.optString("id") !in attemptedCategories && !it.optBoolean("rewardCategorySelected")}) return false
+        if(categories.size<2) return false
         val group=coverage.optString("currentMenuGroup")
         val menus=coverage.optJSONArray("menuLists") ?: return false
-        return group.isNotBlank() && (0 until menus.length()).map(menus::getJSONObject)
-            .any {it.optString("id")==group && it.optBoolean("endObserved")}
+        val listed=(0 until menus.length()).map(menus::getJSONObject)
+        val current=listed.singleOrNull {it.optString("id")==group} ?: return false
+        if(current.optBoolean("endObserved") &&
+            categories.all {it.optString("id") in attemptedCategories || it.optBoolean("rewardCategorySelected")}) return true
+        // RewardProposal only calls this once eligible routes and scrolls are exhausted.
+        // A partially audited catalog must not starve the independent Shop and Mail roots.
+        // Returning leaves all open menu ends, red dots and pending areas untouched.
+        if(!coverage.optBoolean("outerCategoryCatalogObserved")) return false
+        val known=observedCategoryGrids(coverage)
+        if(known.size!=categories.size || known.any {!it.third}) return false
+        val matched=categories.mapNotNull {matchedCategoryGrid(screen,it,known)}
+        return matched.toSet()==known.toSet() && matched.size==known.size &&
+            known.any {(x,y,_)->group.endsWith("/category:$x,$y")} &&
+            listed.any {it.optBoolean("endObserved")}
+
     }
     fun markReturnedToLobby() { returnedFromEventCatalog=true }
     fun canLeaveShop(goal:String,screen:JSONObject):Boolean =
@@ -82,6 +146,38 @@ class LocalRewardNavigation(
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
         deferred.add(identity(node,screen,coverage))
+    }
+    private val lobbyRetries=linkedSetOf<String>()
+    fun deferUnverifiedArrival(args:JSONObject,before:JSONObject,after:JSONObject,coverage:JSONObject,accepted:Boolean) {
+        val target=before.rows().singleOrNull {it.optString("id")==args.optString("id")}
+        val route=target?.optString("rewardLobbyRoute").orEmpty()
+        fun paired(screen:JSONObject)=listOf("Mağaza","Etkinlikler").map {label ->
+            screen.rows().singleOrNull {it.optString("rewardLobbyRoute")==label && it.optString("source")=="ocr"}
+        }
+        val prior=paired(before)
+        val next=paired(after)
+        val w=before.optInt("width"); val h=before.optInt("height")
+        val unchanged=accepted && route in setOf("Mağaza","Etkinlikler") &&
+            com.universal.agent.routine.PipelineSession.usable(before) &&
+            com.universal.agent.routine.PipelineSession.usable(after) &&
+            !com.universal.agent.routine.RewardInterruption.blocked(before) &&
+            !com.universal.agent.routine.RewardInterruption.blocked(after) &&
+            window(before)==window(after) && w>0 && h>0 && w==after.optInt("width") && h==after.optInt("height") &&
+            RewardShopLayout.storefront(after).not() && RewardMenuCatalog.entries(after).isEmpty() &&
+            prior.zip(next).all { (a,b) ->
+                val x=a?.optJSONArray("bounds"); val y=b?.optJSONArray("bounds")
+                x?.length()==4 && y?.length()==4 && (0..3).all {i ->
+                    kotlin.math.abs(x.optInt(i)-y.optInt(i))<=if(i%2==0) w*.017 else h*.017
+                }
+            }
+        // One fresh retry of a paired lobby navigation target only, never a claim or an uncertain screen.
+        if(target!=null && markedEventsRecheck(before,coverage,target)) {
+            retriedMarkedEvents=true
+            defer(args,before,coverage)
+            return
+        }
+        if(unchanged && lobbyRetries.add(window(before)+"/"+route)) return
+        defer(args,before,coverage)
     }
     private val catalogReturns=linkedSetOf<String>()
     private val resolvedReturns=linkedSetOf<String>()
@@ -234,6 +330,35 @@ class LocalRewardNavigation(
         val shorter=if(a.length<b.length) a else b;val longer=if(a.length<b.length) b else a
         return longer.indices.any {longer.removeRange(it,it+1)==shorter}
     }
+    private fun markedEventsRecheck(screen:JSONObject,coverage:JSONObject,node:JSONObject):Boolean =
+        returnedFromEventCatalog && !retriedMarkedEvents && screen.optBoolean("rewardTextOnly") &&
+            screen.optString("package")=="com.mobile.legends" &&
+            com.universal.agent.routine.PipelineSession.usable(screen) &&
+            !com.universal.agent.routine.RewardInterruption.blocked(screen) &&
+            coverage.optJSONObject("localDotChecks")?.optInt("localRootsVerified")==3 &&
+            fold(node.optString("rewardLobbyRoute"))=="etkinlikler" && node.optString("source")=="ocr" &&
+            node.opt("attentionBadge")==true && screen.rows().count {
+                it.optString("source")=="ocr" && fold(it.optString("rewardLobbyRoute"))=="magaza"
+            }==1
+
+    private fun mayRecheckMarkedSidebar(node:JSONObject,screen:JSONObject,coverage:JSONObject):Boolean {
+        if(!retriedMarkedEvents || retriedMarkedSidebar || returnedFromEventCatalog ||
+            !screen.optBoolean("rewardTextOnly") || screen.optString("package")!="com.mobile.legends" ||
+            coverage.optJSONObject("localDotChecks")?.optInt("localRootsVerified")!=3 ||
+            node.optString("source")!="ocr" || node.opt("attentionBadge")!=true ||
+            identity(node,screen,coverage) !in attempted || identity(node,screen,coverage) in deferred) return false
+        val selected=screen.rows().singleOrNull {
+            it.optString("source")=="local-shape" && it.optBoolean("rewardCategoryControl") &&
+                it.optBoolean("rewardCategorySelected")
+        } ?: return false
+        if(selected.opt("attentionBadge")!=true) return false
+        val grid=matchedCategoryGrid(screen,selected,observedCategoryGrids(coverage)) ?: return false
+        if(!grid.third || !coverage.optString("currentMenuGroup").endsWith("/category:${grid.first},${grid.second}")) return false
+        return RewardMenuCatalog.entries(screen).count {
+            it.opt("attentionBadge")==true && fold(catalogCaption(it))==fold(catalogCaption(node))
+        }==1
+    }
+
     fun candidate(goal:String,screen:JSONObject,coverage:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal) || TaskMemory.singleRewardRequested(goal) || attempted.size>=64 ||
             RewardMemoryCard.foreground(screen) || FreeRewardGuard.restrictedScene(goal,screen)!=null ||
@@ -249,7 +374,8 @@ class LocalRewardNavigation(
             if(!screen.optBoolean("rewardTextOnly") || RewardReceiptDismissal.candidate(screen)!=null ||
                 ExitConfirmationDismissal.exitPrompt(screen)) return null
             val next=RewardShopLayout.drawNavigation(screen).firstOrNull {node->
-                RewardShopLayout.label(node) !in visitedDrawMenu && identity(node,screen,coverage) !in deferred &&
+                !node.optBoolean("rewardDrawSelected") && RewardShopLayout.label(node) !in visitedDrawMenu &&
+                    identity(node,screen,coverage) !in deferred &&
                     FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",node.getString("id")),screen)==null
             }
             return next?.let {JSONObject().put("id",it.getString("id"))}
@@ -294,6 +420,19 @@ class LocalRewardNavigation(
             .singleOrNull {fold(it.getString(1))==fold(label)}?.optString(2) ?: "pending"
         val mailTabs=RewardMailTabs.entries(screen)
         if(mailTabs.isNotEmpty()) {
+            if(RewardMailTabs.compensationDetail(screen)) return null
+            if(com.universal.agent.routine.DailyGoal.allowsMailRead(goal)) {
+                RewardMailTabs.markReadTarget(screen)?.let { row ->
+                    val args=JSONObject().put("id",row.getString("id"))
+                    if(identity(row,screen,coverage) !in attempted && identity(row,screen,coverage) !in deferred &&
+                        FreeRewardGuard.rejection(goal,"tap",args,screen)==null) return args
+                }
+            }
+            RewardMailTabs.compensationRoute(screen)?.let { row ->
+                val args=JSONObject().put("id",row.getString("id"))
+                if(identity(row,screen,coverage) !in attempted && identity(row,screen,coverage) !in deferred &&
+                    FreeRewardGuard.rejection(goal,"tap",args,screen)==null) return args
+            }
             if(!screen.optBoolean("rewardTextOnly") &&
                 mailTabs.any {fold(catalogCaption(it))==fold(selected) && status(catalogCaption(it))=="pending"}) return null
             return mailTabs.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {node ->
@@ -308,7 +447,10 @@ class LocalRewardNavigation(
         if(menu.isNotEmpty()) {
             if(current!=null && status(selected)=="pending" && !screen.optBoolean("rewardTextOnly")) return null
             val next=menu.sortedByDescending {it.optBoolean("attentionBadge")}.firstOrNull {n->n!==current && !n.optBoolean("excludedFromRewardScope") &&
-                status(catalogCaption(n))=="pending" && identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred &&
+                !com.universal.agent.routine.RewardArrival.alreadyShowingSidebar(screen,n) &&
+                status(catalogCaption(n))=="pending" &&
+                (identity(n,screen,coverage) !in attempted || mayRecheckMarkedSidebar(n,screen,coverage)) &&
+                identity(n,screen,coverage) !in deferred &&
                 FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             return next?.let {JSONObject().put("id",it.getString("id"))}
         }
@@ -317,15 +459,23 @@ class LocalRewardNavigation(
             if(caption in setOf("posta","mail") && returnedFromMailbox) return@mapNotNull null
             val candidates=nodes.filter {n->fold(RewardLobbyRoutes.caption(n))==caption && n.optBoolean("enabled",true) && !n.optBoolean("selected") &&
                 !n.optBoolean("checked") && !n.optBoolean("excludedFromRewardScope") && !n.optBoolean("focusedLocalText") &&
-                n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() && status(RewardLobbyRoutes.caption(n))=="pending" &&
-                identity(n,screen,coverage) !in attempted && identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
+                n.optJSONArray("bounds")!=null && n.optString("id").isNotBlank() &&
+                (markedEventsRecheck(screen,coverage,n) ||
+                    status(RewardLobbyRoutes.caption(n))=="pending" && identity(n,screen,coverage) !in attempted) &&
+                identity(n,screen,coverage) !in deferred && FreeRewardGuard.rejection(goal,"tap",JSONObject().put("id",n.getString("id")),screen)==null}
             candidates.singleOrNull()
         }
         val localShop=rootCandidates.firstOrNull {fold(RewardLobbyRoutes.caption(it)) in shopLabels}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
         val localMailbox=rootCandidates.firstOrNull {it.optString("id")=="shape.reward-mailbox"}
             .takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
-        val nextRoot=if (lobbyOrder != null) rootCandidates.firstOrNull()
+        // Red dots change the order of already guard-validated root destinations, not the
+        // set of allowed actions, and unmarked roots remain eligible for the coverage sweep.
+        val markedRoot=rootCandidates.firstOrNull {
+            it.optString("source")=="ocr" && it.optString("rewardLobbyRoute").isNotBlank() &&
+                it.opt("attentionBadge")==true
+        }.takeIf {pkg=="com.mobile.legends" && screen.optBoolean("rewardTextOnly")}
+        val nextRoot=if (lobbyOrder != null) markedRoot ?: rootCandidates.firstOrNull()
             else localShop ?: localMailbox ?: if(pkg=="com.mobile.legends") rootCandidates.firstOrNull {it.optBoolean("attentionBadge")}
             ?: rootCandidates.firstOrNull() else rootCandidates.firstOrNull()
         return nextRoot?.let {JSONObject().put("id",it.getString("id"))}
@@ -335,6 +485,14 @@ class LocalRewardNavigation(
         if(name!="tap") return
         val nodes=screen.optJSONArray("nodes") ?: return
         val node=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==args.optString("id")} ?: return
+        if(markedEventsRecheck(screen,coverage,node)) {
+            retriedMarkedEvents=true
+            returnedFromEventCatalog=false
+            // Allow just the marked rail on the focused revisit; the other categories
+            // and all previous unresolved evidence remain in the ledger.
+            retriedRail=false
+        }
+        if(mayRecheckMarkedSidebar(node,screen,coverage)) retriedMarkedSidebar=true
         if(RewardShopLayout.drawNavigation(screen).any {it===node}) visitedDrawMenu.add(RewardShopLayout.label(node))
         attempted.add(identity(node,screen,coverage))
         while(attempted.size>64) attempted.remove(attempted.first())

@@ -9,12 +9,14 @@ import org.junit.Test
 class CommandCatalogTest {
     @Test fun findsLocalExamplesEvenWithoutAccessibility(){
         val cases=mapOf(
-            "Orbit neler yapabilir?" to listOf("Okuma ve ses","Telefon ve ayarlar","Not defteri","Saat ve tarih","Ölçü ve alışveriş","Tarif ve listeler","Ders notu"),
-            "Orbit komutları: not" to listOf("Not defteri","Ders notu"),
-            "Orbit komut rehberi: ERİŞİLEBİLİRLİK" to listOf("Okuma ve ses"),
-            "Komut örnekleri: tarıf" to listOf("Tarif ve listeler"),
-            "Orbit yardım: vize" to listOf("Ders notu"),
-            "Komut listesi: bağlantı" to listOf("Telefon ve ayarlar"),
+            "Orbit commands: notes" to listOf("Notes"),
+            "What can Orbit do?" to CommandCatalog.find("Orbit neler yapabilir?")!!.map { it.title },
+            "Orbit neler yapabilir?" to listOf("Reading and speech","Phone and settings","Notes","Time and dates","Units and shopping","Recipes and lists","Course grades"),
+            "Orbit komutları: not" to listOf("Notes","Course grades"),
+            "Orbit komut rehberi: ERİŞİLEBİLİRLİK" to listOf("Reading and speech"),
+            "Komut örnekleri: tarıf" to listOf("Recipes and lists"),
+            "Orbit yardım: vize" to listOf("Course grades"),
+            "Komut listesi: bağlantı" to listOf("Phone and settings"),
             "Orbit komutları: e dosya" to emptyList()
         )
         for((goal,names) in cases){
@@ -31,7 +33,10 @@ class CommandCatalogTest {
         val samples=CommandCatalog.find("Orbit neler yapabilir?")!!.flatMap{it.samples}
         assertEquals(18,samples.size)
         assertEquals(samples.size,samples.toSet().size)
-        for(cmd in samples){
+        for(sample in samples){
+            val cmd = CommandCatalog.canonical(sample)
+            assertNotEquals(sample, cmd)
+            assertEquals(sample, CommandCatalog.display(cmd))
             assertTrue(cmd,TaskRouting.choose(cmd,false,false,false,false) in allowed)
             assertFalse(cmd,RemotePlan.eligible(cmd))
         }

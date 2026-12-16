@@ -14,6 +14,14 @@ class LocalRewardActions(private val panelTitles: Set<String>? = null) {
     private val resourceAttempts=mutableSetOf<String>()
     private val surpriseAttempts=mutableSetOf<String>()
     private var leftCollection=false
+    internal fun promotionCandidate(screen:JSONObject):JSONObject? {
+        val target=PromotionDismissal.candidate(screen) ?: return null
+        val window=screen.optString("package")+"/"+screen.optInt("windowId")
+        val headline=PromotionDismissal.headline(screen)
+        return target.takeUnless { promotionAttempts.size>=8 || promotionAttempts.any {
+            it.first==window && (it.second==headline || OcrCaptionIdentity.similar(it.second,headline))
+        } }
+    }
     fun candidate(goal:String,screen:JSONObject):JSONObject? {
         if(!TaskMemory.requiresRewardReceipt(goal)) return null
         if(FreeRewardGuard.restrictedScene(goal,screen)!=null || RewardMemoryCard.foreground(screen) ||
@@ -34,7 +42,8 @@ class LocalRewardActions(private val panelTitles: Set<String>? = null) {
         ExitConfirmationDismissal.candidate(screen)?.let {return it}
         if(TaskMemory.bulkRewardExcluded(goal)) return null
         if(RewardMailTabs.entries(screen).isNotEmpty()) {
-            val mailButton=RewardMailTabs.collectButton(screen) ?: return null
+            val mailButton=RewardMailTabs.individualCompensationClaim(screen)
+                ?: RewardMailTabs.collectButton(screen) ?: return null
             val id=mailButton.optString("id")
             if(id.isBlank()) return null
             val target=JSONObject().put("id",id)
@@ -215,6 +224,9 @@ class LocalRewardActions(private val panelTitles: Set<String>? = null) {
                 surpriseAttempts.add(args.getString("id"));return
             }
             resourceItem(goal,screen)?.takeIf {it==args.optString("id")}?.let {resourceAttempts.add(it);return}
+            if(RewardMailTabs.individualCompensationClaim(screen)?.optString("id")==args.optString("id")) {
+                markAttempt(screen);return
+            }
             freeShopOffer(goal,screen)?.takeIf {it.first==args.optString("id")}?.let {shopAttempts.add(it.second);return}
         }
         if(name=="tap" && result.optBoolean("ok") && result.optBoolean("accepted") &&

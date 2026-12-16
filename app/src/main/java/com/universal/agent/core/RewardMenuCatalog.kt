@@ -64,6 +64,10 @@ object RewardMenuCatalog {
                 n.optString("text").length in 5..140 && n.optInt("ocrLineCount")==1 && b!=null &&
                 abs(b.getInt(0)-left)<w*.008 && b.getInt(2)-b.getInt(0)<w*.32 &&
                 b.getInt(1)>h*.08 && b.getInt(3)<h*.98 &&
+                // The news sidebar can expose a clipped tail of the preceding row beneath the header.
+                // An explicitly unmarked fragment is not a new row. Keep marked and unreadable cases.
+                !(screen.optString("package")=="com.mobile.legends" && screen.optBoolean("rewardTextOnly") &&
+                    n.opt("attentionBadge")==false && b.getInt(3)<=h*.13 && b.getInt(3)-b.getInt(1)<h*.03) &&
                 !n.optString("text").matches(Regex("[\\d\\s.,/%]+")) && column.none {other->
                     val q=other.getJSONArray("bounds");b.getInt(1)>=q.getInt(1)-h*.035 && b.getInt(3)<=q.getInt(3)+h*.035
                 }

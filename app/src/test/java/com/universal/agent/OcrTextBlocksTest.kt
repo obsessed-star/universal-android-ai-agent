@@ -65,6 +65,27 @@ class OcrTextBlocksTest {
         return JSONObject().put("package","example.game").put("width",1800).put("height",1000)
             .put("observationMode","on-device OCR").put("nodes",nodes)
     }
+    @Test fun clippedUnmarkedNewsFragmentDoesNotBecomeASidebarDestination() {
+        val rows=JSONArray()
+        listOf(246,430,602,788,977).forEachIndexed { i,y ->
+            rows.put(JSONObject().put("id","row.$i").put("text","Complete news entry $i")
+                .put("source","ocr").put("ocrLineCount",2)
+                .put("bounds",JSONArray(listOf(269,y,507,y+57))))
+        }
+        val fragment=JSONObject().put("id","clipped").put("text","Vuyu uJu").put("source","ocr")
+            .put("ocrLineCount",1).put("attentionBadge",false)
+            .put("bounds",JSONArray(listOf(283,126,397,152)))
+        rows.put(fragment)
+        val page=JSONObject().put("package","com.mobile.legends").put("observationMode","on-device OCR")
+            .put("rewardTextOnly",true).put("width",2688).put("height",1216).put("nodes",rows)
+        assertEquals(5,RewardMenuCatalog.entries(page).size)
+        fragment.put("attentionBadge",true)
+        assertTrue(RewardMenuCatalog.entries(page).any {it===fragment})
+        fragment.remove("attentionBadge")
+        assertTrue(RewardMenuCatalog.entries(page).any {it===fragment})
+        fragment.put("attentionBadge",false).put("bounds",JSONArray(listOf(283,158,397,184)))
+        assertTrue(RewardMenuCatalog.entries(page).any {it===fragment})
+    }
     @Test fun realObservedSidebarTitlesAutomaticallyEnterUnfinishedFrontier() {
         val s=screen();val ledger=RewardCoverage();ledger.observe(s)
         assertEquals(4,s.getJSONArray("rewardMenuEntries").length())

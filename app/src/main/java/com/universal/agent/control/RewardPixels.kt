@@ -23,7 +23,8 @@ object RewardPixels {
             val n=nodes.getJSONObject(i);val b=n.optJSONArray("bounds") ?: continue
             if(n.optString("source")!="ocr" || n.optBoolean("focusedLocalText")) continue
             val label=fold(n.optString("text"))
-            if(label in taskTabs || label in lobbyLabels) {
+            val provedRoute=fold(n.optString("rewardLobbyRoute"))
+            if(label in taskTabs || label in lobbyLabels || readRewardCategories && provedRoute in lobbyLabels) {
                 n.put("attentionBadge",redBadge(width,height,pixels,b,sidebar=false))
             }
             if(label !in bulk && label !in taskTabs) continue
@@ -34,13 +35,30 @@ object RewardPixels {
             }
         }
         annotatePairedTab(width,height,nodes)
+        for(i in 0 until nodes.length()) {
+            val n=nodes.getJSONObject(i)
+            if(n.optString("source")=="ocr" && n.optString("rewardTaskTab") in taskTabs && !n.has("attentionBadge"))
+                n.optJSONArray("bounds")?.let {n.put("attentionBadge",redBadge(width,height,pixels,it,sidebar=false))}
+        }
         annotateEarnedFraction(width,height,pixels,nodes)
         val screen=JSONObject().put("width",width).put("height",height).put("nodes",nodes).put("observationMode","on-device OCR")
         // Use the same mixed-line sidebar rules as navigation, only for full MLBB frames.
-        if(readRewardCategories) screen.put("package","com.mobile.legends")
+        if(readRewardCategories) {
+            screen.put("package","com.mobile.legends")
+            if(com.universal.agent.core.RewardShopLayout.openDraws(screen))
+                for(n in com.universal.agent.core.RewardShopLayout.drawNavigation(screen)) {
+                    val b=n.optJSONArray("bounds") ?: continue
+                    n.put("attentionBadge",redBadge(width,height,pixels,b))
+                }
+        }
         for(n in RewardMenuCatalog.entries(screen)) {
             val b=n.getJSONArray("bounds")
             n.put("attentionBadge",redBadge(width,height,pixels,b))
+        }
+        if(RewardMailTabs.compensationDetail(screen)) {
+            for(n in rowsForMailClaim(nodes)) n.optJSONArray("bounds")?.let {
+                n.put("rewardButtonTone",tone(width,height,pixels,it))
+            }
         }
         for(n in RewardMailTabs.entries(screen)) {
             val b=n.getJSONArray("bounds")
@@ -58,6 +76,9 @@ object RewardPixels {
             }
             if(samples>0 && highlight>samples*.25) n.put("rewardTabState","selected")
         }
+    }
+    private fun rowsForMailClaim(nodes:JSONArray)=(0 until nodes.length()).map(nodes::getJSONObject).filter {
+        it.optString("source")=="ocr" && fold(it.optString("text")) in setOf("al","claim")
     }
     private fun annotatePairedTab(width:Int,height:Int,nodes:JSONArray) {
         val headers=(0 until nodes.length()).map(nodes::getJSONObject).filter {row ->

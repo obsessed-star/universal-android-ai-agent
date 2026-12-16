@@ -11,7 +11,7 @@ object RewardTaskRows {
     private val remaining = Regex("""^(.{5,75}?)\s+(?:kalan hak|remaining (?:attempts|chances|uses))\s*[:：]\s*(\d{1,4})$""")
     private val milestoneProgress = Regex("""^[x×]\s*(\d{1,5})$""",RegexOption.IGNORE_CASE)
     private val recurringTask = Regex("""^\((?:günlük|haftalık|daily|weekly)\)\s+\S""",RegexOption.IGNORE_CASE)
-    val pointTaskTabs = setOf("standart gorevler", "birikmeli gorevler", "standard tasks", "cumulative tasks")
+    val pointTaskTabs = setOf("standart gorevler", "duzenli gorevler", "birikmeli gorevler", "standard tasks", "regular tasks", "cumulative tasks")
 
     data class Progress(val current: Long, val required: Long) {
         val complete get() = required > 0 && current == required
@@ -126,6 +126,136 @@ object RewardTaskRows {
             node.optString("text").trim().removePrefix("(").trim().toIntOrNull()?.takeIf {it in 0..9999}
         }.singleOrNull() ?: return null
         return total to count
+    }
+
+    /** Evidence to continue inspecting, never evidence of a received reward. */
+    fun bulkClearedWithoutReceipt(before:JSONObject, after:JSONObject, bulk:JSONObject):Boolean {
+        if (!com.universal.agent.routine.PipelineSession.usable(after) ||
+            com.universal.agent.routine.RewardInterruption.blocked(after) ||
+            before.optString("package")!=after.optString("package") ||
+            before.optInt("windowId")!=after.optInt("windowId") ||
+            before.optInt("width")!=after.optInt("width") || before.optInt("height")!=after.optInt("height") ||
+            bulk.optString("rewardButtonTone")!="gold" ||
+            !FreeRewardGuard.bulkClaimCaption(bulk.optString("text")) ||
+            bulk.optJSONArray("bounds")?.length()!=4) return false
+        val w=before.optInt("width"); val h=before.optInt("height")
+        if(w<=0 || h<=0) return false
+        fun readable(frame:JSONObject) = boundedRows(frame).filter {
+            it.optString("source")=="ocr" && !it.optBoolean("focusedLocalText")
+        }
+        fun selected(rows:List<JSONObject>) = rows.singleOrNull {
+            it.optString("rewardTabState")=="selected" &&
+                it.optString("rewardTaskTab") in com.universal.agent.control.RewardPixels.taskTabs &&
+                it.getJSONArray("bounds").optInt(0)>=w*.48
+        }
+        fun samePosition(a:JSONObject,b:JSONObject):Boolean {
+            val u=a.getJSONArray("bounds"); val v=b.getJSONArray("bounds")
+            return kotlin.math.abs(u.optInt(0)-v.optInt(0))<=w*.015 &&
+                kotlin.math.abs(centerY(a)-centerY(b))<=h*.025
+        }
+        fun counters(rows:List<JSONObject>) = rows.filter {
+            val b=it.getJSONArray("bounds")
+            b.optInt(0)>=w*.55 && b.optInt(1)>h*.15 && b.optInt(3)<h*.80
+        }.mapNotNull {
+            val raw=it.optString("rewardProgressCounter").ifBlank { it.optString("text") }.trim()
+            // OCR may draw zero as O in compact progress counters. This is not used as receipt evidence.
+            progress(raw.replace(Regex("""^[Oo](?=\s*/\s*[1-9][0-9]*$)"""),"0")).singleOrNull()
+        }
+        fun title(n:JSONObject) = n.optString("text").replace(
+            Regex("""\s+(?:[A-Za-z]\s+)?[0-9]{1,3}(?:g|d)\s+[0-9]{1,2}(?:sa|h)\s*$""",RegexOption.IGNORE_CASE),"")
+        val old=readable(before); val fresh=readable(after)
+        // The seasonal login pane has no separate task-tab rail. A gold-to-gray transition
+        // proves only that the bulk control disabled, not what the account received.
+        val a=selected(old)
+        val b=selected(fresh)
+        if(a==null && b==null){
+            val caption=bulk.optString("text")
+            if(old.count {FreeRewardGuard.bulkClaimCaption(it.optString("text"))}!=1 ||
+                fresh.count {FreeRewardGuard.bulkClaimCaption(it.optString("text"))}!=1) return false
+            val gray=fresh.singleOrNull {it.optString("rewardButtonTone")=="gray" &&
+                FreeRewardGuard.bulkClaimCaption(it.optString("text")) &&
+                OcrCaptionIdentity.similar(it.optString("text"),caption) && samePosition(it,bulk)} ?: return false
+            if(gray.getJSONArray("bounds").optInt(1)<h*.80) return false
+            val rights=w*.61
+            fun normalized(n:JSONObject)=com.universal.agent.routine.fold(n.optString("text")).replace('ı','i')
+            fun header(list:List<JSONObject>)=list.singleOrNull { n ->
+                val box=n.getJSONArray("bounds")
+                box.optInt(0)>=rights && box.optInt(1)<h*.23 &&
+                    normalized(n) in setOf("ucretsiz oduller","free rewards")
+            }
+            val priorHeader=header(old)?:return false
+            val nextHeader=header(fresh)?:return false
+            if(!samePosition(priorHeader,nextHeader) || normalized(priorHeader)!=normalized(nextHeader)) return false
+            fun loginFooter(list:List<JSONObject>)=list.singleOrNull { n ->
+                val box=n.getJSONArray("bounds"); val text=normalized(n)
+                box.optInt(0) in (w*.20).toInt()..(w*.54).toInt() && box.optInt(1)>h*.86 &&
+                    (text.contains("her gun giris yap") || text.contains("log in every day"))
+            }
+            val x=loginFooter(old)?:return false
+            val y=loginFooter(fresh)?:return false
+            if(!samePosition(x,y) || !OcrCaptionIdentity.similar(x.optString("text"),y.optString("text"))) return false
+            fun titles(list:List<JSONObject>)=list.filter { n ->
+                val box=n.getJSONArray("bounds"); val text=normalized(n)
+                box.optInt(0)>=rights && box.optInt(1)>h*.18 && box.optInt(3)<h*.83 &&
+                    (text.contains("boyunca giris yap") || text.contains("log in for"))
+            }.map(::normalized).toSet()
+            val priorTitles=titles(old)
+            val freshTitles=titles(fresh)
+            val priorCounters=counters(old)
+            val currentCounters=counters(fresh)
+            return priorTitles.size>=2 && freshTitles.size>=2 && (priorTitles-freshTitles).size>=2 &&
+                (freshTitles-priorTitles).size>=2 && priorCounters.count {it.complete}>=2 &&
+                currentCounters.count {it.current<it.required}>=2
+        }
+        if(a==null || b==null) return false
+        if(a.optString("rewardTaskTab")!=b.optString("rewardTaskTab") || !samePosition(a,b)) return false
+        val oldCounters=counters(old); val newCounters=counters(fresh)
+        val remainingBulk=fresh.filter { FreeRewardGuard.bulkClaimCaption(it.optString("text")) }
+        if(remainingBulk.isNotEmpty()) {
+            // Some task tabs replace completed rows and gray the original button. Continue inspection
+            // only when the same tab and its neighboring tab remain, and counters positively change.
+            // This does not establish what was granted.
+            val gray=remainingBulk.singleOrNull {
+                it.optString("rewardButtonTone")=="gray" && samePosition(it,bulk) &&
+                    OcrCaptionIdentity.similar(it.optString("text"),bulk.optString("text"))
+            }?:return false
+            if(gray.getJSONArray("bounds").optInt(1)<h*.80 ||
+                old.count {FreeRewardGuard.bulkClaimCaption(it.optString("text"))}!=1 ||
+                oldCounters.count {it.complete}<2 || newCounters.any {it.complete} ||
+                newCounters.count {it.current<it.required} < 2) return false
+            fun sibling(rows:List<JSONObject>)=rows.singleOrNull {
+                it.optString("rewardTabState")=="other" && it.optString("rewardTaskTab").isNotBlank() &&
+                    it.getJSONArray("bounds").optInt(0)>=w*.48 && centerY(it)<h*.24
+            }
+            val oldSibling=sibling(old)?:return false
+            val freshSibling=sibling(fresh)?:return false
+            if(oldSibling.optString("rewardTaskTab")!=freshSibling.optString("rewardTaskTab") ||
+                !samePosition(oldSibling,freshSibling)) return false
+            fun captions(list:List<JSONObject>)=list.filter {
+                val bounds=it.getJSONArray("bounds")
+                bounds.optInt(0)>=w*.55 && bounds.optInt(1)>h*.19 && bounds.optInt(3)<h*.82 &&
+                    it.optString("text").count(Char::isLetter)>=8
+            }.map {com.universal.agent.routine.fold(it.optString("text")).replace('ı','i').trimEnd('.','!')}.toSet()
+            val prior=captions(old); val current=captions(fresh)
+            return (prior intersect current).isNotEmpty() && (prior-current).size>=2 && (current-prior).size>=2
+        }
+        if(oldCounters.none {it.complete} || newCounters.any {it.complete} || newCounters.count {!it.complete}<2) return false
+        // Reject a page change, loading frame, or simple OCR dropout. Require the same left-side
+        // event title and at least two surviving task captions from the right-side list.
+        return old.any { x ->
+            val box=x.getJSONArray("bounds")
+            box.optInt(0) in (w*.26).toInt()..(w*.55).toInt() && box.optInt(1)<h*.16 &&
+                x.optString("text").count(Char::isLetter)>=10 && fresh.any { y ->
+                    samePosition(x,y) && OcrCaptionIdentity.similar(title(x),title(y))
+                }
+        } && old.count { x ->
+            val box=x.getJSONArray("bounds")
+            box.optInt(0)>=w*.55 && box.optInt(1)>h*.16 && box.optInt(3)<h*.77 &&
+                x.optString("text").count(Char::isLetter)>=12 && fresh.any { y ->
+                    kotlin.math.abs(box.optInt(0)-y.getJSONArray("bounds").optInt(0))<=w*.02 &&
+                        OcrCaptionIdentity.similar(x.optString("text"),y.optString("text"))
+                }
+        }>=2
     }
 
     /** Some task rewards add an earned use to a visible named balance instead of showing a receipt. */

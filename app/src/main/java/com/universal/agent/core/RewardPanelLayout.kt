@@ -23,7 +23,8 @@ object RewardPanelLayout {
         val array=screen.optJSONArray("nodes") ?: return null
         val nodes=(0 until array.length()).map {array.getJSONObject(it)}.filterNot {it.optBoolean("focusedLocalText") || it.optBoolean("password") || it.optBoolean("editable")}
         val bulkNode=nodes.singleOrNull {FreeRewardGuard.bulkClaimCaption(text(it))}
-        if(bulkNode==null && selectedPointTab(screen)==null) return null
+        val pointTab=selectedPointTab(screen)
+        if(bulkNode==null && pointTab==null) return null
         // Login/match tabs can be an inline event pane; they do not establish a modal drawer.
         val drawerTabs=com.universal.agent.control.RewardPixels.taskTabs-setOf("giris gorevleri","mac gorevleri","login tasks","match tasks")
         val headers=nodes.filter {text(it) in drawerTabs && it.optJSONArray("bounds")!=null}
@@ -31,7 +32,8 @@ object RewardPanelLayout {
         if(width<=0 || height<=0) return null
         val cyanInline=headers.any {it.optString("rewardTabTone")=="cyan"} &&
             headers.none {it.optString("rewardTabTone") in setOf("gold","purple")}
-        if(bulkNode!=null && headers.isNotEmpty() && (cyanInline || RewardTaskRows.hasMilestoneStrip(screen,bulkNode)) &&
+        // A proven paired point drawer can cover a milestone strip; the strip is then background.
+        if(pointTab==null && bulkNode!=null && headers.isNotEmpty() && (cyanInline || RewardTaskRows.hasMilestoneStrip(screen,bulkNode)) &&
             RewardMenuCatalog.sidebarEntries(screen).size>=3) return null
         if(headers.isEmpty()) {
             // Some task drawers have no heading: require multiple separate right-side

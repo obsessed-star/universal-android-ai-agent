@@ -54,6 +54,7 @@ object RewardMailboxPixels {
         }
         val observed=candidates.singleOrNull() ?: return
         nodes.put(JSONObject().put("id","shape.reward-mailbox").put("text","Posta").put("source","local-shape")
-            .put("bounds",observed))
+            .put("bounds",observed)
+            .put("attentionBadge",RewardPixels.redBadge(width,height,pixels,observed,sidebar=false)))
     }
 }
