@@ -4,9 +4,11 @@ Orbit helps you find hard-to-reach settings and complete supported Android tasks
 
 ## Try the Android preview
 
-**[Download Orbit dev.228 APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.228/Orbit-dev.228.apk)** · [Release notes and checksum](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228) · [Development source](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
+**[Download Orbit dev.282 APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.282/Orbit-dev.282.apk)** · [Release notes and checksum](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.282) · [Development source](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
 
-This is a debug preview for Android 11 and later, not a production release. The default branch contains the earlier prototype; the development branch and download above are the sources for the capabilities below. Android 11 is the installation minimum, not evidence that each feature works on every Android version or phone. The preview still has Turkish interface text. Multilingual command interpretation is separate from interface language.
+This debug preview runs on Android 11 and later. Setup, quick tasks, approvals, and results are in English. Command support varies by language, task, and device. Try “Open Wi-Fi settings” or “How many milliliters are in 2.5 liters?” Both examples run locally.
+
+The default branch contains the earlier prototype. The development branch and the APK above include the features described below.
 
 ## What Orbit can do
 
@@ -18,7 +20,7 @@ This is a debug preview for Android 11 and later, not a production release. The 
 | Everyday tasks | Open supported alarm and timer flows, fill a dialer without placing a call, and prepare SMS and calendar drafts without sending or submitting them. |
 | Photos and documents | Combine two selected photos side by side or vertically, resize or rotate selected photos, make PDFs from photos, and extract selected PDF pages. Extracted pages are rendered copies; selectable text, links, and forms are not preserved. |
 | On-device utilities | Keep notes, read text aloud or in large print, create QR codes, and handle calculations such as unit conversions, dates, prices, or shift hours. |
-| Recorded workflows | Record, replay, import, and export supported sequences. Groq does not yet select user-recorded workflows by name. |
+| Recorded workflows | Record, replay, import, and export supported sequences. Choose a recording from the workflow library. Groq cannot yet select one by name or create a recording from a completed task. |
 | Free mobile-game rewards | Collect supported rewards that are already available to claim. Orbit does not spend money or premium currency, play matches, or complete gameplay objectives. Full unattended collection and broad game coverage remain unverified. |
 
 ## How Groq fits into Orbit
@@ -38,7 +40,8 @@ This is a debug preview for Android 11 and later, not a production release. The 
 - **dev.141–227:** Orbit expanded from navigation into everyday troubleshooting, file and photo tools, drafts, and local utilities. A dev.227 device probe checked **195 scenarios across 780 phrasings**. The local interpreter produced **227 exact plans out of 780**. A standalone Qwen comparison found **479 exact intent matches among 532 valid responses**. The two denominators are different; neither figure counts device completions.
 - **dev.228:** This public preview made the typed-command path local-first, added 18 Groq intents, and introduced reuse of verified status queries. The [release checks](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228) passed **858 JVM tests** and covered **24 UI prompts** across three Android 16 emulator tests. Those release checks used mocked or recorded Groq responses.
 - **Live multilingual follow-up on dev.228:** A separate router test called Groq for ten prompts across English, Spanish, French, German, and Arabic. **7/10** matched on the first attempt. **9/10 of the original prompts** matched after retry; the remaining Arabic example matched after removing a diacritic. It covered two intents, opening Accessibility settings and pairing photos. The test did not execute the actions on a phone or verify interface localization.
-- **After the public preview:** Device experiments strengthened destination checks for free-reward navigation and caught an incomplete replay when a run timed out. Individual receipts were observed, but the full unattended flow still timed out. These experiments are not part of the dev.228 download. No dev.238 build has been verified for this README.
+- **After dev.228** device experiments strengthened destination checks for free-reward navigation and caught an incomplete replay when a run timed out. Individual receipts were observed, but the full unattended flow still timed out.
+- **dev.282** brings the English interface to the Android preview. All 920 JVM tests passed. Three Android 16 emulator tests covered 28 typed requests and local cache behavior. These checks used no live Groq calls.
 
 ## Build from source
 
