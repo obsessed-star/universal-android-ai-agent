@@ -2175,7 +2175,7 @@ class MainActivity : ComponentActivity() {
             }) { Text("Clear saved queries") }
         }
         OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "New key (current key hidden)" else "${settings.providerLabel} API key")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model changed • Test again"}, label={Text("Model")}, enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model changed • Test again"}, label={Text("Model")}, readOnly=settings.providerId=="groq", enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
         if(models.isNotEmpty()) {
             Text("Models available on your account. Test the connection to check compatibility.",style=MaterialTheme.typography.bodySmall)
             models.take(25).forEach { name -> TextButton(onClick={model=name;settings.model=name;AgentState.api.value="Model selected • Test again"}) {Text(name)} }
@@ -2242,9 +2242,9 @@ class MainActivity : ComponentActivity() {
         Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("I’ve checked the provider’s account details, limits and terms of use.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Orbit asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         if(images) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Send images without further approval during AI tasks I start. MCP sessions still require approval for each image.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(settings.providerId=="groq") Text("Orbit uses your selected model for regular steps. For images, it switches to a Qwen 3.8 vision model if your account has access, then switches back. Otherwise, image analysis is unavailable.",style=MaterialTheme.typography.bodySmall)
+        if(settings.providerId=="groq") Text("Orbit uses Qwen 3.8 27B for Groq text and approved image requests. If Qwen is unavailable, Orbit does not switch models.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{models=ProviderFactory.create(settings).models();if(settings.providerId=="groq" && settings.model !in models){settings.model=com.universal.agent.grok.GroqModels.recommend(models);model=settings.model};AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
+            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.providerId=="groq") listOf(com.universal.agent.grok.GroqModels.recommend(available)) else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
                 busy=true;scope.launch {
                     try {

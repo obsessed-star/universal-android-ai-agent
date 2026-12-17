@@ -44,10 +44,12 @@ internal class RewardRunEvidence(
     fun updateRewardArrival(rule:Rule, screen:JSONObject, after:JSONObject, target:JSONObject?,
         accepted:Boolean, proof:Boolean, name:String, recorded:JSONObject, route:JSONObject?,
         category:JSONObject?, point:Pair<Int,Int>?, navigation:LocalRewardNavigation, coverage:RewardCoverage) {
+        val expected=RewardArrival.expected(rule.detector,screen,target)
+        run.event("navigationTarget",SystemClock.elapsedRealtime(),expected?.kind?.name ?: "UNRECOGNIZED")
         val evidence=RewardArrival.evidence(rule.detector,screen,after,target)
         run.event("navigationEvidence",SystemClock.elapsedRealtime(),if(!accepted) "ACTION_REJECTED" else evidence.name)
         if(proof) {
-            RewardArrival.expected(rule.detector,screen,target)?.let {
+            expected?.let {
                 coverage.recordVerifiedLocalRoot(it.kind)
                 if (it.kind==RewardArrival.Kind.EVENTS) coverage.beginVerifiedEventEntry()
             }

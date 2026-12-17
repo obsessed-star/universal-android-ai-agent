@@ -155,8 +155,8 @@ class SecureSettings(context: Context) {
         set(value) { require(value in setOf("groq", "xai")); prefs.edit().putString("provider", value).apply() }
     val providerLabel get() = if(providerId == "groq") "Groq" else "xAI Grok"
     var model: String
-        get() = if(providerId == "groq") prefs.getString("model_groq", "openai/gpt-oss-120b")!! else prefs.getString("model", "grok-4.7")!!
-        set(value) { prefs.edit().putString(if(providerId == "groq") "model_groq" else "model", value.trim()).apply() }
+        get() = if(providerId == "groq") com.universal.agent.grok.GroqModels.QWEN else prefs.getString("model", "grok-4.7")!!
+        set(value) { if (providerId != "groq") prefs.edit().putString("model", value.trim()).apply() }
     var setupDone: Boolean
         get() = prefs.getBoolean("setup", false)
         set(value) { prefs.edit().putBoolean("setup", value).apply() }

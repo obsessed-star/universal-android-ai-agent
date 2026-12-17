@@ -21,7 +21,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
     }
 
     companion object {
-        const val GROQ_MODEL = "qwen/qwen3.8-27b"
+        const val GROQ_MODEL = com.universal.agent.grok.GroqModels.QWEN
         private const val GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
         private val transport by lazy {
             OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)

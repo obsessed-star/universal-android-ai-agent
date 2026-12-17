@@ -8,7 +8,7 @@ object ProviderFactory {
         if(settings.providerId == "groq") {
             val available = create(settings).models()
             availableGroqModels=available.toSet()
-            if(settings.model !in available) settings.model = GroqModels.recommend(available)
+            GroqModels.recommend(available)
         }
         return create(settings, beforeRequest)
     }

@@ -12,10 +12,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqProtocolTest {
-    @Test fun selectsOnlyAvailableToolModels() {
-        assertEquals("openai/gpt-oss-20b",com.universal.agent.grok.GroqModels.recommend(listOf("openai/gpt-oss-20b","whisper-large-v3")))
-        assertEquals("llama-3.3-70b-versatile",com.universal.agent.grok.GroqModels.recommend(listOf("llama-3.3-70b-versatile")))
-        assertThrows(IllegalStateException::class.java){com.universal.agent.grok.GroqModels.recommend(listOf("whisper-large-v3"))}
+    @Test fun usesOnlyQwenWithoutFallingBack() {
+        val models = com.universal.agent.grok.GroqModels
+        val qwen = com.universal.agent.grok.GroqModels.QWEN
+        assertEquals(qwen, models.recommend(listOf("openai/gpt-oss-20b", qwen)))
+        assertEquals(listOf(qwen), models.toolModels)
+        assertThrows(IllegalStateException::class.java) { models.recommend(listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b")) }
     }
     private val tool get()=ToolCatalog.all.first{it.name=="get_device_info"}.function()
     @Test fun usesGroqEndpointAndChatToolSchema()=runBlocking {

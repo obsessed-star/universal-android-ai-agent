@@ -4,7 +4,6 @@ import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.security.ActionAuthorization
 import com.universal.agent.security.AgentAccessMode
 import com.universal.agent.security.CloudPrivacy
-import com.universal.agent.storage.SecureSettings
 import com.universal.agent.tools.AndroidToolExecutor
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,7 +28,6 @@ internal class DeviceMenuResearch(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Verified, List<String>>?) = size > 12
         }
     }
-    private val settings = SecureSettings(service)
     private fun profile() = PhoneProfile.current(service.resources.configuration.locales[0])
 
     private suspend fun active() {
@@ -69,41 +67,8 @@ internal class DeviceMenuResearch(
             recent[cacheKey] = open(pkg, target, localRoute.labels)
             return
         }
-        if (!settings.directGroqAvailableForResearch) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-            "Could not find the path to $title. Web lookup requires a Groq key, permission to share data and approval to use your quota.")
-        if (!service.approval.confirm("Let Groq search the web for this phone's settings menus?\n" +
-            "${profile.description}\nSetting: $title\nOnly these device details and the setting name will be sent. Your screen stays private. This uses your Groq quota.")) {
-            throw ActionDeclined()
-        }
-        suspend fun unchanged() {
-            active()
-            check(service.foregroundPackage()==start && settings.directGroqAvailableForResearch && profile()==profile) {
-                "The device, screen or data sharing permissions changed."
-            }
-        }
-        unchanged()
-        val key = settings.readKey()
-        check(key.isNotBlank()) { "Groq key not found." }
-        AgentState.log("Looking up the menu for $title on this device")
-        run.requests++
-        settings.requests++
-        val reply = try {
-            GroqDeviceSearch().search(key, DeviceMenuPlan.question(profile,target))
-        } catch (failure: GroqDeviceSearch.Unverified) {
-            if (target !in setOf("battery", "notifications")) throw failure
-            null
-        }
-        unchanged()
-        val route = DeviceMenuPlan.route(target, profile.language, reply)
-            ?: error("Could not find a reliable menu path for this model. No action was taken.")
-        val path = route.labels
-        val reason = if (!route.fromWeb) "Web results were inconclusive. Search for the setting on your phone?"
-            else "Check this menu path on your phone?"
-        run.event("menuSource", android.os.SystemClock.elapsedRealtime(), if (route.fromWeb) "web" else "local")
-        if (!service.approval.confirm("$reason\nSettings → " +
-                path.joinToString(" → ") + "\nChanging a setting requires separate approval.")) throw ActionDeclined()
-        unchanged()
-        recent[cacheKey] = open(pkg, target, path)
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+            "Could not verify the path to $title. Built-in web lookup is unavailable in Qwen-only mode; no other model was used.")
     }
 
     private suspend fun openBatteryOverview(pkg: String): Boolean {
