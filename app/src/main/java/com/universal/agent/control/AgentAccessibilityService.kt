@@ -77,6 +77,18 @@ class AgentAccessibilityService : AccessibilityService() {
         stopView = button
         return true
     }
+    internal fun showScopedSharingActive(layoutOnly:Boolean=false) {
+        (stopView as? android.widget.Button)?.apply {
+            text = if(layoutOnly) "Live layout · Stop" else "Image sharing · Stop"
+            contentDescription = "Image sharing active for this task. Stop task and image sharing."
+        }
+    }
+    internal fun clearScopedSharingIndicator() {
+        (stopView as? android.widget.Button)?.takeIf { it.text=="Image sharing · Stop" || it.text=="Live layout · Stop" }?.apply {
+            text = "Stop"
+            contentDescription = "Stop this task"
+        }
+    }
     fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
     override fun onServiceConnected() { super.onServiceConnected(); instance = this; AgentState.connected.value = true }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* No passive logging or screen collection. */ }
@@ -126,6 +138,11 @@ class AgentAccessibilityService : AccessibilityService() {
                 items.put(JSONObject().put("id", path).put("text", text).put("description", desc)
                     .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable).put("heading", node.isHeading)
                     .put("editable", node.isEditable).put("password", node.isPassword).put("scrollable", node.isScrollable)
+                    .put("longClickable",node.isLongClickable || node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_LONG_CLICK })
+                    .put("dragSource",android.os.Build.VERSION.SDK_INT>=32 &&
+                        node.actionList.any { it.id==AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_START.id })
+                    .put("scrollForward", node.isScrollable && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD })
+                    .put("scrollBackward", node.isScrollable && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD })
                     .put("checked", node.isChecked).put("checkable", node.isCheckable)
                     .put("enabled", node.isEnabled).put("selected", node.isSelected)
                     .put("stateDescription", if(hidden) "" else node.stateDescription?.toString().orEmpty().take(160))
@@ -210,12 +227,23 @@ class AgentAccessibilityService : AccessibilityService() {
         check(!node.isPassword) { "Orbit cannot interact with password fields." }
         return node
     }
+    /** Resolve the exact observed native tree path; never substitute a same-name resource. */
+    internal fun resolveReviewedNode(id:String): AccessibilityNodeInfo {
+        require(id.matches(Regex("0(\\.\\d+)*"))) { "A native target path is required." }
+        var node=applicationRoot()
+        id.split('.').drop(1).forEach { part ->
+            node=node.getChild(part.toInt()) ?: error("The approved Android control is gone.")
+        }
+        check(node.refresh()) { "The approved Android control is no longer accessible." }
+        return node
+    }
+
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
         check(node.isEditable) { "This element is not a text field." }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
     }
-    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean {
+    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80, beforeDispatch: (() -> Unit)? = null): Boolean {
         // A fresh app screenshot contains no agent control. Relocate our own window
         // before dispatch rather than masking/forbidding the app control underneath.
         stopView?.let {view->
@@ -240,6 +268,7 @@ class AgentAccessibilityService : AccessibilityService() {
             require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Coordinates are outside the screen." }
             require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Orbit cannot tap its own Stop button." }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
+            beforeDispatch?.invoke()
             val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, strokeDuration)).build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
                 override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }

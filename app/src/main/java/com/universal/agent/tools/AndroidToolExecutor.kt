@@ -47,7 +47,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     private val sessionId: UUID? = null,
     private val targetPackage: String? = null,
     private val allowScopedSettingsNavigation: Boolean = false,
-    private val approvedSearchText: String? = null
+    private val approvedSearchText: String? = null,
+    private val reviewedProvider: (() -> Boolean)? = null,
+    private val automaticAppSteps: Boolean = false
 ) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
@@ -103,6 +105,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         currentCoroutineContext().ensureActive()
         check(service.unlocked()) { "Telefon kilitli" }
         if (authorization() != granted) throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Access mode changed. No action taken.")
+        if (reviewedProvider?.invoke() == false)
+            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The approved provider or model changed. No action taken.")
         if (targetPackage != null) {
             when (name) {
                 "launch_app" -> check(args.getString("package") == targetPackage) { "App outside the task scope" }
@@ -170,10 +174,79 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         rewardGoal?.let { goal ->
             com.universal.agent.core.FreeRewardGuard.rejection(goal, name, args, current)?.let { error(it) }
         }
+        if (name == "tap" && targetPackage != null)
+            rewardGoal?.let(com.universal.agent.core.ScopedReversibleChange::parse)?.let { change ->
+                com.universal.agent.core.ScopedReversibleChange.rejection(args.optString("id"),current,current,targetPackage,change)
+                    ?.let { error(it) }
+            }
+        if (name == "tap" && targetPackage == com.universal.agent.core.ScopedAppChange.MESSAGES) {
+            rewardGoal?.let(com.universal.agent.core.ScopedAppChange::parse)?.let { change ->
+                com.universal.agent.core.ScopedAppChange.tapRejection(args.optString("id"),current,current,change)
+                    ?.let { error(it) }
+            }
+        }
         return current
     }
 
-    suspend fun execute(name: String, args: JSONObject): JSONObject = withContext(Dispatchers.Main.immediate) {
+    private data class ReviewedLiveTarget(
+        val native: android.view.accessibility.AccessibilityNodeInfo,
+        val row: JSONObject,
+        val beforeText: String?
+    )
+
+    private fun matchesReviewedNode(target:ReviewedLiveTarget, pkg:String, window:Int, writing:Boolean):Boolean {
+        val node=target.native
+        if (!node.refresh() || !node.isVisibleToUser || !node.isEnabled || node.isPassword ||
+            node.packageName?.toString()!=pkg || node.windowId!=window ||
+            node.viewIdResourceName.orEmpty()!=target.row.optString("viewId")) return false
+        val b=target.row.optJSONArray("bounds") ?: return false
+        val bounds=android.graphics.Rect().also(node::getBoundsInScreen)
+        if (b.length()!=4 || b.optInt(0)!=bounds.left || b.optInt(1)!=bounds.top ||
+            b.optInt(2)!=bounds.right || b.optInt(3)!=bounds.bottom) return false
+        if (!writing && target.row.optBoolean("dragSource") && android.os.Build.VERSION.SDK_INT>=32)
+            return node.actionList.any {it.id==android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_START.id}
+        if (target.row.optBoolean("scrollable") && !writing) return node.isScrollable
+        if (!writing && target.row.optBoolean("longClickable") && !target.row.optBoolean("clickable"))
+            return node.isLongClickable || node.actionList.any { it.id==android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK }
+        return if (writing) node.isEditable && node.text?.toString()==target.beforeText
+            else node.isClickable && !node.isEditable &&
+                node.text?.toString().orEmpty()==target.row.optString("text") &&
+                node.contentDescription?.toString().orEmpty()==target.row.optString("description")
+    }
+
+    private fun resolveReviewedTarget(name:String,args:JSONObject,before:JSONObject):ReviewedLiveTarget? {
+        val id=args.optString("id")
+        val row=when(name) {
+            "tap" -> checkNotNull(com.universal.agent.core.ReviewedAppControl.tapAction(before,id))
+            "type_text" -> checkNotNull(com.universal.agent.control.UiElements.find(before.getJSONArray("nodes"),id))
+            "swipe" -> checkNotNull(com.universal.agent.core.ReviewedAppControl.scrollTarget(before,args))
+            "hold_control", "drag_control" -> checkNotNull(com.universal.agent.core.ReviewedAppControl.namedControl(before,id))
+            else -> return null
+        }
+        val native=service.resolveReviewedNode(row.getString("id"))
+        return ReviewedLiveTarget(native,row,native.text?.toString().takeIf {name=="type_text"}).also {
+            check(matchesReviewedNode(it,checkNotNull(targetPackage),before.getInt("windowId"),name=="type_text")) {
+                "The native control changed before review."
+            }
+        }
+    }
+
+    private fun recheckReviewedAction(
+        granted: ActionAuthorization?,name:String,args:JSONObject,before:JSONObject,live:ReviewedLiveTarget?
+    ):JSONObject {
+        check(authorization()==granted && reviewedProvider?.invoke()==true && service.unlocked()) {
+            "The starting access grant or provider changed. No action taken."
+        }
+        val pkg=checkNotNull(targetPackage)
+        val after=service.snapshot(includeRecentOcr=false)
+        com.universal.agent.core.ReviewedAppControl.rejection(name,args,before,after,pkg)?.let {error(it)}
+        if (live!=null) check(matchesReviewedNode(live,pkg,after.getInt("windowId"),name=="type_text")) {
+            "The approved native control changed. No action taken."
+        }
+        return after
+    }
+
+    suspend fun execute(name: String, args: JSONObject, observed: JSONObject? = null): JSONObject = withContext(Dispatchers.Main.immediate) {
         val inspection=if(name=="inspect_target") inspectionAnchor.also {inspectionAnchor=null} else null
         try {
             ToolCatalog.validate(name, args)
@@ -181,7 +254,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             checkBoundary(granted, name, args)
             var screened = if (name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element"))
                 checkedScreen(name, args) else null
-            val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
+            var reviewFrame: JSONObject? = null
+            var approvedNode: ReviewedLiveTarget? = null
+            var automaticStep = false
+            val navigationSearch = reviewedProvider == null && name == "type_text" && service.resolve(args.getString("id")).let {
                 val pkg = it.packageName?.toString().orEmpty()
                 val viewId = it.viewIdResourceName.orEmpty()
                 val text = args.getString("text")
@@ -190,7 +266,24 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)) ||
                     com.universal.agent.security.NavigationSearch.allowed(pkg, viewId, text)
             }
-            if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
+            if (reviewedProvider != null && com.universal.agent.core.ReviewedAppControl.requiresReview(name)) {
+                val pkg=checkNotNull(targetPackage)
+                val expected=checkNotNull(observed)
+                val before=service.snapshot(includeRecentOcr=false)
+                com.universal.agent.core.ReviewedAppControl.rejection(name,args,expected,before,pkg)?.let { error(it) }
+                approvedNode=resolveReviewedTarget(name,args,before)
+                val summary=com.universal.agent.core.ReviewedAppControl.reviewText(name,args,before,pkg,checkNotNull(rewardGoal))
+                checkBoundary(granted,name,args)
+                automaticStep = automaticAppSteps &&
+                    com.universal.agent.core.ReviewedAppControl.automaticStep(name,args,before,pkg,checkNotNull(rewardGoal))
+                if (!automaticStep) {
+                    if (!service.approval.confirm(summary)) throw ActionDeclined()
+                    delay(250)
+                }
+                checkBoundary(granted,name,args)
+                reviewFrame=before
+                screened=recheckReviewedAction(granted,name,args,before,approvedNode)
+            } else if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
                 val summary = when (name) {
                     "tap" -> if(args.optString("id").isNotBlank()) {
                         val target = com.universal.agent.control.UiElements.find(checkNotNull(screened).getJSONArray("nodes"), args.getString("id"))
@@ -346,7 +439,16 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "tap" -> {
                     val id = args.optString("id")
-                    val accepted = if (id.isNotBlank()) {
+                    val accepted = if (reviewedProvider != null) {
+                        val approved=checkNotNull(approvedNode)
+                        val node=approved.native
+                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
+                        check(!CheckoutGuard.paidControl(node.viewIdResourceName.orEmpty(),
+                            node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(),
+                            node.stateDescription?.toString().orEmpty())) {"No spending control was tapped."}
+                        result.put("actionId",approved.row.getString("id"))
+                        node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                    } else if (id.isNotBlank()) {
                         val checked = checkNotNull(screened)
                         val nodes = checked.getJSONArray("nodes")
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Missing or ambiguous target. Use a current row ID or action ID.")
@@ -400,18 +502,54 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     result.put("ok",receipts.length()>0).put("completed",receipts.length()).put("requested",requested.length()).put("actions",receipts).put("verified",false)
                     result.put("targetLabel",(0 until receipts.length()).joinToString(" → ") { receipts.getJSONObject(it).getString("label") })
                 }
+                "hold_control" -> {
+                    val live=checkNotNull(approvedNode)
+                    recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),live)
+                    check(live.native.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+                        "Android rejected the long press."
+                    }
+                    result.put("verified",false)
+                }
+                "drag_control" -> {
+                    executeReviewedDrag(granted,args,checkNotNull(reviewFrame),checkNotNull(approvedNode))
+                    result.put("verified",false)
+                }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Long press canceled." }; result.put("verified", false) }
-                "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds",450))) { "Swipe canceled" }; result.put("verified", false) }
+                "swipe" -> {
+                    val guard = reviewFrame?.let { before -> { recheckReviewedAction(granted,name,args,before,approvedNode); Unit } }
+                    val accepted=if (automaticStep) {
+                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
+                        val action=if(args.getInt("endY")<args.getInt("y"))
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        checkNotNull(approvedNode).native.performAction(action)
+                    } else service.gesture(args.getInt("x").toFloat(),args.getInt("y").toFloat(),
+                        args.getInt("endX").toFloat(),args.getInt("endY").toFloat(),args.optLong("milliseconds",450),guard)
+                    check(accepted) {"Android rejected the scroll."}
+                    result.put("verified",false)
+                }
                 "type_text" -> {
                     val id = args.getString("id")
                     val text = args.getString("text")
-                    val field = service.resolve(id)
+                    val field = if (reviewedProvider != null) checkNotNull(approvedNode).native else service.resolve(id)
                     val pkg = field.packageName?.toString().orEmpty()
                     val viewId = field.viewIdResourceName.orEmpty()
                     val window = field.windowId
                     val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
                         com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
-                    check(service.setText(id, text)) { "Couldn't enter text" }
+                    if (reviewedProvider != null) {
+                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
+                        val input=android.os.Bundle().apply {
+                            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)
+                        }
+                        check(field.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,input)) {
+                            "Couldn't enter text in the approved control."
+                        }
+                        checkBoundary(granted,name,args)
+                        result.put("reviewedTextVerified",field.refresh() && field.windowId==window &&
+                            field.packageName?.toString()==pkg && field.isVisibleToUser && field.isEditable &&
+                            !field.isPassword && field.text?.toString()==text)
+                    } else check(service.setText(id, text)) { "Couldn't enter text" }
                     result.put("verified", false)
                     if (scoped) {
                         var verified = false
@@ -432,7 +570,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         result.put("exactSearchVerified", verified)
                     }
                 }
-                "press_back" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Back action failed" }
+                "press_back" -> {
+                    reviewFrame?.let { recheckReviewedAction(granted,name,args,it,null) }
+                    check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Back action failed" }
+                }
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Home action failed" }
                 "wait" -> {delay(args.getLong("milliseconds"));result.put("verified",false)}
                 "open_settings" -> {
@@ -482,6 +623,43 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             }
             result
         } catch (e: CancellationException) { throw e } catch (e: TaskFailure) { throw e } catch (e: Exception) { JSONObject().put("ok", false).put("error", e.message ?: "Action failed") }
+    }
+
+    private suspend fun executeReviewedDrag(granted:ActionAuthorization?,args:JSONObject,before:JSONObject,source:ReviewedLiveTarget) {
+        check(android.os.Build.VERSION.SDK_INT>=32) { "This Android version has no native accessible drag and drop." }
+        val pkg=checkNotNull(targetPackage)
+        val destId=args.getString("destinationId")
+        val row=checkNotNull(com.universal.agent.core.ReviewedAppControl.namedControl(before,destId))
+        val destination=service.resolveReviewedNode(destId)
+        val originalWindow=before.getInt("windowId")
+        val start=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_START.id
+        val drop=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_DROP.id
+        val cancel=android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_CANCEL.id
+        recheckReviewedAction(granted,"drag_control",args,before,source)
+        check(source.native.actionList.any { it.id==start } && source.native.performAction(start)) {
+            "Android rejected this drag source."
+        }
+        var done=false
+        try {
+            delay(120)
+            checkBoundary(granted,"drag_control",args)
+            val current=service.snapshot(includeRecentOcr=false)
+            check(current.optInt("windowId")==originalWindow && current.optString("package")==pkg &&
+                !com.universal.agent.security.CloudPrivacy.blockedScreen(current)) { "The drag destination window changed." }
+            val fresh=checkNotNull(com.universal.agent.core.ReviewedAppControl.namedControl(current,destId))
+            check(listOf("viewId","bounds","text","description").all { fresh.opt(it)==row.opt(it) ||
+                fresh.opt(it)?.toString()==row.opt(it)?.toString() }) { "The approved drop target changed." }
+            CheckoutGuard.actionRejection("tap",JSONObject().put("id",destId),current)?.let {error(it)}
+            check(destination.refresh() && destination.isVisibleToUser && destination.isEnabled && !destination.isPassword &&
+                destination.windowId==originalWindow && destination.packageName?.toString()==pkg &&
+                destination.actionList.any { it.id==drop }) { "The approved native target is not accepting a drop." }
+            checkBoundary(granted,"drag_control",args)
+            check(destination.performAction(drop)) { "Android rejected the drop." }
+            done=true
+        } finally {
+            if (!done && service.foregroundPackage()==pkg && source.native.refresh() && source.native.windowId==originalWindow)
+                source.native.performAction(cancel)
+        }
     }
 
     /** Open the alarm list without reading alarms or changing any of them. */

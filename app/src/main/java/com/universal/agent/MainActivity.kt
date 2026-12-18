@@ -1765,19 +1765,29 @@ class MainActivity : ComponentActivity() {
                 AgentAccessibilityService.instance?.unlocked() == true &&
                 AgentAccessibilityService.instance?.agentInForeground() == true
         pendingGroqFallback?.let { approved ->
+            val effective=approved.binding?.appSettings(settings) ?: settings.takeIf {approved.binding==null}
             com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingGroqFallback = null },
-                groqFallback = true, appHint = approved.appHint) { pkg ->
+                groqFallback = true, appHint = approved.appHint, reviewedHandoff = approved.binding != null, imageModel=approved.model,
+                visionAvailable=effective?.let(com.universal.agent.grok.ProviderFactory::visionSupported)==true && android.os.Build.VERSION.SDK_INT>=34,
+                imageEnabled=effective?.imageConsent==true) { pkg, automatic, reuseImages, liveLayout ->
                 pendingGroqFallback = null
                 if (canStartApprovedApp(approved)) {
-                    AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg, groqAppFallback = true, appProvider = approved.binding)
+                    AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg, groqAppFallback = true, appProvider = approved.binding, automaticAppSteps = automatic, reuseTaskImages = reuseImages, shareLiveLayout = liveLayout)
                 } else AgentState.log("The provider, model or session changed. Review the task again. No app screen was shared.")
             }
         }
         pendingScope?.let { approved ->
-            com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingScope = null }) { pkg ->
+            com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingScope = null },
+                reviewedHandoff = true, imageModel=approved.model,
+                visionAvailable=com.universal.agent.grok.ProviderFactory.visionSupported(settings) && android.os.Build.VERSION.SDK_INT>=34,
+                imageEnabled=settings.imageConsent) { pkg, automatic, reuseImages, liveLayout ->
                 pendingScope = null
-                if(canStartApprovedApp(approved)) AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg)
-                else AgentState.log("The provider, model or session changed. Review the task again. No app screen was shared.")
+                if (canStartApprovedApp(approved)) {
+                    val reviewed = com.universal.agent.core.ReviewedAppControl.eligible(approved.command,pkg)
+                    val binding = if (reviewed) com.universal.agent.core.CloudTaskBinding(approved.providerId,approved.model) else null
+                    AgentController.start(this@MainActivity,approved.command,cloud=true,targetPackage=pkg,
+                        groqAppFallback=reviewed,appProvider=binding,directReviewedApp=reviewed,automaticAppSteps=automatic,reuseTaskImages=reuseImages,shareLiveLayout=liveLayout)
+                } else AgentState.log("The provider, model or session changed. Review the task again. No app screen was shared.")
             }
         }
         textOutput?.let { value ->
@@ -1843,7 +1853,9 @@ class MainActivity : ComponentActivity() {
                 val input = if (previewOnly) rawCommand else com.universal.agent.core.CommandCatalog.canonical(
                     com.universal.agent.ui.QuickTask.canonical(rawCommand)
                 )
-                if (!previewOnly && com.universal.agent.core.ScopedSearchCommand.parse(rawCommand) != null) {
+                if (!previewOnly && (com.universal.agent.core.ScopedSearchCommand.parse(rawCommand) != null ||
+                        com.universal.agent.core.ScopedAppChange.parse(rawCommand) != null ||
+                        com.universal.agent.core.ScopedReversibleChange.parse(rawCommand) != null)) {
                     if (settings.groqTextReady && settings.directGroqAvailableForResearch && settings.cloudConsent &&
                         settings.billingConfirmed) pendingGroqFallback = appConsent(rawCommand)
                     else needsConnection = true

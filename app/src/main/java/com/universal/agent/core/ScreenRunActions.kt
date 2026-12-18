@@ -9,7 +9,7 @@ internal class ScreenRunActions(
     private val service:AgentAccessibilityService, private val executor:AndroidToolExecutor,
     private val observation:ScreenRunObservation, private val goal:String, private val targetPackage:String?
 ) {
-    suspend fun execute(name:String,args:JSONObject):JSONObject = executor.execute(name,args)
+    suspend fun execute(name:String,args:JSONObject,observed:JSONObject?=null):JSONObject = executor.execute(name,args,observed)
 
     fun requireTargetPackage(screen:JSONObject) {
         if (targetPackage != null && screen.optString("package") != targetPackage) {

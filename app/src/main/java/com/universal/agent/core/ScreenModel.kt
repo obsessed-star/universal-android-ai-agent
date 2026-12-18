@@ -10,6 +10,7 @@ internal class ScreenModel(
     private val settings: SecureSettings, private val run: TaskRun,
     private val usesCloud: Boolean, private val localRewardRun: Boolean, private val requestBudget: Int,
     providerOverride: AiProvider?, private val modelOverride: String?, private val quotaObserver: suspend () -> Boolean,
+    private val beforeSend: () -> Unit = {},
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private var taskProvider = providerOverride
@@ -46,6 +47,7 @@ internal class ScreenModel(
         taskProvider?.let { return it }
         val prepared = try {
             val countRequest = {
+                beforeSend()
                 check(run.requests < requestBudget) { "Request limit reached. Task incomplete." }
                 run.requests++
                 billingSettings.requests += 1

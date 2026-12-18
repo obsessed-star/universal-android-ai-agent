@@ -19,11 +19,12 @@ data class ToolDef(val name: String, val description: String, val fields: Map<St
 }
 
 object ToolCatalog {
-    val deviceTools get()=all.filter {it.name!="audit_reward_area"}
+    private val reviewedOnly=setOf("hold_control","drag_control","switch_reviewed_app")
+    val deviceTools get()=all.filter {it.name!="audit_reward_area" && it.name !in reviewedOnly}
     private val redundantCloudReads = setOf("get_ui_hierarchy", "get_screen_text", "find_element", "get_task_status")
     private val fileTools = setOf("create_document","save_file","list_files","open_file","rename_file")
-    fun agentTools(images: Boolean, filesEnabled: Boolean = true,focusedImages:Boolean=images,rewardAudit:Boolean=false) = all.filter {
-        it.name !in redundantCloudReads && (it.name != "get_screen" || images) && (it.name !in setOf("inspect_target","inspect_navigation") || focusedImages) && (filesEnabled || it.name !in fileTools) && (it.name!="audit_reward_area" || rewardAudit)
+    fun agentTools(images: Boolean, filesEnabled: Boolean = true,focusedImages:Boolean=images,rewardAudit:Boolean=false,reviewedUi:Boolean=false) = all.filter {
+        (reviewedUi || it.name !in reviewedOnly) && it.name !in redundantCloudReads && (it.name != "get_screen" || images) && (it.name !in setOf("inspect_target","inspect_navigation") || focusedImages) && (filesEnabled || it.name !in fileTools) && (it.name!="audit_reward_area" || rewardAudit)
     }
     val all = listOf(
         ToolDef("audit_reward_area", "Record coverage without touching device. area: exact previously observed menu/event/tab caption. status: pending, exhausted (all free eligible claims verified, all subtabs/list ends checked), conditional (unmet requirements observed), blocked, or catalog (root discovery complete after all menu lists/tab ends/follow-ups checked). evidence_ids: fresh visible row IDs. Optional discovered: exact observed new event/tab captions; persist them before leaving. Assessments are NOT reward receipts. Never catalog-audit an isolated event as the whole game.",mapOf("area" to "string","status" to "string","evidence_ids" to "array","discovered" to "array"),listOf("area","status","evidence_ids")),
@@ -36,6 +37,9 @@ object ToolCatalog {
         ToolDef("tap", "Tap a current row id, visual.* target id or unique exact visible label. Use actual icon targets and observed OCR spelling.", mapOf("id" to "string", "x" to "integer", "y" to "integer"), emptyList()),
         ToolDef("tap_sequence", "Press 1-8 controls already visible in ONE unchanged window, e.g. calculator keys. Prefer unique viewId names from screen rows. Stops if window or target changes. Never batch navigation across screens.",mapOf("ids" to "array")),
         ToolDef("long_press", "Long press coordinates.", mapOf("x" to "integer", "y" to "integer")),
+        ToolDef("switch_reviewed_app", "Ask the user to approve a new app already named in their original goal. Use its exact installed display name. Does not carry prior screen data or permissions.", mapOf("app" to "string")),
+        ToolDef("hold_control", "Long press a labelled native control that exposes a long-click action. Use its current row ID and wait for fresh results.", mapOf("id" to "string")),
+        ToolDef("drag_control", "Drag one labelled native item exposed as draggable onto a named target in the same app. Use fresh row IDs; do not guess screen coordinates.", mapOf("id" to "string","destinationId" to "string")),
         ToolDef("swipe", "Swipe between screen coordinates. Optional milliseconds: 150-1500, default 450.", mapOf("x" to "integer", "y" to "integer", "endX" to "integer", "endY" to "integer","milliseconds" to "integer"),listOf("x","y","endX","endY")),
         ToolDef("type_text", "Set nonpassword editable text. Known Android Settings search fields execute directly; other text writes require approval.", mapOf("id" to "string", "text" to "string")),
         ToolDef("press_back", "Android back navigation; does not confirm dialogs."),

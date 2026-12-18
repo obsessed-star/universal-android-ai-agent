@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.universal.agent.security.CloudPrivacy
 
 @Composable
-internal fun CloudTaskApproval(provider: String, command: String, dismiss: () -> Unit, groqFallback: Boolean = false, appHint: com.universal.agent.core.GroqAppHint? = null, submit: (String) -> Unit) {
+internal fun CloudTaskApproval(provider: String, command: String, dismiss: () -> Unit, groqFallback: Boolean = false, appHint: com.universal.agent.core.GroqAppHint? = null, reviewedHandoff: Boolean = false, imageModel: String? = null, visionAvailable: Boolean = false, imageEnabled: Boolean = false, submit: (String,Boolean,Boolean,Boolean) -> Unit) {
     val context = LocalContext.current
     val apps = remember(context, command) {
         val manager = context.packageManager
@@ -27,8 +27,14 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             com.universal.agent.core.ScopedSettingsSurface.fromCommand(command) != null ||
             Regex("(?i)^in settings,? under ").containsMatchIn(command.trim()) &&
             com.universal.agent.core.ScopedAppNavigation.requestedSettingsAnchor(command) != null)
-        val scopedSearch = com.universal.agent.core.ScopedSearchCommand.parse(command).takeIf { groqFallback }
-        if (scopedSearch != null) {
+        val scopedSearch = (com.universal.agent.core.ScopedSearchCommand.parse(command) ?:
+            com.universal.agent.core.ScopedReversibleChange.parse(command)?.let { com.universal.agent.core.ScopedSearchCommand.Request(it.app,it.item) })
+            .takeIf { groqFallback }
+        val requestedChange = com.universal.agent.core.ScopedAppChange.parse(command).takeIf { groqFallback }
+        if (requestedChange != null) {
+            apps.singleOrNull { it.pkg == com.universal.agent.core.ScopedAppChange.MESSAGES }
+                ?.let { AppScope.Resolution.Clear(it) } ?: AppScope.Resolution.Unavailable(listOf("Google Messages"))
+        } else if (scopedSearch != null) {
             val targets = apps.filter { it.label.equals(scopedSearch.app, true) || it.pkg.equals(scopedSearch.app, true) }
                 .filterNot { CloudPrivacy.blockedPackage(it.pkg) }
             when(targets.size) {
@@ -47,6 +53,13 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
     var query by remember(command) { mutableStateOf("") }
     var selected by remember(command, resolution) { mutableStateOf<AppScope.Target?>(null) }
     val target = direct ?: selected
+    val general = reviewedHandoff && target?.pkg?.let { com.universal.agent.core.ReviewedAppControl.eligible(command,it) } == true
+    var automatic by remember(command,target?.pkg,provider) { mutableStateOf(false) }
+    var reuseImages by remember(command,target?.pkg,provider,imageModel) { mutableStateOf(false) }
+    var liveLayout by remember(command,target?.pkg,provider,imageModel) { mutableStateOf(false) }
+    val imageScope = target != null && imageModel != null &&
+        (groqFallback || general) && com.universal.agent.core.ScopedAppChange.parse(command)==null &&
+        com.universal.agent.core.ScopedReversibleChange.parse(command)==null
     val visible = if (candidates.isNotEmpty()) candidates else apps.filter {
         !CloudPrivacy.blockedPackage(it.pkg) && (it.pkg.contains(query, true) || it.label.contains(query, true))
     }
@@ -56,11 +69,40 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             "Which app did you mean?" else if (unavailable.isNotEmpty()) "App unavailable" else "Choose an app") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (groqFallback && com.universal.agent.core.ScopedSearchCommand.parse(command) != null)
+                val appChange = com.universal.agent.core.ScopedAppChange.parse(command).takeIf { groqFallback }
+                val reversible = com.universal.agent.core.ScopedReversibleChange.parse(command).takeIf { groqFallback }
+                if (reversible != null)
+                    Text("Change: ${reversible.effect.name.lowercase().replace('_',' ')} · ${reversible.item}. " +
+                        "$provider receives the command and relevant control labels only, not screenshots or other item contents.")
+                else if (appChange != null)
+                    Text("Block ${appChange.target} in Google Messages. $provider receives the command and only relevant control labels, not message bodies or screenshots. No spam report.")
+                else if (groqFallback && com.universal.agent.core.ScopedSearchCommand.parse(command) != null)
                     Text("Orbit will enter only the exact query you wrote in the approved app's search field. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
+                else if (general) {
+                    Text("Orbit stays in this app. $provider receives your command and permitted screen text. Screenshots and consequential actions still need separate review.")
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=automatic,onCheckedChange={automatic=it})
+                        Text("Automatically run routine steps for this task")
+                    }
+                }
                 else if (groqFallback) Text("No built-in task matched. $provider can work inside one app you approve. " +
                     "It can read and navigate. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
                 else Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
+                if (imageScope && !visionAvailable)
+                    Text("Image upload is unavailable with $provider ($imageModel). This task uses text.")
+                else if (imageScope && !imageEnabled)
+                    Text("Image analysis is off for $provider ($imageModel). This task uses text.")
+                else if (imageScope) {
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=reuseImages,onCheckedChange={reuseImages=it;if(it)liveLayout=false})
+                        Text("Reuse an approved, unchanged screenshot in this task")
+                    }
+                    Text("${target?.label} → $provider ($imageModel). New screenshot content requires a separate preview.")
+                    if (general) Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=liveLayout,onCheckedChange={liveLayout=it;if(it)reuseImages=false})
+                        Text("Share changing masked layouts for this task (control outlines only; no screen pixels or text)")
+                    }
+                }
                 if (unavailable.isNotEmpty()) Text("Unavailable for this task: ${unavailable.joinToString()}.")
                 if (choice != null) {
                     if (candidates.isEmpty()) {
@@ -80,7 +122,8 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             }
         },
         confirmButton = {
-            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text(if (groqFallback) "Continue with $provider" else "Approve task") }
+            if (target != null) TextButton(onClick = { submit(target.pkg,general && automatic,imageScope && visionAvailable && imageEnabled && reuseImages,
+                    general && imageScope && visionAvailable && imageEnabled && liveLayout) }) { Text(if (groqFallback) "Continue with $provider" else "Approve task") }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
     )

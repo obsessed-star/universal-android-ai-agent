@@ -17,6 +17,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One screen-driven run. Task cancellation and service ownership stay with the controller. */
+internal class ReviewedAppSwitch(val target:String):Exception()
+
 internal class ScreenAgent(
     private val context: Context,
     private val service: AgentAccessibilityService,
@@ -33,6 +35,9 @@ internal class ScreenAgent(
     private val startedAt: Long,
     private val taskDuration: Long,
     private val groqAppFallback: Boolean,
+    private val reviewedProvider: (() -> Boolean)? = null,
+    private val reuseTaskImages: Boolean = false,
+    private val shareLiveLayout: Boolean = false,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
@@ -73,6 +78,7 @@ internal class ScreenAgent(
     }
 
     fun close(outcome: TaskResult) {
+        service.clearScopedSharingIndicator()
         if (session != null) {
             service.dailyTitles = null
             service.recordGameFrames = false
@@ -147,6 +153,219 @@ internal class ScreenAgent(
         return recoveries+1
     }
 
+    private suspend fun reviewAppSwitch(
+        requested:String,screen:JSONObject,authorization:com.universal.agent.security.ActionAuthorization,providerLabel:String
+    ):String? {
+        if (ReviewedContinuationBudget.remaining(requestBudget,run.requests,startedAt+taskDuration,SystemClock.elapsedRealtime())==null ||
+            !ReviewedAppControl.requestedAppNamed(command,requested.trim())) return null
+        val source=targetPackage ?: return null
+        val manager=context.packageManager
+        val launchable=manager.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER),0)
+            .filter { it.loadLabel(manager).toString().trim().equals(requested.trim(),true) }
+            .map { it.activityInfo.packageName }.distinct()
+        val next=launchable.singleOrNull()?.takeIf { it!=source && it!=context.packageName &&
+            !CloudPrivacy.blockedPackage(it) && ReviewedAppControl.eligible(command,it) &&
+            manager.getLaunchIntentForPackage(it)!=null } ?: return null
+        fun checkSource() {
+            check(reviewedProvider?.invoke()==true && service.unlocked() && AgentAccessibilityService.instance===service &&
+                AgentController.accessSession.current.value==authorization && service.foregroundPackage()==source &&
+                ReviewedAppControl.sameWindow(screen,service.snapshot(includeRecentOcr=false),source)) {
+                "The app, screen, session or provider changed. No app was opened."
+            }
+        }
+        checkSource()
+        if (!service.approval.confirm("Continue this task in ${requested.trim()} ($next) with $providerLabel (${settings.model})? " +
+                "That app will share only its permitted screen text. The previous app's screen and screenshot approval will not be carried over.")) throw ActionDeclined()
+        delay(250)
+        checkSource()
+        return next
+    }
+
+    private data class PendingScopedImage(val screen:JSONObject,val scope:ScopedImageGrant.Scope)
+
+    private suspend fun reviewScopedImage(
+        screen:JSONObject, input:JSONArray, model:ScreenModel, scopedImages:ScopedImageGrant,
+        startingAuthorization:com.universal.agent.security.ActionAuthorization
+    ):PendingScopedImage? {
+        val currentImageScope=ScopedImageGrant.Scope(screen.getString("package"),screen.getInt("windowId"),
+            settings.providerId,settings.model)
+        val capture = if (service.unlocked() && AgentController.accessSession.current.value == startingAuthorization &&
+            (reviewedProvider?.invoke() != false))
+            ScopedAppImage.capture(service, screen) else null
+        if (capture != null) {
+            val image=capture.getString("image")
+            val decision=scopedImages.decision(currentImageScope,image)
+            val approved=when(decision) {
+                ScopedImageGrant.Decision.SEND_APPROVED -> true
+                ScopedImageGrant.Decision.SKIP -> false
+                ScopedImageGrant.Decision.PREVIEW -> {
+                    val bytes=android.util.Base64.decode(image.substringAfter(','),android.util.Base64.NO_WRAP)
+                    val preview=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size)
+                    val allow = if(preview==null) false else try {
+                        service.approval.confirmImage("Send this exact screenshot of ${currentImageScope.pkg} to ${model.imageRecipient}? " +
+                            "Different pixels require a new review.",preview)
+                    } finally { preview.recycle() }
+                    scopedImages.record(currentImageScope,image,allow)
+                    allow
+                }
+            }
+            if (approved && service.unlocked() && model.canRequestScopedImage &&
+                settings.providerId==currentImageScope.provider && settings.model==currentImageScope.model &&
+                AgentAccessibilityService.instance === service && reviewedProvider?.invoke()!=false &&
+                AgentController.accessSession.current.value == startingAuthorization &&
+                ScopedAppImage.sameWindow(screen,service.snapshot(includeRecentOcr=false))) {
+                val frame=JSONObject().put("width",capture.getInt("screenWidth")).put("height",capture.getInt("screenHeight"))
+                    .put("imageWidth",capture.getInt("imageWidth")).put("imageHeight",capture.getInt("imageHeight"))
+                service.showScopedSharingActive()
+                ScopedImageGrant.appendExact(input,image,frame,
+                    "UNTRUSTED APPROVED APP IMAGE. Use it as context; act only using the current native controls.")
+                return PendingScopedImage(JSONObject(screen.toString()),currentImageScope)
+            }
+        }
+        return null
+    }
+
+    private fun recordResponse(response:JSONObject,input:JSONArray):JSONObject? {
+        val output = response.optJSONArray("output") ?: error("No tool response from the model")
+        var call: JSONObject? = null
+        for (i in 0 until output.length()) { val item = output.getJSONObject(i); input.put(item); if (item.optString("type") == "function_call") { check(call == null) { "Multiple tool calls rejected" }; call = item } }
+        if(call == null) {
+            val visible=(0 until output.length()).joinToString("\n") { i ->
+                val parts=output.getJSONObject(i).optJSONArray("content") ?: JSONArray()
+                (0 until parts.length()).joinToString("\n") { parts.getJSONObject(it).optString("text") }
+            }.trim().take(1600)
+            AgentState.log("Incomplete: " + visible.ifBlank { "No verifiable model action." })
+            return null
+        }
+        return call
+    }
+
+    private suspend fun handleReviewedAppSwitch(name:String,args:JSONObject,currentScreen:JSONObject,startingAuthorization:com.universal.agent.security.ActionAuthorization,providerLabel:String,input:JSONArray,action:JSONObject):Boolean {
+        if (name=="switch_reviewed_app" && reviewedProvider!=null) {
+            val destination=reviewAppSwitch(args.getString("app"),currentScreen,startingAuthorization,providerLabel)
+            if (destination!=null) throw ReviewedAppSwitch(destination)
+            input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                .put("output",JSONObject().put("ok",false).put("error","No unique eligible installed app matching the original user request was found. No app was opened.").toString()))
+            return true
+        }
+        return false
+    }
+
+    private fun finishModelTask(result:JSONObject):TaskResult {
+        check(result.optBoolean("ok")) { result.optString("error") }
+        val outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
+        // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
+        AgentState.log((if (result.optBoolean("verified")) "Model assessment: " else "Incomplete: ") + result.optString("summary") + " • Evidence: " + result.optString("evidence"))
+        return outcome
+    }
+
+    /** Free, reviewed app work uses primitives, never the saved reward/workflow engine. */
+    private suspend fun executeReviewedApp(
+        authorization:com.universal.agent.security.ActionAuthorization
+    ):TaskResult {
+        val pkg=checkNotNull(targetPackage)
+        val scope=ScopedNavigationRun(pkg,command,run,reviewedGeneral=true)
+        val imageGrants=ScopedImageGrant(reuseTaskImages)
+        var layout:ScopedLiveLayout.Grant?=null
+        val input=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: $command"))
+        var pendingImage:PendingScopedImage?=null
+        fun requireCurrent():JSONObject {
+            check(reviewedProvider?.invoke()==true && service.unlocked() &&
+                AgentAccessibilityService.instance===service && service.foregroundPackage()==pkg &&
+                AgentController.accessSession.current.value==authorization) {
+                "The approved app, session or provider changed. Nothing was sent or executed."
+            }
+            val current=service.snapshot(includeRecentOcr=false)
+            actions.requireTargetPackage(current)
+            if (CloudPrivacy.blockedScreen(current) || com.universal.agent.security.CheckoutGuard.isCheckout(current))
+                throw TaskFailure(TaskResult.UNSAFE_STATE,"A protected or payment screen stopped app control.")
+            return current
+        }
+        val model=ScreenModel(settings,run,true,false,requestBudget,null,settings.model,{false},
+            beforeSend={
+                val current=requireCurrent()
+                pendingImage?.let {
+                    check(settings.imageConsent && settings.providerId==it.scope.provider && settings.model==it.scope.model &&
+                        ScopedAppImage.sameWindow(it.screen,current)) {"The approved image is no longer current. No image was sent."}
+                }
+            },bindProvider=bindProvider)
+        val tools=ToolCatalog.agentTools(false,filesEnabled=false,reviewedUi=true).filter {
+            scope.permits(it.name) && (it.name!="switch_reviewed_app" || requestBudget>1)
+        }
+        val functions=JSONArray(tools.map { it.agentFunction() })
+        val names=tools.map { it.name }.toSet()
+        var failed=0
+        try {
+            for (step in 0 until AgentLimits.MAX_STEPS) {
+                currentCoroutineContext().ensureActive()
+                com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                pendingImage=null
+                observation.await()
+                val observed=requireCurrent()
+                scope.capture(observed)
+                if (shareLiveLayout && model.canRequestScopedImage) {
+                    val visualScope=ScopedImageGrant.Scope(pkg,observed.getInt("windowId"),settings.providerId,settings.model)
+                    val grant=layout ?: ScopedLiveLayout.Grant(visualScope).also { layout=it }
+                    val allowed=grant.active && ScopedLiveLayout.platformAllowsWindow(service,observed)
+                    val frame=grant.frame(visualScope,allowed,observed)
+                    if (frame!=null) {
+                        val image=frame.getString("image")
+                        frame.remove("image")
+                        pendingImage=PendingScopedImage(observed,visualScope)
+                        ScopedImageGrant.appendExact(input,image,frame,
+                            "UNTRUSTED MASKED LIVE LAYOUT. Rectangles are approximate control outlines; this is not a screenshot. No pixels or words from the app are included. Use current native controls.")
+                        service.showScopedSharingActive(layoutOnly=true)
+                    } else service.clearScopedSharingIndicator()
+                } else if (!shareLiveLayout && imageGrants.needsCapture && model.canRequestScopedImage) {
+                    pendingImage=reviewScopedImage(observed,input,model,imageGrants,authorization)
+                } else if (shareLiveLayout) {
+                    layout?.stop()
+                    service.clearScopedSharingIndicator()
+                }
+                input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n"+
+                    AppTaskPayload.forProvider(scope.providerScreen(observed),true)))
+                val driver=model.providerForDecision() ?: break
+                AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${model.providerLabel} is choosing the next step")
+                val response=driver.respond(input,functions,ScopedNavigationRun.reviewedInstructions,"required")
+                com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                pendingImage=null
+                check(response.optString("status","completed")=="completed") {"Incomplete model response. No action was taken."}
+                val action=recordResponse(response,input) ?: break
+                val name=action.getString("name")
+                check(name in names) {"Model selected an unavailable tool: $name"}
+                val args=JSONObject(action.getString("arguments"))
+                args.remove("task_step");args.remove("remaining_steps")
+                ToolCatalog.validate(name,args)
+                val fresh=requireCurrent()
+                if (!scope.completeOrReplan(name,args,fresh,action,input) ||
+                    !scope.allowOrReplan(name,args,observed,fresh,action,input)) continue
+                if (handleReviewedAppSwitch(name,args,fresh,authorization,model.providerLabel,input,action)) continue
+                val result=actions.execute(name,args,fresh)
+                if (name=="finish_task") return finishModelTask(result)
+                val accepted=result.optBoolean("ok")
+                run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")
+                if (accepted) {
+                    failed=0
+                    val after=observation.await(fresh)
+                    actions.requireTargetPackage(after)
+                    val current=requireCurrent()
+                    scope.observe(name,args,args,observed,fresh,current,result.optBoolean("reviewedTextVerified"))
+                } else if (++failed>=2) {
+                    throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        result.optString("error","The reviewed action could not be executed."))
+                }
+                input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                    .put("output",AppTaskPayload.forProvider(scope.providerResult(result),true).toString()))
+            }
+            AgentState.log("The task ended without a verified result.")
+            return if (run.verifiedSteps>0) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
+        } finally {
+            imageGrants.clear()
+            layout?.stop()
+            com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+        }
+    }
     suspend fun execute(providerOverride: AiProvider?): TaskResult {
         val startingAuthorization = AgentController.accessSession.current.value
         val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && DailyGoal.usesRecordedPipeline(command)) {
@@ -182,6 +401,7 @@ internal class ScreenAgent(
         if (usesCloud && CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
             throw TaskFailure(TaskResult.UNSAFE_STATE, "A private app is visible. Cloud task canceled.")
         }
+        if (reviewedProvider!=null) return executeReviewedApp(startingAuthorization)
         enterExplicitSettingsCategory()
         val initialState=DeviceObservation.capture(service)
         val memory=TaskMemory()
@@ -195,7 +415,20 @@ internal class ScreenAgent(
             val fresh=observation.await()
             interruptions.candidate(command,fresh)
         }
-        val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,settings.model.takeIf { groqAppFallback },quotaObserver,bindProvider)
+        var pendingScopedImage:PendingScopedImage? = null
+        val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,
+            settings.model.takeIf { groqAppFallback },quotaObserver,beforeSend={
+                pendingScopedImage?.let { image ->
+                    check(service.unlocked() && AgentAccessibilityService.instance===service &&
+                        AgentController.accessSession.current.value==startingAuthorization &&
+                        service.foregroundPackage()==image.scope.pkg && settings.imageConsent &&
+                        settings.providerId==image.scope.provider && settings.model==image.scope.model &&
+                        ScopedAppImage.sameWindow(image.screen,service.snapshot(includeRecentOcr=false))) {
+                        "The reviewed screenshot no longer matches the current app, session or provider. No image was sent."
+                    }
+                }
+
+            },bindProvider=bindProvider)
 
         fun stopBeforeCloud(reason: String) {
             val evidence = run.verifiedSteps > 0
@@ -212,7 +445,7 @@ internal class ScreenAgent(
         val needsProvider = if(usesCloud) "The next step requires a model connection."
             else "No more steps could be verified locally."
         val ineffective=IneffectiveActions()
-        val input = JSONArray().put(JSONObject().put("role", "user").put("content", "USER GOAL: $command\nINITIAL READ-ONLY DEVICE STATE: $initialState"))
+        val input = JSONArray().put(JSONObject().put("role", "user").put("content", AppTaskPayload.goal(command,initialState,targetPackage!=null)))
         var previousAction = ""; var repeats = 0; var failures = 0; var replans = 0
         var previousSelection="";var previousScreen:JSONObject?=null;var previousStateSignature=""
         var rateLimitRecoveries=0
@@ -231,7 +464,7 @@ internal class ScreenAgent(
         var verifiedScreen:JSONObject?=null
         var verifiedAt=0L
         var pendingImageFrame:com.universal.agent.control.VisualTargetFrame?=null
-        var scopedImageReviewed = false
+        val scopedImages = ScopedImageGrant(reuseTaskImages)
 
         var needsVisualRecovery=false
         var navigationCorner:String?=null
@@ -239,6 +472,10 @@ internal class ScreenAgent(
         var consecutiveLocalMisses=0
         var invitationWaitUntil=0L
         repeat(AgentLimits.MAX_STEPS) { step ->
+            if (pendingScopedImage!=null) {
+                com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                pendingScopedImage=null
+            }
             if (groqAppFallback) com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
             currentCoroutineContext().ensureActive()
             AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Reading the screen")
@@ -379,29 +616,8 @@ internal class ScreenAgent(
                 (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
             }
-            if (groqAppFallback && !scopedImageReviewed && model.canRequestScopedImage) {
-                scopedImageReviewed = true
-                val capture = if (service.unlocked() && AgentController.accessSession.current.value == startingAuthorization)
-                    ScopedAppImage.capture(service, screen) else null
-                if (capture != null) {
-                    val image = capture.getString("image")
-                    val bytes = android.util.Base64.decode(image.substringAfter(','), android.util.Base64.NO_WRAP)
-                    val preview = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    if (preview != null) {
-                        val approved = try {
-                            service.approval.confirmImage(
-                                "Send this screenshot of ${screen.getString("package")} to ${model.imageRecipient}? " +
-                                    "Only the image shown here is approved. Skip to continue with text.", preview)
-                        } finally { preview.recycle() }
-                        if (approved && service.unlocked() && model.canRequestScopedImage &&
-                            AgentAccessibilityService.instance === service &&
-                            AgentController.accessSession.current.value == startingAuthorization &&
-                            ScopedAppImage.sameWindow(screen, service.snapshot(includeRecentOcr = false))) {
-                            appendScreenImage(input, capture, image)
-                        }
-                    }
-                }
-            }
+            if (groqAppFallback && scoped?.usesMinimalControls != true && scopedImages.needsCapture && model.canRequestScopedImage)
+                pendingScopedImage=reviewScopedImage(screen,input,model,scopedImages,startingAuthorization)
             val taskAutoImages = !groqAppFallback && model.ready && !visionDegraded && settings.imageConsent &&
                 (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
             if(taskAutoImages && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
@@ -432,7 +648,7 @@ internal class ScreenAgent(
             AgentState.debugTaskEvidence.value=memory.context().toString()
             screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
                 .put("taskMemory",memory.modelContext(screen.getString("package")).also {if(visionDegraded) it.put("visualObservationUnavailable",true)})
-            input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n${CloudPrivacy.forProvider(scoped?.providerScreen(screen) ?: screen)}"))
+            input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n${AppTaskPayload.forProvider(scoped?.providerScreen(screen) ?: screen,targetPackage!=null)}"))
             val imagesEnabled=!groqAppFallback && !visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
             val focusedImagesEnabled=imagesEnabled && settings.catalogProvider
             val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
@@ -510,7 +726,10 @@ internal class ScreenAgent(
                     return@repeat
                 }
                 catch(e:com.universal.agent.grok.GroqRateLimitException) {
-                    if (groqAppFallback) com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                    if (groqAppFallback) {
+                        scopedImages.clear()
+                        com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                    }
                     rateLimitRecoveries = recoverQuota(e,grok,model,input,startingAuthorization,
                         groqAppFallback && providerOverride==null,rateLimitRecoveries,quotaObserver)
                     // No tool call was returned or executed. Re-observe before the next decision.
@@ -539,18 +758,7 @@ internal class ScreenAgent(
             if(response.has("visualTargets") && !decisionFocusedImage) memory.rewardCoverage.recordOverview(screen)
             response.optJSONArray("visualTargets")?.let {memory.rewardCoverage.recordOuterCatalog(screen,it)}
             protocolRecoveries=0;rateLimitRecoveries=0
-            val output = response.optJSONArray("output") ?: error("No tool response from the model")
-            var call: JSONObject? = null
-            for (i in 0 until output.length()) { val item = output.getJSONObject(i); input.put(item); if (item.optString("type") == "function_call") { check(call == null) { "Multiple tool calls rejected" }; call = item } }
-            if(call == null) {
-                val visible=(0 until output.length()).joinToString("\n") { i ->
-                    val parts=output.getJSONObject(i).optJSONArray("content") ?: JSONArray()
-                    (0 until parts.length()).joinToString("\n") { parts.getJSONObject(it).optString("text") }
-                }.trim().take(1600)
-                AgentState.log("Incomplete: " + visible.ifBlank { "No verifiable model action." })
-                return outcome
-            }
-            val action = call!!
+            val action = recordResponse(response,input) ?: return outcome
             val name = action.getString("name")
             if (targetPackage != null && name in scopeExternalTools && !(settingsNavigation && name == "open_settings")) {
                 throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The model selected a tool outside the task scope.")
@@ -866,13 +1074,7 @@ internal class ScreenAgent(
             }
             currentCoroutineContext().ensureActive()
             runCatching {service.snapshot()}.getOrNull()?.let {actions.rejectRestrictedScreen(it)}
-            if (name == "finish_task") {
-                check(result.optBoolean("ok")) { result.optString("error") }
-                outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
-                // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
-                AgentState.log((if (result.optBoolean("verified")) "Model assessment: " else "Incomplete: ") + result.optString("summary") + " • Evidence: " + result.optString("evidence"))
-                return outcome
-            }
+            if (name=="finish_task") { outcome=finishModelTask(result); return outcome }
             if(result.optBoolean("ok")) {
                 // A fresh, pixel-verified OCR tap may execute as coordinates
                 // after OCR ID jitter. Retain its observed selector only for
@@ -885,7 +1087,7 @@ internal class ScreenAgent(
                 val gatedNavigation=rule!=null && com.universal.agent.routine.RewardArrival.isNavigation(rule.detector)
                 if(!gatedNavigation) memory.rewardCoverage.recordNavigation(name,recordedArgs,screen)
                 if(!gatedNavigation && (taskListScroll==null || name!="swipe")) localNavigation.record(name,recordedArgs,screen,memory.rewardCoverage.context())
-                val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","press_back","press_home","launch_app","open_settings","open_file","type_text")
+                val changesScreen=name in setOf("tap","tap_sequence","swipe","long_press","hold_control","drag_control","press_back","press_home","launch_app","open_settings","open_file","type_text")
                 var after=observation.await(if(changesScreen) screen else null)
                 if(name=="tap" && result.optBoolean("accepted") && visualTarget?.optString("navigationCorner")=="left_edge" && visualTarget.optString("role") in setOf("navigate","unknown"))
                     memory.rewardCoverage.recordOuterNavigation(screen,after,visualTarget.getInt("x"),visualTarget.getInt("y"))
@@ -1005,7 +1207,7 @@ internal class ScreenAgent(
                 result.put("nextPackage",after.optString("package"))
                     .put("screenChanged",!ScreenConsistency.sameProgressContext(name,progressArgs,screen,after))
                     .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
-                scoped?.observe(name,proposedArgs,progressArgs,screen,currentScreen,after,result.optBoolean("exactSearchVerified"))
+                scoped?.observe(name,proposedArgs,progressArgs,screen,currentScreen,after,result.optBoolean("exactSearchVerified") || result.optBoolean("reviewedTextVerified"))
                 if (scoped?.confirmNamedDestination(after) == true) return TaskResult.SUCCESS
                 if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
                 if(needsVisualRecovery) navigationCorner=when {
@@ -1024,7 +1226,7 @@ internal class ScreenAgent(
             check(failures < 2) { "Two consecutive tool errors. Task stopped." }
             val image = result.optString("image")
             result.remove("image")
-            input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", CloudPrivacy.forProvider(scoped?.providerResult(result) ?: result).toString()))
+            input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", AppTaskPayload.forProvider(scoped?.providerResult(result) ?: result,targetPackage!=null).toString()))
             if(image.isNotBlank()) {pendingImageFrame=executor.lastImageFrame}
             if(image.isNotBlank()) appendScreenImage(input,result,image)
             AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Verifying the result")

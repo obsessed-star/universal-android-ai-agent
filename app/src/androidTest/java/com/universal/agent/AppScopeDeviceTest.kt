@@ -37,7 +37,7 @@ class AppScopeDeviceTest {
                 it.setContent { MaterialTheme {
                     command.value?.let { goal ->
                         CloudTaskApproval("Test sağlayıcısı", goal, dismiss = { command.value = null },
-                            submit = { pkg -> submitted += pkg })
+                            submit = { pkg, _, _, _ -> submitted += pkg })
                     }
                 } }
             }
