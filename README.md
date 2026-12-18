@@ -4,11 +4,11 @@ Orbit helps you find hard-to-reach settings and complete supported Android tasks
 
 ## Try the Android preview
 
-**[Download Orbit dev.282 APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.282/Orbit-dev.282.apk)** · [Release notes and checksum](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.282) · [Development source](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
+**[Download Orbit dev.283 APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.283/Orbit-dev.283.apk)** · [Release notes and checksum](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.283) · [Development source](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
 
 This debug preview runs on Android 11 and later. Setup, quick tasks, approvals, and results are in English. Command support varies by language, task, and device. Try “Open Wi-Fi settings” or “How many milliliters are in 2.5 liters?” Both examples run locally.
 
-The default branch contains the latest source code. The downloadable APK above is the separately published dev.282 preview and does not include newer source changes.
+The default branch contains the latest source code. The downloadable APK is a snapshot of the dev.283 preview, not a build of every subsequent source change.
 
 ## What Orbit can do
 
