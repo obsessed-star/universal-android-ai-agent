@@ -1,0 +1,266 @@
+{
+  "package": "com.mobile.legends",
+  "windowId": 1181,
+  "width": 2688,
+  "height": 1216,
+  "nodes": [
+    {
+      "id": "0.0",
+      "text": "",
+      "description": "Game view",
+      "viewId": "com.mobile.legends:id/unitySurfaceView",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "scrollable": false,
+      "checked": false,
+      "checkable": false,
+      "enabled": true,
+      "selected": false,
+      "stateDescription": "",
+      "bounds": [
+        0,
+        0,
+        2688,
+        1216
+      ],
+      "actionId": "0.0"
+    },
+    {
+      "id": "ocr.626.0",
+      "actionId": "ocr.626.0",
+      "text": "17",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2349,
+        45,
+        2382,
+        68
+      ]
+    },
+    {
+      "id": "ocr.19a969d8.0",
+      "actionId": "ocr.19a969d8.0",
+      "text": "Kayan Yildız Tirmanışı Q",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        1828,
+        158,
+        2563,
+        231
+      ]
+    },
+    {
+      "id": "ocr.aa252a3c.0",
+      "actionId": "ocr.aa252a3c.0",
+      "text": "22sa 14dk",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2436,
+        356,
+        2572,
+        389
+      ]
+    },
+    {
+      "id": "ocr.171362.0",
+      "actionId": "ocr.171362.0",
+      "text": "1520",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        1875,
+        641,
+        2015,
+        690
+      ]
+    },
+    {
+      "id": "ocr.2bb8e3e.0",
+      "actionId": "ocr.2bb8e3e.0",
+      "text": "01:16",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2275,
+        641,
+        2438,
+        690
+      ]
+    },
+    {
+      "id": "ocr.c92cd8aa.0",
+      "actionId": "ocr.c92cd8aa.0",
+      "text": "En Yüksek Puan",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        1805,
+        716,
+        2085,
+        744
+      ]
+    },
+    {
+      "id": "ocr.3d375727.0",
+      "actionId": "ocr.3d375727.0",
+      "text": "En Uzun Süre",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2240,
+        717,
+        2475,
+        744
+      ]
+    },
+    {
+      "id": "ocr.46d765a7.0",
+      "actionId": "ocr.46d765a7.0",
+      "text": "O 1 Mücadele",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2148,
+        957,
+        2457,
+        998
+      ]
+    },
+    {
+      "id": "ocr.168882.0",
+      "actionId": "ocr.168882.0",
+      "text": "0/25",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        205,
+        1049,
+        287,
+        1082
+      ]
+    },
+    {
+      "id": "ocr.6dd774d.0",
+      "actionId": "ocr.6dd774d.0",
+      "text": "Bugün Alinabilecek Ödüller:",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2006,
+        1059,
+        2418,
+        1096
+      ]
+    },
+    {
+      "id": "ocr.2c9080f.0",
+      "actionId": "ocr.2c9080f.0",
+      "text": "10/10",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        2486,
+        1065,
+        2566,
+        1091
+      ]
+    },
+    {
+      "id": "ocr.f117fdac.0",
+      "actionId": "ocr.f117fdac.0",
+      "text": "Göksel Galeri",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        146,
+        1103,
+        349,
+        1129
+      ]
+    },
+    {
+      "id": "ocr.e2c926b9.0",
+      "actionId": "ocr.e2c926b9.0",
+      "text": "Hızli Tamamla özelliğini açmak için 1/20 kez oyna.",
+      "description": "",
+      "source": "ocr",
+      "viewId": "",
+      "clickable": false,
+      "editable": false,
+      "password": false,
+      "ocrLineCount": 1,
+      "bounds": [
+        1898,
+        1111,
+        2558,
+        1149
+      ]
+    }
+  ],
+  "observationMode": "on-device OCR",
+  "focusedTextStatus": "none"
+}

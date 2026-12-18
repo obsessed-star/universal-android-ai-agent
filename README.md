@@ -8,7 +8,7 @@ Orbit helps you find hard-to-reach settings and complete supported Android tasks
 
 This debug preview runs on Android 11 and later. Setup, quick tasks, approvals, and results are in English. Command support varies by language, task, and device. Try “Open Wi-Fi settings” or “How many milliliters are in 2.5 liters?” Both examples run locally.
 
-The default branch contains the earlier prototype. The development branch and the APK above include the features described below.
+The default branch contains the latest source code. The downloadable APK above is the separately published dev.282 preview and does not include newer source changes.
 
 ## What Orbit can do
 
@@ -45,7 +45,7 @@ The default branch contains the earlier prototype. The development branch and th
 
 ## Build from source
 
-Use the [development branch](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3) with JDK 17 and Android SDK 36. Run `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on macOS or Linux. Install `app/build/outputs/apk/debug/app-debug.apk` and complete Orbit setup. Enable its Android Accessibility service for tasks that need to inspect or interact with supported screens. Routine use does not require root, Termux, or a computer.
+Use the default branch with JDK 17 and Android SDK 36. Run `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on macOS or Linux. Install `app/build/outputs/apk/debug/app-debug.apk` and complete Orbit setup. Enable its Android Accessibility service for tasks that need to inspect or interact with supported screens. Routine use does not require root, Termux, or a computer.
 
 For a first test, ask Orbit to open Wi-Fi settings, then check that it landed on the correct page. Configure Groq in Orbit only if you want to try cloud interpretation. Supported local requests work without a Groq key.
 

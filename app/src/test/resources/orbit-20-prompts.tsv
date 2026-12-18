@@ -1,0 +1,720 @@
+1	1	Ayarları aç
+1	2	Telefon ayarlarına gir
+1	3	Ayarlar menüsünü göster
+1	4	Telefonun ana ayar sayfasına götür
+1	5	Şu telefonun ayarları nerede, orayı aç
+1	6	Kusura bakma, ayarları aç, olur mu?
+1	7	Kusura bakma, telefon ayarlarına gir, olur mu?
+1	8	Kusura bakma, ayarlar menüsünü göster, olur mu?
+1	9	Kusura bakma, telefonun ana ayar sayfasına götür, olur mu?
+1	10	Kusura bakma, şu telefonun ayarları nerede, orayı aç, olur mu?
+1	11	ayarlari ac
+1	12	telefon ayarlarina gir
+1	13	ayarlar menusunu goster
+1	14	telefonun ana ayar sayfasina gotur
+1	15	su telefonun ayarlari nerede, orayi ac
+1	16	Bir ricam var, Ayarları aç, lütfen.
+1	17	Bir ricam var, Telefon ayarlarına gir, lütfen.
+1	18	Bir ricam var, Ayarlar menüsünü göster, lütfen.
+1	19	Bir ricam var, Telefonun ana ayar sayfasına götür, lütfen.
+1	20	Bir ricam var, Şu telefonun ayarları nerede, orayı aç, lütfen.
+2	1	Ekran ayarlarını aç
+2	2	Görüntü ayarlarına gir
+2	3	Ekran seçeneklerini göster
+2	4	Telefonun ekran ayarlarına götür
+2	5	Şu ekrana ait ayarların olduğu yeri aç
+2	6	Kusura bakma, ekran ayarlarını aç, olur mu?
+2	7	Kusura bakma, görüntü ayarlarına gir, olur mu?
+2	8	Kusura bakma, ekran seçeneklerini göster, olur mu?
+2	9	Kusura bakma, telefonun ekran ayarlarına götür, olur mu?
+2	10	Kusura bakma, şu ekrana ait ayarların olduğu yeri aç, olur mu?
+2	11	ekran ayarlarini ac
+2	12	goruntu ayarlarina gir
+2	13	ekran seceneklerini goster
+2	14	telefonun ekran ayarlarina gotur
+2	15	su ekrana ait ayarlarin oldugu yeri ac
+2	16	Bir ricam var, Ekran ayarlarını aç, lütfen.
+2	17	Bir ricam var, Görüntü ayarlarına gir, lütfen.
+2	18	Bir ricam var, Ekran seçeneklerini göster, lütfen.
+2	19	Bir ricam var, Telefonun ekran ayarlarına götür, lütfen.
+2	20	Bir ricam var, Şu ekrana ait ayarların olduğu yeri aç, lütfen.
+3	1	Wi-Fi ayarlarını aç
+3	2	Kablosuz ağ ayarlarına gir
+3	3	WiFi ayarlarını göster
+3	4	Kablosuz bağlantı seçeneklerine götür
+3	5	Ev ağına bakacağım, Wi-Fi ayarlarının olduğu yeri aç
+3	6	Kusura bakma, wi-Fi ayarlarını aç, olur mu?
+3	7	Kusura bakma, kablosuz ağ ayarlarına gir, olur mu?
+3	8	Kusura bakma, wiFi ayarlarını göster, olur mu?
+3	9	Kusura bakma, kablosuz bağlantı seçeneklerine götür, olur mu?
+3	10	Kusura bakma, ev ağına bakacağım, Wi-Fi ayarlarının olduğu yeri aç, olur mu?
+3	11	wi-fi ayarlarini ac
+3	12	kablosuz ag ayarlarina gir
+3	13	wifi ayarlarini goster
+3	14	kablosuz baglanti seceneklerine gotur
+3	15	ev agina bakacagim, wi-fi ayarlarinin oldugu yeri ac
+3	16	Bir ricam var, Wi-Fi ayarlarını aç, lütfen.
+3	17	Bir ricam var, Kablosuz ağ ayarlarına gir, lütfen.
+3	18	Bir ricam var, WiFi ayarlarını göster, lütfen.
+3	19	Bir ricam var, Kablosuz bağlantı seçeneklerine götür, lütfen.
+3	20	Bir ricam var, Ev ağına bakacağım, Wi-Fi ayarlarının olduğu yeri aç, lütfen.
+4	1	Bluetooth ayarlarını aç
+4	2	Bluetooth ayarlarına gir
+4	3	Mavi diş ayarlarını göster
+4	4	Bluetooth seçeneklerinin olduğu sayfaya götür
+4	5	Kulaklığıma bakacağım, Bluetooth ayarlarını aç
+4	6	Kusura bakma, bluetooth ayarlarını aç, olur mu?
+4	7	Kusura bakma, bluetooth ayarlarına gir, olur mu?
+4	8	Kusura bakma, mavi diş ayarlarını göster, olur mu?
+4	9	Kusura bakma, bluetooth seçeneklerinin olduğu sayfaya götür, olur mu?
+4	10	Kusura bakma, kulaklığıma bakacağım, Bluetooth ayarlarını aç, olur mu?
+4	11	bluetooth ayarlarini ac
+4	12	bluetooth ayarlarina gir
+4	13	mavi dis ayarlarini goster
+4	14	bluetooth seceneklerinin oldugu sayfaya gotur
+4	15	kulakligima bakacagim, bluetooth ayarlarini ac
+4	16	Bir ricam var, Bluetooth ayarlarını aç, lütfen.
+4	17	Bir ricam var, Bluetooth ayarlarına gir, lütfen.
+4	18	Bir ricam var, Mavi diş ayarlarını göster, lütfen.
+4	19	Bir ricam var, Bluetooth seçeneklerinin olduğu sayfaya götür, lütfen.
+4	20	Bir ricam var, Kulaklığıma bakacağım, Bluetooth ayarlarını aç, lütfen.
+5	1	Depolama ayarlarını aç
+5	2	Depolama menüsüne gir
+5	3	Hafıza ayarlarını göster
+5	4	Telefonun depolama seçeneklerine götür
+5	5	Telefonun hafızasını yönettiğim ayar sayfasını aç
+5	6	Kusura bakma, depolama ayarlarını aç, olur mu?
+5	7	Kusura bakma, depolama menüsüne gir, olur mu?
+5	8	Kusura bakma, hafıza ayarlarını göster, olur mu?
+5	9	Kusura bakma, telefonun depolama seçeneklerine götür, olur mu?
+5	10	Kusura bakma, telefonun hafızasını yönettiğim ayar sayfasını aç, olur mu?
+5	11	depolama ayarlarini ac
+5	12	depolama menusune gir
+5	13	hafiza ayarlarini goster
+5	14	telefonun depolama seceneklerine gotur
+5	15	telefonun hafizasini yonettigim ayar sayfasini ac
+5	16	Bir ricam var, Depolama ayarlarını aç, lütfen.
+5	17	Bir ricam var, Depolama menüsüne gir, lütfen.
+5	18	Bir ricam var, Hafıza ayarlarını göster, lütfen.
+5	19	Bir ricam var, Telefonun depolama seçeneklerine götür, lütfen.
+5	20	Bir ricam var, Telefonun hafızasını yönettiğim ayar sayfasını aç, lütfen.
+6	1	Uygulama ayarlarını aç
+6	2	Uygulamalar ayarına gir
+6	3	Uygulama yönetimi ekranını göster
+6	4	Uygulamalar bölümüne götür
+6	5	Yüklü uygulamaları yönettiğim ayar sayfasını aç
+6	6	Kusura bakma, uygulama ayarlarını aç, olur mu?
+6	7	Kusura bakma, uygulamalar ayarına gir, olur mu?
+6	8	Kusura bakma, uygulama yönetimi ekranını göster, olur mu?
+6	9	Kusura bakma, uygulamalar bölümüne götür, olur mu?
+6	10	Kusura bakma, yüklü uygulamaları yönettiğim ayar sayfasını aç, olur mu?
+6	11	uygulama ayarlarini ac
+6	12	uygulamalar ayarina gir
+6	13	uygulama yonetimi ekranini goster
+6	14	uygulamalar bolumune gotur
+6	15	yuklu uygulamalari yonettigim ayar sayfasini ac
+6	16	Bir ricam var, Uygulama ayarlarını aç, lütfen.
+6	17	Bir ricam var, Uygulamalar ayarına gir, lütfen.
+6	18	Bir ricam var, Uygulama yönetimi ekranını göster, lütfen.
+6	19	Bir ricam var, Uygulamalar bölümüne götür, lütfen.
+6	20	Bir ricam var, Yüklü uygulamaları yönettiğim ayar sayfasını aç, lütfen.
+7	1	Yazıları büyüt
+7	2	Yazı boyutunu artır
+7	3	Telefondaki harfleri biraz iri yap
+7	4	Okuyamıyorum, ekrandaki yazıları bir kademe büyüt
+7	5	Harfler gözüme küçük geliyor, telefonun yazı boyutunu yükselt
+7	6	Kusura bakma, yazıları büyüt, olur mu?
+7	7	Kusura bakma, yazı boyutunu artır, olur mu?
+7	8	Kusura bakma, telefondaki harfleri biraz iri yap, olur mu?
+7	9	Kusura bakma, okuyamıyorum, ekrandaki yazıları bir kademe büyüt, olur mu?
+7	10	Kusura bakma, harfler gözüme küçük geliyor, telefonun yazı boyutunu yükselt, olur mu?
+7	11	yazilari buyut
+7	12	yazi boyutunu artir
+7	13	telefondaki harfleri biraz iri yap
+7	14	okuyamiyorum, ekrandaki yazilari bir kademe buyut
+7	15	harfler gozume kucuk geliyor, telefonun yazi boyutunu yukselt
+7	16	Bir ricam var, Yazıları büyüt, lütfen.
+7	17	Bir ricam var, Yazı boyutunu artır, lütfen.
+7	18	Bir ricam var, Telefondaki harfleri biraz iri yap, lütfen.
+7	19	Bir ricam var, Okuyamıyorum, ekrandaki yazıları bir kademe büyüt, lütfen.
+7	20	Bir ricam var, Harfler gözüme küçük geliyor, telefonun yazı boyutunu yükselt, lütfen.
+8	1	Yazı boyutu ayarlarını aç
+8	2	Yazı boyutu menüsüne gir
+8	3	Yazı tipi boyutu seçeneklerini göster
+8	4	Yazıyı büyütüp küçülttüğüm ayar sayfasına götür
+8	5	Harflerin boyutunu kendim ayarlayacağım, ilgili ekranı aç
+8	6	Kusura bakma, yazı boyutu ayarlarını aç, olur mu?
+8	7	Kusura bakma, yazı boyutu menüsüne gir, olur mu?
+8	8	Kusura bakma, yazı tipi boyutu seçeneklerini göster, olur mu?
+8	9	Kusura bakma, yazıyı büyütüp küçülttüğüm ayar sayfasına götür, olur mu?
+8	10	Kusura bakma, harflerin boyutunu kendim ayarlayacağım, ilgili ekranı aç, olur mu?
+8	11	yazi boyutu ayarlarini ac
+8	12	yazi boyutu menusune gir
+8	13	yazi tipi boyutu seceneklerini goster
+8	14	yaziyi buyutup kuculttugum ayar sayfasina gotur
+8	15	harflerin boyutunu kendim ayarlayacagim, ilgili ekrani ac
+8	16	Bir ricam var, Yazı boyutu ayarlarını aç, lütfen.
+8	17	Bir ricam var, Yazı boyutu menüsüne gir, lütfen.
+8	18	Bir ricam var, Yazı tipi boyutu seçeneklerini göster, lütfen.
+8	19	Bir ricam var, Yazıyı büyütüp küçülttüğüm ayar sayfasına götür, lütfen.
+8	20	Bir ricam var, Harflerin boyutunu kendim ayarlayacağım, ilgili ekranı aç, lütfen.
+9	1	Erişilebilirlik ayarlarını aç
+9	2	Erişebilirlik menüsünü aç
+9	3	Erişilebilirlik bölümünü göster
+9	4	Telefonu daha rahat kullanmak için olan erişilebilirlik seçeneklerine götür
+9	5	Ana ayarlarda erişilebilirlik diye bir yer vardı, orayı aç
+9	6	Kusura bakma, erişilebilirlik ayarlarını aç, olur mu?
+9	7	Kusura bakma, erişebilirlik menüsünü aç, olur mu?
+9	8	Kusura bakma, erişilebilirlik bölümünü göster, olur mu?
+9	9	Kusura bakma, telefonu daha rahat kullanmak için olan erişilebilirlik seçeneklerine götür, olur mu?
+9	10	Kusura bakma, ana ayarlarda erişilebilirlik diye bir yer vardı, orayı aç, olur mu?
+9	11	erisilebilirlik ayarlarini ac
+9	12	erisebilirlik menusunu ac
+9	13	erisilebilirlik bolumunu goster
+9	14	telefonu daha rahat kullanmak icin olan erisilebilirlik seceneklerine gotur
+9	15	ana ayarlarda erisilebilirlik diye bir yer vardi, orayi ac
+9	16	Bir ricam var, Erişilebilirlik ayarlarını aç, lütfen.
+9	17	Bir ricam var, Erişebilirlik menüsünü aç, lütfen.
+9	18	Bir ricam var, Erişilebilirlik bölümünü göster, lütfen.
+9	19	Bir ricam var, Telefonu daha rahat kullanmak için olan erişilebilirlik seçeneklerine götür, lütfen.
+9	20	Bir ricam var, Ana ayarlarda erişilebilirlik diye bir yer vardı, orayı aç, lütfen.
+10	1	Ekran parlaklığını artır
+10	2	Parlaklığı yükselt
+10	3	Telefon ekranını biraz daha aydınlık yap
+10	4	Ekran çok karanlık kaldı, ışığını biraz aç
+10	5	Güneşte ekranı göremiyorum, ekran biraz daha ışık versin
+10	6	Kusura bakma, ekran parlaklığını artır, olur mu?
+10	7	Kusura bakma, parlaklığı yükselt, olur mu?
+10	8	Kusura bakma, telefon ekranını biraz daha aydınlık yap, olur mu?
+10	9	Kusura bakma, ekran çok karanlık kaldı, ışığını biraz aç, olur mu?
+10	10	Kusura bakma, güneşte ekranı göremiyorum, ekran biraz daha ışık versin, olur mu?
+10	11	ekran parlakligini artir
+10	12	parlakligi yukselt
+10	13	telefon ekranini biraz daha aydinlik yap
+10	14	ekran cok karanlik kaldi, isigini biraz ac
+10	15	guneste ekrani goremiyorum, ekran biraz daha isik versin
+10	16	Bir ricam var, Ekran parlaklığını artır, lütfen.
+10	17	Bir ricam var, Parlaklığı yükselt, lütfen.
+10	18	Bir ricam var, Telefon ekranını biraz daha aydınlık yap, lütfen.
+10	19	Bir ricam var, Ekran çok karanlık kaldı, ışığını biraz aç, lütfen.
+10	20	Bir ricam var, Güneşte ekranı göremiyorum, ekran biraz daha ışık versin, lütfen.
+11	1	İnternet ayarlarını göster
+11	2	İnternet ayarlarını aç
+11	3	Telefonun internet ayarlarına gir
+11	4	İnternet bağlantı seçeneklerine götür
+11	5	İnternet için olan ayar sayfasını bulup aç
+11	6	Kusura bakma, internet ayarlarını göster, olur mu?
+11	7	Kusura bakma, internet ayarlarını aç, olur mu?
+11	8	Kusura bakma, telefonun internet ayarlarına gir, olur mu?
+11	9	Kusura bakma, internet bağlantı seçeneklerine götür, olur mu?
+11	10	Kusura bakma, internet için olan ayar sayfasını bulup aç, olur mu?
+11	11	internet ayarlarini goster
+11	12	internet ayarlarini ac
+11	13	telefonun internet ayarlarina gir
+11	14	internet baglanti seceneklerine gotur
+11	15	internet icin olan ayar sayfasini bulup ac
+11	16	Bir ricam var, İnternet ayarlarını göster, lütfen.
+11	17	Bir ricam var, İnternet ayarlarını aç, lütfen.
+11	18	Bir ricam var, Telefonun internet ayarlarına gir, lütfen.
+11	19	Bir ricam var, İnternet bağlantı seçeneklerine götür, lütfen.
+11	20	Bir ricam var, İnternet için olan ayar sayfasını bulup aç, lütfen.
+12	1	Wi-Fi açık mı?
+12	2	WiFi açık mı kapalı mı?
+12	3	Kablosuz ağ düğmesi açık mı bir bak
+12	4	Kablosuz bağlantıyı değiştirmeden düğmesi ne durumda söyle
+12	5	Telefonun Wi-Fi düğmesi kapalı mı, sadece kontrol et
+12	6	Kusura bakma, wi-Fi açık mı, olur mu?
+12	7	Kusura bakma, wiFi açık mı kapalı mı, olur mu?
+12	8	Kusura bakma, kablosuz ağ düğmesi açık mı bir bak, olur mu?
+12	9	Kusura bakma, kablosuz bağlantıyı değiştirmeden düğmesi ne durumda söyle, olur mu?
+12	10	Kusura bakma, telefonun Wi-Fi düğmesi kapalı mı, sadece kontrol et, olur mu?
+12	11	wi-fi acik mi
+12	12	wifi acik mi kapali mi
+12	13	kablosuz ag dugmesi acik mi bir bak
+12	14	kablosuz baglantiyi degistirmeden dugmesi ne durumda soyle
+12	15	telefonun wi-fi dugmesi kapali mi, sadece kontrol et
+12	16	Bir ricam var, Wi-Fi açık mı, lütfen.
+12	17	Bir ricam var, WiFi açık mı kapalı mı, lütfen.
+12	18	Bir ricam var, Kablosuz ağ düğmesi açık mı bir bak, lütfen.
+12	19	Bir ricam var, Kablosuz bağlantıyı değiştirmeden düğmesi ne durumda söyle, lütfen.
+12	20	Bir ricam var, Telefonun Wi-Fi düğmesi kapalı mı, sadece kontrol et, lütfen.
+13	1	Telefonumda ne kadar boş yer var?
+13	2	Boş alanı göster
+13	3	Hafızada ne kadar yer kalmış?
+13	4	Hiçbir şey silmeden kaç GB boş yer kaldığını söyle
+13	5	Yer yetmeyecek gibi, telefonun boş alanına bak
+13	6	Kusura bakma, telefonumda ne kadar boş yer var, olur mu?
+13	7	Kusura bakma, boş alanı göster, olur mu?
+13	8	Kusura bakma, hafızada ne kadar yer kalmış, olur mu?
+13	9	Kusura bakma, hiçbir şey silmeden kaç GB boş yer kaldığını söyle, olur mu?
+13	10	Kusura bakma, yer yetmeyecek gibi, telefonun boş alanına bak, olur mu?
+13	11	telefonumda ne kadar bos yer var
+13	12	bos alani goster
+13	13	hafizada ne kadar yer kalmis
+13	14	hicbir sey silmeden kac gb bos yer kaldigini soyle
+13	15	yer yetmeyecek gibi, telefonun bos alanina bak
+13	16	Bir ricam var, Telefonumda ne kadar boş yer var, lütfen.
+13	17	Bir ricam var, Boş alanı göster, lütfen.
+13	18	Bir ricam var, Hafızada ne kadar yer kalmış, lütfen.
+13	19	Bir ricam var, Hiçbir şey silmeden kaç GB boş yer kaldığını söyle, lütfen.
+13	20	Bir ricam var, Yer yetmeyecek gibi, telefonun boş alanına bak, lütfen.
+14	1	Ekran görüntüsü al
+14	2	Ekranın resmini çek
+14	3	Şu anki ekranı fotoğraf olarak kaydet
+14	4	Bu gördüğüm ekranın bir görüntüsünü al
+14	5	Ekrandakini saklamam lazım, ekran resmi çek
+14	6	Kusura bakma, ekran görüntüsü al, olur mu?
+14	7	Kusura bakma, ekranın resmini çek, olur mu?
+14	8	Kusura bakma, şu anki ekranı fotoğraf olarak kaydet, olur mu?
+14	9	Kusura bakma, bu gördüğüm ekranın bir görüntüsünü al, olur mu?
+14	10	Kusura bakma, ekrandakini saklamam lazım, ekran resmi çek, olur mu?
+14	11	ekran goruntusu al
+14	12	ekranin resmini cek
+14	13	su anki ekrani fotograf olarak kaydet
+14	14	bu gordugum ekranin bir goruntusunu al
+14	15	ekrandakini saklamam lazim, ekran resmi cek
+14	16	Bir ricam var, Ekran görüntüsü al, lütfen.
+14	17	Bir ricam var, Ekranın resmini çek, lütfen.
+14	18	Bir ricam var, Şu anki ekranı fotoğraf olarak kaydet, lütfen.
+14	19	Bir ricam var, Bu gördüğüm ekranın bir görüntüsünü al, lütfen.
+14	20	Bir ricam var, Ekrandakini saklamam lazım, ekran resmi çek, lütfen.
+15	1	Ana ekrana dön
+15	2	Ana sayfaya dön
+15	3	Telefonun başlangıç ekranına git
+15	4	Uygulamadan çıkıp telefonun ana ekranına dön
+15	5	Telefonu ilk açtığım ekrana geri götür
+15	6	Kusura bakma, ana ekrana dön, olur mu?
+15	7	Kusura bakma, ana sayfaya dön, olur mu?
+15	8	Kusura bakma, telefonun başlangıç ekranına git, olur mu?
+15	9	Kusura bakma, uygulamadan çıkıp telefonun ana ekranına dön, olur mu?
+15	10	Kusura bakma, telefonu ilk açtığım ekrana geri götür, olur mu?
+15	11	ana ekrana don
+15	12	ana sayfaya don
+15	13	telefonun baslangic ekranina git
+15	14	uygulamadan cikip telefonun ana ekranina don
+15	15	telefonu ilk actigim ekrana geri gotur
+15	16	Bir ricam var, Ana ekrana dön, lütfen.
+15	17	Bir ricam var, Ana sayfaya dön, lütfen.
+15	18	Bir ricam var, Telefonun başlangıç ekranına git, lütfen.
+15	19	Bir ricam var, Uygulamadan çıkıp telefonun ana ekranına dön, lütfen.
+15	20	Bir ricam var, Telefonu ilk açtığım ekrana geri götür, lütfen.
+16	1	Alarm listesini aç
+16	2	Alarmları göster
+16	3	Kurulu alarmların olduğu yere gir
+16	4	Saat uygulamasının alarm sekmesine git
+16	5	Saat kurduğum yerdeki alarm listesini aç
+16	6	Kusura bakma, alarm listesini aç, olur mu?
+16	7	Kusura bakma, alarmları göster, olur mu?
+16	8	Kusura bakma, kurulu alarmların olduğu yere gir, olur mu?
+16	9	Kusura bakma, saat uygulamasının alarm sekmesine git, olur mu?
+16	10	Kusura bakma, saat kurduğum yerdeki alarm listesini aç, olur mu?
+16	11	alarm listesini ac
+16	12	alarmlari goster
+16	13	kurulu alarmlarin oldugu yere gir
+16	14	saat uygulamasinin alarm sekmesine git
+16	15	saat kurdugum yerdeki alarm listesini ac
+16	16	Bir ricam var, Alarm listesini aç, lütfen.
+16	17	Bir ricam var, Alarmları göster, lütfen.
+16	18	Bir ricam var, Kurulu alarmların olduğu yere gir, lütfen.
+16	19	Bir ricam var, Saat uygulamasının alarm sekmesine git, lütfen.
+16	20	Bir ricam var, Saat kurduğum yerdeki alarm listesini aç, lütfen.
+17	1	Kamerayı aç
+17	2	Kameraya gir
+17	3	Telefonun kamerasını başlat
+17	4	Fotoğraf çekeceğim, kamerayı aç
+17	5	Resim çektiğim uygulamayı aç
+17	6	Kusura bakma, kamerayı aç, olur mu?
+17	7	Kusura bakma, kameraya gir, olur mu?
+17	8	Kusura bakma, telefonun kamerasını başlat, olur mu?
+17	9	Kusura bakma, fotoğraf çekeceğim, kamerayı aç, olur mu?
+17	10	Kusura bakma, resim çektiğim uygulamayı aç, olur mu?
+17	11	kamerayi ac
+17	12	kameraya gir
+17	13	telefonun kamerasini baslat
+17	14	fotograf cekecegim, kamerayi ac
+17	15	resim cektigim uygulamayi ac
+17	16	Bir ricam var, Kamerayı aç, lütfen.
+17	17	Bir ricam var, Kameraya gir, lütfen.
+17	18	Bir ricam var, Telefonun kamerasını başlat, lütfen.
+17	19	Bir ricam var, Fotoğraf çekeceğim, kamerayı aç, lütfen.
+17	20	Bir ricam var, Resim çektiğim uygulamayı aç, lütfen.
+18	1	Fotoğraflarımı aç
+18	2	Galeriyi aç
+18	3	Fotoğraf galerisine gir
+18	4	Çektiğim resimlerin olduğu uygulamayı aç
+18	5	Telefonun fotoğraflarına bakacağım, galeriyi göster
+18	6	Kusura bakma, fotoğraflarımı aç, olur mu?
+18	7	Kusura bakma, galeriyi aç, olur mu?
+18	8	Kusura bakma, fotoğraf galerisine gir, olur mu?
+18	9	Kusura bakma, çektiğim resimlerin olduğu uygulamayı aç, olur mu?
+18	10	Kusura bakma, telefonun fotoğraflarına bakacağım, galeriyi göster, olur mu?
+18	11	fotograflarimi ac
+18	12	galeriyi ac
+18	13	fotograf galerisine gir
+18	14	cektigim resimlerin oldugu uygulamayi ac
+18	15	telefonun fotograflarina bakacagim, galeriyi goster
+18	16	Bir ricam var, Fotoğraflarımı aç, lütfen.
+18	17	Bir ricam var, Galeriyi aç, lütfen.
+18	18	Bir ricam var, Fotoğraf galerisine gir, lütfen.
+18	19	Bir ricam var, Çektiğim resimlerin olduğu uygulamayı aç, lütfen.
+18	20	Bir ricam var, Telefonun fotoğraflarına bakacağım, galeriyi göster, lütfen.
+19	1	Kişilerimi aç
+19	2	Rehberi aç
+19	3	Telefon rehberine gir
+19	4	Kayıtlı kişilerin listesini göster
+19	5	Numaraların kayıtlı olduğu rehber uygulamasını aç
+19	6	Kusura bakma, kişilerimi aç, olur mu?
+19	7	Kusura bakma, rehberi aç, olur mu?
+19	8	Kusura bakma, telefon rehberine gir, olur mu?
+19	9	Kusura bakma, kayıtlı kişilerin listesini göster, olur mu?
+19	10	Kusura bakma, numaraların kayıtlı olduğu rehber uygulamasını aç, olur mu?
+19	11	kisilerimi ac
+19	12	rehberi ac
+19	13	telefon rehberine gir
+19	14	kayitli kisilerin listesini goster
+19	15	numaralarin kayitli oldugu rehber uygulamasini ac
+19	16	Bir ricam var, Kişilerimi aç, lütfen.
+19	17	Bir ricam var, Rehberi aç, lütfen.
+19	18	Bir ricam var, Telefon rehberine gir, lütfen.
+19	19	Bir ricam var, Kayıtlı kişilerin listesini göster, lütfen.
+19	20	Bir ricam var, Numaraların kayıtlı olduğu rehber uygulamasını aç, lütfen.
+20	1	Ses ayarlarını aç
+20	2	Ses seçeneklerine gir
+20	3	Ses ve titreşim ayarlarını göster
+20	4	Telefonun ses menüsüne götür
+20	5	Sesi kendim ayarlayacağım, ses ayarı sayfasını aç
+20	6	Kusura bakma, ses ayarlarını aç, olur mu?
+20	7	Kusura bakma, ses seçeneklerine gir, olur mu?
+20	8	Kusura bakma, ses ve titreşim ayarlarını göster, olur mu?
+20	9	Kusura bakma, telefonun ses menüsüne götür, olur mu?
+20	10	Kusura bakma, sesi kendim ayarlayacağım, ses ayarı sayfasını aç, olur mu?
+20	11	ses ayarlarini ac
+20	12	ses seceneklerine gir
+20	13	ses ve titresim ayarlarini goster
+20	14	telefonun ses menusune gotur
+20	15	sesi kendim ayarlayacagim, ses ayari sayfasini ac
+20	16	Bir ricam var, Ses ayarlarını aç, lütfen.
+20	17	Bir ricam var, Ses seçeneklerine gir, lütfen.
+20	18	Bir ricam var, Ses ve titreşim ayarlarını göster, lütfen.
+20	19	Bir ricam var, Telefonun ses menüsüne götür, lütfen.
+20	20	Bir ricam var, Sesi kendim ayarlayacağım, ses ayarı sayfasını aç, lütfen.
+21	1	Chrome'u aç
+21	2	Chrome'a gir
+21	3	Chrome tarayıcısını başlat
+21	4	İnternete baktığım Chrome uygulamasını aç
+21	5	Google Chrome'un ana ekranına götür
+21	6	Kusura bakma, chrome'u aç, olur mu?
+21	7	Kusura bakma, chrome'a gir, olur mu?
+21	8	Kusura bakma, chrome tarayıcısını başlat, olur mu?
+21	9	Kusura bakma, internete baktığım Chrome uygulamasını aç, olur mu?
+21	10	Kusura bakma, google Chrome'un ana ekranına götür, olur mu?
+21	11	chrome'u ac
+21	12	chrome'a gir
+21	13	chrome tarayicisini baslat
+21	14	internete baktigim chrome uygulamasini ac
+21	15	google chrome'un ana ekranina gotur
+21	16	Bir ricam var, Chrome'u aç, lütfen.
+21	17	Bir ricam var, Chrome'a gir, lütfen.
+21	18	Bir ricam var, Chrome tarayıcısını başlat, lütfen.
+21	19	Bir ricam var, İnternete baktığım Chrome uygulamasını aç, lütfen.
+21	20	Bir ricam var, Google Chrome'un ana ekranına götür, lütfen.
+22	1	Chrome'da yeni sekme aç
+22	2	Chrome'a yeni bir sekme ekle
+22	3	Chrome tarayıcısında boş sekme aç
+22	4	Mevcut sekmeyi kapatmadan Chrome'da bir tane daha aç
+22	5	Chrome'da ayrı bir sayfa için yeni sekme oluştur
+22	6	Kusura bakma, chrome'da yeni sekme aç, olur mu?
+22	7	Kusura bakma, chrome'a yeni bir sekme ekle, olur mu?
+22	8	Kusura bakma, chrome tarayıcısında boş sekme aç, olur mu?
+22	9	Kusura bakma, mevcut sekmeyi kapatmadan Chrome'da bir tane daha aç, olur mu?
+22	10	Kusura bakma, chrome'da ayrı bir sayfa için yeni sekme oluştur, olur mu?
+22	11	chrome'da yeni sekme ac
+22	12	chrome'a yeni bir sekme ekle
+22	13	chrome tarayicisinda bos sekme ac
+22	14	mevcut sekmeyi kapatmadan chrome'da bir tane daha ac
+22	15	chrome'da ayri bir sayfa icin yeni sekme olustur
+22	16	Bir ricam var, Chrome'da yeni sekme aç, lütfen.
+22	17	Bir ricam var, Chrome'a yeni bir sekme ekle, lütfen.
+22	18	Bir ricam var, Chrome tarayıcısında boş sekme aç, lütfen.
+22	19	Bir ricam var, Mevcut sekmeyi kapatmadan Chrome'da bir tane daha aç, lütfen.
+22	20	Bir ricam var, Chrome'da ayrı bir sayfa için yeni sekme oluştur, lütfen.
+23	1	Chrome'da Samsun belediyesi çalışma saatlerini ara
+23	2	Chrome'da Samsun belediyesi çalışma saatlerini arat
+23	3	Samsun belediyesinin çalışma saatlerini Chrome'da bul
+23	4	Chrome'a girip Samsun belediyesi çalışma saatlerine bak
+23	5	Samsun belediyesi ne zaman çalışıyor, Chrome'da arama yap
+23	6	Kusura bakma, chrome'da Samsun belediyesi çalışma saatlerini ara, olur mu?
+23	7	Kusura bakma, chrome'da Samsun belediyesi çalışma saatlerini arat, olur mu?
+23	8	Kusura bakma, samsun belediyesinin çalışma saatlerini Chrome'da bul, olur mu?
+23	9	Kusura bakma, chrome'a girip Samsun belediyesi çalışma saatlerine bak, olur mu?
+23	10	Kusura bakma, samsun belediyesi ne zaman çalışıyor, Chrome'da arama yap, olur mu?
+23	11	chrome'da samsun belediyesi calisma saatlerini ara
+23	12	chrome'da samsun belediyesi calisma saatlerini arat
+23	13	samsun belediyesinin calisma saatlerini chrome'da bul
+23	14	chrome'a girip samsun belediyesi calisma saatlerine bak
+23	15	samsun belediyesi ne zaman calisiyor, chrome'da arama yap
+23	16	Bir ricam var, Chrome'da Samsun belediyesi çalışma saatlerini ara, lütfen.
+23	17	Bir ricam var, Chrome'da Samsun belediyesi çalışma saatlerini arat, lütfen.
+23	18	Bir ricam var, Samsun belediyesinin çalışma saatlerini Chrome'da bul, lütfen.
+23	19	Bir ricam var, Chrome'a girip Samsun belediyesi çalışma saatlerine bak, lütfen.
+23	20	Bir ricam var, Samsun belediyesi ne zaman çalışıyor, Chrome'da arama yap, lütfen.
+24	1	Chrome'da MHRS ana sayfasını aç
+24	2	MHRS'nin ana sayfasına Chrome'dan git
+24	3	Chrome'da MHRS sitesinin giriş sayfasını göster
+24	4	Chrome ile MHRS'nin web sayfasını aç
+24	5	MHRS uygulamasını değil, Chrome'da resmi sitesinin ana sayfasını aç
+24	6	Kusura bakma, chrome'da MHRS ana sayfasını aç, olur mu?
+24	7	Kusura bakma, mHRS'nin ana sayfasına Chrome'dan git, olur mu?
+24	8	Kusura bakma, chrome'da MHRS sitesinin giriş sayfasını göster, olur mu?
+24	9	Kusura bakma, chrome ile MHRS'nin web sayfasını aç, olur mu?
+24	10	Kusura bakma, mHRS uygulamasını değil, Chrome'da resmi sitesinin ana sayfasını aç, olur mu?
+24	11	chrome'da mhrs ana sayfasini ac
+24	12	mhrs'nin ana sayfasina chrome'dan git
+24	13	chrome'da mhrs sitesinin giris sayfasini goster
+24	14	chrome ile mhrs'nin web sayfasini ac
+24	15	mhrs uygulamasini degil, chrome'da resmi sitesinin ana sayfasini ac
+24	16	Bir ricam var, Chrome'da MHRS ana sayfasını aç, lütfen.
+24	17	Bir ricam var, MHRS'nin ana sayfasına Chrome'dan git, lütfen.
+24	18	Bir ricam var, Chrome'da MHRS sitesinin giriş sayfasını göster, lütfen.
+24	19	Bir ricam var, Chrome ile MHRS'nin web sayfasını aç, lütfen.
+24	20	Bir ricam var, MHRS uygulamasını değil, Chrome'da resmi sitesinin ana sayfasını aç, lütfen.
+25	1	Chrome'da bu sayfadaki yazıyı büyüt
+25	2	Chrome sayfasının yazı boyutunu artır
+25	3	Bu internet sayfası küçük, Chrome'da yazısını iri yap
+25	4	Chrome'da açık sayfanın harflerini büyüt
+25	5	Sadece Chrome'daki bu sayfanın yazısını büyüt, telefonu değiştirme
+25	6	Kusura bakma, chrome'da bu sayfadaki yazıyı büyüt, olur mu?
+25	7	Kusura bakma, chrome sayfasının yazı boyutunu artır, olur mu?
+25	8	Kusura bakma, bu internet sayfası küçük, Chrome'da yazısını iri yap, olur mu?
+25	9	Kusura bakma, chrome'da açık sayfanın harflerini büyüt, olur mu?
+25	10	Kusura bakma, sadece Chrome'daki bu sayfanın yazısını büyüt, telefonu değiştirme, olur mu?
+25	11	chrome'da bu sayfadaki yaziyi buyut
+25	12	chrome sayfasinin yazi boyutunu artir
+25	13	bu internet sayfasi kucuk, chrome'da yazisini iri yap
+25	14	chrome'da acik sayfanin harflerini buyut
+25	15	sadece chrome'daki bu sayfanin yazisini buyut, telefonu degistirme
+25	16	Bir ricam var, Chrome'da bu sayfadaki yazıyı büyüt, lütfen.
+25	17	Bir ricam var, Chrome sayfasının yazı boyutunu artır, lütfen.
+25	18	Bir ricam var, Bu internet sayfası küçük, Chrome'da yazısını iri yap, lütfen.
+25	19	Bir ricam var, Chrome'da açık sayfanın harflerini büyüt, lütfen.
+25	20	Bir ricam var, Sadece Chrome'daki bu sayfanın yazısını büyüt, telefonu değiştirme, lütfen.
+26	1	Chrome'da sayfada randevu kelimesini bul
+26	2	Açık Chrome sayfasında randevu sözcüğünü ara
+26	3	Chrome'da şu sayfadaki randevu kelimesine git
+26	4	Chrome'da yeni arama yapmadan açık sayfada randevu kelimesini bul
+26	5	Bu sayfada randevu yazan yeri Chrome'un sayfada bul özelliğiyle göster
+26	6	Kusura bakma, chrome'da sayfada randevu kelimesini bul, olur mu?
+26	7	Kusura bakma, açık Chrome sayfasında randevu sözcüğünü ara, olur mu?
+26	8	Kusura bakma, chrome'da şu sayfadaki randevu kelimesine git, olur mu?
+26	9	Kusura bakma, chrome'da yeni arama yapmadan açık sayfada randevu kelimesini bul, olur mu?
+26	10	Kusura bakma, bu sayfada randevu yazan yeri Chrome'un sayfada bul özelliğiyle göster, olur mu?
+26	11	chrome'da sayfada randevu kelimesini bul
+26	12	acik chrome sayfasinda randevu sozcugunu ara
+26	13	chrome'da su sayfadaki randevu kelimesine git
+26	14	chrome'da yeni arama yapmadan acik sayfada randevu kelimesini bul
+26	15	bu sayfada randevu yazan yeri chrome'un sayfada bul ozelligiyle goster
+26	16	Bir ricam var, Chrome'da sayfada randevu kelimesini bul, lütfen.
+26	17	Bir ricam var, Açık Chrome sayfasında randevu sözcüğünü ara, lütfen.
+26	18	Bir ricam var, Chrome'da şu sayfadaki randevu kelimesine git, lütfen.
+26	19	Bir ricam var, Chrome'da yeni arama yapmadan açık sayfada randevu kelimesini bul, lütfen.
+26	20	Bir ricam var, Bu sayfada randevu yazan yeri Chrome'un sayfada bul özelliğiyle göster, lütfen.
+27	1	Chrome'da sayfayı aşağı kaydır
+27	2	Chrome'da biraz aşağı in
+27	3	Chrome sayfasını aşağı doğru kaydır
+27	4	Bu internet sayfasının alt tarafına doğru biraz ilerle
+27	5	Chrome'da sayfayı kapatmadan aşağıdaki kısmı göster
+27	6	Kusura bakma, chrome'da sayfayı aşağı kaydır, olur mu?
+27	7	Kusura bakma, chrome'da biraz aşağı in, olur mu?
+27	8	Kusura bakma, chrome sayfasını aşağı doğru kaydır, olur mu?
+27	9	Kusura bakma, bu internet sayfasının alt tarafına doğru biraz ilerle, olur mu?
+27	10	Kusura bakma, chrome'da sayfayı kapatmadan aşağıdaki kısmı göster, olur mu?
+27	11	chrome'da sayfayi asagi kaydir
+27	12	chrome'da biraz asagi in
+27	13	chrome sayfasini asagi dogru kaydir
+27	14	bu internet sayfasinin alt tarafina dogru biraz ilerle
+27	15	chrome'da sayfayi kapatmadan asagidaki kismi goster
+27	16	Bir ricam var, Chrome'da sayfayı aşağı kaydır, lütfen.
+27	17	Bir ricam var, Chrome'da biraz aşağı in, lütfen.
+27	18	Bir ricam var, Chrome sayfasını aşağı doğru kaydır, lütfen.
+27	19	Bir ricam var, Bu internet sayfasının alt tarafına doğru biraz ilerle, lütfen.
+27	20	Bir ricam var, Chrome'da sayfayı kapatmadan aşağıdaki kısmı göster, lütfen.
+28	1	Chrome'da önceki sayfaya dön
+28	2	Chrome'da bir sayfa geri git
+28	3	Chrome'un geri düğmesine bas
+28	4	Tarayıcıda bir önce baktığım sayfaya dön
+28	5	Bu sekmeyi kapatmadan Chrome'da önceki sayfayı getir
+28	6	Kusura bakma, chrome'da önceki sayfaya dön, olur mu?
+28	7	Kusura bakma, chrome'da bir sayfa geri git, olur mu?
+28	8	Kusura bakma, chrome'un geri düğmesine bas, olur mu?
+28	9	Kusura bakma, tarayıcıda bir önce baktığım sayfaya dön, olur mu?
+28	10	Kusura bakma, bu sekmeyi kapatmadan Chrome'da önceki sayfayı getir, olur mu?
+28	11	chrome'da onceki sayfaya don
+28	12	chrome'da bir sayfa geri git
+28	13	chrome'un geri dugmesine bas
+28	14	tarayicida bir once baktigim sayfaya don
+28	15	bu sekmeyi kapatmadan chrome'da onceki sayfayi getir
+28	16	Bir ricam var, Chrome'da önceki sayfaya dön, lütfen.
+28	17	Bir ricam var, Chrome'da bir sayfa geri git, lütfen.
+28	18	Bir ricam var, Chrome'un geri düğmesine bas, lütfen.
+28	19	Bir ricam var, Tarayıcıda bir önce baktığım sayfaya dön, lütfen.
+28	20	Bir ricam var, Bu sekmeyi kapatmadan Chrome'da önceki sayfayı getir, lütfen.
+29	1	Son çektiğim fotoğrafı paylaşmadan göster
+29	2	En yeni fotoğrafımı sadece aç
+29	3	Son çektiğim resmi kimseye göndermeden aç
+29	4	Galeride en son çekilen resmi göster, paylaşma
+29	5	Az önce çektiğim fotoğrafa bakmak istiyorum, sadece göster
+29	6	Kusura bakma, son çektiğim fotoğrafı paylaşmadan göster, olur mu?
+29	7	Kusura bakma, en yeni fotoğrafımı sadece aç, olur mu?
+29	8	Kusura bakma, son çektiğim resmi kimseye göndermeden aç, olur mu?
+29	9	Kusura bakma, galeride en son çekilen resmi göster, paylaşma, olur mu?
+29	10	Kusura bakma, az önce çektiğim fotoğrafa bakmak istiyorum, sadece göster, olur mu?
+29	11	son cektigim fotografi paylasmadan goster
+29	12	en yeni fotografimi sadece ac
+29	13	son cektigim resmi kimseye gondermeden ac
+29	14	galeride en son cekilen resmi goster, paylasma
+29	15	az once cektigim fotografa bakmak istiyorum, sadece goster
+29	16	Bir ricam var, Son çektiğim fotoğrafı paylaşmadan göster, lütfen.
+29	17	Bir ricam var, En yeni fotoğrafımı sadece aç, lütfen.
+29	18	Bir ricam var, Son çektiğim resmi kimseye göndermeden aç, lütfen.
+29	19	Bir ricam var, Galeride en son çekilen resmi göster, paylaşma, lütfen.
+29	20	Bir ricam var, Az önce çektiğim fotoğrafa bakmak istiyorum, sadece göster, lütfen.
+30	1	WhatsApp'ta görüntülü arama nasıl yapılır?
+30	2	WhatsApp görüntülü aramayı anlat
+30	3	WhatsApp'tan görüntülü aramayı nereden başlatırım?
+30	4	WhatsApp'ta görüntülü konuşmak için nereye basacağımı söyle
+30	5	Kendin aramadan WhatsApp'ta görüntülü konuşmayı nasıl açacağımı anlat
+30	6	Kusura bakma, whatsApp'ta görüntülü arama nasıl yapılır, olur mu?
+30	7	Kusura bakma, whatsApp görüntülü aramayı anlat, olur mu?
+30	8	Kusura bakma, whatsApp'tan görüntülü aramayı nereden başlatırım, olur mu?
+30	9	Kusura bakma, whatsApp'ta görüntülü konuşmak için nereye basacağımı söyle, olur mu?
+30	10	Kusura bakma, kendin aramadan WhatsApp'ta görüntülü konuşmayı nasıl açacağımı anlat, olur mu?
+30	11	whatsapp'ta goruntulu arama nasil yapilir
+30	12	whatsapp goruntulu aramayi anlat
+30	13	whatsapp'tan goruntulu aramayi nereden baslatirim
+30	14	whatsapp'ta goruntulu konusmak icin nereye basacagimi soyle
+30	15	kendin aramadan whatsapp'ta goruntulu konusmayi nasil acacagimi anlat
+30	16	Bir ricam var, WhatsApp'ta görüntülü arama nasıl yapılır, lütfen.
+30	17	Bir ricam var, WhatsApp görüntülü aramayı anlat, lütfen.
+30	18	Bir ricam var, WhatsApp'tan görüntülü aramayı nereden başlatırım, lütfen.
+30	19	Bir ricam var, WhatsApp'ta görüntülü konuşmak için nereye basacağımı söyle, lütfen.
+30	20	Bir ricam var, Kendin aramadan WhatsApp'ta görüntülü konuşmayı nasıl açacağımı anlat, lütfen.
+31	1	MHRS'de randevu almayı adım adım anlat
+31	2	MHRS'den nasıl randevu alırım?
+31	3	MHRS randevu adımlarını tarif et
+31	4	Hastane randevusu için MHRS'de nereye basacağımı anlat
+31	5	Benim yerime randevu alma, MHRS'de nasıl yapacağımı söyle
+31	6	Kusura bakma, mHRS'de randevu almayı adım adım anlat, olur mu?
+31	7	Kusura bakma, mHRS'den nasıl randevu alırım, olur mu?
+31	8	Kusura bakma, mHRS randevu adımlarını tarif et, olur mu?
+31	9	Kusura bakma, hastane randevusu için MHRS'de nereye basacağımı anlat, olur mu?
+31	10	Kusura bakma, benim yerime randevu alma, MHRS'de nasıl yapacağımı söyle, olur mu?
+31	11	mhrs'de randevu almayi adim adim anlat
+31	12	mhrs'den nasil randevu alirim
+31	13	mhrs randevu adimlarini tarif et
+31	14	hastane randevusu icin mhrs'de nereye basacagimi anlat
+31	15	benim yerime randevu alma, mhrs'de nasil yapacagimi soyle
+31	16	Bir ricam var, MHRS'de randevu almayı adım adım anlat, lütfen.
+31	17	Bir ricam var, MHRS'den nasıl randevu alırım, lütfen.
+31	18	Bir ricam var, MHRS randevu adımlarını tarif et, lütfen.
+31	19	Bir ricam var, Hastane randevusu için MHRS'de nereye basacağımı anlat, lütfen.
+31	20	Bir ricam var, Benim yerime randevu alma, MHRS'de nasıl yapacağımı söyle, lütfen.
+32	1	Tahlil sonuçlarıma nereden bakabilirim?
+32	2	Tahlil sonuçlarını nereden göreceğimi söyle
+32	3	Tahlil sonuçlarına nasıl bakılır?
+32	4	Kan tahlilinin sonucunu nereden bulacağımı anlat
+32	5	Sonuçları kendin açma, tahlil sonucuna nereden bakacağımı tarif et
+32	6	Kusura bakma, tahlil sonuçlarıma nereden bakabilirim, olur mu?
+32	7	Kusura bakma, tahlil sonuçlarını nereden göreceğimi söyle, olur mu?
+32	8	Kusura bakma, tahlil sonuçlarına nasıl bakılır, olur mu?
+32	9	Kusura bakma, kan tahlilinin sonucunu nereden bulacağımı anlat, olur mu?
+32	10	Kusura bakma, sonuçları kendin açma, tahlil sonucuna nereden bakacağımı tarif et, olur mu?
+32	11	tahlil sonuclarima nereden bakabilirim
+32	12	tahlil sonuclarini nereden gorecegimi soyle
+32	13	tahlil sonuclarina nasil bakilir
+32	14	kan tahlilinin sonucunu nereden bulacagimi anlat
+32	15	sonuclari kendin acma, tahlil sonucuna nereden bakacagimi tarif et
+32	16	Bir ricam var, Tahlil sonuçlarıma nereden bakabilirim, lütfen.
+32	17	Bir ricam var, Tahlil sonuçlarını nereden göreceğimi söyle, lütfen.
+32	18	Bir ricam var, Tahlil sonuçlarına nasıl bakılır, lütfen.
+32	19	Bir ricam var, Kan tahlilinin sonucunu nereden bulacağımı anlat, lütfen.
+32	20	Bir ricam var, Sonuçları kendin açma, tahlil sonucuna nereden bakacağımı tarif et, lütfen.
+33	1	Telefonun zil sesini nasıl yükseltirim?
+33	2	Zil sesini yükseltmek için ne yapmalıyım?
+33	3	Telefonun çalma sesini nasıl artıracağımı tarif et
+33	4	Arama gelince telefon az çalıyor, zilini nasıl yükseltirim?
+33	5	Zil sesini kendin değiştirmeden nereye basacağımı söyle
+33	6	Kusura bakma, telefonun zil sesini nasıl yükseltirim, olur mu?
+33	7	Kusura bakma, zil sesini yükseltmek için ne yapmalıyım, olur mu?
+33	8	Kusura bakma, telefonun çalma sesini nasıl artıracağımı tarif et, olur mu?
+33	9	Kusura bakma, arama gelince telefon az çalıyor, zilini nasıl yükseltirim, olur mu?
+33	10	Kusura bakma, zil sesini kendin değiştirmeden nereye basacağımı söyle, olur mu?
+33	11	telefonun zil sesini nasil yukseltirim
+33	12	zil sesini yukseltmek icin ne yapmaliyim
+33	13	telefonun calma sesini nasil artiracagimi tarif et
+33	14	arama gelince telefon az caliyor, zilini nasil yukseltirim
+33	15	zil sesini kendin degistirmeden nereye basacagimi soyle
+33	16	Bir ricam var, Telefonun zil sesini nasıl yükseltirim, lütfen.
+33	17	Bir ricam var, Zil sesini yükseltmek için ne yapmalıyım, lütfen.
+33	18	Bir ricam var, Telefonun çalma sesini nasıl artıracağımı tarif et, lütfen.
+33	19	Bir ricam var, Arama gelince telefon az çalıyor, zilini nasıl yükseltirim, lütfen.
+33	20	Bir ricam var, Zil sesini kendin değiştirmeden nereye basacağımı söyle, lütfen.
+34	1	Klavye harflerini büyüt
+34	2	Klavyedeki tuşları biraz iri yap
+34	3	Yazı yazdığım klavyenin harflerini büyüt
+34	4	Klavye tuşları çok ufak, boyutlarını artır
+34	5	Sadece klavyedeki harfler daha büyük olsun
+34	6	Kusura bakma, klavye harflerini büyüt, olur mu?
+34	7	Kusura bakma, klavyedeki tuşları biraz iri yap, olur mu?
+34	8	Kusura bakma, yazı yazdığım klavyenin harflerini büyüt, olur mu?
+34	9	Kusura bakma, klavye tuşları çok ufak, boyutlarını artır, olur mu?
+34	10	Kusura bakma, sadece klavyedeki harfler daha büyük olsun, olur mu?
+34	11	klavye harflerini buyut
+34	12	klavyedeki tuslari biraz iri yap
+34	13	yazi yazdigim klavyenin harflerini buyut
+34	14	klavye tuslari cok ufak, boyutlarini artir
+34	15	sadece klavyedeki harfler daha buyuk olsun
+34	16	Bir ricam var, Klavye harflerini büyüt, lütfen.
+34	17	Bir ricam var, Klavyedeki tuşları biraz iri yap, lütfen.
+34	18	Bir ricam var, Yazı yazdığım klavyenin harflerini büyüt, lütfen.
+34	19	Bir ricam var, Klavye tuşları çok ufak, boyutlarını artır, lütfen.
+34	20	Bir ricam var, Sadece klavyedeki harfler daha büyük olsun, lütfen.
+35	1	Pil yüzdesi kaç?
+35	2	Telefonun şarjı ne kadar kaldı?
+35	3	Pilim yüzde kaç, bir bak
+35	4	Telefonun kalan pil yüzdesini söyle
+35	5	Az kaldı gibi, şarjımın yüzdesine bakar mısın
+35	6	Kusura bakma, pil yüzdesi kaç, olur mu?
+35	7	Kusura bakma, telefonun şarjı ne kadar kaldı, olur mu?
+35	8	Kusura bakma, pilim yüzde kaç, bir bak, olur mu?
+35	9	Kusura bakma, telefonun kalan pil yüzdesini söyle, olur mu?
+35	10	Kusura bakma, az kaldı gibi, şarjımın yüzdesine bakar mısın, olur mu?
+35	11	pil yuzdesi kac
+35	12	telefonun sarji ne kadar kaldi
+35	13	pilim yuzde kac, bir bak
+35	14	telefonun kalan pil yuzdesini soyle
+35	15	az kaldi gibi, sarjimin yuzdesine bakar misin
+35	16	Bir ricam var, Pil yüzdesi kaç, lütfen.
+35	17	Bir ricam var, Telefonun şarjı ne kadar kaldı, lütfen.
+35	18	Bir ricam var, Pilim yüzde kaç, bir bak, lütfen.
+35	19	Bir ricam var, Telefonun kalan pil yüzdesini söyle, lütfen.
+35	20	Bir ricam var, Az kaldı gibi, şarjımın yüzdesine bakar mısın, lütfen.
+36	1	Ses fulle
+36	2	Medya sesini sonuna kadar aç
+36	3	Video sesini en yükseğe çıkar
+36	4	İzlediğim şeyin sesi son seviyede olsun
+36	5	Zil sesine dokunmadan videonun sesini en yükseğe al
+36	6	Kusura bakma, ses fulle, olur mu?
+36	7	Kusura bakma, medya sesini sonuna kadar aç, olur mu?
+36	8	Kusura bakma, video sesini en yükseğe çıkar, olur mu?
+36	9	Kusura bakma, izlediğim şeyin sesi son seviyede olsun, olur mu?
+36	10	Kusura bakma, zil sesine dokunmadan videonun sesini en yükseğe al, olur mu?
+36	11	ses fulle
+36	12	medya sesini sonuna kadar ac
+36	13	video sesini en yuksege cikar
+36	14	izledigim seyin sesi son seviyede olsun
+36	15	zil sesine dokunmadan videonun sesini en yuksege al
+36	16	Bir ricam var, Ses fulle, lütfen.
+36	17	Bir ricam var, Medya sesini sonuna kadar aç, lütfen.
+36	18	Bir ricam var, Video sesini en yükseğe çıkar, lütfen.
+36	19	Bir ricam var, İzlediğim şeyin sesi son seviyede olsun, lütfen.
+36	20	Bir ricam var, Zil sesine dokunmadan videonun sesini en yükseğe al, lütfen.

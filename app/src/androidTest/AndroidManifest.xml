@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <application android:label="Orbit Test Camera">
+        <activity android:name="com.universal.agent.fixture.MapFixtureActivity"
+            android:exported="true" android:process=":map_fixture" android:label="Orbit QA map">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="geo" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.universal.agent.fixture.RewardFixtureActivity"
+            android:exported="true" android:process=":reward_fixture" android:label="Orbit Test Camera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

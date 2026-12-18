@@ -9,6 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskMemoryTest {
+    @Test fun explicitSingleRewardDoesNotTriggerFullDailyTraversal() {
+        val goals=listOf("Günlük görevlerden yalnızca tamamlanmış bir ücretsiz ödül al; Hepsini Al yok.",
+            "Günlük görevlerden tek bir giriş ödülü al", "Claim exactly one free daily reward")
+        for(goal in goals) {
+            assertTrue(goal,TaskMemory.requiresRewardReceipt(goal))
+            assertTrue(goal,TaskMemory.singleRewardRequested(goal))
+            assertFalse(goal,TaskMemory.requiresRewardCoverage(goal))
+        }
+        val all="Günlük ödülleri topla; Hepsini Al düğmesine basma."
+        assertTrue(TaskMemory.requiresRewardCoverage(all))
+        assertTrue(TaskMemory.bulkRewardExcluded(all))
+    }
+
     @Test fun genericDailyTaskCollectionEnablesDiscoveryAcrossGameNames() {
         listOf("Git MLBB'deki günlük görevleri topla", "Wild Rift günlük görevlerini topla",
             "Brawl Stars günlük ödüllerimi al", "Collect daily quests in another game").forEach { goal ->
@@ -41,6 +54,8 @@ class TaskMemoryTest {
         assertTrue(TaskMemory.requiresRewardReceipt("Ödüllerimi almak istiyorum."))
     }
     @Test fun TurkishClaimRequestsNeedAReceiptWhileReadOnlyQuestionsDoNot() {
+        assertTrue(TaskMemory.requiresRewardCoverage("Mobile Legends'ta tüm günlük ödevleri topla"))
+        assertTrue(TaskMemory.requiresRewardCoverage("Oyundaki gunluk gorevleri topla"))
         assertTrue(TaskMemory.requiresRewardReceipt("Ücretsiz seviye ödüllerini al"))
         assertTrue(TaskMemory.requiresRewardReceipt("Günlük ödülü alın"))
         assertFalse(TaskMemory.requiresRewardReceipt("Ödüller zaten alınmış mı kontrol et"))
@@ -50,6 +65,32 @@ class TaskMemoryTest {
         val memory=TaskMemory()
         memory.observe(screen("game","Tebrikler! Bu Ödülü Kazandın","Görev Atlama Kuponu","15"))
         assertTrue(memory.hasRewardReceipt())
+    }
+    @Test fun otherPlayersRewardAnnouncementsAreNeverCurrentAccountReceipts() {
+        val memory=TaskMemory()
+        memory.observe(screen("com.mobile.legends","Tebrikler! Başka Bir Oyuncu Yıldız Üyelik Kartı kazandı.",
+            "Yıldız Tozu Kasası","Congratulations! Another player received a prize.","Kupayı elde etti"))
+        assertFalse(memory.hasRewardReceipt())
+        assertEquals(0,memory.context().getJSONArray("observedRewardDetails").length())
+    }
+    @Test fun continuousGameReceiptSurvivesOcrReflowWithoutHidingLaterClaims() {
+        fun popup(vararg text:String)=screen("com.mobile.legends",*text).apply {
+            put("windowId",3).put("observationMode","on-device OCR")
+            val rows=getJSONArray("nodes")
+            for(i in 0 until rows.length()) rows.getJSONObject(i).put("bounds",JSONArray(listOf(27,20+i*20,72,32+i*20)))
+        }
+        val memory=TaskMemory()
+        val first=popup("Alınan Ödüller","4","Yıildız Koruma","Kartı Parçası","(S42)")
+        memory.observe(first)
+        memory.observe(popup("Alınan Ödüller","4","Yildız Koruma Karti Parçası","(S42)","Sezon Sonu"))
+        memory.observe(popup("Alınan Ödüller","Yildız Koruma","Kartı Parçası","(S42)"))
+        assertEquals(1,memory.rewardReceiptIdentities().size)
+        assertEquals("4",memory.context().getJSONArray("observedRewardDetails").getJSONObject(0).getJSONArray("observedText").getString(1))
+        memory.observe(popup("Alınan Ödüller","5","Yildız Koruma","Kartı Parçası"))
+        memory.observe(popup("Alınan Ödüller","5","Sihir Tozu"))
+        memory.observe(popup("Günlük Görevler"))
+        memory.observe(first)
+        assertEquals(4,memory.rewardReceiptIdentities().size)
     }
     @Test fun differentItemsWithSameReceiptHeadingSurviveNavigationAndCompaction() {
         val memory=TaskMemory()

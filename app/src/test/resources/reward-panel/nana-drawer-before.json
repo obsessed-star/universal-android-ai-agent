@@ -1,0 +1,357 @@
+{
+  "package": "com.mobile.legends",
+  "windowId": 1181,
+  "width": 2688,
+  "height": 1216,
+  "observationMode": "on-device OCR",
+  "nodes": [
+    {
+      "id": "ocr.5afdfacd.0",
+      "text": "10. Yil Dönümü Karnaval Savas Bileti",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        280,
+        36,
+        995,
+        75
+      ]
+    },
+    {
+      "id": "ocr.61f.0",
+      "text": "10",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1480,
+        45,
+        1552,
+        101
+      ]
+    },
+    {
+      "id": "ocr.3b7b6e5b.0",
+      "text": "3g 23sa",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        353,
+        103,
+        466,
+        141
+      ]
+    },
+    {
+      "id": "ocr.629c50dd.0",
+      "text": "Düzenli Görevler",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1733,
+        135,
+        1985,
+        161
+      ]
+    },
+    {
+      "id": "ocr.dc3f956b.0",
+      "text": "Mücadele Görevleri",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2199,
+        135,
+        2491,
+        161
+      ]
+    },
+    {
+      "id": "ocr.ce9aef80.0",
+      "text": "Günlük (1/1)",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1809,
+        226,
+        2015,
+        265
+      ]
+    },
+    {
+      "id": "ocr.82d9ae6a.0",
+      "text": "Ücretsiz",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        185,
+        234,
+        277,
+        258
+      ]
+    },
+    {
+      "id": "ocr.6f8.0",
+      "text": "80",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1753,
+        255,
+        1779,
+        274
+      ]
+    },
+    {
+      "id": "ocr.38292d8d.0",
+      "text": "10. Yil Dönümü Kutlaması Parası Açıilma Koşulu: Sv.33",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        138,
+        293,
+        588,
+        364
+      ]
+    },
+    {
+      "id": "ocr.32d3edf.0",
+      "text": "Arkadaşlarınla birlikte 1 maç at.",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1802,
+        369,
+        2276,
+        403
+      ]
+    },
+    {
+      "id": "ocr.c336807a.0",
+      "text": "Haftalık (V1)",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1801,
+        429,
+        2021,
+        469
+      ]
+    },
+    {
+      "id": "ocr.65d.0",
+      "text": "30",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1753,
+        455,
+        1781,
+        474
+      ]
+    },
+    {
+      "id": "ocr.2bb61ce1.0",
+      "text": "Arkadaşlarınla birlikte 3 maç at.",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1802,
+        570,
+        2274,
+        602
+      ]
+    },
+    {
+      "id": "ocr.8b3.0",
+      "text": "EX",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1701,
+        593,
+        1748,
+        639
+      ]
+    },
+    {
+      "id": "ocr.6f1b53bb.0",
+      "text": "Haftalıik (3/3)",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1800,
+        628,
+        2022,
+        667
+      ]
+    },
+    {
+      "id": "ocr.65d.1",
+      "text": "30",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1753,
+        656,
+        1778,
+        676
+      ]
+    },
+    {
+      "id": "ocr.36015a39.0",
+      "text": "Arkadaşlarınla birlikte 7 maç at. Haftalık (7/7)",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        1800,
+        771,
+        2274,
+        870
+      ]
+    },
+    {
+      "id": "ocr.5ec6a8a9.0",
+      "text": "Daha bugün bile senin olabilir.",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        741,
+        777,
+        1149,
+        803
+      ]
+    },
+    {
+      "id": "ocr.8b3.1",
+      "text": "EX",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1664,
+        784,
+        1772,
+        851
+      ]
+    },
+    {
+      "id": "ocr.67c.0",
+      "text": "40",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1752,
+        857,
+        1781,
+        876
+      ]
+    },
+    {
+      "id": "ocr.d02027e6.0",
+      "text": "Etkinlik MağazasI",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        286,
+        866,
+        405,
+        918
+      ]
+    },
+    {
+      "id": "ocr.b6ba2e14.0",
+      "text": "3440/3500",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1116,
+        871,
+        1260,
+        895
+      ]
+    },
+    {
+      "id": "ocr.4c7f5ac.0",
+      "text": "Sv.34",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        922,
+        878,
+        1029,
+        927
+      ]
+    },
+    {
+      "id": "ocr.62784c8a.0",
+      "text": "Klasik, Sıralı, Kulüp veya MLBB Rising Open modunda 1 maç at.",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        1803,
+        960,
+        2327,
+        1017
+      ]
+    },
+    {
+      "id": "ocr.79d84f0c.0",
+      "text": "Ücretsiz Kostüm",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        696,
+        1038,
+        826,
+        1055
+      ]
+    },
+    {
+      "id": "ocr.230309c4.0",
+      "text": "Hepsini AI",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2013,
+        1094,
+        2179,
+        1131
+      ]
+    },
+    {
+      "id": "ocr.37bde9c5.0",
+      "text": "Alınan:",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        277,
+        1096,
+        415,
+        1134
+      ]
+    },
+    {
+      "id": "ocr.809d651b.0",
+      "text": "620/600",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        495,
+        1101,
+        631,
+        1130
+      ]
+    },
+    {
+      "id": "ocr.65e.0",
+      "text": "31",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1101,
+        1129,
+        1135,
+        1153
+      ]
+    }
+  ]
+}

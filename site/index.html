@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Record and verify local Android Settings workflows with Orbit.">
+  <title>Orbit — Verified Android workflows</title>
+  <link rel="stylesheet" href="orbit.css">
+</head>
+<body>
+  <header class="frame nav">
+    <a class="brand" href="#">Orbit<span>.</span></a>
+    <nav aria-label="Main navigation"><a href="#workflow">Workflow</a><a href="#permissions">Permissions</a><a href="#results">Results</a></nav>
+    <a href="https://github.com/obsessed-star/universal-android-ai-agent">GitHub ↗</a>
+  </header>
+  <main class="frame">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">Android automation prototype</p>
+        <h1>An Android workflow you can verify.</h1>
+        <p class="lead">Record a Settings sequence, replay it on your phone, and see which steps Orbit confirmed. Supported local workflows use zero model requests.</p>
+        <a class="primary" href="#workflow">See how it works ↓</a>
+      </div>
+      <div class="preview" aria-label="Example local workflow">
+        <div class="receipt"><strong>Display &amp; network</strong><small>Example workflow</small></div>
+        <ol>
+          <li><span aria-hidden="true">✓</span><div>Open Display Settings<small>Display heading observed</small></div></li>
+          <li><span aria-hidden="true">✓</span><div>Open Wi-Fi Settings<small>Internet heading observed</small></div></li>
+        </ol>
+        <p class="receipt"><strong>Verified</strong><strong>0 model requests</strong></p>
+      </div>
+    </section>
+    <section id="workflow">
+      <h2>Record, replay, verify.</h2>
+      <p>Repeated Android checks often start on the same screens. Orbit saves supported Settings steps as a portable file and checks the result on every replay.</p>
+      <div class="grid">
+        <article><h3>Record</h3><p>Start recording in the workflow library and open supported Settings pages from Orbit.</p></article>
+        <article><h3>Replay</h3><p>Run a saved or imported sequence using the device’s system Settings handler.</p></article>
+        <article><h3>Verify</h3><p>Review the observed page, result and number of model requests.</p></article>
+      </div>
+    </section>
+    <section id="permissions" class="split">
+      <div><h2>You control the session.</h2><p>Grant Android accessibility access on the device. Orbit holds the selected mode in memory. Each new session begins with Default Access.</p></div>
+      <div class="modes">
+        <details open><summary>Default Access</summary><p>Runs routine steps and asks about sensitive changes.</p></details>
+        <details><summary>Human-in-the-loop</summary><p>Asks about each proposed action. Reject an action to stop the task.</p></details>
+        <details><summary>Full Access</summary><p>Skips optional approvals for the current session. Scope and sensitive-operation checks still apply.</p></details>
+      </div>
+    </section>
+    <section id="results">
+      <h2>What has been measured</h2>
+      <div class="grid stats"><div><strong>20/20</strong>Display Settings runs</div><div><strong>0</strong>Model requests</div><div><strong>1.70 s</strong>Median test time</div></div>
+      <p>Measured on an Android 16 emulator. Device and accessibility configuration coverage is tracked in the project benchmark.</p>
+    </section>
+  </main>
+  <footer class="frame nav"><a class="brand" href="#">Orbit<span>.</span></a><span>Android workflow prototype</span></footer>
+</body>
+</html>

@@ -11,6 +11,44 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RewardDecisionToolsTest {
+    @Test fun rootCategoriesCannotBeAuditedBeforeTheyAreActuallyVisited() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Shop","pending"))))
+        val page=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        val pending=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until pending.length()).any {pending.getJSONObject(it).getString("name")=="audit_reward_area"})
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"conditional")
+        val closed=definition(RewardDecisionTools.prepare(tools(),input(page)),"audit_reward_area")
+        assertEquals("[\"catalog\"]",closed.getJSONObject("parameters").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString())
+    }
+    @Test fun completedFrontierOffersOnlyCatalogClosureAndNeverRepeatsAnAreaAudit() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","conditional"))))
+            .put("lastSelectedArea","Event").put("currentAreaAlreadyAudited",true)
+        val page=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        val prepared=RewardDecisionTools.prepare(tools(),input(page))
+        val statuses=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("status").getJSONArray("enum")
+        assertEquals("[\"catalog\"]",statuses.toString())
+        assertThrows(IllegalArgumentException::class.java) {RewardDecisionTools.validateSelection(prepared,"audit_reward_area",
+            progress().put("area","Event").put("status","conditional").put("evidence_ids",JSONArray().put("fresh")))}
+        coverage.put("catalogAudited",true)
+        val next=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until next.length()).any {next.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
+    @Test fun emptyGameSurfaceAndPunctuationCannotOfferCoverageAudit() {
+        val page=JSONObject().put("package","game").put("nodes",JSONArray()
+            .put(JSONObject().put("id","surface").put("description","Game view"))
+            .put(JSONObject().put("id","noise").put("text",")")))
+        val prepared=RewardDecisionTools.prepare(tools(),input(page))
+        assertFalse((0 until prepared.length()).any {prepared.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
+    @Test fun incompleteFinishCannotAbandonOtherKnownPendingAreas() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        fun offered(name:String)=RewardDecisionTools.prepare(tools(),input(s)).let {ts->(0 until ts.length()).any {ts.getJSONObject(it).getString("name")==name}}
+        assertFalse(offered("finish_task"));assertFalse(offered("stop_task"))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"blocked")
+        assertTrue(offered("finish_task"))
+    }
     private fun tools(reward:Boolean=true)=JSONArray(ToolCatalog.agentTools(true,true,rewardAudit=reward).map {it.agentFunction()})
     private fun screen(id:String="fresh")=JSONObject().put("package","game").put("width",100).put("height",200).put("nodes",JSONArray()
         .put(JSONObject().put("id",id).put("text","Görevler"))
@@ -20,16 +58,85 @@ class RewardDecisionToolsTest {
     private fun input(s:JSONObject=screen())=JSONArray().put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n$s"))
     private fun definition(ts:JSONArray,name:String)=(0 until ts.length()).map {ts.getJSONObject(it)}.single {it.getString("name")==name}
     private fun progress()=JSONObject().put("task_step","Open tasks").put("remaining_steps",JSONArray().put("Other events"))
+    @Test fun drawerAuditCatalogExcludesDimmedSidebarEvidence() {
+        fun row(id:String,text:String,left:Int,top:Int)=JSONObject().put("id",id).put("text",text)
+            .put("bounds",JSONArray(listOf(left,top,left+180,top+35)))
+        val s=JSONObject().put("package","game").put("width",1000).put("height",600)
+            .put("nodes",JSONArray().put(row("sidebar","Event title",20,100))
+                .put(row("header","Düzenli Görevler",620,30)).put(row("task","Oyuna giriş yap. 1/1",620,150))
+                .put(row("bulk","Hepsini Al",750,540)))
+            .put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("sidebar","Event title","pending",true))))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val evidence=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum").toString()
+        assertFalse(evidence.contains("sidebar"));assertTrue(evidence.contains("task"))
+    }
+    @Test fun taskCountersCannotBeTappedAndSwipesMustStayInsideTheObservedDrawer() {
+        fun row(id:String,text:String,top:Int)=JSONObject().put("id",id).put("source","ocr").put("text",text)
+            .put("bounds",JSONArray(listOf(650,top,850,top+30)))
+        val s=JSONObject().put("package","game").put("width",1000).put("height",600).put("nodes",JSONArray()
+            .put(row("header","Düzenli Görevler",30)).put(row("other","Mücadele Görevleri",70))
+            .put(row("progress","Günlük e (1/1)",150)).put(row("weekly","Haftalık (3/3)",200))
+            .put(row("count","80",250)).put(row("bulk","Hepsini Al",540)))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val ids=definition(prepared,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum").toString()
+        assertFalse(ids.contains("progress"));assertFalse(ids.contains("weekly"));assertFalse(ids.contains("count"));assertTrue(ids.contains("bulk"))
+        val args=progress().put("x",800).put("endX",800).put("y",450).put("endY",180).put("milliseconds",300)
+        RewardDecisionTools.validateSelection(prepared,"swipe",args)
+        args.put("x",500);assertThrows(IllegalArgumentException::class.java) {RewardDecisionTools.validateSelection(prepared,"swipe",args)}
+        s.put("package","com.mobile.legends");s.getJSONArray("nodes").getJSONObject(5).put("rewardButtonTone","gray")
+        val gray=RewardDecisionTools.prepare(tools(),input(s))
+        assertFalse((0 until gray.length()).any {gray.getJSONObject(it).getString("name")=="inspect_target"})
+        val grayIds=definition(gray,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum").toString()
+        assertFalse(grayIds.contains("bulk"));assertFalse(grayIds.contains("progress"));assertTrue(grayIds.contains("other"))
+    }
+    @Test fun rootSidebarCannotBeEvidenceAndNoBodyDoesNotExposeAnUnrestrictedAudit() {
+        val s=screen().put("width",1000).put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
+        val nodes=s.getJSONArray("nodes");nodes.put(JSONObject().put("id","body").put("text","Next reward requires 1250 points")
+            .put("bounds",JSONArray(listOf(600,150,950,190))))
+        val prepared=RewardDecisionTools.prepare(tools(),input(s))
+        val ids=definition(prepared,"audit_reward_area").getJSONObject("parameters").getJSONObject("properties")
+            .getJSONObject("evidence_ids").getJSONObject("items").getJSONArray("enum")
+        assertEquals("[\"body\"]",ids.toString())
+        nodes.remove(nodes.length()-1)
+        val noBody=RewardDecisionTools.prepare(tools(),input(s))
+        assertFalse((0 until noBody.length()).any {noBody.getJSONObject(it).getString("name")=="audit_reward_area"})
+    }
+    @Test fun catalogClosureIsNotOfferedUntilKnownAreasAndMenuEndsAreResolved() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Event","pending"))))
+            .put("lastSelectedArea","Event")
+            .put("menuLists",JSONArray().put(JSONObject().put("endObserved",false)))
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        fun statuses()=definition(RewardDecisionTools.prepare(tools(),input(s)),"audit_reward_area")
+            .getJSONObject("parameters").getJSONObject("properties").getJSONObject("status").getJSONArray("enum").toString()
+        assertFalse(statuses().contains("catalog"))
+        coverage.getJSONArray("areas").getJSONArray(0).put(2,"conditional")
+        assertFalse(statuses().contains("catalog"))
+        coverage.getJSONArray("menuLists").getJSONObject(0).put("endObserved",true)
+        assertTrue(statuses().contains("catalog"))
+        coverage.put("overflow",true);assertFalse(statuses().contains("catalog"))
+    }
+    @Test fun auditAreaIsBoundToTheActuallySelectedAreaRatherThanOtherPendingRooms() {
+        val coverage=JSONObject().put("areas",JSONArray().put(JSONArray(listOf("game","Shop","pending")))
+            .put(JSONArray(listOf("game","Event","pending")))).put("lastSelectedArea","Event")
+        val s=screen().put("taskMemory",JSONObject().put("rewardCoverage",coverage))
+        val area=definition(RewardDecisionTools.prepare(tools(),input(s)),"audit_reward_area")
+            .getJSONObject("parameters").getJSONObject("properties").getJSONObject("area").getJSONArray("enum")
+        assertEquals("[\"Event\"]",area.toString())
+        coverage.put("currentAreaAlreadyAudited",true)
+        val next=RewardDecisionTools.prepare(tools(),input(s))
+        assertFalse((0 until next.length()).any {next.getJSONObject(it).getString("name")=="audit_reward_area"})
+        assertTrue(RewardDecisionTools.active(next))
+    }
     @Test fun selectedMenuAndItsVisualClaimGuessCannotMasqueradeAsRewardIcons() {
         val s=screen().put("rewardMenuEntries",JSONArray().put(JSONArray(listOf("fresh","Görevler","pending",true))))
         val data=input(s).put(JSONObject().put("currentVisualTargets",JSONArray()
             .put(JSONObject().put("id","visual.menu").put("label","Claim").put("role","claim").put("state","available").put("x",10).put("y",10))
             .put(JSONObject().put("id","visual.body").put("label","Go").put("state","available").put("x",95).put("y",190))))
         val prepared=RewardDecisionTools.prepare(tools(),data)
-        for(name in listOf("tap","inspect_target")) {
-            val ids=definition(prepared,name).getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
-            assertEquals("[\"visual.body\"]",ids.toString())
-        }
+        val ids=definition(prepared,"tap").getJSONObject("parameters").getJSONObject("properties").getJSONObject("id").getJSONArray("enum")
+        assertEquals("[\"visual.body\"]",ids.toString())
+        assertFalse((0 until prepared.length()).any {prepared.getJSONObject(it).getString("name")=="inspect_target"})
     }
     @Test fun ineffectiveTapIsRemovedButReadOnlyInspectionAndOtherNavigationRemain() {
         val s=screen().put("ineffectiveTapIds",JSONArray().put("fresh"))
@@ -99,14 +206,14 @@ class RewardDecisionToolsTest {
         server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",args).toString()))
         server.enqueue(MockResponse().setBody(choiceReply("audit_reward_area",JSONObject(args.toString()).put("evidence_ids",JSONArray().put("stale"))).toString()))
         try {
-            val provider=GroqProvider("test","openai/gpt-oss-20b",baseUrl=server.url("/v1").toString().trimEnd('/'))
+            val provider=GroqProvider("test","openai/gpt-oss-120b",baseUrl=server.url("/v1").toString().trimEnd('/'))
             val result=provider.respond(input(),tools(),"","required")
             assertEquals("audit_reward_area",result.getJSONArray("output").getJSONObject(0).getString("name"))
             assertThrows(GroqToolCallException::class.java) {runBlocking {provider.respond(input(),tools(),"","required")}}
             assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }
-    @Test fun plannerWireUsesFlatStrictChoicesWithEngineBoundFreshTargets()=runBlocking {
+    @Test fun plannerWireUsesTypedActionWithFreshTargetAndEvidenceEnums()=runBlocking {
         val server=MockWebServer();server.start()
         server.enqueue(MockResponse().setBody(choiceReply("tap",progress().put("id","fresh")).toString()))
         try {
@@ -117,12 +224,22 @@ class RewardDecisionToolsTest {
             val format=request.getJSONObject("response_format").getJSONObject("json_schema")
             assertTrue(format.getBoolean("strict"))
             val schema=format.getJSONObject("schema");val fields=schema.getJSONObject("properties")
-            val choices=fields.getJSONObject("decision").getJSONArray("enum").toString()
-            assertTrue(choices.contains("tap|fresh"));assertFalse(choices.contains("tap|disabled"))
-            assertFalse(fields.has("id"));assertFalse(fields.has("action"));assertFalse(fields.has("arguments"))
+            val variants=fields.getJSONObject("action").getJSONArray("anyOf")
+            fun variant(name:String)=(0 until variants.length()).map {variants.getJSONObject(it).getJSONObject("properties")}
+                .single {it.getJSONObject("name").getJSONArray("enum").getString(0)==name}
+            val tap=variant("tap").getJSONObject("arguments").getJSONObject("properties")
+            assertTrue(tap.getJSONObject("id").getJSONArray("enum").getString(0).matches(Regex("r[0-9]+")))
+            assertFalse(tap.has("x"));assertFalse(tap.has("status"))
+            val audit=variant("audit_reward_area").getJSONObject("arguments").getJSONObject("properties")
+            assertTrue(audit.getJSONObject("evidence_ids").getJSONObject("items").has("enum"))
             assertEquals(fields.length(),schema.getJSONArray("required").length())
             assertEquals("low",request.getString("reasoning_effort"));assertEquals(1500,request.getInt("max_completion_tokens"))
-            assertFalse(request.toString().contains("JSON object encoded as a string"));assertEquals(1,server.requestCount)
+            assertEquals(3,fields.length());assertEquals(1,server.requestCount)
+            val system=request.getJSONArray("messages").getJSONObject(0).getString("content")
+            val catalog=system.substringAfter("Current action schemas (! required, ? optional):\n")
+            assertTrue(catalog.contains("evidence_ids:array! items=[\"current_content\"] minItems=1 maxItems=1"))
+            assertFalse(catalog.contains("task_step:"));assertFalse(catalog.contains("remaining_steps:"))
+            assertFalse(system.contains("CURRENT ALLOWED decisions"))
         } finally {server.shutdown()}
     }
     @Test fun selectedTargetCannotBeGeneratedOrReplacedInFlatChoiceArguments() {
@@ -173,6 +290,7 @@ class RewardDecisionToolsTest {
             assertEquals("fresh",JSONObject(result.getJSONArray("output").getJSONObject(0).getString("arguments")).getString("id"))
             server.takeRequest();val recovery=JSONObject(server.takeRequest().body.readUtf8())
             assertEquals("json_object",recovery.getJSONObject("response_format").getString("type"))
+            assertTrue(recovery.getJSONArray("messages").getJSONObject(0).getString("content").contains("Current action schemas"))
             assertFalse(recovery.has("tools"));assertEquals(2,server.requestCount)
         } finally {server.shutdown()}
     }

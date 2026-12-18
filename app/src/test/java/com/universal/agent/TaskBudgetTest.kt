@@ -81,7 +81,7 @@ class TaskBudgetTest {
             server.enqueue(MockResponse().setResponseCode(429).addHeader("retry-after","31").setBody("""{"error":{"code":"rate_limit_exceeded","message":"private-content"}}"""))
             val provider=GroqProvider("gsk_test_not_real","test-429",baseUrl=server.url("/v1").toString().trimEnd('/'))
             try {provider.respond(JSONArray(),JSONArray(),"");fail("must fail")} catch(e:IllegalStateException) {
-                assertTrue(e.message.orEmpty().contains("31 saniye"));assertFalse(e.message.orEmpty().contains("private-content"))
+                assertTrue(e.message.orEmpty().contains("31 seconds"));assertFalse(e.message.orEmpty().contains("private-content"))
                 assertTrue(e is com.universal.agent.grok.GroqRateLimitException)
                 assertEquals(31000L,(e as com.universal.agent.grok.GroqRateLimitException).retryAfterMillis)
             }

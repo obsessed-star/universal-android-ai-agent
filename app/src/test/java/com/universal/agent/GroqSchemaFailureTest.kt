@@ -6,6 +6,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqSchemaFailureTest {
+    @Test fun evidenceDiagnosticKeepsOnlyKnownProtocolAliasesAndNeverScreenText() {
+        val args=JSONObject().put("id","r7").put("evidence_ids",org.json.JSONArray(listOf("current_content","r3","ocr.private","PRIVATE_SCREEN","gsk_private")))
+        val raw=JSONObject().put("action",JSONObject().put("name","audit_reward_area").put("arguments",args))
+        val hint=GroqSchemaFailure.describe(JSONObject().put("failed_generation",raw.toString()),"reward_choice")
+        assertTrue(hint.contains("evidence=current_content,r3,original-row,other,other"))
+        assertTrue(hint.contains("id=r7"))
+        assertFalse(hint.contains("PRIVATE"));assertFalse(hint.contains("gsk_"));assertFalse(hint.contains("ocr.private"))
+    }
+    @Test fun rewardFailureReportsStructureWithoutReplayingAction() {
+        val raw=JSONObject().put("decision","PRIVATE_TARGET").put("arguments",JSONObject().put("area","PRIVATE_SCREEN"))
+            .put("task_step","PRIVATE_PLAN").put("remaining_steps",org.json.JSONArray())
+        val hint=GroqSchemaFailure.describe(JSONObject().put("failed_generation",raw.toString()),"reward_choice")
+        assertTrue(hint.contains("arguments=object"));assertTrue(hint.contains("decision=string"))
+        assertFalse(hint.contains("PRIVATE"));assertTrue(hint.contains("encoded as a string"))
+    }
+
+    @Test fun evidenceEnumFailureGivesSafeSpecificFeedback() {
+        val error=JSONObject().put("message","jsonschema: '/action/arguments/evidence_ids/0' does not validate with /items/enum: value must be one of PRIVATE_ROW")
+            .put("failed_generation",JSONObject().put("action",JSONObject().put("name","audit_reward_area").put("arguments",JSONObject())).toString())
+        val hint=GroqSchemaFailure.describe(error,"reward_choice")
+        assertTrue(hint.contains("evidence_ids contains an unoffered row"));assertFalse(hint.contains("PRIVATE_ROW"))
+    }
     @Test fun currentTargetEnumFeedbackDoesNotReplayScreenOrRejectedId() {
         val error=JSONObject().put("message","parameters for tool tap did not match schema: [`/id`: value must be one of 'PRIVATE_TARGET']")
             .put("failed_generation","{\"id\":\"PRIVATE_REJECTED\"}")

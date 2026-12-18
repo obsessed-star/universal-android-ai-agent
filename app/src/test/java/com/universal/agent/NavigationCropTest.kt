@@ -8,11 +8,17 @@ import org.junit.Test
 
 class NavigationCropTest {
     @Test fun cornerMagnificationUsesActualOrientationAndStaysInsideTheDisplay() {
-        for((width,height) in listOf(Pair(2688,1216),Pair(1080,2400))) for(corner in NavigationCrop.corners) {
+        for((width,height) in listOf(Pair(2688,1216),Pair(1080,2400))) for(corner in NavigationCrop.corners-setOf("left_edge")) {
             val (left,top,right,bottom)=NavigationCrop.bounds(corner,width,height)
             assertTrue(left>=0 && top>=0 && right<=width && bottom<=height && right>left && bottom>top)
             assertEquals(corner.endsWith("right"),right==width)
             assertEquals(corner.startsWith("bottom"),bottom==height)
+        }
+    }
+    @Test fun fullHeightCategoryStripIncludesMiddleAndBottomTabsInEitherOrientation() {
+        for((w,h) in listOf(2688 to 1216,1080 to 2400)) {
+            assertEquals(listOf(0,0,w/10,h),NavigationCrop.bounds("left_edge",w,h))
+            ToolCatalog.validate("inspect_navigation",JSONObject().put("corner","left_edge"))
         }
     }
     @Test fun missingImageCapabilityAndInventedCornerCannotInvokeTheTool() {

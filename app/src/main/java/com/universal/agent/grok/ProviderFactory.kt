@@ -3,24 +3,44 @@ package com.universal.agent.grok
 import com.universal.agent.storage.SecureSettings
 
 object ProviderFactory {
-    @Volatile private var availableGroqModels:Set<String> = emptySet()
     suspend fun prepare(settings: SecureSettings, beforeRequest: () -> Unit = {}): AiProvider {
         if(settings.providerId == "groq") {
             val available = create(settings).models()
-            availableGroqModels=available.toSet()
-            if(settings.model !in available) settings.model = GroqModels.recommend(available)
+            check(settings.model in available) { "The selected Groq model is unavailable. Orbit did not switch models." }
         }
         return create(settings, beforeRequest)
     }
     fun create(settings: SecureSettings, beforeRequest: () -> Unit = {}): AiProvider =
-        if(settings.providerId == "groq") GroqProvider(settings.readKey(), settings.model, beforeRequest,
-            onWait = { seconds -> com.universal.agent.core.AgentState.log("Groq hız sınırı için ${seconds} saniye bekleniyor • Durdur ile iptal edebilirsin") },
-            visionModel="qwen/qwen3.8-27b".takeIf {settings.imageConsent && it in availableGroqModels},
+        createForModel(settings, settings.model, beforeRequest)
+
+    internal fun createForModel(settings: SecureSettings, model: String, beforeRequest: () -> Unit,
+                                maximumAdmissionWaitMillis:Long?=null): AiProvider =
+        if(settings.providerId == "groq") GroqProvider(settings.readKey(), model.also { require(it in OrbitModels.options("groq")) }, beforeRequest,
+            initialQuotaState=settings.groqQuotaState,onQuotaUpdated={settings.groqQuotaState=it},
+            maximumAdmissionWaitMillis=maximumAdmissionWaitMillis,
+            onWait = { seconds -> com.universal.agent.core.AgentState.log("Groq rate limit. Waiting ${seconds} seconds. Tap Stop to cancel.") },
+            visionModel=model.takeIf {settings.imageConsent && OrbitModels.vision("groq", it)},
             fallbackKeys=settings.readBackupKeys(),onQuotaKeyChanged={ next->
                 settings.activateGroqKey(next)
-                com.universal.agent.core.AgentState.log("Groq • Kayıtlı havuzdan kullanılabilir anahtara geçildi; bilinen kota süreleri korunuyor")
+                com.universal.agent.core.AgentState.log("Groq switched to an available saved key and kept existing quota timers.")
             })
-        else GrokProvider(settings.readKey(), settings.model, beforeRequest)
-    fun visionSupported(settings: SecureSettings) = settings.providerId == "xai" || settings.model in setOf("qwen/qwen3.6-27b", "qwen/qwen3.8-27b") ||
-        (settings.providerId=="groq" && "qwen/qwen3.8-27b" in availableGroqModels)
+        else if(settings.providerId == OpenRouterNemotron.ID) {
+            require(model in OrbitModels.options(OpenRouterNemotron.ID))
+            GroqProvider(settings.readKey(), model, beforeRequest, baseUrl = OpenRouterNemotron.BASE_URL,
+                visionModel = model.takeIf { settings.imageConsent && OrbitModels.vision("openrouter", it) }, maximumAdmissionWaitMillis = 30_000, openRouter = true)
+        } else if(settings.providerId == TyphoonCloud.ID) {
+            require(model in OrbitModels.options(TyphoonCloud.ID))
+            GroqProvider(settings.readKey(), model, beforeRequest, baseUrl = TyphoonCloud.BASE_URL,
+                maximumAdmissionWaitMillis = maximumAdmissionWaitMillis ?: 30_000, typhoon = true)
+        } else if(settings.providerId == ZaiCloud.ID) {
+            require(model in ZaiCloud.MODELS)
+            val key = settings.readKey()
+            require(ZaiCloud.acceptsKey(key)) { "Check your Z.ai API key." }
+            GroqProvider(key, model, beforeRequest, baseUrl = ZaiCloud.BASE_URL,
+                visionModel = model.takeIf { settings.imageConsent && OrbitModels.vision("zai", it) },
+                maximumAdmissionWaitMillis = maximumAdmissionWaitMillis ?: 30_000, zai = true)
+        } else if(settings.providerId == ClaudeProvider.ID) {
+            ClaudeProvider(settings.readKey(), model.also {require(it in OrbitModels.options("claude"))}, beforeRequest)
+        } else GrokProvider(settings.readKey(), settings.model, beforeRequest)
+    fun visionSupported(settings: SecureSettings) = OrbitModels.vision(settings.providerId,settings.model)
 }

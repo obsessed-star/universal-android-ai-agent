@@ -22,7 +22,10 @@ object ScreenImagePolicy {
         val labels=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
             it.optString("source")=="ocr"
         }.map {it.optString("text")}
-        if(labels.any {it.trim().lowercase(java.util.Locale.ROOT) in setOf("hepsini al","hepsini ai","tümünü al","claim all","collect all")} &&
+        val bulk=(0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {
+            it.optString("text").trim().lowercase(java.util.Locale.ROOT) in setOf("hepsini al","hepsini ai","tümünü al","claim all","collect all")
+        }
+        if(bulk.any {it.optString("rewardButtonTone") !in setOf("gold","gray")} &&
             labels.any {Regex("görev|tasks?|quests?|missions?",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
         if(labels.any {Regex("ret nedeni|yakındaki oyunculardan|arkadaştan|emin misiniz|are you sure|confirm purchase|izin ver|allow access",RegexOption.IGNORE_CASE).containsMatchIn(it)}) return true
         // A readable mixed shop is not itself a checkout dialog. Text-first mode

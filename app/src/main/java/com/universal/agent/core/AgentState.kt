@@ -12,7 +12,7 @@ object AgentState {
     val debugSchemaFailure = kotlinx.coroutines.flow.MutableStateFlow("{}")
     val debugTaskEvidence = kotlinx.coroutines.flow.MutableStateFlow("{}")
     private var journal: com.universal.agent.storage.SecureSettings? = null
-    fun clearLocalState() { journal=null;history.value=emptyList();lastCommand.value="";status.value="Hazır • Bir görev başlatın";api.value="Henüz test edilmedi";debugLedger.value="";debugPlan.value="";debugSchemaFailure.value="{}" }
+    fun clearLocalState() { journal=null;completion.value=null;history.value=emptyList();lastCommand.value="";status.value="Ready • Start a task";api.value="Not tested yet";debugLedger.value="";debugPlan.value="";debugSchemaFailure.value="{}" }
     fun attach(context: android.content.Context) {
         if(journal!=null) return
         val storage=com.universal.agent.storage.SecureSettings(context.applicationContext)
@@ -22,18 +22,32 @@ object AgentState {
             history.value=(0 until lines.length()).map { lines.getString(it) }
             status.value=saved.optString("status",status.value)
             lastCommand.value=saved.optString("goal")
-            if(saved.optBoolean("running")) status.value="Önceki görev süreç kapanınca kesildi; otomatik eylem yapılmadı. Son durum: "+status.value
+            completion.value = if (lastCommand.value.isNotBlank()) TaskCompletion.recover(
+                saved.optString("result"), status.value, saved.optBoolean("running")
+            ) else null
+            completion.value?.let { status.value = it.summary }
         }
         journal=storage
         persist()
     }
-    fun persist() { runCatching { journal?.saveTaskRecord(org.json.JSONObject().put("goal",lastCommand.value.take(3000)).put("running",running.value).put("status",status.value.take(2000)).put("history",org.json.JSONArray(history.value.take(40).map { it.take(1000) })).toString()) } }
+    fun persist() { runCatching { journal?.saveTaskRecord(org.json.JSONObject().put("goal",lastCommand.value.take(3000)).put("running",running.value).put("status",(completion.value?.summary ?: status.value).take(2000)).put("result",completion.value?.result?.name).put("history",org.json.JSONArray(history.value.take(40).map { it.take(1000) })).toString()) } }
+    internal val completion = MutableStateFlow<TaskCompletion?>(null)
+    internal fun complete(result: TaskResult, summary: String = status.value) {
+        completion.value = TaskCompletion(result, summary)
+    }
+    fun clearTaskView() {
+        completion.value = null
+        lastCommand.value = ""
+        history.value = emptyList()
+        status.value = "Ready • Start a task"
+        persist()
+    }
     val lastCommand=MutableStateFlow("")
     val connected = MutableStateFlow(false)
     val running = MutableStateFlow(false)
-    val status = MutableStateFlow("Hazır • Bir görev başlatın")
-    val api = MutableStateFlow("Henüz test edilmedi")
-    val mcp = MutableStateFlow("Kapalı • Yalnızca yerel bağlantı")
+    val status = MutableStateFlow("Ready • Start a task")
+    val api = MutableStateFlow("Not tested yet")
+    val mcp = MutableStateFlow("Off • Local connections only")
     val history = MutableStateFlow<List<String>>(emptyList())
     val debugLedger = MutableStateFlow("")
     val debugPlan = MutableStateFlow("")

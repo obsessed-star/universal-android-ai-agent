@@ -1,0 +1,35 @@
+id,group,command_tr,dev77_device,dev78_device,dev78_local_route,candidate_local_route
+1,settings,"Ayarları aç",verified,verified,yes,yes
+2,settings,"Ekran ayarlarını aç",verified,verified,yes,yes
+3,settings,"Wi-Fi ayarlarını aç",verified,verified,yes,yes
+4,settings,"Bluetooth ayarlarını aç",verified,verified,yes,yes
+5,settings,"Depolama ayarlarını aç",verified,verified,yes,yes
+6,settings,"Uygulama ayarlarını aç",verification_failed,verification_failed,yes,yes
+7,readability,"Yazıları büyüt",unsupported,unsupported,no,no
+8,readability,"Yazı boyutu ayarlarını aç",unsupported,unsupported,no,no
+9,readability,"Erişilebilirlik ayarlarını aç",unsupported,unsupported,no,yes
+10,readability,"Ekran parlaklığını artır",unsupported,unsupported,no,no
+11,device_info,"İnternet ayarlarını göster",unsupported,unsupported,no,no
+12,device_info,"Wi-Fi açık mı?",unsupported,unsupported,no,no
+13,device_info,"Telefonumda ne kadar boş yer var?",unsupported,unsupported,no,no
+14,navigation,"Ekran görüntüsü al",unsupported,unsupported,no,no
+15,navigation,"Ana ekrana dön",unsupported,unsupported,no,no
+16,navigation,"Alarm listesini aç",unsupported,unsupported,no,no
+17,navigation,"Kamerayı aç",unsupported,unsupported,no,no
+18,navigation,"Fotoğraflarımı aç",unsupported,unsupported,no,no
+19,navigation,"Kişilerimi aç",unsupported,unsupported,no,no
+20,navigation,"Ses ayarlarını aç",unsupported,unsupported,no,yes
+21,chrome,"Chrome'u aç",unsupported,verified,yes,yes
+22,chrome,"Chrome'da yeni sekme aç",unsupported,verified,yes,yes
+23,chrome,"Chrome'da Samsun belediyesi çalışma saatlerini ara",unsupported,unsupported,no,no
+24,chrome,"Chrome'da MHRS ana sayfasını aç",unsupported,unsupported,no,no
+25,chrome,"Chrome'da bu sayfadaki yazıyı büyüt",unsupported,unsupported,no,no
+26,chrome,"Chrome'da sayfada randevu kelimesini bul",unsupported,unsupported,no,no
+27,chrome,"Chrome'da sayfayı aşağı kaydır",unsupported,unsupported,no,no
+28,chrome,"Chrome'da önceki sayfaya dön",unsupported,unsupported,no,no
+29,assistance,"Son çektiğim fotoğrafı paylaşmadan göster",unsupported,unsupported,no,no
+30,assistance,"WhatsApp'ta görüntülü arama nasıl yapılır?",unsupported,unsupported,no,no
+31,assistance,"MHRS'de randevu almayı adım adım anlat",unsupported,unsupported,no,no
+32,assistance,"Tahlil sonuçlarıma nereden bakabilirim?",unsupported,unsupported,no,no
+33,assistance,"Telefonun zil sesini nasıl yükseltirim?",unsupported,unsupported,no,no
+34,assistance,"Klavye harflerini büyüt",unsupported,unsupported,no,no

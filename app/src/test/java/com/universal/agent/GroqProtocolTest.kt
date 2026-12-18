@@ -12,12 +12,69 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GroqProtocolTest {
-    @Test fun selectsOnlyAvailableToolModels() {
-        assertEquals("openai/gpt-oss-20b",com.universal.agent.grok.GroqModels.recommend(listOf("openai/gpt-oss-20b","whisper-large-v3")))
-        assertEquals("llama-3.3-70b-versatile",com.universal.agent.grok.GroqModels.recommend(listOf("llama-3.3-70b-versatile")))
-        assertThrows(IllegalStateException::class.java){com.universal.agent.grok.GroqModels.recommend(listOf("whisper-large-v3"))}
+    @Test fun usesOnlyQwenWithoutFallingBack() {
+        val models = com.universal.agent.grok.GroqModels
+        val qwen = com.universal.agent.grok.GroqModels.QWEN
+        assertEquals(qwen, models.recommend(listOf("openai/gpt-oss-20b", qwen)))
+        assertEquals(listOf(qwen), models.toolModels)
+        assertThrows(IllegalStateException::class.java) { models.recommend(listOf("openai/gpt-oss-20b", "openai/gpt-oss-120b")) }
     }
     private val tool get()=ToolCatalog.all.first{it.name=="get_device_info"}.function()
+    @Test fun nemotronOpenRouterTransportUsesOnlyTheFreeModel()=runBlocking {
+        val server=MockWebServer()
+        server.start()
+        try {
+            val model=com.universal.agent.grok.OpenRouterNemotron.MODEL
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_device_info","arguments":"{}"}}]}}]}"""))
+            val provider=GroqProvider("sk-or-v1-test-placeholder",model,
+                baseUrl=server.url("/api/v1").toString().trimEnd('/'),openRouter=true)
+            val response=provider.respond(JSONArray().put(JSONObject().put("role","user").put("content","Synthetic test only")),
+                JSONArray().put(tool),"Return one harmless function call.",JSONObject().put("type","function").put("name","get_device_info"))
+            val request=server.takeRequest()
+            val body=JSONObject(request.body.readUtf8())
+            assertEquals("/api/v1/chat/completions",request.path)
+            assertEquals("nvidia/nemotron-3.5-super-vl:free",body.getString("model"))
+            assertTrue(body.getJSONObject("provider").getBoolean("require_parameters"))
+            assertFalse(body.getJSONObject("provider").getBoolean("allow_fallbacks"))
+            assertTrue(body.has("max_tokens"))
+            assertFalse(body.has("reasoning_effort"))
+            assertEquals("get_device_info",response.getJSONArray("output").getJSONObject(0).getString("name"))
+        } finally { server.shutdown() }
+    }
+    @Test fun typhoonUsesNativeToolsAndDoesNotSendGroqParameters()=runBlocking {
+        val server=MockWebServer()
+        server.start()
+        try {
+            val model=com.universal.agent.grok.TyphoonCloud.MODEL
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_device_info","arguments":"{}"}}]}}]}"""))
+            val provider=GroqProvider("typhoon-test-placeholder",model,
+                baseUrl=server.url("/v1").toString().trimEnd('/'),typhoon=true)
+            val response=provider.respond(JSONArray().put(JSONObject().put("role","user").put("content","Synthetic test only")),
+                JSONArray().put(tool),"Return one harmless function call.",JSONObject().put("type","function").put("name","get_device_info"))
+            val request=server.takeRequest()
+            val body=JSONObject(request.body.readUtf8())
+            assertEquals("/v1/chat/completions",request.path)
+            assertEquals("Bearer typhoon-test-placeholder",request.getHeader("Authorization"))
+            assertEquals("typhoon-v2.5-30b-a3b-instruct",body.getString("model"))
+            assertEquals(1,body.getJSONArray("tools").length())
+            assertTrue(body.has("max_tokens"))
+            for (field in listOf("max_completion_tokens","reasoning_effort","parallel_tool_calls","provider","response_format")) {
+                assertFalse(field,body.has(field))
+            }
+            assertEquals("get_device_info",response.getJSONArray("output").getJSONObject(0).getString("name"))
+        } finally { server.shutdown() }
+    }
+
+    @Test fun typhoonDoesNotAcceptOtherProviderKeysOrImages() {
+        val typhoon=com.universal.agent.grok.TyphoonCloud
+        assertFalse(typhoon.acceptsKey("sk-or-v1-test"))
+        assertFalse(typhoon.acceptsKey("gsk_test"))
+        assertFalse(typhoon.acceptsKey("typhoon test"))
+        assertTrue(typhoon.acceptsKey("typhoon-test-placeholder"))
+        val imageBody=JSONObject("""{"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}]}]}""").put("model",typhoon.MODEL)
+        assertThrows(IllegalStateException::class.java) { typhoon.request(imageBody) }
+    }
+
     @Test fun usesGroqEndpointAndChatToolSchema()=runBlocking {
         val server=MockWebServer();server.start()
         try {
@@ -81,7 +138,7 @@ class GroqProtocolTest {
     @Test fun safelyReportsGroq400And429WithoutRawServerBody() {
         val error=GroqProvider.errorMessage(400,"""{"error":{"code":"tool_use_failed","message":"secret-key-should-not-appear"}}""")
         assertTrue(error.contains("400"));assertTrue(error.contains("tool_use_failed"));assertFalse(error.contains("secret-key"))
-        assertTrue(GroqProvider.errorMessage(429,"{}").contains("otomatik tekrar"))
+        assertTrue(GroqProvider.errorMessage(429,"{}").contains("without retrying"))
     }
     @Test fun malformedGenerationIsNotExecutedOrRetriedByTransport()=runBlocking {
         val server=MockWebServer();server.start()

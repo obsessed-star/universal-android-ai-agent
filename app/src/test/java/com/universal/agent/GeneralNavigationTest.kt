@@ -9,6 +9,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GeneralNavigationTest {
+    @Test fun homeSurvivesArtworkJitterButStillRequiresTheSameAppAndWindow() {
+        val before=screen("Animation A").put("observationMode","on-device OCR")
+        val after=screen("Animation B").put("observationMode","on-device OCR")
+        assertTrue(ScreenConsistency.canExecute("press_home",before,after))
+        assertFalse(ScreenConsistency.canExecute("press_home",before,JSONObject(after.toString()).put("package","other")))
+        assertFalse(ScreenConsistency.canExecute("press_home",before,JSONObject(after.toString()).put("windowId",8)))
+        assertFalse(ScreenConsistency.canExecute("tap",before,after,JSONObject().put("x",40).put("y",40)))
+    }
     private fun screen(other: String, target: String="Wallpaper") = JSONObject().put("package","settings").put("windowId",7)
         .put("nodes",JSONArray().put(JSONObject().put("id","0.1").put("text",other))
             .put(JSONObject().put("id","0.2").put("text",target).put("bounds",JSONArray(listOf(1,2,3,4)))))

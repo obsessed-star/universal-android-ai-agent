@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "revision": 3,
+  "package": "com.mobile.legends",
+  "maxSteps": 120,
+  "dailyTitles": [
+    "Günlük Sürpriz",
+    "Daily Surprise",
+    "Günlük Sürpriz!",
+    "Daily Surprise!",
+    "Günlük Süpriz"
+  ],
+  "taskTitles": [
+    "Düzenli Görevler",
+    "Mücadele Görevleri",
+    "Günlük Görevler",
+    "Haftalık Görevler",
+    "Giriş Görevleri",
+    "Maç Görevleri",
+    "Standart Görevler",
+    "Birikmeli Görevler",
+    "Görev Ödülü",
+    "Daily tasks",
+    "Daily quests",
+    "Daily missions",
+    "Weekly tasks",
+    "Weekly quests",
+    "Weekly missions",
+    "Regular tasks",
+    "Challenge tasks",
+    "Login tasks",
+    "Match tasks",
+    "Standard tasks",
+    "Cumulative tasks"
+  ],
+  "start": [
+    "banner",
+    "chest",
+    "bulk",
+    "shop",
+    "resource",
+    "route",
+    "category",
+    "scroll",
+    "return",
+    "backdrop"
+  ],
+  "interrupts": [
+    "promotion",
+    "receipt",
+    "invite",
+    "exit"
+  ],
+  "steps": [
+    {
+      "id": "promotion",
+      "detect": "PROMOTION",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 8,
+      "next": "start"
+    },
+    {
+      "id": "receipt",
+      "detect": "RECEIPT",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 32,
+      "next": "start"
+    },
+    {
+      "id": "invite",
+      "detect": "INVITE",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 8,
+      "next": "start"
+    },
+    {
+      "id": "exit",
+      "detect": "EXIT",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 3,
+      "next": "start"
+    },
+    {
+      "id": "banner",
+      "detect": "BANNER",
+      "action": "tap",
+      "verify": "collection",
+      "maxHits": 2,
+      "next": [
+        "chest",
+        "return"
+      ]
+    },
+    {
+      "id": "chest",
+      "detect": "CHEST",
+      "action": "tap",
+      "verify": "reward",
+      "maxHits": 2,
+      "anyText": [
+        "Günlük Sürpriz",
+        "Daily Surprise",
+        "Günlük Sürpriz!",
+        "Daily Surprise!",
+        "Günlük Süpriz"
+      ],
+      "noneText": [
+        "Hemen satın al",
+        "Buy now"
+      ],
+      "next": [
+        "return"
+      ]
+    },
+    {
+      "id": "bulk",
+      "detect": "BULK",
+      "action": "tap",
+      "verify": "reward",
+      "maxHits": 48,
+      "next": "start",
+      "noneText": [
+        "Ödül önizle",
+        "Reward preview"
+      ]
+    },
+    {
+      "id": "shop",
+      "detect": "SHOP",
+      "action": "tap",
+      "verify": "reward",
+      "maxHits": 8,
+      "next": "start"
+    },
+    {
+      "id": "resource",
+      "detect": "RESOURCE",
+      "action": "tap",
+      "verify": "reward",
+      "maxHits": 20,
+      "next": "start"
+    },
+    {
+      "id": "route",
+      "detect": "ROUTE",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 75,
+      "next": "start"
+    },
+    {
+      "id": "category",
+      "detect": "CATEGORY",
+      "action": "tap",
+      "verify": "changed",
+      "maxHits": 8,
+      "next": "start"
+    },
+    {
+      "id": "scroll",
+      "detect": "SCROLL",
+      "action": "swipe",
+      "verify": "scroll",
+      "maxHits": 40,
+      "next": "start"
+    },
+    {
+      "id": "return",
+      "detect": "RETURN",
+      "action": "press_back",
+      "verify": "changed",
+      "maxHits": 20,
+      "next": "start"
+    },
+    {
+      "id": "backdrop",
+      "detect": "BACKDROP",
+      "action": "dismiss",
+      "verify": "closed",
+      "maxHits": 15,
+      "next": "start"
+    }
+  ],
+  "lobbyOrder": [
+    "Mağaza",
+    "Shop",
+    "Posta",
+    "Mail",
+    "Etkinlikler",
+    "Events",
+    "Günlük Ödüller",
+    "Daily Rewards",
+    "Günlük Görevler",
+    "Daily Tasks",
+    "Gelen Kutusu",
+    "Inbox",
+    "Yıldız Üyelik",
+    "Üyelik",
+    "Starlight"
+  ],
+  "taskEntries": [
+    "Görevler",
+    "Tasks",
+    "Quests",
+    "Missions",
+    "Günlük Görevler",
+    "Daily Tasks"
+  ],
+  "briefRetryMs": [
+    350,
+    650
+  ]
+}

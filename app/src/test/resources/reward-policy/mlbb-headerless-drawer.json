@@ -1,0 +1,393 @@
+{
+  "package": "com.mobile.legends",
+  "width": 2688,
+  "height": 1216,
+  "windowId": 1,
+  "observationMode": "on-device OCR",
+  "nodes": [
+    {
+      "id": "ocr.5b8a2c55.0",
+      "text": "10. Yil DönÜ",
+      "source": "ocr",
+      "bounds": [
+        428,
+        27,
+        746,
+        81
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.61f.0",
+      "text": "10",
+      "source": "ocr",
+      "bounds": [
+        1493,
+        44,
+        1549,
+        107
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.3fc6f7f.0",
+      "text": "Efsan",
+      "source": "ocr",
+      "bounds": [
+        1246,
+        67,
+        1428,
+        120
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.b98b6382.0",
+      "text": "Oyuna giriş yap.",
+      "source": "ocr",
+      "bounds": [
+        1823,
+        131,
+        2064,
+        172
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.79987122.0",
+      "text": "VUcretsiz Yeni Kostur",
+      "source": "ocr",
+      "bounds": [
+        324,
+        143,
+        481,
+        170
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.a78f6600.0",
+      "text": "Layla'nın Ücretsiz Collector Kostümü",
+      "source": "ocr",
+      "bounds": [
+        268,
+        190,
+        509,
+        280
+      ],
+      "ocrLineCount": 3
+    },
+    {
+      "id": "ocr.9c66.0",
+      "text": "(1O",
+      "source": "ocr",
+      "bounds": [
+        134,
+        201,
+        204,
+        250
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.5b9644f5.0",
+      "text": "Günlük 1/1",
+      "source": "ocr",
+      "bounds": [
+        1838,
+        205,
+        2041,
+        244
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.47e4f42.0",
+      "text": "No. 5",
+      "source": "ocr",
+      "bounds": [
+        1016,
+        225,
+        1086,
+        247
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.47e4f43.0",
+      "text": "No. 6",
+      "source": "ocr",
+      "bounds": [
+        1286,
+        229,
+        1356,
+        251
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.ec93d79b.0",
+      "text": "Bir Anidaki emojiye bir defa dokun. Günlük o/1",
+      "source": "ocr",
+      "bounds": [
+        1825,
+        334,
+        2344,
+        440
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.1844a260.0",
+      "text": "Kayan Yildız TirmanıŞI",
+      "source": "ocr",
+      "bounds": [
+        269,
+        378,
+        435,
+        443
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.101bc.0",
+      "text": "Ani",
+      "source": "ocr",
+      "bounds": [
+        1353,
+        393,
+        1397,
+        416
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.16d6d2c2.0",
+      "text": "Eski Kurt Destanı",
+      "source": "ocr",
+      "bounds": [
+        1024,
+        396,
+        1201,
+        414
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.47e4f41.0",
+      "text": "No. 4",
+      "source": "ocr",
+      "bounds": [
+        1029,
+        473,
+        1086,
+        500
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.47e4f45.0",
+      "text": "No. 8",
+      "source": "ocr",
+      "bounds": [
+        1299,
+        481,
+        1360,
+        516
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.79d84f0c.0",
+      "text": "Ücretsiz Kostüm",
+      "source": "ocr",
+      "bounds": [
+        333,
+        518,
+        500,
+        540
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.220e2b9b.0",
+      "text": "1 Anı paylaş. Özel O/1",
+      "source": "ocr",
+      "bounds": [
+        1824,
+        527,
+        2013,
+        639
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.a1a764a6.0",
+      "text": "Ücretsiz Özel Kostüm Kazan",
+      "source": "ocr",
+      "bounds": [
+        270,
+        562,
+        465,
+        620
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.248238.0",
+      "text": "NERS",
+      "source": "ocr",
+      "bounds": [
+        145,
+        609,
+        189,
+        626
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.18ed3.0",
+      "text": "büm",
+      "source": "ocr",
+      "bounds": [
+        776,
+        622,
+        835,
+        651
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.c1fa3df4.0",
+      "text": "10. Yil Dönümü Ünvani",
+      "source": "ocr",
+      "bounds": [
+        1013,
+        647,
+        1209,
+        664
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.b3138938.0",
+      "text": "No. 3 DECADE REVIEW",
+      "source": "ocr",
+      "bounds": [
+        796,
+        731,
+        1170,
+        807
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.feea51f3.0",
+      "text": "Efsanelerle Dolu On Yil",
+      "source": "ocr",
+      "bounds": [
+        269,
+        747,
+        492,
+        803
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.cbe3930e.0",
+      "text": "10 Yillik Kişisel Özet",
+      "source": "ocr",
+      "bounds": [
+        852,
+        882,
+        1130,
+        914
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.10284.0",
+      "text": "Anı",
+      "source": "ocr",
+      "bounds": [
+        1355,
+        898,
+        1400,
+        921
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.f14c5a33.0",
+      "text": "Promosyon Karnavalı",
+      "source": "ocr",
+      "bounds": [
+        269,
+        929,
+        422,
+        985
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.9f4ef5e1.0",
+      "text": "ilerleme",
+      "source": "ocr",
+      "bounds": [
+        1271,
+        1039,
+        1403,
+        1076
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.1a2b78.0",
+      "text": "8/23",
+      "source": "ocr",
+      "bounds": [
+        1322,
+        1087,
+        1381,
+        1119
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.eeffbda1.0",
+      "text": "Kesin olarak bir Anı kazanmak için göreleri tamamla.",
+      "source": "ocr",
+      "bounds": [
+        1618,
+        1090,
+        2025,
+        1151
+      ],
+      "ocrLineCount": 2
+    },
+    {
+      "id": "ocr.230309c4.0",
+      "text": "Hepsini AI",
+      "source": "ocr",
+      "bounds": [
+        2298,
+        1090,
+        2445,
+        1131
+      ],
+      "ocrLineCount": 1
+    },
+    {
+      "id": "ocr.c81493e3.0",
+      "text": "Görev Atlamak",
+      "source": "ocr",
+      "bounds": [
+        269,
+        1112,
+        470,
+        1135
+      ],
+      "ocrLineCount": 1
+    }
+  ]
+}

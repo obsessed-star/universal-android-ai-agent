@@ -1,0 +1,345 @@
+{
+  "package": "com.mobile.legends",
+  "windowId": 1181,
+  "width": 2688,
+  "height": 1216,
+  "observationMode": "on-device OCR",
+  "nodes": [
+    {
+      "id": "ocr.da375737.0",
+      "text": "10. Yil Dönümü Karnavalı Savas Bileti ?",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        280,
+        35,
+        1058,
+        75
+      ]
+    },
+    {
+      "id": "ocr.61f.0",
+      "text": "10",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2352,
+        41,
+        2387,
+        72
+      ]
+    },
+    {
+      "id": "ocr.f523e900.0",
+      "text": "Geçici Depolama: 5040",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1863,
+        51,
+        2077,
+        80
+      ]
+    },
+    {
+      "id": "ocr.3b7b6e5b.0",
+      "text": "3g 23sa",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        347,
+        102,
+        466,
+        143
+      ]
+    },
+    {
+      "id": "ocr.82d9ae6a.0",
+      "text": "Ücretsiz",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        203,
+        231,
+        285,
+        262
+      ]
+    },
+    {
+      "id": "ocr.47db212e.0",
+      "text": "10. Yil Dönümü Kutlaması Parası Açılma Koşulu: Sv.33",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        138,
+        290,
+        587,
+        365
+      ]
+    },
+    {
+      "id": "ocr.1d19c6cf.0",
+      "text": "UCetsiz Kostüm",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        1457,
+        766,
+        1567,
+        830
+      ]
+    },
+    {
+      "id": "ocr.5ec6a8a9.0",
+      "text": "Daha bugün bile senin olabilir.",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        741,
+        777,
+        1149,
+        805
+      ]
+    },
+    {
+      "id": "ocr.c1a2337f.0",
+      "text": "F Görevler",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2234,
+        786,
+        2449,
+        831
+      ]
+    },
+    {
+      "id": "ocr.930d747b.0",
+      "text": "620/2200",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1827,
+        828,
+        1954,
+        855
+      ]
+    },
+    {
+      "id": "ocr.c196.0",
+      "text": "2/3",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1690,
+        830,
+        1729,
+        855
+      ]
+    },
+    {
+      "id": "ocr.bdd5.0",
+      "text": "1/3",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1496,
+        832,
+        1535,
+        855
+      ]
+    },
+    {
+      "id": "ocr.d02028ce.0",
+      "text": "Etkinlik Mağazası",
+      "source": "ocr",
+      "ocrLineCount": 2,
+      "bounds": [
+        291,
+        866,
+        403,
+        916
+      ]
+    },
+    {
+      "id": "ocr.b6ba2e14.0",
+      "text": "3440/3500",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1116,
+        871,
+        1260,
+        895
+      ]
+    },
+    {
+      "id": "ocr.4c7f5ac.0",
+      "text": "Sv.34",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        922,
+        875,
+        1031,
+        927
+      ]
+    },
+    {
+      "id": "ocr.79d84f0c.0",
+      "text": "Ücretsiz Kostüm",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        706,
+        1034,
+        825,
+        1056
+      ]
+    },
+    {
+      "id": "ocr.69b.0",
+      "text": "50",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1926,
+        1063,
+        1968,
+        1092
+      ]
+    },
+    {
+      "id": "ocr.65d.0",
+      "text": "30",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1531,
+        1064,
+        1573,
+        1094
+      ]
+    },
+    {
+      "id": "ocr.31.0",
+      "text": "1",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2365,
+        1069,
+        2383,
+        1097
+      ]
+    },
+    {
+      "id": "ocr.2cbb8cfd.0",
+      "text": "Alinan:",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        278,
+        1096,
+        415,
+        1134
+      ]
+    },
+    {
+      "id": "ocr.809d651b.0",
+      "text": "620/600",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        495,
+        1101,
+        631,
+        1130
+      ]
+    },
+    {
+      "id": "ocr.663.0",
+      "text": "36",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2081,
+        1123,
+        2121,
+        1154
+      ]
+    },
+    {
+      "id": "ocr.65e.0",
+      "text": "31",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1101,
+        1129,
+        1135,
+        1154
+      ]
+    },
+    {
+      "id": "ocr.65f.0",
+      "text": "32",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1297,
+        1129,
+        1333,
+        1153
+      ]
+    },
+    {
+      "id": "ocr.660.0",
+      "text": "33",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1494,
+        1129,
+        1530,
+        1154
+      ]
+    },
+    {
+      "id": "ocr.661.0",
+      "text": "34",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1691,
+        1129,
+        1727,
+        1154
+      ]
+    },
+    {
+      "id": "ocr.662.0",
+      "text": "35",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        1888,
+        1129,
+        1923,
+        1154
+      ]
+    },
+    {
+      "id": "ocr.67c.0",
+      "text": "40",
+      "source": "ocr",
+      "ocrLineCount": 1,
+      "bounds": [
+        2257,
+        1130,
+        2293,
+        1155
+      ]
+    }
+  ]
+}

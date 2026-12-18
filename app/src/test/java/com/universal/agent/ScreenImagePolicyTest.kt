@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreenImagePolicyTest {
+    @Test fun knownLocalButtonColourAvoidsRedundantCloudVisionButUncertaintyAndNoEffectDoNot() {
+        val s=screen("Günlük Görevler","Hepsini Al","1/1")
+        for(tone in listOf("gray","gold")) {
+            s.getJSONArray("nodes").getJSONObject(1).put("rewardButtonTone",tone)
+            assertFalse(ScreenImagePolicy.automaticNeeded(s,false))
+            assertTrue(ScreenImagePolicy.automaticNeeded(s,true))
+        }
+        s.getJSONArray("nodes").getJSONObject(1).put("rewardButtonTone","unknown")
+        assertTrue(ScreenImagePolicy.automaticNeeded(s,false))
+    }
     @Test fun normalRewardFlowUsesReadableTextButStillImagesRecoveryAndDialogs() {
         val goal="Git MLBB günlük görevleri topla"
         assertFalse(ScreenImagePolicy.captureAutomatically(goal,screen("Etkinlikler"),false))

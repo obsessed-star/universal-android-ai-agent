@@ -16,6 +16,7 @@ import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.security.ApprovalGate
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +32,10 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     val approval by lazy { ApprovalGate(this) }
     private var stopView: android.widget.Button? = null
+    // Local, explicitly enabled replay only. Never put image bytes into a model observation.
+    internal var recordGameFrames = false
+    internal var gameFrame: ByteArray? = null
+    internal var dailyTitles: Set<String>? = null
     private val screenReader=lazy { LocalScreenReader() }
     private var visualFrame:JSONObject?=null
     private var visualAt=0L
@@ -53,14 +58,36 @@ class AgentAccessibilityService : AccessibilityService() {
         val p=IntArray(2);view.getLocationOnScreen(p)
         x in p[0] until p[0]+view.width && y in p[1] until p[1]+view.height
     } ?: false
-    fun showStop() {
-        if(stopView != null) return
-        val button = android.widget.Button(this).apply { text = "■ Durdur"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+    /** A task must never run without the stop control, even if Android revokes the window token. */
+    fun showStop(): Boolean {
+        if (instance !== this) return false
+        if (stopView != null) return true
+        val button = android.widget.Button(this).apply { text = "■ Stop"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+        try {
+            getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
+            ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
+        } catch (_: RuntimeException) {
+            // MCP also posts this callback directly on the main executor. Close it if there
+            // would be no emergency stop button instead of crashing the main thread.
+            runCatching { com.universal.agent.mcp.LocalMcpServer.active?.stop() }
+            return false
+        }
         stopView = button
-        getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
-            android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
-        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
+        return true
+    }
+    internal fun showScopedSharingActive(layoutOnly:Boolean=false) {
+        (stopView as? android.widget.Button)?.apply {
+            text = if(layoutOnly) "Live layout · Stop" else "Image sharing · Stop"
+            contentDescription = "Image sharing active for this task. Stop task and image sharing."
+        }
+    }
+    internal fun clearScopedSharingIndicator() {
+        (stopView as? android.widget.Button)?.takeIf { it.text=="Image sharing · Stop" || it.text=="Live layout · Stop" }?.apply {
+            text = "Stop"
+            contentDescription = "Stop this task"
+        }
     }
     fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
     override fun onServiceConnected() { super.onServiceConnected(); instance = this; AgentState.connected.value = true }
@@ -69,7 +96,7 @@ class AgentAccessibilityService : AccessibilityService() {
     private fun detach() {
         // A late callback from an older binding must not clear a newer connection.
         if(instance === this) {
-            AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
+            AgentController.endAccessSession(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
             instance = null; AgentState.connected.value = false
         }
         approval.cancel(); hideStop()
@@ -84,18 +111,19 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     private fun applicationRoot(): AccessibilityNodeInfo {
         val appWindow = foregroundWindow()
-        val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("Ekran ağacı erişilebilir değil.")
-        if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("Etkin pencere artık erişilebilir değil")
-        check(root.packageName?.toString() != packageName) { "Ajan ekranı açık; görev uygulamasına dönülmesi bekleniyor" }
+        val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("The screen’s accessibility tree is unavailable.")
+        if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("The active window is no longer accessible.")
+        check(root.packageName?.toString() != packageName) { "Orbit is in the foreground. Waiting for the task app." }
         return root
     }
-    fun agentInForeground(): Boolean = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()==packageName
+    fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
+    fun agentInForeground():Boolean = foregroundPackage()==packageName
 
-    fun snapshot(): JSONObject {
-        check(unlocked()) { "Telefon kilitli; kilidi kendiniz açın." }
+    fun snapshot(includeRecentOcr: Boolean = true): JSONObject {
+        check(unlocked()) { "Your phone is locked. Unlock it to continue." }
         val root = applicationRoot()
         val pkg = root.packageName?.toString().orEmpty()
-        check(pkg != packageName) { "Ajanın kendi ekranı okunmaz. Başka bir uygulamaya geçin." }
+        check(pkg != packageName) { "Orbit cannot read its own screen. Switch to another app." }
         val items = JSONArray()
         var count = 0
         fun walk(node: AccessibilityNodeInfo, path: String, depth: Int) {
@@ -108,8 +136,13 @@ class AgentAccessibilityService : AccessibilityService() {
             val desc = if (hidden) "" else node.contentDescription?.toString().orEmpty().take(160)
             if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
                 items.put(JSONObject().put("id", path).put("text", text).put("description", desc)
-                    .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable)
+                    .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable).put("heading", node.isHeading)
                     .put("editable", node.isEditable).put("password", node.isPassword).put("scrollable", node.isScrollable)
+                    .put("longClickable",node.isLongClickable || node.actionList.any { it.id==AccessibilityNodeInfo.ACTION_LONG_CLICK })
+                    .put("dragSource",android.os.Build.VERSION.SDK_INT>=32 &&
+                        node.actionList.any { it.id==AccessibilityNodeInfo.AccessibilityAction.ACTION_DRAG_START.id })
+                    .put("scrollForward", node.isScrollable && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD })
+                    .put("scrollBackward", node.isScrollable && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD })
                     .put("checked", node.isChecked).put("checkable", node.isCheckable)
                     .put("enabled", node.isEnabled).put("selected", node.isSelected)
                     .put("stateDescription", if(hidden) "" else node.stateDescription?.toString().orEmpty().take(160))
@@ -125,7 +158,7 @@ class AgentAccessibilityService : AccessibilityService() {
         }
         val dm = resources.displayMetrics
         val screen=JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
-        visualFrame?.takeIf { it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
+        visualFrame?.takeIf { includeRecentOcr && it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
             val ocr=frame.getJSONArray("nodes")
             for(i in 0 until ocr.length()) items.put(ocr.getJSONObject(i))
             screen.put("observationMode","on-device OCR").put("width",frame.getInt("width")).put("height",frame.getInt("height"))
@@ -138,7 +171,7 @@ class AgentAccessibilityService : AccessibilityService() {
     suspend fun observe(forceVisual:Boolean=false):JSONObject {
         val initial=snapshot()
         val nodes=initial.getJSONArray("nodes")
-        val native=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filter { it.optString("source")!="ocr" }
+        val native=(0 until nodes.length()).map { nodes.getJSONObject(it) }.filter { it.optString("source") !in setOf("ocr","local-shape") }
         val sparse=native.size<5 && native.none { it.optBoolean("password") || it.optBoolean("editable") }
         if(!sparse) return initial
         if(!forceVisual && initial.optString("observationMode")=="on-device OCR") return initial
@@ -153,7 +186,13 @@ class AgentAccessibilityService : AccessibilityService() {
             val part=Bitmap.createBitmap(bitmap,it.left,it.top,it.width,it.height)
             if(part===bitmap) part.copy(Bitmap.Config.ARGB_8888,false) else part
         }
-        var recognized=screenReader.value.read(bitmap)
+        var recorded: ByteArray? = null
+        var recognized=screenReader.value.read(bitmap,readRewardCategories=initial.optString("package")=="com.mobile.legends", dailyTitles=dailyTitles) { image ->
+            if (recordGameFrames && dailyTitles != null && image.width > image.height) {
+                val data=java.io.ByteArrayOutputStream()
+                if (image.compress(Bitmap.CompressFormat.JPEG,82,data) && data.size() <= 850_000) recorded=data.toByteArray()
+            }
+        }
         var focusStatus=if(region==null) "none" else if(crop==null) "window" else "context"
         if(crop!=null && region!=null) {
             val local=screenReader.value.read(crop)
@@ -163,7 +202,8 @@ class AgentAccessibilityService : AccessibilityService() {
         } else focusedTextRegion=null
         val current=snapshot()
         if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
-            throw com.universal.agent.core.ScreenUnavailableException("Görüntü okunurken uygulama değişti; eski hedefler kullanılmadı")
+            throw com.universal.agent.core.ScreenUnavailableException("The app changed while Orbit was reading the screen. Orbit discarded the previous targets.")
+        gameFrame=recorded.takeIf { recordGameFrames }
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
             .put("width",width).put("height",height).put("nodes",recognized)
@@ -172,7 +212,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     fun resolve(id: String): AccessibilityNodeInfo {
         val path=if(id.matches(Regex("0(\\.\\d+)*"))) id else
-            UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Öğe kimliği bulunamadı veya birden fazla öğeyle eşleşti; güncel satır id/actionId değerini kullanın")
+            UiElements.find(snapshot().getJSONArray("nodes"),id)?.getString("id") ?: error("Missing or ambiguous element ID. Use the current row’s id or actionId.")
         var node = applicationRoot()
         val expected=UiElements.find(snapshot().getJSONArray("nodes"),id)
         val resource=expected?.optString("viewId").orEmpty()
@@ -182,17 +222,28 @@ class AgentAccessibilityService : AccessibilityService() {
             val matched=candidates.filter { candidate -> val r=Rect().also { candidate.getBoundsInScreen(it) }; r.left==b.getInt(0) && r.top==b.getInt(1) && r.right==b.getInt(2) && r.bottom==b.getInt(3) }
             if(matched.size==1) { check(!matched.single().isPassword);return matched.single() }
         }
-        path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("Öğe artık yok; ekranı tekrar okuyun") }
-        check(node.refresh()) { "Öğe artık erişilebilir değil" }
-        check(!node.isPassword) { "Şifre alanı kontrol edilmez" }
+        path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("The element is gone. Read the screen again.") }
+        check(node.refresh()) { "This element is no longer accessible." }
+        check(!node.isPassword) { "Orbit cannot interact with password fields." }
         return node
     }
+    /** Resolve the exact observed native tree path; never substitute a same-name resource. */
+    internal fun resolveReviewedNode(id:String): AccessibilityNodeInfo {
+        require(id.matches(Regex("0(\\.\\d+)*"))) { "A native target path is required." }
+        var node=applicationRoot()
+        id.split('.').drop(1).forEach { part ->
+            node=node.getChild(part.toInt()) ?: error("The approved Android control is gone.")
+        }
+        check(node.refresh()) { "The approved Android control is no longer accessible." }
+        return node
+    }
+
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
-        check(node.isEditable) { "Öğe metin alanı değil" }
+        check(node.isEditable) { "This element is not a text field." }
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
     }
-    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80): Boolean {
+    suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80, beforeDispatch: (() -> Unit)? = null): Boolean {
         // A fresh app screenshot contains no agent control. Relocate our own window
         // before dispatch rather than masking/forbidding the app control underneath.
         stopView?.let {view->
@@ -202,7 +253,7 @@ class AgentAccessibilityService : AccessibilityService() {
             if(overlap) {
                 val dm=resources.displayMetrics
                 val position=StopOverlayPlacement.away(dm.widthPixels,dm.heightPixels,view.width,view.height,x.toInt(),y.toInt(),endX.toInt(),endY.toInt())
-                    ?: error("Durdurma kontrolü için açık köşe yok; işlem uygulanmadı")
+                    ?: error("No free corner for the Stop button. No action was taken.")
                 val params=view.layoutParams as android.view.WindowManager.LayoutParams
                 params.gravity=android.view.Gravity.TOP or android.view.Gravity.LEFT
                 params.x=position.first;params.y=position.second
@@ -210,22 +261,24 @@ class AgentAccessibilityService : AccessibilityService() {
                 kotlinx.coroutines.delay(50)
             }
         }
-        return suspendCancellableCoroutine { cont ->
+        val strokeDuration = duration.coerceIn(50, 1500)
+        return withTimeoutOrNull(strokeDuration + 2500) { suspendCancellableCoroutine { cont ->
             applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
             val dm = resources.displayMetrics
-            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Koordinat ekran dışında" }
-            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Ajan kendi durdurma kontrolüne dokunamaz" }
+            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Coordinates are outside the screen." }
+            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Orbit cannot tap its own Stop button." }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
-            val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration.coerceIn(50, 1500))).build(), object : GestureResultCallback() {
+            beforeDispatch?.invoke()
+            val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, strokeDuration)).build(), object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
                 override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
             }, null)
             if (!accepted && cont.isActive) cont.resume(false)
-        }
+        } } ?: false
     }
     private val captureLock=kotlinx.coroutines.sync.Mutex()
     private var lastCaptureAttempt=0L
-    private class CaptureFailure(val code:Int):IllegalStateException("Ekran görüntüsü alınamadı ($code). Sistem görüntü yakalamayı reddetti.")
+    private class CaptureFailure(val code:Int):IllegalStateException("Android denied the screenshot request (code $code).")
     suspend fun screenshot():Bitmap=captureLock.withLock {
         val elapsed=android.os.SystemClock.elapsedRealtime()-lastCaptureAttempt
         if(elapsed<350) kotlinx.coroutines.delay(350-elapsed)
@@ -246,12 +299,12 @@ class AgentAccessibilityService : AccessibilityService() {
         }
     }
     private suspend fun captureOnce(): Bitmap = suspendCancellableCoroutine { cont ->
-        check(unlocked()) { "Telefon kilitli" }
+        check(unlocked()) { "Phone locked" }
         takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(result: ScreenshotResult) {
                 val buffer = result.hardwareBuffer
                 try {
-                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Görüntü oluşturulamadı")
+                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Could not create the image.")
                     val bitmap = hw.copy(Bitmap.Config.ARGB_8888, true)
                     hw.recycle()
                     if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()

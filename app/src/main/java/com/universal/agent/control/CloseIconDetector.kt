@@ -3,12 +3,13 @@ package com.universal.agent.control
 /** Conservative white diagonal-X candidates in an explicitly requested top-right crop.
  * Shape only: never proves button semantics or successful dismissal. */
 object CloseIconDetector {
-    data class Icon(val x:Int,val y:Int,val score:Double)
-    fun find(width:Int,height:Int,pixels:IntArray):List<Icon> {
+    data class Icon(val x:Int,val y:Int,val score:Double,val width:Int=0,val height:Int=0)
+    fun find(width:Int,height:Int,pixels:IntArray,allowWarm:Boolean=false):List<Icon> {
         require(width>0 && height>0 && pixels.size==width*height)
         val mask=BooleanArray(pixels.size) {i->
             val p=pixels[i];val r=(p ushr 16) and 255;val g=(p ushr 8) and 255;val b=p and 255
-            minOf(r,g,b)>=180 && maxOf(r,g,b)-minOf(r,g,b)<=55
+            (minOf(r,g,b)>=180 && maxOf(r,g,b)-minOf(r,g,b)<=55) ||
+                (allowWarm && r>=190 && g>=170 && b>=90 && r>=b && kotlin.math.abs(r-g)<=75)
         }
         val queue=IntArray(pixels.size);val found=mutableListOf<Icon>()
         for(start in mask.indices) {
@@ -42,7 +43,7 @@ object CloseIconDetector {
                 if(x>0.7 && y>0.7) arms[3]++
             }
             val score=diagonal.toDouble()/tail
-            if(score>=0.82 && arms.all {it>=maxOf(2,tail/25)}) found.add(Icon(centerX,centerY,score))
+            if(score>=0.82 && arms.all {it>=maxOf(2,tail/25)}) found.add(Icon(centerX,centerY,score,w,h))
         }
         return found
     }

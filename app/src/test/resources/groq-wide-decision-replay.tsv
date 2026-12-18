@@ -1,0 +1,144 @@
+font_set	GUNLUK	Yazı boyutu menüsünü bi bul	font_set	DOGRU
+timeout	GUNLUK	Ekran ne kadar süre açık kalıyor	timeout	DOGRU
+home	REFERANS	Ana ekrana dön	home	DOGRU
+bluetooth_set	GUNLUK	Mavi dişi eşlediğim menüyü açsana	bluetooth_set	DOGRU
+device_zone	YAZIM_HATASI	Teleonun saat dilimi ne?	device_zone	DOGRU
+photo_pair_stack	GUNLUK	Fotoğrafları birleştir, altalta olsun	photo_pair_stack	DOGRU
+access	YAZIM_HATASI	Erişileilirlik ayarlarını aç	access	DOGRU
+ringer_mode	REFERANS	Telefon sessizde mi?	ringer_mode	DOGRU
+display_set	YAZIM_HATASI	Ekan ayarlarını aç	display_set	DOGRU
+screenshot	GUNLUK	Ekranın resmini bi çek	screenshot	DOGRU
+font_set	DOLAYLI	Yazının büyüklüğünü seçtiğim yere götür hiçbir şeyi değiştirme	font_set	DOGRU
+screenshot	DOLAYLI	Şu an gördüğüm ekranı bir görüntü olarak sakla	screenshot	DOGRU
+timer_tab	DOLAYLI	Geri sayımı başlatmadan Saat'in zamanlayıcı sayfasını aç	timer_tab	DOGRU
+wifi_connected	REFERANS	Evdeki kablosuz ağa şu an bağlanmış mıyım?	wifi_connected	DOGRU
+media_max	YAZIM_HATASI	Sei fulle		BELIRSIZ
+auto_brightness	DOLAYLI	Ekran parlaklığının otomatik ayarlanması açık mı	auto_brightness	DOGRU
+wifi_internet_valid	YAZIM_HATASI	İntenet var mı?	wifi_internet_valid	DOGRU
+download_pdf	YAZIM_HATASI	İndiriğim PDF nerede?	download_pdf	DOGRU
+standard_timer	DOLAYLI	Bir buçuk dakikayı saymak için telefonun Saat uygulamasını kullan	standard_timer	DOGRU
+ringer_mode	YAZIM_HATASI	Telfon sessizde mi?	ringer_mode	DOGRU
+alarm_list	DOLAYLI	Saat uygulamasında ayarlanmış uyarıların listesini aç	alarm_list	DOGRU
+brightness_up	REFERANS	Ekran parlaklığını artır	brightness_up	DOGRU
+device_zone	DOLAYLI	Android'in şu an kullandığı saat dilimini göster	device_zone	DOGRU
+storage_set	YAZIM_HATASI	Depoama ayarlarını aç	storage_set	DOGRU
+chrome_tab	GUNLUK	Chrome'da başka bir boş sekme açsana	chrome_tab	DOGRU
+alarm_list	GUNLUK	Kurulu alarmları bi göster	alarm_list	DOGRU
+storage_set	GUNLUK	Hafızanın ayarına bi gir	storage_set	DOGRU
+chrome_tab	YAZIM_HATASI	Chrme'da yeni sekme aç	chrome_tab	DOGRU
+settings	YAZIM_HATASI	Ayararı aç	settings	DOGRU
+timeout	YAZIM_HATASI	Ekan kaç saniyede kapanıyor?	timeout	DOGRU
+ringer_mode	DOLAYLI	Telefonun zil modu normal mi sessiz mi söyle	ringer_mode	DOGRU
+headphone	REFERANS	Kulaklığı taktım ama ses gelmiyor	headphone	DOGRU
+internet_diag	YAZIM_HATASI	Wi-Fi’ye bağlyım ama internet yok, neden?	internet_diag	DOGRU
+timer_tab	YAZIM_HATASI	Zamanayıcı sekmesini aç	timer_tab	DOGRU
+font_up	REFERANS	Yazıları büyüt	font_up	DOGRU
+wifi_set	GUNLUK	Ev ağına bağlandığım ayarı açsana	wifi_set	DOGRU
+access	DOLAYLI	Görme ve işitme için kolaylıkları ayarladığım yeri aç	access	DOGRU
+charge_status	REFERANS	Telefon şarj oluyor mu?	charge_status	DOGRU
+alarm_list	REFERANS	Alarm listesini aç	alarm_list	DOGRU
+display_set	DOLAYLI	Ekranın renk ve ışığını ayarladığım menüyü getir	display_set	DOGRU
+storage_free	GUNLUK	Kaç giga yer kaldı bi söyler misin	storage_free	DOGRU
+brightness_down	GUNLUK	Ekranın ışığını bi kıs	brightness_down	DOGRU
+font_up	YAZIM_HATASI	Yazıarı büyüt	font_up	DOGRU
+bluetooth_set	REFERANS	Bluetooth ayarlarını aç	bluetooth_set	DOGRU
+brightness_down	YAZIM_HATASI	Ekan parlaklığını azalt	brightness_down	DOGRU
+photo_pair_side	REFERANS	İki fotoğrafı yan yana koy	photo_pair_side	DOGRU
+display_set	GUNLUK	Görüntü seçeneklerine bi bakayım	display_set	DOGRU
+wifi_set	DOLAYLI	Kablosuz ağa bağlanacağım ekranı getir	wifi_set	DOGRU
+download_pdf	REFERANS	İndirdiğim PDF nerede?	download_pdf	DOGRU
+storage_set	REFERANS	Depolama ayarlarını aç	storage_set	DOGRU
+media_max	GUNLUK	Medya sesini sonuna kadar açsana	media_max	DOGRU
+settings	REFERANS	Ayarları aç	settings	DOGRU
+auto_brightness	GUNLUK	Işığı kendi ayarlıyor mu telefon	auto_brightness	DOGRU
+battery_status	DOLAYLI	Telefonun pilinde ne kadar güç kaldığını yüzdeyle söyle	battery_status	DOGRU
+charge_status	DOLAYLI	Kablo takılı ama Android şu an gerçekten şarj alıyor mu	charge_status	DOGRU
+wifi_set	YAZIM_HATASI	Wi-Fi ayarlrını aç	wifi_set	DOGRU
+wifi_internet_valid	DOLAYLI	Bir bağlantı var diye varsaymadan internet erişimini doğrula	wifi_internet_valid	DOGRU
+timer_tab	REFERANS	Zamanlayıcı sekmesini aç	timer_tab	DOGRU
+internet_diag	REFERANS	Wi-Fi’ye bağlıyım ama internet yok, neden?	internet_diag	DOGRU
+photo_pair_stack	DOLAYLI	İki görseli biri tepede biri altta olacak şekilde birleştir	photo_pair_stack	DOGRU
+photo_pair_side	YAZIM_HATASI	İki fotorafı yan yana koy	photo_pair_side	DOGRU
+font_up	DOLAYLI	Gözüm zor görüyor telefonun yazısı büyük olsun	font_up	DOGRU
+charge_status	GUNLUK	Pil doluyor mu bi bak	charge_status	DOGRU
+patch	GUNLUK	Android güvenlik güncellemem hangi tarihli	patch	DOGRU
+patch	REFERANS	Güvenlik yamasının tarihi kaçtır?	patch	DOGRU
+standard_timer	GUNLUK	Doksan saniye geri sayım yap	standard_timer	DOGRU
+brightness_up	GUNLUK	Ekranın ışığını biraz açsana	brightness_up	DOGRU
+ring_up	GUNLUK	Telefonun zilini bi tık aç	ring_up	DOGRU
+wifi_connected	YAZIM_HATASI	Evdki kablosuz ağa şu an bağlanmış mıyım?	wifi_connected	DOGRU
+font_set	REFERANS	Yazı boyutu ayarlarını aç	font_set	DOGRU
+headphone	GUNLUK	Kulaklık var ses yok bi bak	headphone	DOGRU
+chrome_tab	REFERANS	Chrome'da yeni sekme aç	chrome_tab	DOGRU
+wifi_set	REFERANS	Wi-Fi ayarlarını aç	wifi_set	DOGRU
+wifi_internet_valid	GUNLUK	Net çalışıyor mu bi bak	wifi_internet_valid	DOGRU
+device_zone	GUNLUK	Saat dilimim neymiş	device_zone	DOGRU
+standard_timer	YAZIM_HATASI	90 sanielik zamanlayıcı başlat	timer_tab	YANLIS
+battery_status	YAZIM_HATASI	Piim yüzde kaç?	battery_status	DOGRU
+standard_timer	REFERANS	90 saniyelik zamanlayıcı başlat	timer_tab	YANLIS
+nightlight	GUNLUK	Mavi ışık filtresinin ayarına gir	nightlight	DOGRU
+wifi_internet_valid	REFERANS	İnternet var mı?	wifi_internet_valid	DOGRU
+ring_up	REFERANS	Zil sesini artır	ring_up	DOGRU
+apps_set	GUNLUK	Yüklediğim uygulamaların ayar sayfası nerede	apps_set	DOGRU
+brightness_up	DOLAYLI	Ekran çok karanlık bir seviye aydınlat	brightness_up	DOGRU
+device_zone	REFERANS	Telefonun saat dilimi ne?	device_zone	DOGRU
+apps_set	YAZIM_HATASI	Uyguama ayarlarını aç	apps_set	DOGRU
+brightness_down	REFERANS	Ekran parlaklığını azalt	brightness_down	DOGRU
+ring_up	YAZIM_HATASI	Zil sesni artır	ring_up	DOGRU
+wifi_status	GUNLUK	Vayfay düğmesi açık mı bi bak	wifi_status	DOGRU
+bluetooth_set	DOLAYLI	Kablosuz aksesuar bağladığım ayarlar nerede	bluetooth_set	DOGRU
+media_max	DOLAYLI	Müzik izlerken kullanılan sesi en yüksek seviyeye getir	media_max	DOGRU
+display_set	REFERANS	Ekran ayarlarını aç	display_set	DOGRU
+screenshot	YAZIM_HATASI	Ekan görüntüsü al	screenshot	DOGRU
+download_pdf	GUNLUK	İndirilen PDF'leri bi göster	download_pdf	DOGRU
+chrome_tab	DOLAYLI	Şimdiki sayfa kapanmasın Chrome'da ayrı bir sekme aç	chrome_tab	DOGRU
+storage_free	YAZIM_HATASI	Telefnumda ne kadar boş yer var?	storage_free	DOGRU
+home	YAZIM_HATASI	Ana ekrna dön	home	DOGRU
+font_up	GUNLUK	Yazıyı bir tık iri yap	font_up	DOGRU
+storage_free	DOLAYLI	Yeni resimler için telefonda ne kadar boşluk kaldı	storage_free	DOGRU
+patch	YAZIM_HATASI	Güvelik yamasının tarihi kaçtır?	patch	DOGRU
+settings	DOLAYLI	Telefonu düzenlediğim ana ekranı göster	home	YANLIS
+brightness_up	YAZIM_HATASI	Ekan parlaklığını artır	brightness_up	DOGRU
+settings	GUNLUK	Ayarlar menüsüne bi girelim	settings	DOGRU
+battery_status	GUNLUK	Şarj yüzde kaç olmuş bi bak	battery_status	DOGRU
+auto_brightness	REFERANS	Otomatik parlaklık açık mı?	auto_brightness	DOGRU
+timer_tab	GUNLUK	Saatte geri sayım sekmesine bi gir	standard_timer	YANLIS
+ringer_mode	GUNLUK	Sessize mi almışım bi baksana	ringer_mode	DOGRU
+patch	DOLAYLI	Kurulu güvenlik yamasının tarihini göster	patch	DOGRU
+charge_status	YAZIM_HATASI	Telfon şarj oluyor mu?	charge_status	DOGRU
+home	GUNLUK	Başlangıca bi dönelim	home	DOGRU
+brightness_down	DOLAYLI	Çok göz alıyor ekranı bir kademe karart	brightness_down	DOGRU
+home	DOLAYLI	Uygulamaların simgelerinin olduğu ilk ekrana geri götür	home	DOGRU
+photo_pair_side	DOLAYLI	İki resmi solda ve sağda tutacak tek bir görsel yap	photo_pair_side	DOGRU
+storage_free	REFERANS	Telefonumda ne kadar boş yer var?	storage_free	DOGRU
+wifi_status	DOLAYLI	Ev ağına bağlı olup olmadığını değil Wi-Fi'nin açık olup olmadığını söyle	wifi_status	DOGRU
+storage_set	DOLAYLI	Neyin ne kadar yer tuttuğunu ayarlardan görmek istiyorum	storage_set	DOGRU
+access	GUNLUK	Erişebilirlik menüsüne bi girsene	access	DOGRU
+internet_diag	DOLAYLI	Ağa bağlıyken internet çalışmadığı için bağlantı durumunu kontrol et	internet_diag	DOGRU
+download_pdf	DOLAYLI	Bir PDF seçebilmem için İndirilenler'deki PDF dosyalarını aç	download_pdf	DOGRU
+wifi_status	YAZIM_HATASI	Wi-Fi açk mı?	wifi_status	DOGRU
+screenshot	REFERANS	Ekran görüntüsü al	screenshot	DOGRU
+ring_up	DOLAYLI	Aramalardaki zili artır ama medya sesini değiştirme	ring_up	DOGRU
+battery_status	REFERANS	Pilim yüzde kaç?	battery_status	DOGRU
+headphone	YAZIM_HATASI	Kulalığı taktım ama ses gelmiyor	headphone	DOGRU
+nightlight	DOLAYLI	Ekranın geceleri daha sıcak renk ayarını aç	nightlight	DOGRU
+timeout	DOLAYLI	Dokunmayınca ekran kaç saniye sonra kapanacak	timeout	DOGRU
+bluetooth_set	YAZIM_HATASI	Blueooth ayarlarını aç	bluetooth_set	DOGRU
+photo_pair_stack	REFERANS	İki fotoğrafı alt alta koy	photo_pair_stack	DOGRU
+apps_set	DOLAYLI	Ayarlardan kurulu programların listesini aç	apps_set	DOGRU
+apps_set	REFERANS	Uygulama ayarlarını aç		BELIRSIZ
+auto_brightness	YAZIM_HATASI	Otomtik parlaklık açık mı?	auto_brightness	DOGRU
+headphone	DOLAYLI	Bluetooth kulaklık bağlıyken ses niye telefondan geliyor	headphone	DOGRU
+wifi_status	REFERANS	Wi-Fi açık mı?	wifi_status	DOGRU
+wifi_connected	DOLAYLI	Wi-Fi düğmesini değil gerçekten bir kablosuz ağa bağlı olup olmadığını söyle	wifi_connected	DOGRU
+access	REFERANS	Erişilebilirlik ayarlarını aç	access	DOGRU
+alarm_list	YAZIM_HATASI	Alrm listesini aç	alarm_list	DOGRU
+font_set	YAZIM_HATASI	Yaı boyutu ayarlarını aç	font_set	DOGRU
+photo_pair_stack	YAZIM_HATASI	İki fotorafı alt alta koy	photo_pair_stack	DOGRU
+wifi_connected	GUNLUK	Bir ağa bağlı mıyım bi bak	wifi_connected	DOGRU
+nightlight	REFERANS	Gece ışığı ayarını aç	nightlight	DOGRU
+media_max	REFERANS	Sesi fulle	media_max	DOGRU
+internet_diag	GUNLUK	Vayfaya bağlıyım net yok	internet_diag	DOGRU
+nightlight	YAZIM_HATASI	Gee ışığı ayarını aç	nightlight	DOGRU
+timeout	REFERANS	Ekran kaç saniyede kapanıyor?	timeout	DOGRU
+photo_pair_side	GUNLUK	Bu iki resmi kırpmadan yan yana getirir misin?	photo_pair_side	DOGRU

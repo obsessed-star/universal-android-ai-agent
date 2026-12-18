@@ -2,11 +2,45 @@ package com.universal.agent.grok
 
 import kotlinx.coroutines.delay
 import okhttp3.Headers
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Shared between tasks: starting again must not ignore the last server cooldown. */
 object GroqRateBudget {
     private data class Budget(val recordedAt:Long, val notBefore: Long, val remaining: Long?, val limit:Long?, val resetAt: Long, val requestResetAt:Long)
     private val budgets = mutableMapOf<String, Budget>()
+    @Synchronized fun snapshot(now:Long=System.currentTimeMillis()):String {
+        val rows=JSONArray()
+        budgets.filterValues {maxOf(it.notBefore,it.resetAt,it.requestResetAt)>now}.entries.toList().takeLast(256).forEach {(id,b)->
+            rows.put(JSONArray(listOf(id,b.recordedAt,b.notBefore,b.remaining ?: JSONObject.NULL,
+                b.limit ?: JSONObject.NULL,b.resetAt,b.requestResetAt)))
+        }
+        return JSONObject().put("version",1).put("budgets",rows).toString()
+    }
+    @Synchronized fun restore(saved:String,now:Long=System.currentTimeMillis()) {
+        if(saved.isBlank() || saved.length>128000) return
+        runCatching {
+            val root=JSONObject(saved)
+            if(root.optInt("version")!=1) return
+            val rows=root.getJSONArray("budgets")
+            if(rows.length()>256) return
+            for(i in 0 until rows.length()) {
+                val row=rows.optJSONArray(i) ?: continue
+                if(row.length()!=7) continue
+                val id=row.optString(0)
+                if(id.length !in 1..512) continue
+                val recorded=row.optLong(1,-1);val notBefore=row.optLong(2,-1)
+                val reset=row.optLong(5,-1);val requests=row.optLong(6,-1)
+                if(recorded !in 0..now || listOf(notBefore,reset,requests).any {it<0 || it>now+86_400_000} ||
+                    maxOf(notBefore,reset,requests)<=now) continue
+                val remaining=if(row.isNull(3)) null else row.optLong(3,-1)
+                val limit=if(row.isNull(4)) null else row.optLong(4,-1)
+                if(remaining?.let {it !in 0..100_000_000}==true || limit?.let {it !in 1..100_000_000}==true) continue
+                if((budgets[id]?.recordedAt ?: -1)<recorded)
+                    budgets[id]=Budget(recorded,notBefore,remaining,limit,reset,requests)
+            }
+        }
+    }
     @Synchronized fun clear(model:String) {budgets.remove(model);budgets.remove("$model#ITPM");budgets.remove("$model#OTPM")}
     @Synchronized fun waitMillis(model: String, estimatedTokens: Long, now: Long,estimatedOutputTokens:Long=0): Long {
         return maxOf(waitFor(budgets[model],estimatedTokens,now),waitFor(budgets["$model#ITPM"],estimatedTokens,now),waitFor(budgets["$model#OTPM"],estimatedOutputTokens,now))

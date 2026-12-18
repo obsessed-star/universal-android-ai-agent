@@ -34,9 +34,9 @@ object VisualCellGuides {
 
     fun center(cell:String,columns:Int,rows:Int,width:Int,height:Int):Pair<Int,Int> {
         require(columns in 1..24 && rows in 1..24 && width>0 && height>0)
-        require(cell.matches(Regex("[A-X][1-9][0-9]?"))) {"Geçerli görsel hücre etiketi gerekli"}
+        require(cell.matches(Regex("[A-X][1-9][0-9]?"))) {"Valid grid cell required"}
         val row=cell[0]-'A';val column=cell.substring(1).toInt()-1
-        require(row in 0 until rows && column in 0 until columns) {"Görsel hücre işaretli görüntünün dışında"}
+        require(row in 0 until rows && column in 0 until columns) {"Grid cell is outside the image"}
         return Pair(((column+0.5)*width/columns).toInt(),((row+0.5)*height/rows).toInt())
     }
 }
