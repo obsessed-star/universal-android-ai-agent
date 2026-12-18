@@ -21,9 +21,15 @@ class LocalScreenshotTest {
         assertFalse(LocalScreenshot.eligible(screen("Ekran", "")))
     }
 
-    @Test fun refusesPrivateAppsFormsAndHealthPages() {
-        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b", "tr.gov.saglik.MHRSMOBIL",
-            "com.google.android.contacts", "com.android.systemui")) {
+    @Test fun appNameAloneDoesNotBlockCommunicationApps() {
+        for (pkg in listOf("com.google.android.gm", "com.whatsapp", "com.whatsapp.w4b", "com.google.android.contacts")) {
+            assertTrue(pkg, LocalScreenshot.eligible(screen("Example menu", pkg)))
+            assertFalse(pkg, LocalScreenshot.eligible(screen("Example secret field", pkg, password = true)))
+        }
+    }
+
+    @Test fun stillRefusesProtectedFormsAndHealthPages() {
+        for (pkg in listOf("com.android.vending.billing", "tr.gov.saglik.MHRSMOBIL", "com.android.systemui")) {
             assertFalse(pkg, LocalScreenshot.eligible(screen("Ekran", pkg)))
         }
         assertFalse(LocalScreenshot.eligible(screen("hidden", password = true)))

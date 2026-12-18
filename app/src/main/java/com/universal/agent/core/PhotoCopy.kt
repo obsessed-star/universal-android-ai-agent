@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
-import android.provider.DocumentsContract
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -17,13 +16,16 @@ internal object PhotoCopy {
     private val tr=Locale.forLanguageTag("tr")
     private val simple=Regex("""(?:(?:bu|su|jpg) )?(?:fotografi|resmi|goruntuyu) kucult(?:up kopyasini hazirla)?|bu goruntuyu daha kucuk bir kopya yap|fotografi gonderilecek kadar kucult""")
     private val pixels=Regex("""(?:(?:bu|su) )?(?:fotografi|resmi|goruntuyu) ([0-9]{1,5}) piksel(?:e| olacak sekilde) (?:kucult|dusur|indir)|(?:fotografin|resmin|goruntunun) uzun (?:kenarini|tarafini) ([0-9]{1,5}) piksele (?:indir|dusur|kucult)""")
+    private val edgeRequest=Regex("""(?:bu )?(?:fotografin|resmin|goruntunun) (?:en )?uzun (?:kenari|tarafi) ([0-9]{1,5}) piksel olsun""")
     private fun fold(s:String):String?=if(s.length>145 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})null
         else LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen")
-    fun isRequest(s:String):Boolean=fold(s)?.let{simple.matches(it)||pixels.matches(it)}==true
+    fun isRequest(s:String):Boolean=fold(s)?.let{simple.matches(it)||pixels.matches(it)||edgeRequest.matches(it)}==true
     fun limit(s:String):Int?{
         val x=fold(s) ?: return null
         if(simple.matches(x))return 1200
+        val edge=edgeRequest.matchEntire(x)
+        if(edge!=null)return edge.groupValues[1].toIntOrNull()?.takeIf{it in 320..1600}
         val hit=pixels.matchEntire(x) ?: return null
         return (hit.groups[1]?.value ?: hit.groups[2]?.value)?.toIntOrNull()?.takeIf{it in 320..1600}
     }
@@ -74,14 +76,13 @@ internal object PhotoCopy {
         }catch(_:Exception){Result.ReadFailed}
     }
     fun write(resolver:ContentResolver,source:Uri,dest:Uri,copy:Copy):Boolean=writeBytes(resolver,source,dest,copy.jpeg)
-    fun writeBytes(resolver:ContentResolver,source:Uri,dest:Uri,bytes:ByteArray):Boolean{
-        if(dest.scheme!=ContentResolver.SCHEME_CONTENT || dest.authority.isNullOrBlank() || source==dest)return false
-        val sameDoc=source.authority==dest.authority && runCatching{
-            DocumentsContract.getDocumentId(source)==DocumentsContract.getDocumentId(dest)
-        }.getOrDefault(false)
-        if(sameDoc)return false
+    fun writeBytes(resolver:ContentResolver,source:Uri,dest:Uri,bytes:ByteArray):Boolean=
+        writeBytes(source,dest,bytes,resolver::openOutputStream)
+
+    internal fun writeBytes(source:Uri,dest:Uri,bytes:ByteArray,open:(Uri,String)->java.io.OutputStream?):Boolean{
+        if(dest.scheme!=ContentResolver.SCHEME_CONTENT || dest.authority.isNullOrBlank() || SelectedDocument.same(source,dest))return false
         return try{
-            val sink=resolver.openOutputStream(dest,"w") ?: return false
+            val sink=open(dest,"wt") ?: return false
             sink.use{it.write(bytes)}
             true
         }catch(_:Exception){false}

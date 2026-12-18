@@ -5,6 +5,7 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,12 +30,14 @@ internal object CalendarInvite {
         Regex("""(?:ics|\.ics) dosyasini (?:oku|ac|goster|incele)"""),
         Regex("""(?:davet dosyasini|bu daveti) (?:oku|incele|goster|ozetle)""")
     )
+    private val english=Regex("""(?:(?:can you |please )?(?:read|open|review|preview) (?:this |the )?(?:\.?ics file|calendar invite|calendar invitation)|(?:can you )?show me what['’]s in (?:this |the )?calendar invite)""")
     fun matches(s:String):Boolean {
         if(s.length>112 || s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return false
         val q=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr")))
             .replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen").replace("davetni","davetini")
-        return patterns.any{it.matches(q)}
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+        return patterns.any{it.matches(q)} || english.matches(en)
     }
     fun read(r:ContentResolver,uri:Uri,device:ZoneId=ZoneId.systemDefault()):Result{
         if(uri.scheme!="content")return Result.Invalid
@@ -64,7 +67,7 @@ internal object CalendarInvite {
         var slots=mutableMapOf<String,Field>()
         var methodCancel=false
         var customZone=false
-        for(line in lines){
+        for((lineIndex,line) in lines.withIndex()){
             if(line.isBlank())continue
             val sep=separator(line)
             if(sep<1)return Result.Invalid
@@ -73,6 +76,8 @@ internal object CalendarInvite {
             val value=line.substring(sep+1)
             if(key=="BEGIN"){
                 val type=value.uppercase(Locale.ROOT)
+                if(type=="VCALENDAR" && lineIndex!=0)return Result.Invalid
+                if(stack.isEmpty() && type!="VCALENDAR")return Result.Invalid
                 if(type=="VEVENT"){
                     if(stack.lastOrNull()!="VCALENDAR")return Result.Invalid
                     slots=mutableMapOf()
@@ -86,17 +91,30 @@ internal object CalendarInvite {
                 if(kind=="VEVENT")events.add(slots.toMap())
             } else if(stack.lastOrNull()=="VEVENT"&&key in setOf("SUMMARY","LOCATION","DTSTART","DTEND","DURATION","STATUS","RRULE","RDATE","RECURRENCE-ID")){
                 if(key in slots && key !in setOf("RRULE","RDATE"))return Result.Invalid
-                val params=header.substringAfter(';',"").split(';').filter{it.contains('=')}
-                    .associate{it.substringBefore('=').uppercase(Locale.ROOT) to it.substringAfter('=').trim('"')}
+                val pairs=header.substringAfter(';',"").split(';').filter{it.contains('=')}
+                    .map{it.substringBefore('=').uppercase(Locale.ROOT) to it.substringAfter('=').trim('"')}
+                val params=pairs.toMap()
+                if(params.size!=pairs.size)return Result.Invalid
                 slots[key]=Field(value,params)
             } else if(stack.lastOrNull()=="VCALENDAR"&&key=="METHOD"&&value.equals("CANCEL",true))methodCancel=true
         }
         if(stack.isNotEmpty()||events.isEmpty())return Result.Invalid
         if(events.size>1)return Result.Multiple
         val e=events.single()
+        if("DTEND" in e && "DURATION" in e)return Result.Invalid
         val start=e["DTSTART"]?.let{date(it,device,customZone)}?:return Result.Invalid
         val end=e["DTEND"]?.let{date(it,device,customZone)?:return Result.Invalid}
+        if(end!=null && start.allDay!=end.allDay)return Result.Invalid
+        val order=when {
+            end==null -> null
+            start.instant!=null && end.instant!=null -> end.instant.compareTo(start.instant)
+            (start.allDay && end.allDay) || (start.floating && end.floating) -> end.wall.compareTo(start.wall)
+            else -> null
+        }
+        if(order!=null && order<=0)return Result.Invalid
         val notes=buildList{
+            listOfNotNull(start.issue,end?.issue).distinct().forEach{add(it)}
+            if(end!=null && order==null)add("Orbit could not verify the order of the start and end times.")
             if(methodCancel||e["STATUS"]?.value.equals("CANCELLED",true))add("This invitation contains a cancellation notice.")
             if(e.keys.any{it in setOf("RRULE","RDATE","RECURRENCE-ID")})add("This file may describe a recurring event. Other dates were not calculated.")
             if(e["DURATION"]!=null&&end==null)add("No explicit end time. Orbit did not infer one from the duration.")
@@ -104,7 +122,7 @@ internal object CalendarInvite {
         }
         return Result.Ready(Preview(
             e["SUMMARY"]?.value?.let(::plain)?.takeIf{it.isNotBlank()}?:"Untitled event",
-            start,end,e["LOCATION"]?.value?.let(::plain)?.takeIf{it.isNotBlank()},notes
+            start.text,end?.text,e["LOCATION"]?.value?.let(::plain)?.takeIf{it.isNotBlank()},notes
         ))
     }
     private fun separator(s:String):Int{
@@ -130,22 +148,38 @@ internal object CalendarInvite {
     private val fmt=DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss",Locale.ROOT)
     private val day=DateTimeFormatter.ofPattern("dd.MM.uuuu",Locale.ROOT)
     private val input=DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss",Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
-    private fun date(f:Field,device:ZoneId,embedded:Boolean):String?=try{
+    private data class PreviewTime(val text:String,val wall:LocalDateTime,val instant:Instant?=null,
+                                   val allDay:Boolean=false,val floating:Boolean=false,val issue:String?=null)
+    private fun date(f:Field,device:ZoneId,embedded:Boolean):PreviewTime?=try{
         val s=f.value
         val zone=f.params["TZID"]
-        if(s.matches(Regex("[0-9]{8}"))&&zone==null){
-            LocalDate.parse(s,DateTimeFormatter.BASIC_ISO_DATE).format(day)+" (all day)"
+        val dateOnly=s.matches(Regex("[0-9]{8}"))
+        val declared=f.params["VALUE"]?.uppercase(Locale.ROOT)
+        require(declared==null || declared=="DATE" && dateOnly || declared=="DATE-TIME" && !dateOnly)
+        require(!dateOnly || zone==null)
+        require(zone==null || zone.isNotBlank())
+        if(dateOnly){
+            val date=LocalDate.parse(s,DateTimeFormatter.BASIC_ISO_DATE)
+            PreviewTime(date.format(day)+" (all day)",date.atStartOfDay(),allDay=true)
         }else{
             val utc=s.endsWith("Z")
             if(utc&&zone!=null)throw IllegalArgumentException("UTC with TZID")
             val dt=LocalDateTime.parse(s.removeSuffix("Z"),input)
             val label=if(utc)"UTC" else zone?.let(::plain)?.takeIf{it.isNotBlank()}
-            if(label==null)dt.format(fmt)+" (no time zone specified)"
+            if(label==null)PreviewTime(dt.format(fmt)+" (no time zone specified)",dt,floating=zone==null)
             else{
                 val z=if(utc)ZoneOffset.UTC else if(embedded)null else runCatching{ZoneId.of(label)}.getOrNull()
-                val off=z?.rules?.getValidOffsets(dt)?.singleOrNull()
-                val local=off?.let{dt.toInstant(it).atZone(device)}?.takeIf{it.toLocalDateTime()!=dt}
-                dt.format(fmt)+" ("+label+")"+(local?.let{" · Local time: "+it.format(fmt)+" ("+device.id+")"}?:"")
+                val offsets=z?.rules?.getValidOffsets(dt)
+                require(offsets?.isEmpty()!=true){"Nonexistent time"}
+                val off=offsets?.singleOrNull()
+                val issue=when{
+                    z==null -> "Orbit could not verify the time zone."
+                    offsets?.size==2 -> "This clock time occurs more than once. Orbit did not choose an offset."
+                    else -> null
+                }
+                val instant=off?.let{dt.toInstant(it)}
+                val local=instant?.atZone(device)?.takeIf{it.toLocalDateTime()!=dt}
+                PreviewTime(dt.format(fmt)+" ("+label+")"+(local?.let{" · Local time: "+it.format(fmt)+" ("+device.id+")"}?:""),dt,instant,issue=issue)
             }
         }
     }catch(_:RuntimeException){null}

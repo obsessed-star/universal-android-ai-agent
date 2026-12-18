@@ -267,6 +267,43 @@ class ConnectionDiagnosticReceiver : BroadcastReceiver() {
             setResultCode(if(AgentState.running.value) Activity.RESULT_OK else Activity.RESULT_CANCELED)
             setResultData(if(AgentState.running.value) "User task started" else AgentState.status.value);return
         }
+        // Fixed synthetic text only; never dispatches a Android action or reads the active window.
+        if(intent.action == "com.universal.agent.debug.TEST_CONNECTION" && intent.getBooleanExtra("test_intent",false)) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    check(!AgentState.running.value)
+                    val id = intent.getStringExtra("test_provider") ?: "typhoon"
+                    check(id in setOf("typhoon","zai"))
+                    val saved = SecureSettings(context,id)
+                    check(com.universal.agent.grok.QuotaFallbackPolicy.isFree(id,saved.model) && saved.groqTextReady)
+                    val synthetic = when (intent.getStringExtra("pilot_case")) {
+                        null -> "Please find the stopwatch controls"
+                        "camera" -> "Show me the grid guide in the camera menus without turning it on."
+                        "calendar" -> "Where can I switch the calendar to a full month view?"
+                        "files" -> "Show me the list of downloaded documents without opening a file."
+                        "browser" -> "Show me where the browser lists open tabs."
+                        "settings" -> "Show me where Android sets how long notifications stay on screen."
+                        "map_layers" -> "Show me where to choose a map layer like satellite view."
+                        "scientific_keys" -> "Where are the sine and cosine buttons on the calculator?"
+                        "world_clock" -> "Show me where to look up the current time in another city."
+                        else -> error("Unknown synthetic test case")
+                    }
+                    val kind = withTimeout(8000) { com.universal.agent.core.RemotePlan().groq(saved.readKey(),
+                        synthetic,targetOnly=intent.getBooleanExtra("target_only",false),
+                        typhoon=id=="typhoon",zaiModel=saved.model.takeIf {id=="zai"},selectedModel=saved.model) }
+                    pending.setResultCode(Activity.RESULT_OK)
+                    pending.setResultData("intent=${kind.name}")
+                } catch(e: com.universal.agent.core.RemotePlanUnavailable) {
+                    pending.setResultData("wire=${e.diagnostic.ifEmpty { "unclassified" }}")
+                } catch(e: TimeoutCancellationException) {
+                    pending.setResultData("wire=timeout")
+                } catch(_: Exception) {
+                    pending.setResultData("wire=precondition")
+                } finally {pending.finish()}
+            }
+            return
+        }
         if(intent.action !in setOf("com.universal.agent.debug.TEST_CONNECTION", "com.universal.agent.debug.LIST_MODELS")) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {

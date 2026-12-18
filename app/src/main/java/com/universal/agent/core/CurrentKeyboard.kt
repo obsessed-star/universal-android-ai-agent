@@ -14,13 +14,15 @@ internal object CurrentKeyboard {
         Regex("""(?:secili|aktif|varsayilan|mevcut) klavyeyi (?:goster|soyle)"""),
         Regex("""su an hangi klavye var""")
     )
+    private val english=Regex("""(?:which keyboard (?:am i using|is (?:active|selected))|what(?: is|['’]s) (?:my|the) (?:current|default) keyboard|(?:show|tell) me (?:my|the) (?:current|default) keyboard)""")
     fun matches(s:String):Boolean {
         if(s.length>105 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return false
         val line=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr")))
             .replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen")
             .replace("klvaye","klavye").replace("klavyee","klavye")
-        return variants.any{it.matches(line)}
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+        return variants.any{it.matches(line)} || english.matches(en)
     }
     internal fun cleanLabel(s:String?):String?=s?.take(110)?.filterNot{
         it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()

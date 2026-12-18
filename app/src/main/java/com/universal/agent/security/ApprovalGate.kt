@@ -19,11 +19,24 @@ import com.universal.agent.core.TaskFailure
 import com.universal.agent.core.TaskResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** The model cannot approve its own calls. Writes and per-capture image requests use physical confirmation. */
 class ApprovalGate(private val service: AgentAccessibilityService) {
     internal data class Review(val approved: Boolean, val alternative: String? = null)
+    internal class ForegroundReview(
+        val title: String, val summary: String, private val expiresAt: Long,
+        private val now: () -> Long, private val completion: (Boolean) -> Unit
+    ) {
+        fun answer(approved: Boolean) {
+            if (now() < expiresAt) completion(approved)
+        }
+    }
+
     internal companion object {
+        private val inApp = MutableStateFlow<ForegroundReview?>(null)
+        val foregroundApproval = inApp.asStateFlow()
         private const val RESPONSE_WINDOW_MS = 45_000L
 
         // withTimeoutOrNull consumes only this review's timeout, not the caller's task timeout.
@@ -35,10 +48,14 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
 
     private var pending: CompletableDeferred<Review>? = null
     private var panel: View? = null
+    private var appReview: ForegroundReview? = null
     private val wm get() = service.getSystemService(WindowManager::class.java)
     fun cancel() {
         val awaiting = pending
         pending = null
+        val request = appReview
+        appReview = null
+        if(request != null && inApp.value === request) inApp.value = null
         val shown = panel
         panel = null
         shown?.let { runCatching { wm.removeView(it) } }
@@ -47,7 +64,30 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
 
     suspend fun confirm(summary: String): Boolean = review(summary, emptyMap()).approved
 
-    internal suspend fun review(summary: String, alternatives: Map<String, String>): Review {
+    internal suspend fun confirmInOrbit(title: String, summary: String): Boolean {
+        check(pending == null && inApp.value == null) { "Another action is awaiting approval." }
+        check(service.unlocked() && service.agentInForeground()) { "Open Orbit to review the command." }
+        val answer = CompletableDeferred<Review>()
+        val expiresAt = SystemClock.elapsedRealtime() + RESPONSE_WINDOW_MS
+        val request = ForegroundReview(title,summary,expiresAt,SystemClock::elapsedRealtime) { approved ->
+            if(pending === answer && service.unlocked() && service.agentInForeground()) {
+                answer.complete(Review(approved))
+            }
+        }
+        pending = answer
+        appReview = request
+        try {
+            AgentState.log("Waiting for approval in Orbit.")
+            inApp.value = request
+            return awaitReview(answer,expiresAt-SystemClock.elapsedRealtime()).approved
+        } finally { if(pending === answer) cancel() }
+    }
+
+    internal suspend fun confirmImage(summary: String, preview: android.graphics.Bitmap): Boolean =
+        review(summary, emptyMap(), preview).approved
+
+    internal suspend fun review(summary: String, alternatives: Map<String, String>,
+                                preview: android.graphics.Bitmap? = null): Review {
         check(pending == null) { "Another action is awaiting approval." }
         val answer = CompletableDeferred<Review>()
         pending = answer
@@ -85,6 +125,12 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
                     setTextColor(Color.WHITE)
                     textSize = 15f
                 })
+                if (preview != null) addView(android.widget.ImageView(service).apply {
+                    adjustViewBounds = true
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    setImageBitmap(preview)
+                    contentDescription = "Preview of the exact screenshot to be sent"
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 if (alternatives.isNotEmpty()) {
                     val options = listOf(null to service.getString(R.string.approval_suggested_target)) + alternatives.toList()
                     var index = 0

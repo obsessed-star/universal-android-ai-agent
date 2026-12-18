@@ -1,0 +1,195 @@
+settings	AUTO	Ayarları aç	Ayarlar menüsüne bi girelim	Telefonu düzenlediğim ana ekranı göster
+display_set	AUTO	Ekran ayarlarını aç	Görüntü seçeneklerine bi bakayım	Ekranın renk ve ışığını ayarladığım menüyü getir
+wifi_set	AUTO	Wi-Fi ayarlarını aç	Ev ağına bağlandığım ayarı açsana	Kablosuz ağa bağlanacağım ekranı getir
+bluetooth_set	AUTO	Bluetooth ayarlarını aç	Mavi dişi eşlediğim menüyü açsana	Kablosuz aksesuar bağladığım ayarlar nerede
+storage_set	AUTO	Depolama ayarlarını aç	Hafızanın ayarına bi gir	Neyin ne kadar yer tuttuğunu ayarlardan görmek istiyorum
+apps_set	AUTO	Uygulama ayarlarını aç	Yüklediğim uygulamaların ayar sayfası nerede	Ayarlardan kurulu programların listesini aç
+font_up	AUTO	Yazıları büyüt	Yazıyı bir tık iri yap	Gözüm zor görüyor telefonun yazısı büyük olsun
+font_set	AUTO	Yazı boyutu ayarlarını aç	Yazı boyutu menüsünü bi bul	Yazının büyüklüğünü seçtiğim yere götür hiçbir şeyi değiştirme
+access	AUTO	Erişilebilirlik ayarlarını aç	Erişebilirlik menüsüne bi girsene	Görme ve işitme için kolaylıkları ayarladığım yeri aç
+brightness_up	AUTO	Ekran parlaklığını artır	Ekranın ışığını biraz açsana	Ekran çok karanlık bir seviye aydınlat
+brightness_down	AUTO	Ekran parlaklığını azalt	Ekranın ışığını bi kıs	Çok göz alıyor ekranı bir kademe karart
+internet_set	AUTO	İnternet ayarlarını göster	İnternete bağlandığım ayarı bir aç	Bağlantı seçtiğim sistem menüsüne götür
+wifi_status	AUTO	Wi-Fi açık mı?	Vayfay düğmesi açık mı bi bak	Ev ağına bağlı olup olmadığını değil Wi-Fi'nin açık olup olmadığını söyle
+storage_free	AUTO	Telefonumda ne kadar boş yer var?	Kaç giga yer kaldı bi söyler misin	Yeni resimler için telefonda ne kadar boşluk kaldı
+screenshot	AUTO	Ekran görüntüsü al	Ekranın resmini bi çek	Şu an gördüğüm ekranı bir görüntü olarak sakla
+home	AUTO	Ana ekrana dön	Başlangıca bi dönelim	Uygulamaların simgelerinin olduğu ilk ekrana geri götür
+alarm_list	AUTO	Alarm listesini aç	Kurulu alarmları bi göster	Saat uygulamasında ayarlanmış uyarıların listesini aç
+camera	AUTO	Kamerayı aç	Kameraya bi girsene	Fotoğraf çektiğim uygulamayı aç ama çekme
+gallery	AUTO	Fotoğraflarımı aç	Galeriyi bi açar mısın	Çektiğim resimlerin durduğu uygulamayı göster
+contacts	AUTO	Kişilerimi aç	Rehbere gir hele	Kayıtlı telefon numaralarımı görebildiğim uygulamayı aç
+sound_set	AUTO	Ses ayarlarını aç	Ses menüsüne bi gir	Zil ve titreşimi ayarladığım sistem sayfasını aç
+chrome	AUTO	Chrome'u aç	Google Chrome'a bi gir	İnternete baktığım Chrome tarayıcısını başlat
+chrome_tab	AUTO	Chrome'da yeni sekme aç	Chrome'da başka bir boş sekme açsana	Şimdiki sayfa kapanmasın Chrome'da ayrı bir sekme aç
+chrome_search	AUTO	Chrome'da Samsun belediyesi çalışma saatlerini ara	Chrome'dan Samsun belediyesi çalışma saatlerini bi aratsana	Samsun belediyesi çalışma saatlerini öğrenmek için Chrome'da ara
+chrome_mhrs	AUTO	Chrome'da MHRS ana sayfasını aç	MHRS'nin ana sayfasını Chrome'da bi açsana	Randevu almadan Chrome'da MHRS'nin giriş sitesini göster
+chrome_zoom	AUTO	Chrome'da bu sayfadaki yazıyı büyüt	Chrome'daki bu yazıyı bi büyütsene	Telefon yazı boyutu değil sadece Chrome sayfasının yazısı büyük olsun
+chrome_find	AUTO	Chrome'da sayfada randevu kelimesini bul	Chrome'daki şu sayfada randevu yazan yeri bulsana	Sekme değiştirmeden bu Chrome sayfasında randevu sözcüğünü ara
+chrome_down	AUTO	Chrome'da sayfayı aşağı kaydır	Chrome'da bi aşağıya in	Chrome sayfasının alt kısmını görebilmem için aşağı kaydır
+chrome_back	AUTO	Chrome'da önceki sayfaya dön	Chrome'da bi geri git	Chrome'da az önce baktığım sayfayı tekrar aç
+last_photo	AUTO	Son çektiğim fotoğrafı paylaşmadan göster	Çektiğim en son resmi bi göster kimseye yollama	Son kamera fotoğrafını sadece bana aç
+whatsapp_help	AUTO	WhatsApp'ta görüntülü arama nasıl yapılır?	WhatsApp'ta görüntülü konuşmayı bi tarif et	WhatsApp'tan arama yapma, görüntülü konuşma için neye basacağımı söyle
+mhrs_help	AUTO	MHRS'de randevu almayı adım adım anlat	MHRS'den randevu nasıl alınır, bi anlat	Hastane randevusu için MHRS'de hangi adımları izlemem gerektiğini göster
+enabiz_help	AUTO	Tahlil sonuçlarıma nereden bakabilirim?	E-Nabız'daki tahlillerimi nerden görürüm	Sonuç açmadan E-Nabız'da tahlil sonucuna nasıl gidildiğini anlat
+ringer_help	AUTO	Telefonun zil sesini nasıl yükseltirim?	Zili nereden açıyoruz bi anlat	Telefon çalarken duyamıyorum, zil sesini artırmayı tarif et
+keyboard_up	AUTO	Klavye harflerini büyüt	Klavyenin tuşlarını bi irileştir	Mesaj yazarken harfleri seçemiyorum klavyeyi büyüt
+battery_status	AUTO	Pilim yüzde kaç?	Şarj yüzde kaç olmuş bi bak	Telefonun pilinde ne kadar güç kaldığını yüzdeyle söyle
+media_max	AUTO	Sesi fulle	Medya sesini sonuna kadar açsana	Müzik izlerken kullanılan sesi en yüksek seviyeye getir
+app_about	AUTO	Telefon hakkında menüsünü aç	Telefonun hakkında bölümüne bi gir	Model ve Android sürümünün yazdığı Ayarlar bölümünü aç
+auto_rotate	AUTO	Otomatik döndürme açık mı?	Ekran döndürmem açık mı bi bak	Telefon yan çevrilince ekranın otomatik dönmesi etkin mi
+auto_brightness	AUTO	Otomatik parlaklık açık mı?	Işığı kendi ayarlıyor mu telefon	Ekran parlaklığının otomatik ayarlanması açık mı
+charge_status	AUTO	Telefon şarj oluyor mu?	Pil doluyor mu bi bak	Kablo takılı ama Android şu an gerçekten şarj alıyor mu
+ringer_mode	AUTO	Telefon sessizde mi?	Sessize mi almışım bi baksana	Telefonun zil modu normal mi sessiz mi söyle
+timeout	AUTO	Ekran kaç saniyede kapanıyor?	Ekran ne kadar süre açık kalıyor	Dokunmayınca ekran kaç saniye sonra kapanacak
+auto_date	AUTO	Otomatik tarih ve saat açık mı?	Saati telefon kendi mi ayarlıyor	Android'de saat ve tarih ağdan otomatik geliyor mu
+wifi_connected	AUTO	Evdeki kablosuz ağa şu an bağlanmış mıyım?	Bir ağa bağlı mıyım bi bak	Wi-Fi düğmesini değil gerçekten bir kablosuz ağa bağlı olup olmadığını söyle
+network_source	AUTO	Bu telefon internete kablosuzdan mı mobil veriden mi çıkıyor?	İnternet hangi hat üzerinden geliyor	İnternetin kablosuz ağdan mı hattımdan mı geldiğini söyle
+dnd	AUTO	Rahatsız Etmeyin açık mı?	Rahatsız etme modu açık mı bi bak	Telefonun bildirimlerini sessiz tutan Rahatsız Etmeyin modu çalışıyor mu
+free_pct	AUTO	Depolamanın yüzde kaçı boş?	Hafızanın yüzde kaçı boş kaldı	Telefonun boş depolamasını GB değil yüzde olarak söyle
+date_page	AUTO	Tarih ve saat ayarlarını aç	Saat ayarına bi gir	Tarihi ve saati ayarladığım sistem menüsüne götür
+language_page	AUTO	Telefonun dil ayarlarını aç.	Telefon dilini seçtiğim menü nerede	Sistem dilinin ayarlandığı sayfayı aç, dili değiştirme
+location_page	AUTO	Konum ayarlarını aç	Konumun ayarına bi giriver	Konum iznini değil genel telefon konumu menüsünü aç
+battery_saver_page	AUTO	Pil tasarrufu ayarını aç	Pil tasarrufu menüsüne bi gir	Güç tasarrufu seçeneğinin olduğu ayarı aç ama modu değiştirme
+brand	AUTO	Bu telefonun markası ne?	Telefon hangi marka bi bak	Bu telefonun üretici modelini değil marka adını söyle
+model	AUTO	Bu cihaz tam olarak hangi model?	Bu cihaz hangi modelmiş	Telefonumun model adını ayarlardan göster
+android	AUTO	Bu telefon Android kaç kullanıyor?	Bunda hangi Android var	Telefonun kurulu Android sürüm numarasını söyle
+patch	AUTO	Güvenlik yamasının tarihi kaçtır?	Android güvenlik güncellemem hangi tarihli	Kurulu güvenlik yamasının tarihini göster
+timer_tab	AUTO	Zamanlayıcı sekmesini aç	Saatte geri sayım sekmesine bi gir	Geri sayımı başlatmadan Saat'in zamanlayıcı sayfasını aç
+stopwatch_tab	AUTO	Kronometreyi aç	Saatin kronometresine bi gir	Ölçmeye başlamadan kronometre ekranını aç
+world_tab	AUTO	Dünya saati sekmesini aç	Dünya saatine bi gir	Başka ülke saatlerinin gösterildiği Saat sekmesini aç
+world_city	AUTO	Dünya saatinde Tokyo'yu ara	Dünya saatinde Tokyo'ya bi bak	Saat uygulamasında Tokyo'yu bul ama şehri ekleme
+downloads_open	AUTO	İndirilenler klasörünü aç	İndirilenlere bi girelim	İnternetten indirdiğim dosyaların klasörünü aç
+recent_files	AUTO	Son kullanılan dosyaları aç	Son dosyalara bi bakalım	En son açtığım belgeleri listeleyen Dosyalar sayfasını aç
+downloads_name	AUTO	İndirilenlerde deneme.pdf dosyasını bul	deneme.pdf dosyasına indirilenlerden bi bak	İndirilenler klasöründe adı deneme.pdf olan dosyayı ara
+calendar_open	AUTO	Takvimde 13 Ocak 2027 gününü aç.	Takvimde 13 Ocak 2027'ye bi gidelim	13 Ocak 2027'nin takvim gününü aç, hiçbir şey ekleme
+calculator	AUTO	250 liranın yüzde 20 indirimli fiyatını hesap makinesinde göster.	250 liraya yüzde 20 indirim yap hesap makinesinde	Hesap makinesini kullanıp %20 indirimli 250 TL ürünün fiyatını bul
+quick_settings	AUTO	Hızlı ayarları aç	Üstteki hızlı ayarlara bi gir	Kablosuz ağ ve fener düğmelerinin olduğu hızlı paneli göster
+notification_panel	AUTO	Bildirim panelini aç	Üstteki bildirimleri bi aç	Bildirimlerin bulunduğu Android panelini göster
+tile_edit	AUTO	Hızlı ayarlar düzenleme ekranını aç.	Hızlı ayar simgelerini düzenleme yerini aç	Üst paneldeki kutucukları sıraladığım düzenleyiciyi aç
+app_version	AUTO	Orbit hangi sürümde?	Orbit'in sürümü kaç bi bak	Yüklü Orbit'in sürüm numarasını söyle
+keyboard_name	AUTO	Şu an hangi klavye seçili?	Şu anki klavyem hangisi	Yazı yazarken telefonun seçili klavyesinin adını göster
+battery_temp	AUTO	Pil sıcaklığı kaç?	Pil kaç derece olmuş bi bak	Bataryanın sıcaklığını derece olarak söyle
+screen_dim	AUTO	Ekran niye bir anda karardı?	Ekran ışığı kendi kendine düştü	Parlaklığı elle değiştirmedim ama ekran karardı ayarı kontrol et
+headphone	AUTO	Kulaklığı taktım ama ses gelmiyor	Kulaklık var ses yok bi bak	Bluetooth kulaklık bağlıyken ses niye telefondan geliyor
+charge_help	AUTO	Şarja taktım ama yüzde artmıyor	Şarja taktım yüzde yükselmiyor bir bak	Kablo takılı olsa da pil dolmuyor mu kontrol et
+ringer_diag	AUTO	Biri arayınca ses gelmiyor	Arama gelince zil çalmıyor bi kontrol et	Aramalar geliyor ama duymuyorum zil ayarları ne durumda
+internet_diag	AUTO	Wi-Fi’ye bağlıyım ama internet yok, neden?	Vayfaya bağlıyım net yok	Ağa bağlıyken internet çalışmadığı için bağlantı durumunu kontrol et
+status	AUTO	Telefonumun durum özetini göster	Telefonun genel durumuna bi bak	Pil, bağlantı ve boş alanı bir ekranda göster
+notification_hist	AUTO	Bildirim geçmişini aç	Eski bildirimler nerde göster	Silinen bildirimlerin geçmiş ayarını aç
+storage_usage	AUTO	Depolama kullanımını göster	Hafızada neyin yer kapladığına bi bak	Depolamanın neye harcandığını gösteren ayarı aç
+hotspot	AUTO	Mobil erişim noktası ayarlarını aç	İnternet paylaşımı menüsüne bi gir	Telefonun internetini başka cihaza verebildiğim ayarı aç
+nightlight	AUTO	Gece ışığı ayarını aç	Mavi ışık filtresinin ayarına gir	Ekranın geceleri daha sıcak renk ayarını aç
+battery_usage	AUTO	Hangi uygulama pili en çok tüketiyor?	Şarjı yiyen uygulamalara nerden bakarım	Pil kullanım listesinin bulunduğu sistem sayfasını aç
+data_usage	AUTO	İnternet paketimi hangi uygulama bitiriyor?	Hangi uygulama çok mobil veri yemiş	Telefonun internete harcadığı veriyi gösteren ayar sayfasını aç
+data_saver	AUTO	Veri tasarrufu ayarını aç	Veri tasarrufu menüsüne bi gir	Mobil veriyi az harcamak için ayarı göster, etkinleştirme
+caption_prefs	AUTO	Altyazı tercihlerini aç	Altyazı yazısının ayarına bi gir	Canlı altyazı değil altyazının görünüm ayarını göster
+default_apps	AUTO	Varsayılan uygulama ayarlarını aç	Varsayılanlar menüsü nerde	Hangi uygulamanın bağlantıları normalde açtığını seçtiğim ayarı göster
+keyboards_page	AUTO	Ekran klavyelerini aç	Klavye menüsüne bi gir	Ekran klavyelerinin ayarlandığı telefon sayfasını aç
+onehand	AUTO	Tek el modu ayarını aç.	Tek elle kullanma menüsüne bi gir	Ekranı bir elle erişilecek şekilde kullanma ayarı nerede
+color_correction	AUTO	Renk düzeltme ayarını aç	Renk düzeltme menüsüne bi gir	Erişilebilirlikte renkleri düzelttiğim ekranı aç
+default_browser	AUTO	Varsayılan tarayıcım hangisi?	Normalde hangi tarayıcı açılıyor ayarına bi gir	Varsayılan internet tarayıcısını seçtiğim Android sayfasını aç
+chrome_mic	AUTO	Chrome’un mikrofon iznini göster.	Chrome mikrofon izni menüsüne bi gir	İzin vermeden Chrome'un mikrofon ayarını göster
+airplane_status	AUTO	Uçak modu açık mı?	Uçağa mı almışım telefonu	Telefonun uçak modunda olup olmadığını söyle
+location_status	AUTO	Konum açık mı?	Konum düğmesi açık mı bi bak	Uygulama iznini değil telefonun konum hizmetini kontrol et
+dark_status	AUTO	Koyu tema açık mı?	Telefon karanlık temada mı	Sistemin açık mı koyu mu tema kullandığını söyle
+volume_media	AUTO	Medya sesi kaç?	Video sesi kaçta bir bak	Telefon çalarkenki değil müzik sesinin ayarını söyle
+volume_ring	AUTO	Zil sesi kaç?	Telefonun zil sesi kaçta	Arama geldiğinde çalan sesin seviyesini söyle
+manual_brightness	AUTO	Ekran parlaklığı kaç?	Ekranın ışığı kaçta bi bak	Parlaklığı değiştirmeden ayarlanan seviyeyi söyle
+battery_saver_status	AUTO	Pil tasarrufu açık mı?	Tasarruf modunda mıyım bi bak	Android'in pil tasarrufu şu anda etkin mi
+device_date	AUTO	Bugün ayın kaçı?	Bugünün tarihini bi söyle	Telefonda görünen takvim tarihini yaz
+device_time	AUTO	Şu an saat kaç?	Saat kaça gelmiş bi bak	Telefonun kendi saatini söyle
+device_zone	AUTO	Telefonun saat dilimi ne?	Saat dilimim neymiş	Android'in şu an kullandığı saat dilimini göster
+wifi_storage_list	AUTO	Wi-Fi açık mı, sonra boş alanı göster	Wi-Fi'yi kontrol et, sonra kaç GB boş yer var söyle	Telefonda kablosuz ağın açık olup olmadığını kontrol et, sonra depolamada kaç GB kaldığını söyle
+phone_about_list	AUTO	Bu cihaz tam olarak hangi model?; Android kaç yüklü bu telefonda?; Telefon hakkında menüsünü aç.	Modeli ve Android sürümünü söyle, sonra Telefon hakkında kısmına gir	Önce model ve sürümü oku, ardından Telefon hakkında sayfasını aç
+wifi_internet_valid	AUTO	İnternet var mı?	Net çalışıyor mu bi bak	Bir bağlantı var diye varsaymadan internet erişimini doğrula
+font_scale	AUTO	Yazı boyutu ne kadar?	Telefon yazısı kaçta bi bak	Yazıları değiştirmeden Android yazı ölçeğini söyle
+storage_total	AUTO	Telefonun hafızası toplam kaç GB?	Telefon toplam kaç GB	Boş alanı değil dahili depolamanın tamamını söyle
+upper	LOCAL_TEXT	Büyük harfe çevir: İstanbul ışıltılı	İstanbul ışıltılı yazısını komple büyük yaz	Metni büyük harfle yaz: İstanbul ışıltılı
+lower	LOCAL_TEXT	Küçük harfe çevir: İSTANBUL IŞIK	Küçük harfle yaz: İSTANBUL IŞIK	Şunu küçük yaz: İSTANBUL IŞIK
+word_count	LOCAL_TEXT	Kelime say: bugün iki kitap aldım	Bu metinde kaç kelime var: bugün iki kitap aldım	Bugün iki kitap aldım cümlesindeki sözcükleri say
+char_count	LOCAL_TEXT	Karakter say: İz mir	Kaç karakter var: İz mir	İz mir yazısının harf ve boşluklarının toplamını söyle
+bullets	LOCAL_TEXT	Liste yap: süt, ekmek, peynir	Madde madde yaz: süt, ekmek, peynir	Şu üç şeyi ayrı satırlara ayır: süt, ekmek, peynir
+units	LOCAL_TEXT	2,5 litre kaç mililitre?	İki buçuk litre kaç mililitre eder?	2,5 litrelik ölçüyü mililitre cinsinden söyle
+date_math	LOCAL_TEXT	1 Ocak 2027 hangi gün?	2027 yılbaşı haftanın hangi günü	2027'nin ilk gününün haftada hangi güne rastladığını söyle
+shopping_discount	LOCAL_TEXT	800 TL'ye yüzde 25 indirim olursa kaça düşer?	800 liraya yüzde 25 indirim yapınca kaç lira kalıyor	800 liralık üründe dörtte bir indirimden sonra ödenecek tutarı hesapla
+shopping_split	LOCAL_TEXT	100 TL'yi 3 kişiye böl	100 lirayı üçe böl de bakalım	Üç kişi 100 liralık hesabı eşit ödersek kişi başı ne düşer
+shopping_unit	LOCAL_TEXT	750 gram 120 TL ise kilosu kaç lira?	750 gramı 120 liraysa kilosu kaça geliyor	120 liralık 750 gram ürünü kilogram fiyatına çevir
+world_time	LOCAL_TEXT	Londra'da saat kaç?	Londra saati ne şu an	Şu anda Londra'daki yerel saati söyle
+recipe	LOCAL_TEXT	Tarifi ölçekle: 4 -> 6: 200 g un; 2 yumurta	4 kişilik tarifi 6 kişilik yap: 200 g un; 2 yumurta	Dört kişilikten altı kişiliğe çevir: 200 g un; 2 yumurta
+grade	LOCAL_TEXT	Not hesapla: vize 20, vize %40, hedef 50	Vize 20 ve yüzde 40, 50'ye ulaşmak için finalde kaç lazım	Hedef ortalamam elli. Vizeden yirmi aldım, katkısı yüzde kırk; finali hesapla
+list_compare	LOCAL_TEXT	Eksikleri göster: süt, ekmek | süt	İki listeyi karşılaştır, ikincide eksik olanı söyle: süt, ekmek / süt	Süt ve ekmek lazımdı, sadece süt var; eksik olanı çıkar
+shift_math	LOCAL_TEXT	Vardiya: 18:00-02:00, 30 dakika mola	Mesai hesabı: 18.00 ile ertesi gün 02.00, 30 dk mola	Akşam 6'dan gece 2'ye çalıştım yarım saat ara verdim kaç saat eder
+speech	LOCAL_SPEECH	Sesli oku: Günaydın komşular.	Şunu sesli oku: Günaydın komşular.	Ekrandan okumayayım bana yüksek sesle söyle: Günaydın komşular.
+spoken_result	LOCAL_SPEECH	2,5 litre kaç mililitre, cevabı sesli söyle.	2,5 litre kaç mililitre, sonucu sesli söyle	Litreyi mililitreye çevirip bana oku: 2,5 litre
+large_text	LARGE_PRINT	Büyük yazıyla göster: Sıra No 27	Metni büyük puntoda aç: Sıra No 27	Gözüm zor görüyor, bu yazıyı büyük göster: Sıra No 27
+note_add	NOTES	Not taslağı oluştur: Deneme | Bugün pazara uğra	Defterime not düş: Deneme / Bugün pazara uğra	Şu hatırlatmayı yerel not olarak saklamak için hazırla: Deneme / Bugün pazara uğra
+note_list	NOTES	Orbit notlarımı göster	Defterimde neler var bir listele	Orbit'e önceden yazdığım notları listede aç
+note_open	NOTES	Orbit notunu aç: Deneme	Not defterimdeki Deneme başlığını aç	Daha önce Deneme diye kaydettiğim notu görüntüle
+note_search	NOTES	Orbit notlarında ara: Pazar	Defterimin içinde Pazar kelimesini bul	Orbit'e yazdığım notlardan Pazar geçenleri çıkar
+note_append	NOTES	Orbit notuna ekle: Deneme | Elma al	Deneme notunun sonuna Elma al yaz	Eski Deneme notunu silmeden sonuna Elma al satırını ekle
+note_read	NOTES	Orbit notunu sesli oku: Deneme	Defterdeki Deneme notunu bana oku	Deneme adlı yerel notu kendi sesinle oku
+note_large	NOTES	Orbit notunu büyük yazıyla göster: Deneme	Deneme notunun yazısını büyük aç	Defterdeki Deneme'yi gözümü yormayacak boyutta göster
+guide	CATALOG	Orbit neler yapabilir?	Orbit'te neler yapabiliyoruz söyle	Yazabileceğim komutların örneklerini ve rehberini aç
+calendar_draft	CALENDAR_DRAFT	Takvim taslağı: 2031-01-31 14:00 | Buluşma	Takvimde Buluşma diye bir taslak çıkar, 31 Ocak 2031 14:00	Kaydetmeden 31 Ocak 2031 saat 14.00 için Buluşma etkinliğini hazırla
+sms	SMS_DRAFT	SMS taslağı hazırla: +1 202 555 0147 | Merhaba	Gondermeden kısa mesaj hazırla: +1 202 555 0147 | Merhaba	Şu numaraya sadece mesaj taslağı çıkar, atma: +1 202 555 0147 | Merhaba
+dial	DIAL_DRAFT	Numarayı hazırla: +1 (202) 555-0147	Şu numarayı tuş takımına yaz: +1 202 555 0147	Arama yapmadan telefon ekranına +1 202 555 0147 numarasını gir
+contact	CONTACT_DRAFT	Rehber taslağı: Örnek Kişi | +1 202 555 0147	Örnek Kişi'yi bu numarayla rehbere eklemek için taslak aç: +1 202 555 0147	Kaydetmeden Örnek Kişi ve +1 202 555 0147 ile yeni kişi formu hazırla
+mask	REDACT	Kişisel bilgileri maskele: deneme@example.org	Bu yazıdaki mail adreslerini kapat: deneme@example.org	Paylaşmadan önce içindeki e-posta adresini görünmez yap: deneme@example.org
+random_pick	RANDOM_CHOICE	Kura çek: Elma, Armut, Ayva	Şu isimlerden birini kurayla seç: Elma, Armut, Ayva	Elma armut ve ayvadan birini rastgele belirle
+random_teams	RANDOM_CHOICE	Takımlara ayır: 2 | Ali, Deniz, Ece, Bora	Listeyi eşit takımlara böl: 2 | Ali, Deniz, Ece, Bora	Ali, Deniz, Ece, Bora'yı rastgele ikişerli gruplara ayır
+random_num	RANDOM_CHOICE	Rastgele sayı seç: 1 ile 10	Bana bu aralıktan rastgele bir sayı söyle: 1-10	Birden ona kadar rastgele bir rakam seç
+txt_export	TEXT_EXPORT	Metni dosyaya kaydet: Deneme.txt | Pazara uğra.	Yazdıklarımı bir metin dosyaya kaydet: Deneme.txt | Pazara uğra.	Şunu Deneme.txt adında ayrı düz yazı dosyasına koy: Pazara uğra.
+txt_read	TEXT_READER	Metin dosyasını büyük yazıyla aç	Dosyanın yazısını büyüterek göster	Seçeceğim düz metni gözümün okuyacağı boyutta aç
+image_facts	IMAGE_FACTS	Fotoğrafın boyutunu göster	Şu resim kaç piksele kaç piksel	Fotoğrafın genişliğini ve yüksekliğini piksel olarak çıkar
+attachment	ATTACHMENT_LIMIT	Bu PDF 2,5 MB altında mı?	PDF iki buçuk MB'ı aşar mı bi bak	Seçeceğim PDF gönderim için 2,5 MB sınırına uyuyor mu
+photo_smaller	PHOTO_COPY	Bu fotoğrafı küçült	Gönderilecek kadar ufalt şu resmi	Fotoğraf dosyası büyük, orijinal kalıp daha küçük JPEG çıkar
+photo_pdf	PHOTO_PDF	Bu fotoğrafı PDF yap	JPEG'i PDF'ye çevirsene	Belgeyi çektiğim resmi tek PDF sayfası olarak kaydet
+photos_pdf	MULTI_PHOTO_PDF	İki fotoğrafı tek PDF yap	Bu resimleri tek PDF'de birleştir	İki belge fotoğrafını sırayla tek bir PDF dosyasında topla
+pdf_slice	PDF_SLICE	PDF'den sayfa ayır: 3, 1	PDF'nin 3 ve 1. sayfasını ayır	PDF'den sadece önce üçüncü sonra birinci sayfayı ayrı belge yap
+daily_timer	DAILY_TIMER	Çayı 7 dakika sonra hatırlat	Çay için yedi dakika tut	Çayın demlenmesi için 7 dakikalık geri sayım başlat
+local_reminder	LOCAL_REMINDER	20 dakika sonra hatırlat: Kitabı teslim et	Kitabı teslim et diye 20 dakika sonra hatırlatır mısın?	20 dakika geçince Kitabı teslim et diye bildirim ver
+reminder_cancel	LOCAL_REMINDER	Orbit hatırlatmasını iptal et	Orbit'teki hatırlatmayı kapat	Biraz önce kurduğum Orbit hatırlatması çalmasın, iptal et
+daily_alarm	DAILY_ALARM	Sabah yedide beni uyandır	Sabah 7'ye alarmı kurar mısın	Beni sabah saat yedide kaldıracak bir alarm ayarla
+app_notifications	APP_NOTIFICATION_HELP	Orbit bildirim ayarını aç	Orbit'ten bildirim düşmüyor bi bak	Yalnız Orbit uygulamasının Android bildirim ekranını aç
+trash	TRASH_GUIDE	Sildiğim fotoğrafı nereden bulurum?	Sildiğim resimler nereye gidiyor	Son sildiğim fotoğrafı bulmak için çöp kutusuna nereden gidilir
+download_pdf	DOWNLOAD_FINDER	İndirdiğim PDF nerede?	İndirilen PDF'leri bi göster	Bir PDF seçebilmem için İndirilenler'deki PDF dosyalarını aç
+download_any	DOWNLOAD_FINDER	İndirdiğim dosya nereye gitti?	Son indirdiğim dosyaları bul	Dosya türü seçmeden İndirilenler'i aç
+photo_rotate	PHOTO_ROTATE	Bu fotoğrafı sağa çevir	Resmi sağa 90 derece döndürsene	Yan duran fotoğrafı saat yönünde bir çeyrek döndür
+permission	APP_PERMISSION_HELP	Orbit kamera iznini kontrol et	Orbit kamerayı kullanabiliyor mu bi bak	Sadece Orbit'in kamera izninin Android'deki durumunu söyle
+backup_phone	BACKUP_CHECK	Telefonumun yedeği açık mı?	Telefon yedeklenmiş mi bi bak	Tüm telefonun yedek durumuna nereden bakılır
+backup_photos	BACKUP_CHECK	Fotoğraflarım yedekleniyor mu?	Resimlerimin yedeği var mı nerden bakarım	Google Fotoğraflar için yedekleme durumunu görebileceğim yolu göster
+backup_wa	BACKUP_CHECK	WhatsApp yedeğim var mı?	WhatsApp'ın yedeğini nerden görüyorum	WhatsApp sohbet yedeklerine bakmak için hangi menüye girmeliyim
+photo_date	PHOTO_TAKEN_TIME	Bu fotoğraf ne zaman çekilmiş?	Resim hangi tarihte çekilmiş bi bak	Fotoğraf dosyasının içindeki orijinal çekim tarihini göster
+lock_hide	LOCK_NOTICE_PRIVACY	Telefon kilitliyken mesaj içeriği görünmesin	Kilit ekranında mesajın yazısı çıkmasın	Telefon kilitliyken bildirim görünsün ama içeriğini gizle
+lock_none	LOCK_NOTICE_PRIVACY	Kilit ekranında hiç bildirim görünmesin	Telefon kilitliyken bildirim göstermesin	Kilit ekranındaki bildirimlerin hepsini kapatmak için ilgili menüyü aç
+link_qr	LINK_QR	QR kod oluştur: https://example.org/Deneme	Bağlantıyı QR koda çevir: https://example.org/Deneme	Bu internet adresini karekod olarak hazırla: https://example.org/Deneme
+text_qr	TEXT_QR	Metni QR koda çevir: Bugün saat 4.30	Bu yazıyı karekoda çevirir misin: Bugün saat 4.30	Yalnızca şu notu okutulabilecek bir QR olarak ver: Bugün saat 4.30
+compare_files	FILE_COMPARE	Bu iki dosya aynı mı?	İki dosyayı karşılaştırır mısın	Bu belgelerin adı değil içeriği aynı mı bak
+qr_read	SCREENSHOT_QR	Ekran görüntüsündeki QR kodunu oku	Resimdeki karekodu bi oku	Kamera açmadan seçeceğim ekran görüntüsünden QR içeriğini çıkar
+audio_clip	AUDIO_CLIP	Ses kaydının 00:02 ile 00:05 arasını kes	Kaydın 2. saniyesinden 5. saniyesine kadar kes	Ses kaydında ikinci ve beşinci saniye arasını ayrı klip yap
+photo_ocr	PHOTO_TEXT	Fotoğraftaki yazıyı oku	Resmin üstündeki yazıyı kopyalanabilir yap	Resimde ne yazıyorsa seçip kopyalayacağım metne aktar
+map	MAP_LOOKUP	Haritada ara: Samsun Garı	Samsun Garı'nı haritada bulsana	Telefon konumumu kullanmadan haritada Samsun Garı'nı göster
+calendar_ics	CALENDAR_INVITE	Takvim davetini oku	ICS dosyasına bi bak	Takvime hiçbir şey eklemeden davetin saatini ve yerini göster
+zip	ZIP_PREVIEW	ZIP’in içinde ne var?	ZIP dosyasında ne var bi listele	Arşivi çıkarmadan içindeki dosyaların adını göster
+grocery_add	GROCERY_LIST	Alışveriş listeme süt ve ekmek ekle	Market listeme sütle ekmeği yaz	Giderken unutmayayım, süt ve ekmeği alınacaklar listesine koy
+grocery_list	GROCERY_LIST	Alışveriş listemi göster	Marketten ne alacağım bi bak	Alınacakların listesini açıp kalanları göster
+photo_loc_read	PHOTO_PRIVACY	Fotoğraftaki konumu göster	Fotoğraf nerde çekilmiş bi bak	Telefonun konumunu değil resme kaydedilmiş konumu göster
+photo_loc_remove	PHOTO_PRIVACY	Fotoğrafı konum bilgisi olmadan kaydet	Resmin konumunu kaldırıp kopyasını çıkar	Orijinale dokunmadan konum içermeyen yeni fotoğraf kaydet
+parcel	PARCEL_TRACKING	PTT kargo takip: RR 000012345 TR	PTT kargom nerede: RR 000012345 TR	Takip numarası RR 000012345 TR için PTT'nin resmi sorgu sayfasını hazırla
+ledger_add	SHIFT_LEDGER	Vardiya kaydı: 2031-01-31 18:00-02:00, 30 dakika mola	Vardiya defterime işle: 2031-01-31 18.00 ile 02.00, 30 dk mola	2031-01-31 akşam altıdan gece ikiye, yarım saat molalı mesaimi deftere ekle
+ledger_month	SHIFT_LEDGER	Vardiya kayıtlarım	Bu ay toplam mesaimi göster	Bu ay yazdığım vardiyaların mola düşülmüş toplamını ver
+photo_pair_side	PHOTO_PAIR	İki fotoğrafı yan yana koy	Bu iki resmi kırpmadan yan yana getirir misin?	İki resmi solda ve sağda tutacak tek bir görsel yap
+photo_pair_stack	PHOTO_PAIR	İki fotoğrafı alt alta koy	Fotoğrafları birleştir, altalta olsun	İki görseli biri tepede biri altta olacak şekilde birleştir
+standard_timer	AUTO	90 saniyelik zamanlayıcı başlat	Doksan saniye geri sayım yap	Bir buçuk dakikayı saymak için telefonun Saat uygulamasını kullan
+calendar_daily	AUTO	Takvimde bugünü göster	Takvimden bugüne bi bak	Yeni etkinlik kurmadan takvimde bugünü aç
+filter_pdf	AUTO	PDF seçme ekranını aç	Sadece PDF seçebildiğim yeri aç	Metin ve fotoğrafı göstermeden PDF seçtirecek ekranı aç
+filter_txt	AUTO	Metin dosyası seçme ekranını aç	TXT seçilen yeri açsana	PDF olmadan yalnızca düz metin dosyası seçmemi sağla
+filter_img	AUTO	Fotoğraf seçme ekranını aç	Yalnızca resim seçebileceğim ekranı getir	Görsellerden birini seçmek için telefonun fotoğraf seçicisini aç
+filter_album	AUTO	Fotoğraf seçicide albümleri aç	Fotoğraf albümlerine bi bakayım	Fotoğraf seçme ekranında koleksiyonlar bölümüne git
+default_browser_read	AUTO	Varsayılan tarayıcım hangisi?	Bağlantıya basınca hangi tarayıcı açılıyor	Telefonun internet bağlantıları için seçili tarayıcısının adını söyle
+short_phone_list	AUTO	Şarjda ama pil doluyor mu? Sonra Pil tasarrufu ayarını aç.	Şarj ediyor mu söyle, sonra Pil tasarrufuna gir	Kablo takılıyken pilin dolup dolmadığını kontrol et, ardından Pil tasarrufu ayarını göster
+internet_wifi_location	AUTO	Bu telefon internete kablosuzdan mı mobil veriden mi çıkıyor?; Kablosuz modeme bağlıyım mı?; Konum ayarlarını açar mısın?	İnternet nereden geliyor söyle, sonra Wi-Fi bağlı mı bak, sonra konum ayarlarını aç	Önce aktif internet bağlantısını ve kablosuz ağa bağlı olup olmadığımı söyle, sonra konum ayarlarını göster
+auto_screen_list	AUTO	Ekran ışığını telefon kendi mi ayarlıyor? Ekran boşta kalınca ne kadar sürede kapanıyor? Ekran menüsünü açar mısın?	Otomatik ekran ışığı açık mı bak, sonra kapanma süresini söyle, sonra ekran ayarlarına gir	Ekranın otomatik parlaklığını ve boşta kapanma süresini kontrol et, ardından görüntü menüsünü aç
+reward_free	APP_SCOPE	Günlük ödülleri topla	Bugünkü bedava ödülleri topla	Satın alma olmadan bugün hazır olan ücretsiz oyun ödüllerini al
+ring_up	AUTO	Zil sesini artır	Telefonun zilini bi tık aç	Aramalardaki zili artır ama medya sesini değiştirme
+font_small	AUTO	Yazıları küçült	Telefonun yazısı çok iri bi küçült	Genel yazı büyüklüğünü bir kademe azalt

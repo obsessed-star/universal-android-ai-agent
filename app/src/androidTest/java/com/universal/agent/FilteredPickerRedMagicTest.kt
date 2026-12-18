@@ -118,6 +118,7 @@ class FilteredPickerRedMagicTest {
                             try {check(image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))} finally{image.recycle()}
                         }
                         FilteredFilePicker.Kind.TEXT -> out.write("Orbit synthetic picker test $nonce\n".toByteArray())
+                        FilteredFilePicker.Kind.AUDIO, FilteredFilePicker.Kind.VIDEO -> error("Media picker filters use the separate native launch test.")
                     }
                 }
                 check(resolver.update(uri,android.content.ContentValues().apply {

@@ -10,13 +10,16 @@ internal object RecipeScale {
     private val short=Regex("""tarif(?:i)? (?:olcekle|uyarla) *: *(\d{1,3}) *(?:->|→) *(\d{1,3}) *: *""")
     private val natural=Regex("""(?:tarifi )?(\d{1,3}) (?:kisiden|kisilik tarifi) (\d{1,3}) (?:kisiye|kisilige) (?:uyarla|cevir|cikar|indir) *: *""")
     private val leading=Regex("""^(?:tarif(?:i)? (?:olcekle|uyarla)|(?:tarifi )?\d{1,3} (?:kisiden|kisilik tarifi) \d{1,3} (?:kisiye|kisilige))(?=\b|:)""")
+    private val englishHeader=Regex("""(?:scale|adjust) (?:this|the) recipe from (\d{1,3}) to (\d{1,3}) (?:servings?|people) *: *""")
     private val divider=Regex(""";|\r?\n|,(?=\s)""")
     private val ingredient=Regex("""^(\d{1,5}/\d{1,5}|\d{1,5}(?:[.,]\d{1,4})?|[¼½¾]|\p{L}+)\s+([\p{L}][\p{L}\p{M} '\-]{0,90})$""")
     private val whitespace=Regex("""[ \t]+""")
 
     private fun fold(s:String)=LocalSpelling.fold(s.lowercase(tr)).replace(whitespace," ")
 
-    fun isRequest(s:String):Boolean=leading.containsMatchIn(fold(s.trimStart().take(150)))
+    fun isRequest(s:String):Boolean=fold(s.trimStart().take(150)).let {
+        leading.containsMatchIn(it) || englishHeader.matches(it.substringBefore(':') + ":") && ':' in it
+    }
 
     fun calculate(input:String):String? {
         if(input.length>1700 || input.any{it.isISOControl() && it !in "\r\n\t"})return null
@@ -25,7 +28,7 @@ internal object RecipeScale {
         val originalHeader=Regex("""^[^:\r\n]+:(?:\s*\d{1,3}\s*(?:->|→)\s*\d{1,3}\s*:)?""")
             .find(trimmed) ?: return null
         val header=fold(originalHeader.value)
-        val match=short.matchEntire(header) ?: natural.matchEntire(header) ?: return null
+        val match=short.matchEntire(header) ?: natural.matchEntire(header) ?: englishHeader.matchEntire(header) ?: return null
         val (from,to)=match.destructured
         val old=from.toInt().takeIf{it in 1..100} ?: return null
         val people=to.toInt().takeIf{it in 1..100} ?: return null
@@ -50,8 +53,8 @@ internal object RecipeScale {
         val value=fold(q)
         if(Regex("""[1-9]\d*\.\d{3}""").matches(value))return null
         val fraction=when(value){
-            "yarim","½" -> 1 to 2
-            "ceyrek","¼" -> 1 to 4
+            "half","yarim","½" -> 1 to 2
+            "quarter","ceyrek","¼" -> 1 to 4
             "¾" -> 3 to 4
             else -> if('/' in value) {
                 val (a,b)=value.split('/')

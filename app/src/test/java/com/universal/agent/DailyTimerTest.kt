@@ -4,6 +4,13 @@ import com.universal.agent.core.*
 import org.junit.Assert.*
 import org.junit.Test
 class DailyTimerTest {
+    @Test fun redMagicUsesItsExactSystemClockPackage() {
+        assertTrue(DailyTimer.supportsClockPackage("zte.com.cn.alarmclock"))
+        assertTrue(DailyTimer.supportsClockPackage("com.google.android.deskclock"))
+        assertFalse(DailyTimer.supportsClockPackage("zte.com.cn.alarmclock.clone"))
+        assertFalse(DailyTimer.supportsClockPackage("com.example.timer"))
+    }
+
     @Test fun recognizesDailyCountdownCommands(){
         val inputs=listOf("Çayı 7 dakika sonra hatırlat","Fırın için 12 dakika tut","Yumurta için 1 dakika 30 saniye say","Makarna 8 dakika sonra hatırlat","2 dakika 15 saniyelik geri sayım başlat","Molam için 20 dakikalık zamanlayıcı kurar mısın?","Otuz saniye say sonra haber ver","Çay için 5 dk tut")
         val wrong=inputs.filter{

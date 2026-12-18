@@ -24,12 +24,15 @@ internal object PhotoText {
         Regex("""(?:bu )?(?:fotografta|resimde|gorselde) ne yaziyor"""),
         Regex("""(?:fotografi|resmi|gorseli) (?:yaziya|metne) (?:cevir|donustur)""")
     )
+    private val english=Regex("""(?:what does (?:this |the )?(?:screenshot|photo|image) say|(?:read|extract|show) (?:the )?text (?:in|from) (?:this |the )?(?:screenshot|photo|image))""")
     fun matches(s:String):Boolean {
         if(s.length>130 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return false
         val q=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr")))
             .replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen").replace("fotograftki","fotograftaki")
-        return forms.any{it.matches(q)}
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
+        return forms.any{it.matches(q)} || english.matches(en)
     }
     fun picker():Intent=ScreenshotQr.picker()
     internal fun display(raw:String):Result {

@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class EmulatorAudioClipTest {
-    private fun fixture(file:File) {
+    internal fun fixture(file:File) {
         val rate=44100
         val total=rate*6
         val codec=MediaCodec.createEncoderByType("audio/mp4a-latm")

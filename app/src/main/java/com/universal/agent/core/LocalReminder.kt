@@ -26,6 +26,7 @@ internal object LocalReminder {
     private val a=Regex("""(.+?) diye ([0-9]{1,4}) (saniye|dakika|saat) sonra (?:bana )?hatirlat""")
     private val b=Regex("""(?:bana )?([0-9]{1,4}) (saniye|dakika|saat) sonra (?:bana )?hatirlat: ?(.+)""")
     private val c=Regex("""(?:bana )?([0-9]{1,4}) (saniye|dakika|saat) sonra (.+?) diye hatirlat""")
+    private val mixed=Regex("""(?:bana )?([0-9]{1,2}) saat ([0-9]{1,2}) dakika sonra (?:bana )?hatirlat: ?(.+)""")
     private fun positions(s:String):Pair<String,MatchResult>?{
         if(s.length>210||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return null
         var raw=Normalizer.normalize(s.trim(),Normalizer.Form.NFC).replace(Regex(" +")," ")
@@ -33,16 +34,31 @@ internal object LocalReminder {
         if(LocalSpelling.fold(raw.lowercase(tr)).startsWith("lutfen "))raw=raw.drop(7)
         val line=LocalSpelling.fold(raw.lowercase(tr))
         if(line.length!=raw.length)return null
-        val m=a.matchEntire(line)?:b.matchEntire(line)?:c.matchEntire(line)?:return null
+        val m=a.matchEntire(line)?:b.matchEntire(line)?:c.matchEntire(line)?:mixed.matchEntire(line)?:return null
         return raw to m
     }
-    fun isRequest(s:String)=positions(s)!=null || LocalSpelling.fold(s.trim().lowercase(tr)).trimEnd('?','!','.')=="orbit hatirlatmasini iptal et"
+    fun isRequest(s:String)=positions(s)!=null || isCancel(s) || isStatus(s)
+    fun isStatus(s:String):Boolean{
+        if(s.length>120||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return false
+        val q=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+        return q in setOf("bekleyen orbit hatirlatmam var mi","orbit hatirlatmam ne",
+            "orbit hatirlatmami goster","do i have an orbit reminder pending","show my pending orbit reminder")
+    }
     fun isCancel(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).trimEnd('?','!','.')=="orbit hatirlatmasini iptal et"
     fun parse(s:String):Request?{
         val (raw,m)=positions(s)?:return null
+        val colonForm = b.matches(m.value) || mixed.matches(m.value)
         val first=a.matches(m.value)
-        val text=raw.substring(requireNotNull(m.groups[if(first)1 else 3]).range).trim()
+        // Text after the colon is literal; spaces and punctuation belong to the reminder.
+        val text=if(colonForm) s.substringAfter(':').trim()
+            else raw.substring(requireNotNull(m.groups[if(first)1 else 3]).range).trim()
         if(text.length !in 2..110 || !text.any(Char::isLetter))return null
+        if (mixed.matches(m.value)) {
+            val hours=m.groupValues[1].toInt()
+            val minutes=m.groupValues[2].toInt()
+            val seconds=hours*3600+minutes*60
+            return Request(text,seconds).takeIf{minutes in 0..59 && seconds in 5..86400}
+        }
         val n=m.groupValues[if(first)2 else 1].toIntOrNull()?:return null
         val unit=m.groupValues[if(first)3 else 2]
         val seconds=n*(when(unit){"saniye"->1;"dakika"->60;else->3600})
@@ -63,7 +79,7 @@ internal object LocalReminder {
     private fun noticeReady(c:Context):Boolean =
         !(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) &&
             nm(c).areNotificationsEnabled() &&
-            nm(c).getNotificationChannel(CH)?.importance!=NotificationManager.IMPORTANCE_NONE
+            (nm(c).getNotificationChannel(CH)?.importance?.let{it!=NotificationManager.IMPORTANCE_NONE}==true)
     private fun intent(c:Context,token:Long)=Intent(c,LocalReminderReceiver::class.java).setAction("com.universal.agent.LOCAL_REMINDER").putExtra("token",token)
     @Synchronized fun pending(c:Context):String? {
         val saved=prefs(c)

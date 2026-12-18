@@ -9,9 +9,12 @@ import java.util.Locale
 internal object RingerHelp {
     private val tr=Locale.forLanguageTag("tr")
     private val grammar=Regex("""telefon (?:calmiyor(?:,? neden)?|(?:neden|niye) calmiyor)|biri (?:arayinca|aradiginda) (?:ses gelmiyor|telefon calmiyo[r]?)|aramalar sessiz geliyor(?:,? kontrol eder misin)?|telefon aramada sadece titriyor(?:,? bir bak)?|zil sesi (?:neden|niye) duyulmuyor|zil sesiyle sessiz modu kontrol (?:et|eder misin)""")
+    private val english=Regex("""(?:why (?:doesn['’]t|does not) my phone ring when (?:someone calls|i get a call)|my phone doesn['’]t ring when someone calls|(?:check|show(?: me)?) (?:my |the )?(?:phone )?ringer (?:mode|status))""")
     fun matches(s:String):Boolean=s.length<=145 && s.none{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()} &&
-        grammar.matches(LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
-            .removePrefix("lutfen ").removeSuffix(" lutfen"))
+        (grammar.matches(LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("lutfen ").removeSuffix(" lutfen")) ||
+            english.matches(s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+                .removePrefix("please ").removeSuffix(" please")))
 
     data class Summary(val mode:String,val ring:String,val dnd:String,val advice:String)
     fun explain(mode:Int?, volume:Int?, max:Int?, filter:Int?):Summary {

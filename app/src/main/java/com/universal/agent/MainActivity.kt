@@ -47,6 +47,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
+    private data class PendingAppConsent(
+        val command: String,
+        val authorization: com.universal.agent.security.ActionAuthorization,
+        val providerId: String,
+        val providerLabel: String,
+        val model: String,
+        val appHint: com.universal.agent.core.GroqAppHint? = null,
+        val binding: com.universal.agent.core.CloudTaskBinding? = null
+    )
     private val speechPlayer by lazy { com.universal.agent.core.LocalSpeechPlayer(applicationContext) }
     private var speechText by mutableStateOf<String?>(null)
     private var speechResult by mutableStateOf(false)
@@ -112,7 +121,7 @@ class MainActivity : ComponentActivity() {
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
                 0 -> Text("On Android 11 or later, you can open settings, apps and Chrome without installing an AI model. You can combine up to three supported steps in one request.")
-                1 -> Text("Orbit only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Orbit sends screen text to your chosen provider (Groq or xAI). When needed, Orbit reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
+                1 -> Text("Orbit only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Orbit can send your request and separately approved app screen data to the provider shown in the approval. When needed, Orbit reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
                 2 -> {
                     Text("Turn on the Orbit service in Android settings. For apps installed outside an app store, Android may show a “Restricted settings” warning. Only grant access if you trust the app.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
@@ -121,7 +130,7 @@ class MainActivity : ComponentActivity() {
                     Text(if(connected) "● Service connected" else "○ Service not connected")
                 }
                 3 -> ApiSettings()
-                4 -> Text("Try “Open settings”. Orbit can do this offline. For tasks that need AI, save your Groq key in Settings.")
+                4 -> Text("Try “Open settings”. Orbit can do this offline. For tasks that need AI, choose an AI provider in Settings.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Back") }
@@ -136,7 +145,18 @@ class MainActivity : ComponentActivity() {
             return
         }
         SideEffect {window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)}
-        var pendingScope by remember { mutableStateOf<String?>(null) }
+        val inAppApproval by com.universal.agent.security.ApprovalGate.foregroundApproval.collectAsState()
+        inAppApproval?.let { request ->
+            AlertDialog(onDismissRequest = { request.answer(false) },
+                title = { Text(request.title) },
+                text = { Text(request.summary, Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = {request.answer(true)}) { Text("Approve action") } },
+                dismissButton = { TextButton(onClick = {request.answer(false)}) { Text("Cancel") } })
+        }
+        var pendingScope by remember { mutableStateOf<PendingAppConsent?>(null) }
+        var pendingGroqFallback by remember {
+            mutableStateOf<PendingAppConsent?>(null)
+        }
         var needsConnection by remember { mutableStateOf(false) }
         var rejectedList by remember { mutableStateOf(false) }
         var textOutput by remember { mutableStateOf<String?>(null) }
@@ -190,7 +210,7 @@ class MainActivity : ComponentActivity() {
                 exportWriting=true
                 exportScope.launch {
                     val ok=withContext(Dispatchers.IO){
-                        com.universal.agent.core.TextFileExport.write(draft){contentResolver.openOutputStream(uri,"w")}
+                        com.universal.agent.core.TextFileExport.write(draft){contentResolver.openOutputStream(uri,"wt")}
                     }
                     exportMessage=if(ok)"Text file saved to the selected folder."
                         else "Could not save the text. An empty or incomplete file may remain in the selected folder."
@@ -300,7 +320,7 @@ class MainActivity : ComponentActivity() {
             text={Text("No compatible calendar app was found. Orbit did not save an event.")},
             confirmButton={TextButton(onClick={calendarDraftUnavailable=false}){Text("OK")}})
         if(calendarDraftHelp)AlertDialog(onDismissRequest={calendarDraftHelp=false},title={Text("Could not verify the date or time")},
-            text={Text("Enter a date, time, optional duration and title. The default duration is 30 minutes. Avoid ambiguous times during daylight saving changes.")},
+            text={Text("Enter a date, then a start and end time or a start time with a duration. For end times after midnight, write “ertesi gün” before the end time. With no end or duration, Orbit uses 30 minutes.")},
             confirmButton={TextButton(onClick={calendarDraftHelp=false}){Text("Edit request")}})
         var catalogQuery by remember { mutableStateOf<String?>(null) }
         catalogQuery?.let{com.universal.agent.ui.CommandCatalogDialog(com.universal.agent.core.CommandCatalog.find(it)){catalogQuery=null}}
@@ -674,7 +694,7 @@ class MainActivity : ComponentActivity() {
                     pdfPageNotice?.let{Text(it)}
                     TextButton(enabled=!pdfBusy && !addingPdfPage && pages.size<com.universal.agent.core.PhotoPdf.MAX_PAGES,onClick={
                         addingPdfPage=true
-                        try{addPagePicker.launch(arrayOf("image/jpeg"))}
+                        try{addPagePicker.launch(arrayOf("image/jpeg","image/png"))}
                         catch(_:android.content.ActivityNotFoundException){addingPdfPage=false;pdfPageNotice="Android’s photo picker is unavailable."}
                         catch(_:SecurityException){addingPdfPage=false;pdfPageNotice="Could not open the Android photo picker."}
                     }){Text("Add page")}
@@ -688,7 +708,7 @@ class MainActivity : ComponentActivity() {
                     pdfScope.launch{
                         val result=withContext(Dispatchers.IO){com.universal.agent.core.PhotoPdf.createPages(contentResolver,inputs)}
                         if(result!=null){pdfPages=null;pdfReady=inputs to result}
-                        else pdfPageNotice="Could not create the PDF. Check that each photo is a JPEG up to 12 MB."
+                        else pdfPageNotice="Could not create the PDF. Check that each image is JPEG or PNG and no larger than 12 MB."
                         pdfBusy=false
                     }
                 }){Text("Create PDF")}},
@@ -841,7 +861,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={limitError=null},title={Text("File size limit")},text={Text(error)},
                 confirmButton={TextButton(onClick={limitError=null}){Text("OK")}})
         }
-        var imagePickPending by remember { mutableStateOf(false) }
+        var imagePickPending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var imagePrompt by remember { mutableStateOf(false) }
         var imageBusy by remember { mutableStateOf(false) }
         var imageInfo by remember { mutableStateOf<String?>(null) }
@@ -885,7 +905,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={imageInfo=null},title={Text("Photo details")},text={Text(info)},
                 confirmButton={TextButton(onClick={imageInfo=null}){Text("OK")}})
         }
-        var readPickPending by remember { mutableStateOf(false) }
+        var readPickPending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var readPrompt by remember { mutableStateOf(false) }
         var readingFile by remember { mutableStateOf(false) }
         var readInfo by remember { mutableStateOf<String?>(null) }
@@ -1102,7 +1122,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton={TextButton(onClick={groceryError=null}){Text("Close")}})
         }
         var zipPrompt by remember { mutableStateOf(false) }
-        var zipPending by remember { mutableStateOf(false) }
+        var zipPending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var zipBusy by remember { mutableStateOf(false) }
         var zipList by remember { mutableStateOf<Pair<android.net.Uri,com.universal.agent.core.ZipPreview.Opened>?>(null) }
         var zipPrepared by remember { mutableStateOf<Triple<android.net.Uri,String,ByteArray>?>(null) }
@@ -1175,7 +1195,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton={TextButton(onClick={zipNotice=null}){Text("Close")}})
         }
         var invitePrompt by remember { mutableStateOf(false) }
-        var invitePending by remember { mutableStateOf(false) }
+        var invitePending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var inviteBusy by remember { mutableStateOf(false) }
         var inviteRead by remember { mutableStateOf<com.universal.agent.core.CalendarInvite.Preview?>(null) }
         var inviteNotice by remember { mutableStateOf<String?>(null) }
@@ -1244,7 +1264,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton={TextButton(onClick={mapNotice=null}){Text("Close")}})
         }
         var photoTextPrompt by remember { mutableStateOf(false) }
-        var photoTextPending by remember { mutableStateOf(false) }
+        var photoTextPending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var photoTextBusy by remember { mutableStateOf(false) }
         var photoTextRead by remember { mutableStateOf<com.universal.agent.core.PhotoText.Result.Found?>(null) }
         var photoTextNotice by remember { mutableStateOf<String?>(null) }
@@ -1370,7 +1390,7 @@ class MainActivity : ComponentActivity() {
         }
         var scanQrPrompt by remember { mutableStateOf(false) }
         var scanQrBusy by remember { mutableStateOf(false) }
-        var scanQrPending by remember { mutableStateOf(false) }
+        var scanQrPending by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var scanQrOutput by remember { mutableStateOf<Pair<String,String>?>(null) }
         val scanQrScope=rememberCoroutineScope()
         val scanQrPicker=androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){activity->
@@ -1523,7 +1543,7 @@ class MainActivity : ComponentActivity() {
                 linkQrBusy=true
                 linkQrScope.launch{
                     val ok=withContext(Dispatchers.IO){
-                        runCatching {contentResolver.openOutputStream(uri,"w")?.use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}==true}.getOrDefault(false)
+                        runCatching {contentResolver.openOutputStream(uri,"wt")?.use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}==true}.getOrDefault(false)
                     }
                     linkQrBusy=false
                     linkQrNote=if(ok)"QR code saved as a PNG." else "Could not save the PNG."
@@ -1736,10 +1756,28 @@ class MainActivity : ComponentActivity() {
                 title = { Text("How it works") }, text = { Text(instructions) },
                 confirmButton = { TextButton(onClick = { localHelp = null }) { Text("OK") } })
         }
-        pendingScope?.let { task ->
-            com.universal.agent.ui.CloudTaskApproval(settings.providerLabel, task, dismiss = { pendingScope = null }) { pkg ->
+        fun appConsent(command: String, hint: com.universal.agent.core.GroqAppHint? = null) =
+            PendingAppConsent(command,AgentController.accessSession.current.value,settings.providerId,settings.providerLabel,settings.model,hint)
+        fun canStartApprovedApp(approved: PendingAppConsent): Boolean =
+            AgentController.accessSession.current.value == approved.authorization &&
+                (approved.binding?.let { it.appSettings(settings) != null }
+                    ?: (settings.providerId == approved.providerId && settings.model == approved.model)) &&
+                AgentAccessibilityService.instance?.unlocked() == true &&
+                AgentAccessibilityService.instance?.agentInForeground() == true
+        pendingGroqFallback?.let { approved ->
+            com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingGroqFallback = null },
+                groqFallback = true, appHint = approved.appHint) { pkg ->
+                pendingGroqFallback = null
+                if (canStartApprovedApp(approved)) {
+                    AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg, groqAppFallback = true, appProvider = approved.binding)
+                } else AgentState.log("The provider, model or session changed. Review the task again. No app screen was shared.")
+            }
+        }
+        pendingScope?.let { approved ->
+            com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingScope = null }) { pkg ->
                 pendingScope = null
-                AgentController.start(this@MainActivity, task, cloud = true, targetPackage = pkg)
+                if(canStartApprovedApp(approved)) AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg)
+                else AgentState.log("The provider, model or session changed. Review the task again. No app screen was shared.")
             }
         }
         textOutput?.let { value ->
@@ -1768,15 +1806,49 @@ class MainActivity : ComponentActivity() {
         )
         if (needsConnection) AlertDialog(
             onDismissRequest = { needsConnection = false },
-            title = { Text("This task needs a connection") },
+            title = { Text(if(settings.hasSavedProviderKey) "This task needs a connection" else "No API key for ${settings.providerLabel}") },
             text = { Text("Check your ${settings.providerLabel} API key and permissions in Settings. Tasks like “Is Wi-Fi on?” work offline.") },
             confirmButton = { TextButton(onClick = { needsConnection = false; page = 1 }) { Text("Settings") } },
             dismissButton = { TextButton(onClick = { needsConnection = false }) { Text("Cancel") } }
         )
+        fun launchNamedApp(rawCommand: String): Boolean {
+            if (AgentState.running.value || isFinishing || isDestroyed) return false
+            val pm = packageManager
+            val result = com.universal.agent.core.LocalAppLaunch.resolve(rawCommand) {
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .mapNotNull { entry ->
+                        val pkg = entry.activityInfo.packageName
+                        if (pkg == packageName || !entry.activityInfo.exported) null
+                        else com.universal.agent.core.LocalAppLaunch.Target(pkg, entry.loadLabel(pm).toString())
+                    }
+            }
+            when (result) {
+                is com.universal.agent.core.LocalAppLaunch.Resolution.Open -> {
+                    val intent = pm.getLaunchIntentForPackage(result.target.pkg)
+                    if (intent == null || runCatching { startActivity(intent) }.isFailure)
+                        android.widget.Toast.makeText(this@MainActivity, "Couldn't open that app.",
+                            android.widget.Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                com.universal.agent.core.LocalAppLaunch.Resolution.Ambiguous -> {
+                    android.widget.Toast.makeText(this@MainActivity,
+                        "More than one app has that name. Enter the package name to choose one.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    return true
+                }
+                com.universal.agent.core.LocalAppLaunch.Resolution.NotMatched -> return false
+            }
+        }
         fun submitOrbitCommand(rawCommand: String, previewOnly: Boolean = false) {
                 val input = if (previewOnly) rawCommand else com.universal.agent.core.CommandCatalog.canonical(
                     com.universal.agent.ui.QuickTask.canonical(rawCommand)
                 )
+                if (!previewOnly && com.universal.agent.core.ScopedSearchCommand.parse(rawCommand) != null) {
+                    if (settings.groqTextReady && settings.directGroqAvailableForResearch && settings.cloudConsent &&
+                        settings.billingConfirmed) pendingGroqFallback = appConsent(rawCommand)
+                    else needsConnection = true
+                    return
+                }
                 val command=com.universal.agent.core.EverydayWording.rewrite(input)
                 val route = if (previewOnly) TaskRouting.previewRoute(command) ?: return
                     else TaskRouting.choose(command, settings.plannerReady, settings.agentReady, settings.directGroqPlanner,
@@ -1786,8 +1858,16 @@ class MainActivity : ComponentActivity() {
                         groqFirst = true, onLocalPreview = { example ->
                             if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
                                 submitOrbitCommand(example, previewOnly = true)
-                        }, onScopedGroqTask = {
-                            if (!isFinishing && !isDestroyed && settings.directGroqAvailableForResearch) pendingScope = command
+                        }, onScopedGroqTask = { handoff ->
+                            if (!isFinishing && !isDestroyed) {
+                                handoff.binding.appSettings(settings)?.let { provider ->
+                                    pendingGroqFallback = PendingAppConsent(
+                                        command, AgentController.accessSession.current.value,
+                                        provider.providerId, provider.providerLabel, provider.model,
+                                        handoff.appHint, handoff.binding
+                                    )
+                                }
+                            }
                         })
                     TaskRouting.Route.LOCAL_SPEECH -> {
                         closeSpeech()
@@ -1894,7 +1974,10 @@ class MainActivity : ComponentActivity() {
                     }
                     TaskRouting.Route.LOCAL_REMINDER -> {
                         if(!reminderBusy){
-                            if(com.universal.agent.core.LocalReminder.isCancel(command)){
+                            if(com.universal.agent.core.LocalReminder.isStatus(command)){
+                                val current=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
+                                reminderNote=if(current==null)"No Orbit reminder is pending." else "Pending reminder: "+current
+                            }else if(com.universal.agent.core.LocalReminder.isCancel(command)){
                                 val current=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
                                 if(current==null)reminderNote="No Orbit reminder is pending."
                                 else wantsReminderCancel=current
@@ -2037,13 +2120,13 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.LOCAL_HELP -> localHelp =
                         com.universal.agent.core.OrbitTaskHelp.forCommand(command)?.guidance
                     TaskRouting.Route.TEXT_PLAN -> AgentController.start(this@MainActivity, command, cloud = false, allowTextPlan = true)
-                    TaskRouting.Route.SCOPED_APP -> pendingScope = command
+                    TaskRouting.Route.SCOPED_APP -> pendingScope = appConsent(command)
                     TaskRouting.Route.FORMAT_REJECTED -> rejectedList = true
                     TaskRouting.Route.UNAVAILABLE -> needsConnection = true
                 }
         }
         com.universal.agent.ui.OrbitTaskScreen(settings,
-            onStart = { submitOrbitCommand(it) },
+            onStart = { submitOrbitCommand(it) }, onLocalLaunch = { launchNamedApp(it) },
             onCollectDailyRewards={useModel->AgentController.startDailyRewards(this@MainActivity,useModel)},
             onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
@@ -2135,15 +2218,17 @@ class MainActivity : ComponentActivity() {
         }
     }
     @Composable private fun ApiSettings() {
-        var providerId by remember { mutableStateOf(settings.providerId) }
+        var providerId by remember(settings.providerId) { mutableStateOf(settings.providerId) }
         val running by AgentState.running.collectAsState()
         Text("AI provider", style=MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            listOf("groq" to "Groq", "xai" to "xAI Grok").forEach { (id,label) ->
+        listOf("groq" to "Groq", "openrouter" to "OpenRouter", "typhoon" to "Typhoon AI", "zai" to "Z.ai", "claude" to "Claude", "xai" to "xAI Grok").chunked(2).forEach { providerRow ->
+            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                providerRow.forEach { (id,label) ->
                 FilterChip(selected=providerId==id, enabled=!running, onClick={settings.providerId=id;providerId=id;AgentState.api.value="Provider selected • Test your connection"}, label={Text(label)})
+                }
             }
         }
-        Text("Groq: console.groq.com  •  xAI Grok: console.x.ai\nEach provider requires its own keys and models.",style=MaterialTheme.typography.bodySmall)
+        Text("Groq: console.groq.com; OpenRouter: openrouter.ai; Typhoon: opentyphoon.ai; Z.ai: z.ai; Claude: platform.claude.com  •  xAI Grok: console.x.ai\nEach provider requires its own keys and models.",style=MaterialTheme.typography.bodySmall)
         key(providerId) { ApiProviderSettings() }
     }
     @Composable private fun ApiProviderSettings() {
@@ -2155,30 +2240,51 @@ class MainActivity : ComponentActivity() {
         var textFirst by remember { mutableStateOf(settings.groqTextFirst) }
         var billing by remember { mutableStateOf(settings.billingConfirmed) }
         var images by remember { mutableStateOf(settings.imageConsent) }
+        var quotaFallback by remember {mutableStateOf(settings.acceptQuotaFallback)}
         var automaticImages by remember {mutableStateOf(settings.automaticTaskImages)}
         var busy by remember { mutableStateOf(false) }
         var models by remember { mutableStateOf<List<String>>(emptyList()) }
         val api by AgentState.api.collectAsState()
         val taskRunning by AgentState.running.collectAsState()
-        Text(if(settings.providerId=="groq") "Groq / Chat Completions API" else "xAI Grok / Responses API", style=MaterialTheme.typography.titleMedium)
-        if (settings.providerId == "groq") {
+        Text(when (settings.providerId) { "claude" -> "Claude / Messages API"; "xai" -> "xAI Grok / Responses API"; else -> settings.providerLabel + " / Chat Completions API" }, style=MaterialTheme.typography.titleMedium)
+        if (settings.catalogProvider) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = textFirst, enabled = !taskRunning && !busy,
                     onCheckedChange = { textFirst = it; settings.groqTextFirst = it; if (!it) AgentController.stop() },
-                    modifier = Modifier.semantics { contentDescription = "Groq text interpretation" })
-                Text("Groq text interpretation (Qwen 3.8 27B)")
+                    modifier = Modifier.semantics { contentDescription = settings.providerLabel + " text interpretation" })
+                Text(settings.providerLabel + " text interpretation")
             }
-            Text("Orbit tries your phone first. If an eligible request isn’t recognized, Orbit asks before sending only its text to Groq. No screens or files are shared. Your phone remembers up to 64 verified status queries as hashes and asks for confirmation before repeating them.", style = MaterialTheme.typography.bodySmall)
+            Text("Orbit tries your phone first. If an eligible request isn’t recognized, Orbit asks before sending only its text to the selected provider. No screens or files are shared by this step.", style = MaterialTheme.typography.bodySmall)
             TextButton(enabled = !taskRunning && !busy, onClick = {
                 com.universal.agent.core.VerifiedPhrases.clear(this@MainActivity)
                 AgentState.api.value = "Saved queries cleared."
             }) { Text("Clear saved queries") }
         }
+        if(!hasKey) Text("No API key is saved for ${settings.providerLabel}. Add one or select another configured provider. Local tasks still work.",style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(value=key, onValueChange={key=it}, label={Text(if(hasKey) "New key (current key hidden)" else "${settings.providerLabel} API key")}, visualTransformation=PasswordVisualTransformation(), keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password), singleLine=true, modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;AgentState.api.value="Model changed • Test again"}, label={Text("Model")}, readOnly=settings.providerId=="groq", enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(value=model, onValueChange={model=it;settings.model=it;billing=settings.billingConfirmed;AgentState.api.value="Model changed • Test again"}, label={Text("Model")}, readOnly=settings.catalogProvider, enabled=!taskRunning && !busy, singleLine=true, modifier=Modifier.fillMaxWidth())
+        if (settings.providerId in com.universal.agent.grok.QuotaFallbackPolicy.order) {
+            val free = com.universal.agent.grok.QuotaFallbackPolicy.isFree(settings.providerId,model)
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(checked=quotaFallback && free,enabled=free && !taskRunning && !busy,
+                    onCheckedChange={ quotaFallback=it; settings.acceptQuotaFallback=it })
+                Text("Use as a free quota backup")
+            }
+            Text("If another provider hits its limit, Orbit may send the command text here. App access asks separately. Requires a saved key and text permission.",style=MaterialTheme.typography.bodySmall)
+        }
+        if(settings.catalogProvider) {
+            Text("Choose model",style=MaterialTheme.typography.bodyMedium)
+            settings.modelOptions.forEach { id ->
+                val label = if(settings.providerId=="zai") id + if(id==com.universal.agent.grok.ZaiCloud.PAID_MODEL) " (paid)" else " (free)" else id
+                FilterChip(selected=model==id,enabled=!taskRunning && !busy,onClick={
+                    settings.model=id; model=settings.model; billing=settings.billingConfirmed
+                    AgentState.api.value="Model selected. Test your connection."
+                },label={Text(label)})
+            }
+        }
         if(models.isNotEmpty()) {
             Text("Models available on your account. Test the connection to check compatibility.",style=MaterialTheme.typography.bodySmall)
-            models.take(25).forEach { name -> TextButton(onClick={model=name;settings.model=name;AgentState.api.value="Model selected • Test again"}) {Text(name)} }
+            models.take(25).forEach { name -> TextButton(enabled=!taskRunning && !busy,onClick={model=name;settings.model=name;billing=settings.billingConfirmed;AgentState.api.value="Model selected • Test again"}) {Text(name)} }
         }
         Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Key saved using Android Keystore • Test your connection"}.onFailure{AgentState.api.value="Could not save the key"}}, enabled=key.isNotBlank() && !busy) {Text("Save key securely")}
         if (settings.providerId == "groq") {
@@ -2238,13 +2344,21 @@ class MainActivity : ComponentActivity() {
             )
         }
         Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("I agree to send requests and on-screen text to ${settings.providerLabel} for cloud tasks.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        Text(if(settings.providerId=="groq") "Check your Groq Free quota and rate limits under Console → Limits. Orbit won’t upgrade your plan. After a 429 response, it waits for the specified interval and retries up to twice per task. The local counter does not show your remaining free quota." else "Orbit can’t verify your free balance. In xAI Console → Billing, set the invoiced spending limit to $0 and turn off automatic credit purchases. The local counter does not prevent charges.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+        Text(when(settings.providerId) {
+            "groq" -> "Check Groq Console for your limits. The local counter does not show remaining quota."
+            "zai" -> "Use a Z.ai general API key. The paid model is opt-in; Orbit never switches models automatically."
+            "claude" -> "Use an Anthropic Console API key. Claude API usage may be billed separately."
+            "typhoon" -> "Typhoon uses text and app accessibility labels, not screenshots. Orbit does not switch providers automatically."
+            "openrouter" -> "Orbit uses only the selected free OpenRouter model. If unavailable, the task stops."
+            else -> "Check xAI Console billing before using cloud tasks. The local counter does not prevent charges."
+        },style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
         Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("I’ve checked the provider’s account details, limits and terms of use.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Orbit asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(images) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Send images without further approval during AI tasks I start. MCP sessions still require approval for each image.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(settings.providerId=="groq") Text("Orbit uses Qwen 3.8 27B for Groq text and approved image requests. If Qwen is unavailable, Orbit does not switch models.",style=MaterialTheme.typography.bodySmall)
+        if(com.universal.agent.grok.OrbitModels.vision(settings.providerId,model)) Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Orbit asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        if(images && com.universal.agent.grok.OrbitModels.vision(settings.providerId,model)) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Send images without further approval during AI tasks I start. MCP sessions still require approval for each image.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        if(settings.providerId=="openrouter") Text("Orbit does not switch to a paid model.",style=MaterialTheme.typography.bodySmall)
+        if(settings.providerId=="groq") Text("Orbit uses your selected Groq model and never switches models automatically.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.providerId=="groq") listOf(com.universal.agent.grok.GroqModels.recommend(available)) else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
+            if(settings.providerId !in setOf("typhoon","zai","claude")) OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.catalogProvider) settings.modelOptions.filter { it in available }.also { check(it.isNotEmpty()) {"No compatible model is available on this account."} } else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
                 busy=true;scope.launch {
                     try {

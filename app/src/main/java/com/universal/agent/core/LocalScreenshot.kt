@@ -107,7 +107,7 @@ internal object LocalScreenshot {
 
     // Capture the approved app window only, excluding notification and accessibility overlays.
     @RequiresApi(34)
-    private suspend fun windowCapture(service: AgentAccessibilityService, id: Int): Bitmap =
+    internal suspend fun windowCapture(service: AgentAccessibilityService, id: Int): Bitmap =
         suspendCancellableCoroutine { pending ->
             service.takeScreenshotOfWindow(id, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {

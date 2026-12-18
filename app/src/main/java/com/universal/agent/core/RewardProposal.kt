@@ -11,7 +11,7 @@ import org.json.JSONObject
 internal class RewardProposal(
     command: String, screen: JSONObject, coverage: JSONObject,
     localRewards: LocalRewardActions, localNavigation: LocalRewardNavigation,
-    interruptions: GameInterruptionDismissal, session: PipelineSession? = null
+    interruptions: GameInterruptionDismissal, session: PipelineSession? = null, enabled: Boolean = true
 ) {
     val historyReturn = session!=null && RewardHistoryOverlay.visible(screen)
     private val card = if(session!=null) com.universal.agent.control.BangBangCard.target(screen)?.let {
@@ -26,7 +26,7 @@ internal class RewardProposal(
     }
     val coveringLayer = session!=null && (historyReturn || interruptCandidates.isNotEmpty() || RewardInterruption.blocked(screen))
     private val interrupt=if(session==null) null else RewardInterruption.select(session,screen,interruptCandidates)
-    private val regular= !coveringLayer
+    private val regular= enabled && !coveringLayer
     val reward=if(regular) localRewards.candidate(command,screen)
         else interrupt?.takeUnless {it.first==Detector.INVITE}?.second
     val resolvedReturn=regular && reward==null && localNavigation.needsResolvedAreaReturn(command,screen,coverage)
@@ -53,11 +53,11 @@ internal class RewardProposal(
     val acknowledgeReceipt=localReward!=null && RewardReceiptDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
     val closePromotion=localReward!=null && PromotionDismissal.candidate(screen)?.optString("id")==localReward.optString("id")
     val claimShopReward=localReward!=null && localRewards.isFreeShopClaim(command,screen,localReward)
-    val declineInterruption=if(session==null) interruptions.declineCandidate(command,screen) else interrupt?.takeIf {it.first==Detector.INVITE}?.second
+    val declineInterruption=if(!enabled) null else if(session==null) interruptions.declineCandidate(command,screen) else interrupt?.takeIf {it.first==Detector.INVITE}?.second
     val choosingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
     val sendingReason=declineInterruption!=null && GameInterruptionDismissal.leavingReplyAuthorized(command) && GameInterruptionDismissal.sendReasonTarget(screen)?.optString("id")==declineInterruption.optString("id")
     val closingReply=declineInterruption!=null && GameInterruptionDismissal.replyCloseTarget(screen)?.optString("id")==declineInterruption.optString("id")
-    val dismissInterruption=session==null && declineInterruption==null && interruptions.candidate(command,screen)
+    val dismissInterruption=enabled && session==null && declineInterruption==null && interruptions.candidate(command,screen)
 
     val detector = if(historyReturn) Detector.RETURN else if(card!=null && (interrupt==null || interrupt.first==Detector.RECEIPT)) Detector.ROUTE else interrupt?.first ?: when {
         declineInterruption != null -> Detector.INVITE

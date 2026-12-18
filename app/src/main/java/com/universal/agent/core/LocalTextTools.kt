@@ -6,7 +6,7 @@ import java.util.Locale
 internal object LocalTextTools {
     const val title = "Text result"
     const val helpTitle = "Incomplete text command"
-    const val help = "Use the command guide for examples of lists, unit conversions, dates, shopping, world time and grade calculations. For text tasks, separate the action from the text with a colon."
+    const val help = "Use the command guide for examples of lists, unit conversions, dates, shopping, world time and grade calculations. For text tasks, separate the action from the text with a colon. For numbers, use 1000 for a thousand and a comma for decimals: 1,250 means 1.25."
     private val tr=Locale.forLanguageTag("tr")
     private enum class Kind { UPPER, LOWER, WORDS, CHARS, LIST }
     private val words=Regex("""[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*""")

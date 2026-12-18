@@ -58,14 +58,24 @@ class AgentAccessibilityService : AccessibilityService() {
         val p=IntArray(2);view.getLocationOnScreen(p)
         x in p[0] until p[0]+view.width && y in p[1] until p[1]+view.height
     } ?: false
-    fun showStop() {
-        if(stopView != null) return
+    /** A task must never run without the stop control, even if Android revokes the window token. */
+    fun showStop(): Boolean {
+        if (instance !== this) return false
+        if (stopView != null) return true
         val button = android.widget.Button(this).apply { text = "■ Stop"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+        try {
+            getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
+            ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
+        } catch (_: RuntimeException) {
+            // MCP also posts this callback directly on the main executor. Close it if there
+            // would be no emergency stop button instead of crashing the main thread.
+            runCatching { com.universal.agent.mcp.LocalMcpServer.active?.stop() }
+            return false
+        }
         stopView = button
-        getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
-            android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
-        ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
+        return true
     }
     fun hideStop() { stopView?.let { runCatching { getSystemService(android.view.WindowManager::class.java).removeView(it) } }; stopView = null }
     override fun onServiceConnected() { super.onServiceConnected(); instance = this; AgentState.connected.value = true }
@@ -97,7 +107,7 @@ class AgentAccessibilityService : AccessibilityService() {
     fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
     fun agentInForeground():Boolean = foregroundPackage()==packageName
 
-    fun snapshot(): JSONObject {
+    fun snapshot(includeRecentOcr: Boolean = true): JSONObject {
         check(unlocked()) { "Your phone is locked. Unlock it to continue." }
         val root = applicationRoot()
         val pkg = root.packageName?.toString().orEmpty()
@@ -114,7 +124,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val desc = if (hidden) "" else node.contentDescription?.toString().orEmpty().take(160)
             if (text.isNotEmpty() || desc.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable) {
                 items.put(JSONObject().put("id", path).put("text", text).put("description", desc)
-                    .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable)
+                    .put("viewId", node.viewIdResourceName ?: "").put("clickable", node.isClickable).put("heading", node.isHeading)
                     .put("editable", node.isEditable).put("password", node.isPassword).put("scrollable", node.isScrollable)
                     .put("checked", node.isChecked).put("checkable", node.isCheckable)
                     .put("enabled", node.isEnabled).put("selected", node.isSelected)
@@ -131,7 +141,7 @@ class AgentAccessibilityService : AccessibilityService() {
         }
         val dm = resources.displayMetrics
         val screen=JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
-        visualFrame?.takeIf { it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
+        visualFrame?.takeIf { includeRecentOcr && it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
             val ocr=frame.getJSONArray("nodes")
             for(i in 0 until ocr.length()) items.put(ocr.getJSONObject(i))
             screen.put("observationMode","on-device OCR").put("width",frame.getInt("width")).put("height",frame.getInt("height"))

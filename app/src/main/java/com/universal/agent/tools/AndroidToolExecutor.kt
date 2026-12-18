@@ -1,5 +1,7 @@
 package com.universal.agent.tools
 
+import com.universal.agent.core.ScopedSettingsSurface
+
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.ComponentName
@@ -43,7 +45,9 @@ import java.util.UUID
 
 class AndroidToolExecutor(private val service: AgentAccessibilityService, private val taskImagesApproved:Boolean=false,private val visualCellGuides:Boolean=false,private val focusLabel:String="",private val rewardGoal:String?=null,
     private val sessionId: UUID? = null,
-    private val targetPackage: String? = null
+    private val targetPackage: String? = null,
+    private val allowScopedSettingsNavigation: Boolean = false,
+    private val approvedSearchText: String? = null
 ) {
     private val settings = SecureSettings(service)
     private var lastImageHash = ""
@@ -64,6 +68,12 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     internal fun settingsPackage(section: String): String? = settingsIntent(section).component?.packageName
 
     private fun settingsIntent(section: String): Intent {
+        ScopedSettingsSurface.fromSection(section)?.let { page ->
+            check(allowScopedSettingsNavigation && targetPackage==ScopedSettingsSurface.SETTINGS_PACKAGE) {
+                "This page requires an approved Android Settings scope."
+            }
+            return page.intent(service.packageManager) ?: error("This Android settings page is unavailable.")
+        }
         val action = when (section) {
             "general" -> Settings.ACTION_SETTINGS
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
@@ -96,7 +106,11 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
         if (targetPackage != null) {
             when (name) {
                 "launch_app" -> check(args.getString("package") == targetPackage) { "App outside the task scope" }
-                "open_settings", "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps" ->
+                "open_settings" -> if (!allowScopedSettingsNavigation || targetPackage != "com.android.settings" ||
+                    service.foregroundPackage() != targetPackage || settingsPackage(args.getString("section")) != targetPackage) {
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The settings destination is outside the approved app.")
+                }
+                "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps" ->
                     throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Cannot leave the task scope")
                 else -> if (service.foregroundPackage() != targetPackage) {
                     throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The target app is no longer visible")
@@ -168,7 +182,13 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             var screened = if (name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element"))
                 checkedScreen(name, args) else null
             val navigationSearch = name == "type_text" && service.resolve(args.getString("id")).let {
-                com.universal.agent.security.NavigationSearch.allowed(it.packageName?.toString().orEmpty(),it.viewIdResourceName.orEmpty(),args.getString("text"))
+                val pkg = it.packageName?.toString().orEmpty()
+                val viewId = it.viewIdResourceName.orEmpty()
+                val text = args.getString("text")
+                (approvedSearchText != null && text == approvedSearchText && pkg == targetPackage &&
+                    it.isVisibleToUser && it.isEnabled && it.isEditable && !it.isPassword &&
+                    com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)) ||
+                    com.universal.agent.security.NavigationSearch.allowed(pkg, viewId, text)
             }
             if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
                 val summary = when (name) {
@@ -382,7 +402,36 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Long press canceled." }; result.put("verified", false) }
                 "swipe" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds",450))) { "Swipe canceled" }; result.put("verified", false) }
-                "type_text" -> { check(service.setText(args.getString("id"), args.getString("text"))) { "Couldn't enter text" }; result.put("verified", false) }
+                "type_text" -> {
+                    val id = args.getString("id")
+                    val text = args.getString("text")
+                    val field = service.resolve(id)
+                    val pkg = field.packageName?.toString().orEmpty()
+                    val viewId = field.viewIdResourceName.orEmpty()
+                    val window = field.windowId
+                    val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
+                        com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
+                    check(service.setText(id, text)) { "Couldn't enter text" }
+                    result.put("verified", false)
+                    if (scoped) {
+                        var verified = false
+                        for (attempt in 0..7) {
+                            checkBoundary(granted, name, args)
+                            if (service.foregroundPackage() != pkg) break
+                            val root = service.rootInActiveWindow
+                            if (root?.packageName?.toString() == pkg && root.windowId == window &&
+                                root.findAccessibilityNodeInfosByViewId(viewId).count {
+                                    it.isVisibleToUser && it.isEnabled && it.isEditable && !it.isPassword &&
+                                        it.windowId == window && it.text?.toString() == text
+                                } == 1) {
+                                verified = true
+                                break
+                            }
+                            kotlinx.coroutines.delay(80)
+                        }
+                        result.put("exactSearchVerified", verified)
+                    }
+                }
                 "press_back" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Back action failed" }
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Home action failed" }
                 "wait" -> {delay(args.getLong("milliseconds"));result.put("verified",false)}

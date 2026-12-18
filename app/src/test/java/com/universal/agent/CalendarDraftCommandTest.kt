@@ -9,6 +9,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CalendarDraftCommandTest {
+    @Test fun acceptsExplicitStartAndEndTimesWithoutAssumingTomorrow() {
+        val same = checkNotNull(CalendarDraftCommand.parse("Takvim taslağı: 2027-01-04 14:00-15:30 | Proje", zone, today))
+        assertEquals("14:00", same.start.toLocalTime().toString())
+        assertEquals("15:30", same.end.toLocalTime().toString())
+        val night = checkNotNull(CalendarDraftCommand.parse(
+            "Takvim taslağı: 2026-12-31 23:30 ile ertesi gün 00:30 arası | Nöbet", zone, today))
+        assertEquals(LocalDate.of(2027,1,1), night.end.toLocalDate())
+        assertNull(CalendarDraftCommand.parse("Takvim taslağı: 2027-01-04 22:30-01:00 | Proje", zone, today))
+        assertNull(CalendarDraftCommand.parse("Takvim taslağı: 2027-01-04 14:00-14:00 | Proje", zone, today))
+        assertNull(CalendarDraftCommand.parse("Takvim taslağı: 2027-01-04 06:00-19:00 | Proje", zone, today))
+        assertNull(CalendarDraftCommand.parse("Takvim taslağı: 2026-10-25 00:30-01:30 | Proje",
+            ZoneId.of("Europe/London"), today))
+    }
+
     private val today=LocalDate.of(2026,12,15)
     private val zone=ZoneId.of("Europe/Istanbul")
     @Test fun validatesDatesAndBuildsOnlyADraft(){

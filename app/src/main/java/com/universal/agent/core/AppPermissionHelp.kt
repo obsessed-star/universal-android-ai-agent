@@ -25,10 +25,25 @@ internal object AppPermissionHelp {
         Regex("""(.+?) (?:uygulamasinda )?(?:mikrofon(?:u)? (?:calismiyor|acilmiyor|kullanmiyor)|sesim karsiya gitmiyor|ses kaydedemiyorum)""") to Kind.MICROPHONE,
         Regex("""(.+?) (?:uygulamasinda )?(?:konum(?:u)? (?:bulamiyor|goremiyor|calismiyor|alamiyor)|yerimi bulamiyorum)""") to Kind.LOCATION
     )
+    private val english=Regex("""does (.+?) have (?:the )?(camera|microphone|location) (?:permission|access)""")
+    private val labelShape=Regex("""[\p{L}\p{N}][\p{L}\p{N} .&+!-]*""")
     fun parse(s:String):Request? {
         if(s.length>145 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
+        english.matchEntire(en)?.let { m ->
+            val app=LocalSpelling.fold(m.groupValues[1].lowercase(tr))
+            if(app.length !in 2..55 || !labelShape.matches(app) ||
+                app.split(' ').any{it in setOf("and","then","also","or","ve","sonra")})return null
+            val kind=when(m.groupValues[2]){
+                "camera" -> Kind.CAMERA
+                "microphone" -> Kind.MICROPHONE
+                else -> Kind.LOCATION
+            }
+            return Request(app,kind)
+        }
         for((matcher,kind) in variants){
             val m=matcher.matchEntire(v) ?: continue
             val app=m.groupValues[1].replace(Regex("'(?:ta|te|da|de|nin|nun|in|un|n)$"),"")

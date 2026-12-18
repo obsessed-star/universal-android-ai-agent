@@ -7,18 +7,32 @@ internal object ShiftHours {
     private val tr=Locale.forLanguageTag("tr")
     private val prefix=Regex("""^(?:vardiya(?: suresi(?:ni)?| hesabi)?(?: hesapla)?|calisma suresi(?:ni)? hesapla|mesai(?: suresi(?:ni)?| hesabi)?(?: hesapla)?)(?=[:\s?!]|$)""")
     private val clock="""(\d{1,2})[:.](\d{2})"""
+    private val englishStart=Regex("""^how long is my shift from (?=\d)""")
+    private val english=Regex("""how long is my shift from $clock to $clock(?: with (?:a )?(\d{1,3})(?:-minute| minutes?) break)?""")
     private val row=Regex("""$clock *(?:-|ile) *(?:(ertesi gun) )?$clock(?: arasi)?(?:[, ]+(?:(\d{1,3}) (?:dakika|dk)|(\d{1,2}) saat(?: (\d{1,2}) dakika)?) mola)?""")
+    private val spokenBreak = Regex("""(?<=[, ])(?:yarim|ceyrek|bir bucuk) saat mola$""")
+    private val breakMinutes = mapOf("yarim" to 30, "ceyrek" to 15, "bir" to 90)
     internal data class Shift(val gross:Int,val rests:Int,val overnight:Boolean,val start:Int)
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
-    fun isRequest(s:String)=prefix.containsMatchIn(fold(s.take(130)))
+    fun isRequest(s:String)=fold(s.take(130)).let { prefix.containsMatchIn(it) || englishStart.containsMatchIn(it) }
 
     fun calculate(input:String):String? {
         if(input.length>850 || input.any{it.isISOControl() && it !in "\r\n\t"})return null
+        val normalized=fold(input).trimEnd('?', '!', '.').trimEnd()
+        english.matchEntire(normalized)?.let {
+            val (h1,m1,h2,m2,rest)=it.destructured
+            val canonical="$h1:$m1-$h2:$m2" + if(rest.isEmpty()) "" else ", $rest dakika mola"
+            return parseShift(canonical)?.let { shift -> summarize(listOf(shift)) }
+        }
         val split=input.indexOf(':')
         if(split<0 || !prefix.matches(fold(input.substring(0,split))))return null
         val rows=input.substring(split+1).split(';','\n').map(String::trim).filter(String::isNotEmpty)
         if(rows.size !in 1..14)return null
         val shifts=rows.map{line->parseShift(fold(line).trimEnd('!','?','.').trimEnd()) ?: return null}
+        return summarize(shifts)
+    }
+
+    private fun summarize(shifts:List<Shift>):String {
         val gross=shifts.sumOf{it.gross}
         val rest=shifts.sumOf{it.rests}
         val name=if(shifts.size==1)"Net time" else "Total net time"
@@ -40,7 +54,10 @@ internal object ShiftHours {
     }
 
     internal fun parseShift(s:String):Shift? {
-        val (h1,m1,day,h2,m2,duration,hours,minutes)=row.matchEntire(s)?.destructured ?: return null
+        val normalized = spokenBreak.replace(s) {
+            breakMinutes.getValue(it.value.substringBefore(' ')).toString() + " dakika mola"
+        }
+        val (h1,m1,day,h2,m2,duration,hours,minutes)=row.matchEntire(normalized)?.destructured ?: return null
         val start=asMinutes(h1,m1) ?: return null
         val end=asMinutes(h2,m2) ?: return null
         if(start==end && day.isEmpty())return null

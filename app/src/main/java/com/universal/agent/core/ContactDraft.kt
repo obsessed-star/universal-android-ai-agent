@@ -13,12 +13,15 @@ internal object ContactDraft {
     data class Draft(val name:String,val phone:String)
     private val tr=Locale.forLanguageTag("tr")
     private val header=Regex("""(?:rehber|kisi|yeni kisi|kisi kaydi) taslagi(?: (?:hazirla|olustur))?|(?:rehbere )?yeni kisi (?:hazirla|taslagi)|rehbere yeni kisi|kisi taslagini hazirla""")
+    private val english=Regex("""(?:prepare|create|make) (?:a )?(?:new )?contact draft""")
+    private fun matchesHeader(s:String):Boolean=header.matches(head(s)) ||
+        english.matches(s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").removePrefix("please "))
     private val nameShape=Regex("""[\p{L}\p{M}]+(?:[ .’'\-][\p{L}\p{M}]+)*\.?""")
     private val numberShape=Regex("""\+?(?:[0-9]++(?:[ -]?\([0-9]{2,4}\)[ -]?[0-9]++)?|\([0-9]{2,4}\)[ -]?[0-9]++)(?:[ -][0-9]++)*""")
     private fun head(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").removePrefix("lutfen ")
     fun isRequest(s:String):Boolean {
         val colon=s.indexOf(':')
-        return if(colon in 2..75)header.matches(head(s.substring(0,colon))) else header.matches(head(s.take(78)))
+        return if(colon in 2..75)matchesHeader(s.substring(0,colon)) else matchesHeader(s.take(78))
     }
     fun parse(s:String):Draft? {
         if(!isRequest(s) || s.length>215 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null

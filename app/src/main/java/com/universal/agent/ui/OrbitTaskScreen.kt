@@ -42,9 +42,17 @@ private fun displayGoal(goal: String): String = when (goal) {
 }
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit) {
+fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit,onLocalLaunch:(String)->Boolean = { false }) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var waitingForConnection by remember { mutableStateOf(false) }
+    var pendingConnectionStart by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun permissionEnabled(): Boolean = android.provider.Settings.Secure.getString(context.contentResolver,
+        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':').any {
+        android.content.ComponentName.unflattenFromString(it) == android.content.ComponentName(context,
+            com.universal.agent.control.AgentAccessibilityService::class.java)
+    }
     val status by AgentState.status.collectAsState()
     val completion by AgentState.completion.collectAsState()
     val history by AgentState.history.collectAsState()
@@ -62,15 +70,44 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
     val drawer=rememberDrawerState(DrawerValue.Closed)
     val scope=rememberCoroutineScope()
     fun submit(start:()->Unit) {
-        val ready=com.universal.agent.control.AgentAccessibilityService.instance!=null
-        AgentState.connected.value=ready
-        if(!ready) help=true else start()
+        if (waitingForConnection) return
+        val ready = com.universal.agent.control.AgentAccessibilityService.instance != null
+        AgentState.connected.value = ready
+        if (ready) { start(); return }
+        if (!permissionEnabled()) { help = true; return }
+        waitingForConnection = true
+        pendingConnectionStart = scope.launch {
+            try {
+                val service = kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                    var available: com.universal.agent.control.AgentAccessibilityService? = null
+                    while (available == null && permissionEnabled()) {
+                        val connection = com.universal.agent.control.AgentAccessibilityService.instance
+                        if (connection != null && runCatching { connection.unlocked() && connection.agentInForeground() }.getOrDefault(false)) {
+                            available = connection
+                        } else kotlinx.coroutines.delay(150L)
+                    }
+                    available
+                }
+                val current = com.universal.agent.control.AgentAccessibilityService.instance
+                AgentState.connected.value = current != null
+                if (service != null && service === current && !AgentState.running.value) start()
+                else if (current == null) help = true
+                else AgentState.log("Orbit was not ready to start. Return to Orbit and try again.")
+            } finally {
+                waitingForConnection = false
+                pendingConnectionStart = null
+            }
+        }
     }
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
             Text("Orbit",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
             NavigationDrawerItem(label={Text("＋  New task")},selected=false,onClick={
-                if(!running) { command = ""; AgentState.clearTaskView() }
+                if(!running) {
+                    pendingConnectionStart?.cancel()
+                    command = ""
+                    AgentState.clearTaskView()
+                }
                 scope.launch{drawer.close()}
             })
             Text("WORKSPACE",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
@@ -161,14 +198,17 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                     Text("Recording workflow • Steps: ${steps.size}")
                 }
             }
-            if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Enable phone control",fontSize=12.sp,color=Color(0xFFB8B8B8))}
+            if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Phone control status",fontSize=12.sp,color=Color(0xFFB8B8B8))}
             OutlinedButton(onClick={submit { rewardDialog=true }},enabled=!running,
                 modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp)) {
                 Text("Collect daily rewards")
             }
             Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),color=Color(0xFF272727),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF3B3B3B))) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                    BasicTextField(value=command,onValueChange={if(it.length<=3000)command=it},enabled=!running,
+                    BasicTextField(value=command,onValueChange={if(it.length<=3000) {
+                        pendingConnectionStart?.cancel()
+                        command=it
+                    }},enabled=!running,
                         modifier=Modifier.fillMaxWidth().heightIn(min=46.dp).semantics{contentDescription="Type a task for your phone"},
                         textStyle=LocalTextStyle.current.copy(color=Color(0xFFECECEC),fontSize=15.sp,lineHeight=22.sp),cursorBrush=SolidColor(Color.White),maxLines=5,
                         decorationBox={inner->Box {if(command.isBlank())Text("Type a task…",color=Color(0xFF858585),fontSize=15.sp);inner()}})
@@ -181,6 +221,11 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                                     CommandCatalog.canonical(QuickTask.canonical(command))
                                 )
                                 if(running) onStop()
+                                else if(onLocalLaunch(command)) command=""
+                                else if(com.universal.agent.core.ScopedSearchCommand.parse(command)!=null) {
+                                    val exact=command
+                                    submit { onStart(exact) }
+                                }
                                 else if(com.universal.agent.core.TextQr.isRequest(normalized) ||
                                     com.universal.agent.core.PhotoPair.parse(normalized)!=null ||
                                     com.universal.agent.core.ShiftLedger.isRequest(normalized) ||
@@ -248,6 +293,11 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                                     com.universal.agent.core.DeviceStatusSummary.matches(normalized) ||
                                     com.universal.agent.core.DirectSettingsPages.parse(normalized)!=null){
                                     onStart(normalized)
+                                } else if (TaskRouting.choose(normalized, settings.plannerReady, settings.agentReady,
+                                        settings.directGroqPlanner, settings.groqTextReady) in setOf(
+                                        TaskRouting.Route.UNAVAILABLE, TaskRouting.Route.PRIVATE_STOP, TaskRouting.Route.FORMAT_REJECTED)) {
+                                    // Report an unavailable or rejected command without requesting screen control.
+                                    onStart(normalized)
                                 } else submit { onStart(normalized) }
                             }
                             .semantics {contentDescription=if(running) "Stop" else "Start task"},contentAlignment=Alignment.Center) {
@@ -259,7 +309,8 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
             Text("Up to 120 steps  ·  You’re in control",Modifier.align(Alignment.CenterHorizontally).padding(vertical=10.dp),fontSize=10.sp,color=Color(0xFF737373))
         }
     }
-    if(help) AlertDialog(onDismissRequest={help=false},title={Text("Enable phone control")},text={Text("Turn on the Orbit accessibility service in Android settings. If it stops responding, turn it off and back on.")},
+    LaunchedEffect(connected) { if (connected) help = false }
+    if(help && !connected) AlertDialog(onDismissRequest={help=false},title={Text(if(permissionEnabled()) "Phone control is disconnected" else "Enable phone control")},text={Text(if(permissionEnabled()) "Orbit is enabled in Android, but its phone control service is not connected. If it stays disconnected, open service settings and switch Orbit off and back on. Return here and start the task again." else "Turn on the Orbit accessibility service in Android settings.")},
         confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Open service settings")}},dismissButton={TextButton(onClick={help=false}){Text("Close")}})
     if (workflowLibrary) WorkflowLibrary { workflowLibrary = false }
     if (approveFullAccess) AlertDialog(

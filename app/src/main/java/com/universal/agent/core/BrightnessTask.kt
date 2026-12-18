@@ -69,7 +69,11 @@ internal object BrightnessTask {
     private fun handoff(message: String): Nothing =
         throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, message)
 
-    suspend fun raise(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit, located: Boolean = false): String {
+    suspend fun raise(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit, located: Boolean = false, maximum: Boolean = false, minimum: Boolean = false): String {
+        require(!maximum || !minimum)
+        val limit = maximum || minimum
+        val label = if (minimum) "minimum" else "maximum"
+        val approval = if (limit) "Set screen brightness to $label?" else "Increase screen brightness slightly?"
         ensureActive()
         fun manualLevel(): Int {
             ensureActive()
@@ -129,7 +133,7 @@ internal object BrightnessTask {
                     .mapNotNull { DeviceMenuPlan.row(screen, pkg, it) }.singleOrNull()
             }
             val row = brightnessRow() ?: throw MenuUnavailable("brightness","Could not verify the brightness setting.")
-            if (!service.approval.confirm("Increase screen brightness slightly?")) throw ActionDeclined()
+            if (!service.approval.confirm(approval)) throw ActionDeclined()
             delay(220)
             if (before!=manualLevel() || service.foregroundPackage()!=pkg || brightnessRow()!=row) handoff("The brightness setting changed.")
             if (!executor.execute("tap", JSONObject().put("id",row)).optBoolean("ok")) handoff("Could not open the brightness control.")
@@ -139,12 +143,24 @@ internal object BrightnessTask {
         val range = initial.rangeInfo ?: handoff("Could not read the brightness range.")
         val discrete = range.type == AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT
         val progress = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS
-        val target = next(range.min, range.max, range.current, discrete)
+        val target = if (limit) (if (minimum) range.min else range.max).takeIf {
+            range.min.isFinite() && range.max.isFinite() && range.max > range.min && range.current in range.min..range.max
+        } else next(range.min, range.max, range.current, discrete)
         val visual = range.min == 0f && range.max == 0f && range.current > 0f
-        if (target == null && !visual) handoff("Brightness cannot be increased by a small step.")
+        val rawLimit = if (limit) runCatching {
+            val resources = android.content.res.Resources.getSystem()
+            resources.getInteger(resources.getIdentifier(if (minimum) "config_screenBrightnessSettingMinimum" else "config_screenBrightnessSettingMaximum", "integer", "android"))
+        }.getOrNull()?.takeIf { it >= 0 } else null
+        if (limit && ((target != null && target == range.current) || (visual && before == rawLimit))) {
+            return "Screen brightness is already at $label"
+        }
+        if (limit && visual && rawLimit == null) {
+            handoff("Could not verify the $label brightness on this device.")
+        }
+        if (target == null && !visual) handoff("Could not verify a safe brightness target.")
         val info = if (visual) "\nOn this device Orbit reads the slider from a screen image. The image is never saved or sent." else ""
         if (!dialog || visual) {
-            if (!service.approval.confirm("Increase screen brightness slightly?$info")) throw ActionDeclined()
+            if (!service.approval.confirm(approval + info)) throw ActionDeclined()
             delay(120)
         }
         currentCoroutineContext().ensureActive()
@@ -171,7 +187,8 @@ internal object BrightnessTask {
             if (current != live || manualLevel()!=before || current.rangeInfo?.current!=range.current ||
                 Rect().also(current::getBoundsInScreen)!=box) handoff("The brightness slider changed.")
             val start = (box.left+cursor).toFloat()
-            service.gesture(start,box.exactCenterY(),minOf(start+box.width()*.028f,box.right-1f),box.exactCenterY(),260)
+            val end = if (minimum) box.left+1f else if (maximum) box.right-1f else minOf(start+box.width()*.028f,box.right-1f)
+            service.gesture(start,box.exactCenterY(),end,box.exactCenterY(),260)
         } else if (target==null) {
             handoff("Could not read the brightness range.")
         } else if (progress in live.actionList) {
@@ -191,8 +208,18 @@ internal object BrightnessTask {
         }
         if (accepted) repeat(20) {
             delay(200)
-            if (manualLevel() > before) return "Screen brightness increased"
+            val level = manualLevel()
+            if (!limit && level > before) return "Screen brightness increased"
+            if (limit && (if (minimum) level < before else level > before)) {
+                val verified = slider()?.rangeInfo
+                val atLimit = if (visual) level == rawLimit else verified != null &&
+                    verified.min == range.min && verified.max == range.max && verified.current == target
+                if (atLimit) return "Screen brightness set to $label"
+            }
         }
-        handoff("Could not confirm the brightness increase. Orbit did not try again.")
+        if (limit && (if (minimum) manualLevel() < before else manualLevel() > before)) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
+            "Brightness changed. Android did not expose a verifiable $label. Orbit did not override the device limit.")
+        handoff(if (limit) "Could not confirm $label brightness. Orbit did not try again." else
+            "Could not confirm the brightness increase. Orbit did not try again.")
     }
 }

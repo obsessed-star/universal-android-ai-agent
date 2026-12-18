@@ -6,11 +6,11 @@ import java.util.Locale
 internal object TextRedaction {
     data class Result(val text:String,val emails:Int,val phones:Int,val ibans:Int)
     private val tr=Locale.forLanguageTag("tr")
-    private val header=Regex("""(?:kisisel bilgileri|iletisim bilgilerini|(?:su |bu )?metni) (?:maskele|gizle)|(?:bilgileri maskele|maskele)""")
+    private val header=Regex("""(?:kisisel bilgileri|iletisim bilgilerini|(?:su |bu )?metni) (?:maskele|gizle)|(?:bilgileri maskele|maskele)|(?:mask|redact) (?:my |the )?(?:contact (?:details|information)|personal (?:details|information)|phone numbers and email addresses)""")
     private val email=Regex("""(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}._%+\-]{1,80}@(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]{0,62})\.){1,8}[\p{L}]{2,30}(?![\p{L}\p{N}_\-])""")
     private val iban=Regex("""(?i)(?<![\p{L}\p{N}])TR(?:[ \u00a0\-]?[0-9]){24}(?![0-9])""")
-    private val trPhone=Regex("""(?<![\p{L}\p{N}+])(?:\+90[ .\-]{0,3}|0[ .\-]{0,3})(?:[2-58][0-9]{2}|\([2-58][0-9]{2}\))[ .\-]{0,3}[0-9]{3}[ .\-]{0,3}[0-9]{2}[ .\-]{0,3}[0-9]{2}(?![0-9])""")
-    private val intlPhone=Regex("""(?<![\p{L}\p{N}+])\+[1-9](?:[ .()\-]{0,3}[0-9]){7,14}(?![0-9])""")
+    private val trPhone=Regex("""(?<![\p{L}\p{N}+])(?:\+90[ .\u00a0\u202f\-]{0,3}|0[ .\u00a0\u202f\-]{0,3})(?:[2-58][0-9]{2}|\([2-58][0-9]{2}\))[ .\u00a0\u202f\-]{0,3}[0-9]{3}[ .\u00a0\u202f\-]{0,3}[0-9]{2}[ .\u00a0\u202f\-]{0,3}[0-9]{2}(?![0-9])""")
+    private val intlPhone=Regex("""(?<![\p{L}\p{N}+])\+[1-9](?:[ .()\u00a0\u202f\-]{0,3}[0-9]){7,14}(?![0-9])""")
     private val labeledTr=Regex("""(?i)\b((?:tel(?:efon)?|gsm)[ .]*[:=][ ]*)([2-58][0-9]{2}[- .]*[0-9]{3}[- .]*[0-9]{2}[- .]*[0-9]{2})(?![0-9])""")
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
     fun isRequest(input:String):Boolean{

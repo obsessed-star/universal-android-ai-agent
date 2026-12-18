@@ -23,6 +23,7 @@ internal object ParcelTracking {
     private val standard=Regex("""(.{2,34}?) (?:kargo )?(?:takip numarasi|takip kodu|takibi|takip|takp|gonderi sorgula)(?: ?:)? ?(.*)""")
     private val inverse=Regex("""(?:kargo (?:takip|takibi)|gonderi (?:takip|takibi)) ?: ?(.{2,34}?) (?:\||:) ?(.*)""")
     private val listed=Regex("""(ptt(?: kargo)?|yurtici(?: kargo)?|aras(?: kargo)?) (?:(?:gonderimi|kargomu) (?:takip et|sorgula|sorgular misin)|kargom nerede) ?: ?(.*)""")
+    private val byTrackingNumber=Regex("""(ptt(?: kargo)?|yurtici(?: kargo)?|aras(?: kargo)?) (?:paketim|kargom|gonderim) nerede\??[ ,]+takip (?:no\.?|numarasi|kodu) *: *(.*)""")
     private fun parts(s:String):Pair<String,String>?{
         if(s.length>140||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return null
         var raw=java.text.Normalizer.normalize(s.trim(),java.text.Normalizer.Form.NFC).replace(Regex(" +")," ")
@@ -31,7 +32,7 @@ internal object ParcelTracking {
         if(LocalSpelling.fold(raw.lowercase(tr)).endsWith(" lutfen"))raw=raw.dropLast(7)
         val v=LocalSpelling.fold(raw.lowercase(tr))
         if(v.length!=raw.length)return null
-        val m=listed.matchEntire(v)?:inverse.matchEntire(v)?:standard.matchEntire(v)?:return null
+        val m=byTrackingNumber.matchEntire(v)?:listed.matchEntire(v)?:inverse.matchEntire(v)?:standard.matchEntire(v)?:return null
         return m.groupValues[1].trim() to raw.substring(requireNotNull(m.groups[2]).range).trim()
     }
     fun isRequest(s:String)=parts(s)!=null
@@ -45,6 +46,7 @@ internal object ParcelTracking {
         }
         if(raw.any{it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -"})return null
         val upper=raw.uppercase(Locale.ROOT)
+        if(upper.split(' ','-').any{it in setOf("SONRA","GONDER","AC","PAYLAS","THEN","SEND","OPEN","SHARE")})return null
         // ASCII tracking IDs only; spaces and hyphens are treated as printed group separators.
         if(!Regex("[A-Z0-9]+(?:[ -][A-Z0-9]+)*").matches(upper))return null
         val code=upper.replace(" ","").replace("-","")

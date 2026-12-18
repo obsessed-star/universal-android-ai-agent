@@ -13,8 +13,8 @@ import java.util.Locale
 
 /** Single, user-initiated requests. Never compose them or accept them from a model. */
 internal enum class LocalAction {
-    RING_UP, RING_MAX, MEDIA_UP, MEDIA_MAX, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS,
-    BRIGHTNESS_UP, SCREENSHOT, PAGE_ZOOM, KEYBOARD_UP, RECENT_PHOTO, BATTERY_MENU, NOTIFICATIONS_MENU;
+    RING_UP, RING_MAX, MEDIA_UP, MEDIA_DOWN, MEDIA_MAX, FONT_OPEN, FONT_UP, WHATSAPP_VIDEO, MHRS, LAB_RESULTS,
+    BRIGHTNESS_UP, BRIGHTNESS_MAX, BRIGHTNESS_MIN, SCREENSHOT, PAGE_ZOOM, KEYBOARD_UP, RECENT_PHOTO, BATTERY_MENU, NOTIFICATIONS_MENU;
 
     companion object {
         private val tr = Locale.forLanguageTag("tr")
@@ -30,6 +30,8 @@ internal enum class LocalAction {
             fontHelp.matches(text.trim().lowercase(tr).trimEnd('?', '.', '!').removePrefix("lütfen ").replace(Regex("""\s+"""), " "))
         private val fontPage = Regex("""(?:yazı(?: tipi)? boyutu|yazı tipi|metin boyutu) ayarlarını (?:aç|göster)""")
 
+        private val fontPageFolded = Regex(LocalSpelling.foldLetters(fontPage.pattern))
+        private val fontPageEnglish = Regex("""(?:please )?(?:open|show(?: me)?) (?:the )?(?:font|text) size settings""")
         private val increase = "(?:artır|arttır|yükselt|büyüt)"
         private val screenshot = Regex("""(?:ekran görüntüsü(?:nü)?|ekran resmi(?:ni)?|screenshot) (?:al|çek|kaydet)""")
             private val plainScreenCapture = Regex("""(?:ekranın|ekranın üzerindekinin) (?:bir )?(?:resmini|fotoğrafını|görüntüsünü) (?:çek|çeker misin|çekebilir misin|alır mısın)""")
@@ -48,7 +50,7 @@ internal enum class LocalAction {
                 keyboard.matches(goal) -> KEYBOARD_UP
                 recentPhoto.matches(goal) -> RECENT_PHOTO
                 ring.matches(goal) -> RING_UP
-                fontPage.matches(goal) -> FONT_OPEN
+                fontPageFolded.matches(LocalSpelling.fold(goal)) || fontPageEnglish.matches(goal.replace(Regex("\\s+"), " ")) -> FONT_OPEN
                 font.matches(goal) -> FONT_UP
                 calls.matches(goal) -> WHATSAPP_VIDEO
                 appointment.matches(goal) || goal == "mhrs'den nasıl randevu alırım" -> MHRS
@@ -62,12 +64,12 @@ internal enum class LocalAction {
         when (this) {
             BATTERY_MENU -> throw MenuUnavailable("battery", "Orbit will look up the battery settings menu.")
             NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Orbit will look up the notification settings menu.")
-            BRIGHTNESS_UP -> BrightnessTask.raise(service, executor, ensureActive)
+            BRIGHTNESS_UP, BRIGHTNESS_MAX, BRIGHTNESS_MIN -> BrightnessTask.raise(service, executor, ensureActive, maximum = this == BRIGHTNESS_MAX, minimum = this == BRIGHTNESS_MIN)
             SCREENSHOT -> LocalScreenshot.capture(service, ensureActive)
             PAGE_ZOOM -> ChromeZoom.enlarge(service, executor, ensureActive)
             KEYBOARD_UP -> KeyboardSizeTask.raise(service, executor, ensureActive)
             RECENT_PHOTO -> CameraReview.open(service, executor, ensureActive)
-            MEDIA_UP, MEDIA_MAX -> RingVolume.raise(service, ensureActive, media = true, maximum = this == MEDIA_MAX)
+            MEDIA_UP, MEDIA_DOWN, MEDIA_MAX -> RingVolume.raise(service, ensureActive, media = true, maximum = this == MEDIA_MAX, lower = this == MEDIA_DOWN)
             RING_UP, RING_MAX -> try {
                 RingVolume.raise(service, ensureActive, maximum = this == RING_MAX)
             } catch (stop: TaskFailure) {

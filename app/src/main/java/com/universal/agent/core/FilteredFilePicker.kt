@@ -12,7 +12,8 @@ import java.util.Locale
 
 internal object FilteredFilePicker {
     enum class Kind(val title:String,val mime:String){
-        PDF("PDF","application/pdf"), IMAGE("Image","image/*"), TEXT("Text","text/plain")
+        PDF("PDF","application/pdf"), IMAGE("Image","image/*"), TEXT("Text","text/plain"),
+        AUDIO("Audio","audio/*"), VIDEO("Video","video/*")
     }
     const val extraKind="orbit.picker.kind"
     private val tr=Locale.forLanguageTag("tr")
@@ -20,15 +21,37 @@ internal object FilteredFilePicker {
     private val patterns=mapOf(
         Kind.PDF to Regex("""(?:pdf(?: dosyasi)? secme ekranini ac(?:ar misin)?|indirilen pdf'?leri secebilecegim ekrani ac)"""),
         Kind.IMAGE to Regex("""(?:(?:fotograf|resim) secme ekranini ac(?:ar misin)?|yalnizca resim secebilecegim ekrani ac)"""),
-        Kind.TEXT to Regex("""(?:(?:metin|txt) dosyasi secme ekranini ac(?:ar misin)?|indirilen txt dosyalarini secebilecegim ekrani ac)""")
+        Kind.TEXT to Regex("""(?:(?:metin|txt) dosyasi secme ekranini ac(?:ar misin)?|indirilen txt dosyalarini secebilecegim ekrani ac)"""),
+        Kind.AUDIO to Regex("""(?:ses dosyasi|muzik dosyasi) secme ekranini ac(?:ar misin)?"""),
+        Kind.VIDEO to Regex("""(?:video|video dosyasi) secme ekranini ac(?:ar misin)?""")
     )
     private val albumRequest=Regex("""(?:fotograf secicide albumleri (?:ac|goster)|fotograf albumlerini (?:ac|goster))""")
+    private val englishOpen = """(?:please )?(?:open|show(?: me)?) (?:the )?"""
+    private val englishPicker = Regex("""${englishOpen}(pdf|photo|image|text|txt|audio|music|video)(?: file)? picker""")
+    private val englishAlbums = Regex("""${englishOpen}albums in the (?:photo|image) picker""")
+    private val englishKinds = mapOf(
+        "pdf" to Kind.PDF, "photo" to Kind.IMAGE, "image" to Kind.IMAGE,
+        "text" to Kind.TEXT, "txt" to Kind.TEXT, "audio" to Kind.AUDIO,
+        "music" to Kind.AUDIO, "video" to Kind.VIDEO
+    )
     fun parse(command:String):EverydayTask.FilteredPick? {
         if(command.length>130 || command.any {it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()}) return null
         val s=LocalSpelling.fold(command.trim().lowercase(tr)).replace('’','\'').trimEnd('.','?','!')
             .replace(Regex("""\s+""")," ")
-        if(albumRequest.matches(s))return EverydayTask.FilteredPick(Kind.IMAGE,albums=true)
+        if(albumRequest.matches(s) || englishAlbums.matches(s))return EverydayTask.FilteredPick(Kind.IMAGE,albums=true)
+        englishPicker.matchEntire(s)?.let { return EverydayTask.FilteredPick(englishKinds.getValue(it.groupValues[1])) }
         return patterns.entries.singleOrNull{(_,p)->p.matches(s)}?.let{EverydayTask.FilteredPick(it.key)}
+    }
+
+    // A model may choose a kind only for an explicit picker request with a single file type.
+    // This guard supplies no item, filename, directory or executable parameters.
+    fun requestedKind(command:String):Kind? {
+        val text=LocalSpelling.fold(command.lowercase(tr))
+        if(!Regex("""\b(?:secici\w*|secebilecegim|secme|picker|choose|select)\b""").containsMatchIn(text))return null
+        val labels=mapOf(Kind.PDF to """pdf\w*""",Kind.IMAGE to """fotograf\w*|resim\w*|image\w*|photo\w*""",
+            Kind.TEXT to """txt\w*|text file\w*|metin dosya\w*""",Kind.AUDIO to """ses dosya\w*|muzik dosya\w*|audio\w*""",
+            Kind.VIDEO to """video\w*""")
+        return labels.entries.singleOrNull{Regex("""\b(?:${it.value})\b""").containsMatchIn(text)}?.key
     }
 
     fun preview(kind:Kind,albums:Boolean=false):String =

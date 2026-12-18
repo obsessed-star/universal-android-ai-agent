@@ -12,17 +12,18 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.Locale
 
-/** Ordered, bounded JPEG-to-PDF. Reads only individually picked photos. */
+/** Ordered, bounded JPEG/PNG-to-PDF. Reads only individually picked photos. */
 internal object PhotoPdf {
     internal const val MAX_PAGES=5
     private val tr=Locale.forLanguageTag("tr")
     private val grammar=Regex("""(?:sistem pdf istiyor,? )?(?:(?:bu |su )?(?:belge )?(?:fotograf(?:i|ini)|resmi|gorseli|jpegi|jpg dosyasini) (?:pdf(?:ye|e)? (?:yap(?:ar misin)?|cevir|donustur)|pdf olarak kaydet|pdf dosyasi yap)|fotograftan (?:tek sayfalik )?pdf hazirla)""")
     private val multi=Regex("""(?:iki |uc |dort |bes |bu |su |belge |sayfa |evrak )?fotograf(?:i|lari|larini) (?:tek (?:bir )?pdf(?:de|ye| dosyasinda)? (?:yap|birlestir|topla|donustur)|sirayla pdf yap|cok sayfali pdf olarak kaydet)|(?:birden (?:fazla|cok) )?fotograflardan (?:tek )?pdf (?:olustur|hazirla)|birden (?:fazla|cok) fotograftan (?:tek )?pdf (?:olustur|hazirla)|(?:birden (?:fazla|cok) )?jpegleri? tek pdf(?:ye|e) (?:cevir|donustur)|birden (?:fazla|cok) jpegi tek pdf(?:ye|e) (?:cevir|donustur)|(?:evrak|belge) fotograflarindan tek pdf hazirla""")
+    private val screenshotPages=Regex("""(?:iki |uc |dort |bes |bu )?ekran goruntusu(?:nu|nü|lerini|leri)? (?:tek (?:bir )?pdf(?:ye|de)? (?:yap(?:ar misin)?|birlestir|cevir)|sirayla pdf yap)""")
     private fun fold(s:String):String? = s.takeIf{it.length<=150 && it.none{c->c.isISOControl() || Character.getType(c)==Character.FORMAT.toInt()}}
         ?.let{LocalSpelling.fold(it.trim().lowercase(tr)).replace("'","").replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")}
     fun matches(s:String):Boolean=fold(s)?.let(grammar::matches)==true
-    fun matchesMultiple(s:String):Boolean=fold(s)?.let(multi::matches)==true
+    fun matchesMultiple(s:String):Boolean=fold(s)?.let{multi.matches(it)||screenshotPages.matches(it)}==true
 
     internal data class Layout(val width:Int,val height:Int,val left:Float,val top:Float,val right:Float,val bottom:Float)
     internal fun layout(w:Int,h:Int):Layout{
@@ -33,14 +34,13 @@ internal object PhotoPdf {
         return Layout(pw,ph,(pw-width)/2,(ph-height)/2,(pw+width)/2,(ph+height)/2)
     }
     data class Copy(val pdf:ByteArray,val landscape:Boolean,val pages:Int)
-    fun sameDocument(a:Uri,b:Uri):Boolean=a==b || (a.authority!=null && a.authority==b.authority &&
-        runCatching{android.provider.DocumentsContract.getDocumentId(a)==android.provider.DocumentsContract.getDocumentId(b)}.getOrDefault(false))
+    fun sameDocument(a:Uri,b:Uri):Boolean=SelectedDocument.same(a,b)
 
     fun name(r:ContentResolver,uri:Uri):String=runCatching{
         r.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
             if(it.moveToFirst())it.getString(0)?.take(100)?.filterNot{c->c.isISOControl() || Character.getType(c)==Character.FORMAT.toInt()} else null
         }
-    }.getOrNull()?.takeIf(String::isNotBlank) ?: "JPEG photo"
+    }.getOrNull()?.takeIf(String::isNotBlank) ?: "Selected image"
 
     fun create(r:ContentResolver, source:Uri):Copy?=createPages(r,listOf(source))
     fun createPages(r:ContentResolver, sources:List<Uri>):Copy? {
@@ -51,9 +51,9 @@ internal object PhotoPdf {
             val cap=if(sources.size==1)2000 else 1300
             for(source in sources){
                 val bytes=r.openInputStream(source)?.use(PhotoCopy::readBounded) ?: return null
-                if(bytes.size<4 || bytes[0]!=0xff.toByte() || bytes[1]!=0xd8.toByte())return null
+                if(bytes.size<8)return null
                 bitmaps+=ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))){decoder,info,_->
-                    require(info.mimeType=="image/jpeg")
+                    require(info.mimeType in setOf("image/jpeg","image/png"))
                     val (w,h)=requireNotNull(PhotoCopy.dimensions(info.size.width,info.size.height,cap))
                     decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
                     decoder.setTargetSize(w,h)

@@ -10,11 +10,12 @@ internal sealed interface LightStep {
 }
 
 internal object LightPlan {
-    private const val continuation = "(?:ve sonra|sonra|ardından|daha sonra)"
+    private const val continuation = "(?:ve sonra|sonra|ardından|daha sonra|and then|then|after that)"
     private val questionBoundary = Regex("""\?\s+(?:$continuation\s+)?""", RegexOption.IGNORE_CASE)
     private val separator = Regex("""(?:${questionBoundary.pattern}|(?:,\s*|\s+)$continuation\s+|,\s*|\s+ve\s+)""", RegexOption.IGNORE_CASE)
     private val words = Regex("""\s+""")
     private val courtesyStart = Regex("""^(?:kusura bakma|bir ricam var|lütfen|lutfen),\s+""", RegexOption.IGNORE_CASE)
+    private val sequenceLead = Regex("""^(?:önce|once|ilk olarak|first)\s*,?\s+""", RegexOption.IGNORE_CASE)
     private val courtesyEnd = Regex(""",\s*(?:olur mu|lütfen|lutfen)[?.!]*$""", RegexOption.IGNORE_CASE)
     private val cloudIds = mapOf(
         "SETTINGS" to "general", "DISPLAY" to "display", "WIFI" to "wifi", "BLUETOOTH" to "bluetooth",
@@ -41,6 +42,14 @@ internal object LightPlan {
             PhoneTask.Action.DND_STATUS -> "Check Do Not Disturb"
             PhoneTask.Action.STORAGE_FREE_PERCENT -> "Show the percentage of internal storage available"
             PhoneTask.Action.BATTERY_LEVEL -> "Show the battery percentage"
+            PhoneTask.Action.BATTERY_TEMPERATURE -> "Show the battery temperature reported by Android"
+            PhoneTask.Action.CLOCK_TIME -> "Show the device time"
+            PhoneTask.Action.CALENDAR_DATE -> "Show the device date"
+            PhoneTask.Action.CLOCK_FORMAT_12 -> "Check whether the phone uses 12-hour time"
+            PhoneTask.Action.CLOCK_FORMAT_24 -> "Check whether the phone uses 24-hour time"
+            PhoneTask.Action.SCREEN_IS_LANDSCAPE -> "Check whether the screen is in landscape"
+            PhoneTask.Action.SCREEN_IS_PORTRAIT -> "Check whether the screen is in portrait"
+            PhoneTask.Action.STORAGE_SUMMARY -> "Show total and available internal storage"
             PhoneTask.Action.AUTO_ROTATE_STATUS -> "Check auto-rotate"
             PhoneTask.Action.AUTO_BRIGHTNESS_STATUS -> "Check adaptive brightness"
             PhoneTask.Action.CHARGE_STATUS -> "Check whether the battery is charging"
@@ -51,6 +60,21 @@ internal object LightPlan {
             PhoneTask.Action.ANDROID_RELEASE -> "Show the installed Android version"
             PhoneTask.Action.ANDROID_PATCH_LEVEL -> "Show the Android security patch date"
             PhoneTask.Action.AUTO_CLOCK_STATUS -> "Check automatic date and time"
+            PhoneTask.Action.MEDIA_VOLUME_STATUS -> "Show the current media volume"
+            PhoneTask.Action.FONT_SCALE_STATUS -> "Show the current system text size"
+            PhoneTask.Action.CLOCK_FORMAT -> "Show whether the phone uses 12-hour or 24-hour time"
+            PhoneTask.Action.NIGHT_THEME_STATUS -> "Check whether dark theme is on"
+            PhoneTask.Action.STORAGE_TOTAL -> "Show the total internal storage capacity"
+            PhoneTask.Action.METERED_NETWORK -> "Check whether Android considers this connection metered"
+            PhoneTask.Action.POWER_SOURCE_STATUS -> "Show what is supplying power to the phone"
+            PhoneTask.Action.RING_VOLUME_STATUS -> "Show the current incoming-call ring volume"
+            PhoneTask.Action.AUTO_ZONE_STATUS -> "Check automatic time zone"
+            PhoneTask.Action.DISPLAY_SCALE_STATUS -> "Show the current system display scale"
+            PhoneTask.Action.NEXT_ALARM_STATUS -> "Check when the next Android alarm is scheduled"
+            PhoneTask.Action.MEDIA_MUTE_STATUS -> "Check if media audio is muted or set to zero"
+            PhoneTask.Action.BRIGHTNESS_LEVEL_STATUS -> "Check the current brightness setting"
+            PhoneTask.Action.SCREEN_ORIENTATION -> "Show the current portrait or landscape orientation"
+            PhoneTask.Action.LOCATION_STATUS -> "Check the location-services switch without reading your position"
             PhoneTask.Action.STORAGE_FREE -> "Show available storage"
             PhoneTask.Action.ALARMS -> "Open your alarms"
             PhoneTask.Action.CAMERA -> "Open the camera without taking a photo"
@@ -76,8 +100,11 @@ internal object LightPlan {
         is LightStep.Utility -> EverydayTaskRunner.preview(step.task)
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Increase screen brightness slightly"
+            LocalAction.BRIGHTNESS_MAX -> "Set screen brightness to maximum"
+            LocalAction.BRIGHTNESS_MIN -> "Set screen brightness to minimum"
             LocalAction.FONT_UP -> "Increase the font size by one step"
             LocalAction.MEDIA_UP -> "Raise media volume by one step"
+            LocalAction.MEDIA_DOWN -> "Lower media volume by one step"
             LocalAction.MEDIA_MAX -> "Set media volume to maximum"
             LocalAction.RING_UP -> "Raise ringtone volume by one step"
             LocalAction.RING_MAX -> "Set ringtone volume to maximum"
@@ -107,7 +134,7 @@ internal object LightPlan {
     fun expectsCompleteLocalPlan(command: String): Boolean {
         if (isFormatted(command)) return true
         if (command.length > 480) return false
-        val text = command.trim().replace(words, " ")
+        val text = command.trim().replace(words, " ").replace(sequenceLead, "")
         val breaks = separator.findAll(text).map { it.range }.toList()
         if (breaks.isEmpty()) return false
         var previousEnd = 0
@@ -146,7 +173,9 @@ internal object LightPlan {
     internal fun readThenVerifiedPage(plan: List<LightStep>): Boolean =
         plan.size in 2..3 && isDirectPage(plan.last()) && plan.dropLast(1).all(::isReadOnlyQuestion)
 
-    private fun ordinarySequence(text: String): List<LightStep>? {
+    private fun ordinarySequence(input: String): List<LightStep>? {
+        // An ordering cue belongs to the complete sequence, not to a single executable step.
+        val text = input.replace(sequenceLead, "")
         if (containsPayloadMarker(text)) return null
         val breaks = separator.findAll(text).map { it.range }.toList()
         var result: List<LightStep>? = null

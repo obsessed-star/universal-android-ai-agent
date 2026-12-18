@@ -8,14 +8,21 @@ internal object SmsDraftCommand {
     private val tr=Locale.forLanguageTag("tr")
     private val header=Regex("""(?:sms|yazi mesaji) taslagi(?: hazirla| olustur)?""")
     private val prefix=Regex("""^(?:sms|yazi mesaji) taslagi(?=[:\s?!]|$)""")
+    private val englishHeader=Regex("""(?:draft|prepare|write) (?:an? )?(?:sms|text message)(?: draft)?""")
     private val phone=Regex("""\+?(?:[0-9]+|(?:[0-9]+[ -]?)?\([0-9]{2,4}\))(?:(?:[ -])[0-9]+)*""")
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
-    fun isRequest(s:String)=prefix.containsMatchIn(fold(s.take(100)))
+    private fun matchesHeader(s:String)=header.matches(fold(s)) ||
+        englishHeader.matches(s.trim().lowercase(Locale.ROOT).replace(Regex("[ \t]+")," ").removePrefix("please "))
+    fun isRequest(s:String):Boolean {
+        val colon=s.indexOf(':')
+        return prefix.containsMatchIn(fold(s.take(100))) ||
+            (colon in 2..100 && matchesHeader(s.substring(0,colon)))
+    }
     fun parse(s:String):Draft? {
         if(s.length>610 || s.any{it.isISOControl() && it !in "\r\n\t" ||
                 Character.getType(it)==Character.FORMAT.toInt() && it!='\u200d'})return null
         val colon=s.indexOf(':')
-        if(colon<1 || !header.matches(fold(s.substring(0,colon))))return null
+        if(colon<1 || !matchesHeader(s.substring(0,colon)))return null
         val separator=s.indexOf('|',colon+1)
         if(separator<0)return null
         val supplied=s.substring(colon+1,separator).trim().replace(Regex(" +")," ")

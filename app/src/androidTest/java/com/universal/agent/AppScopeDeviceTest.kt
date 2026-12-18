@@ -48,7 +48,7 @@ class AppScopeDeviceTest {
                 assertTrue(submitted.isEmpty())
             }
             show("$clock uygulamasının içeriğini oku")
-            assertTrue("A named app must be shown directly", ui.wait(Until.hasObject(By.text("Hedef: $clock")), 6000))
+            assertTrue("A named app must be shown directly", ui.wait(Until.hasObject(By.text("App: $clock")), 6000))
             assertFalse(ui.hasObject(By.text("Search apps")))
             assertTrue(ui.hasObject(By.text("Approve task").enabled(true)))
             cancel()
@@ -59,8 +59,8 @@ class AppScopeDeviceTest {
             assertFalse(ui.hasObject(By.text("Approve task")))
             cancel()
             show("$contacts uygulamasının içeriğini oku")
-            assertTrue(ui.wait(Until.hasObject(By.text("App unavailable")), 5000))
-            assertFalse(ui.hasObject(By.text("Approve task")))
+            assertTrue(ui.wait(Until.hasObject(By.text("App: $contacts")), 5000))
+            assertTrue(ui.hasObject(By.text("Approve task").enabled(true)))
             cancel()
         }
     }

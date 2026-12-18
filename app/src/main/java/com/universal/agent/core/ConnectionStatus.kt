@@ -57,13 +57,43 @@ internal object ConnectionStatus {
         else -> "Connected to a network. Android couldn't confirm internet access."
     }
 
+    internal fun meteredLabel(active:Boolean, notMetered:Boolean?):String? = when {
+        !active -> "Android reports no active network connection"
+        notMetered==true -> "Android treats this connection as unmetered"
+        notMetered==false -> "Android treats this connection as metered"
+        else -> null
+    }
+
+    internal data class Snapshot<C>(val active: Boolean, val capabilities: C?)
+
+    // Read the current handle again before reporting; retry a handoff once, without sending traffic.
+    internal fun <N : Any, C : Any> stableSnapshot(
+        activeNetwork: () -> N?, capabilities: (N) -> C?
+    ): Snapshot<C> {
+        try {
+            repeat(2) {
+                val before = activeNetwork()
+                val observed = before?.let(capabilities)
+                if (before == activeNetwork()) return Snapshot(before != null, observed)
+            }
+        } catch (_: SecurityException) {
+            throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android blocked access to network status.")
+        }
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+            "The active network is changing. Wait for the connection to settle and try again.")
+    }
+
+    private fun snapshot(manager: ConnectivityManager): Snapshot<NetworkCapabilities> =
+        stableSnapshot({ manager.activeNetwork }, manager::getNetworkCapabilities)
+
+    fun readMetered(manager: ConnectivityManager): String {
+        val (active, capabilities) = snapshot(manager)
+        return meteredLabel(active, capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+            ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android could not confirm if the connection is metered.")
+    }
+
     fun read(manager: ConnectivityManager, reportRoute: Boolean): String {
-        val network = manager.activeNetwork
-        val capabilities = network?.let(manager::getNetworkCapabilities)
-        // The handle and its capabilities are separate reads; never confidently report a stale route.
-        val sameNetwork = network == manager.activeNetwork
-        val current = if (sameNetwork) capabilities else null
-        val active = network != null || !sameNetwork
+        val (active, current) = snapshot(manager)
         return if (reportRoute) {
             routeLabel(active, current?.let { caps ->
                 (directTypes.keys + NetworkCapabilities.TRANSPORT_VPN).filter(caps::hasTransport).toSet()

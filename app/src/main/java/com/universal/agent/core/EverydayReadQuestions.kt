@@ -22,10 +22,19 @@ internal object EverydayReadQuestions {
         PhoneTask.Action.SCREEN_TIMEOUT_STATUS to Regex("""(?:ekran bosta kalinca (?:kac saniyede|kac dakikada|ne kadar surede) (?:karariyor|kapaniyor)|telefona dokunmazsam ekran (?:ne kadar surede|kac saniyede|kac dakikada) kapanir)"""),
         PhoneTask.Action.AUTO_CLOCK_STATUS to Regex("""(?:(?:telefon|telefonun) saati (?:kendiliginden|kendi kendine) mi ayarlaniyor|saatini telefon kendi kendine mi ayarliyor)""")
     )
+    private val english=mapOf(
+        PhoneTask.Action.BATTERY_LEVEL to Regex("""what(?: is|['’]s) (?:my|the) battery percentage|(?:check|show(?: me)?) (?:my|the) battery (?:level|percentage)"""),
+        PhoneTask.Action.STORAGE_FREE to Regex("""how much (?:internal )?storage is (?:free|left|available)|(?:check|show(?: me)?) (?:the )?(?:available|free) storage"""),
+        PhoneTask.Action.CLOCK_TIME to Regex("""what time is it|(?:show|tell) me (?:the )?(?:device |local )?time"""),
+        PhoneTask.Action.CALENDAR_DATE to Regex("""what(?: is|['’]s) (?:the date today|today['’]s date)|show (?:me )?(?:the )?(?:device |current )?date""")
+    )
     fun parse(input: String): PhoneTask.Action? {
         if (input.length > 150 || input.any { it.isISOControl() }) return null
         val folded = LocalSpelling.fold(input.lowercase(tr)).trim().trimEnd('?', '.', '!')
              .replace('’', '\'').replace(spaces, " ").removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=input.trim().lowercase(Locale.ROOT).trimEnd('?','.','!').replace(spaces," ")
+            .removePrefix("please ").removeSuffix(" please")
         return targets.entries.singleOrNull { (_, pattern) -> pattern.matches(folded) }?.key
+            ?: english.entries.singleOrNull { (_, pattern) -> pattern.matches(en) }?.key
     }
 }

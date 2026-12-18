@@ -18,11 +18,24 @@ internal object AppNotificationHelp {
         Regex("""(.+?) (?:uygulamasindan |uygulamasinda )?(?:bildirim|bildirmler|bildirimler|uyari(?:lar)?) (?:gelmiyor|gelmiyo|dusmuyor|gelmiyor bir bak)""") to true,
         Regex("""(.+?) (?:uygulamasinin )?(?:bildirim|bildirm) ayar(?:lar)?ini (?:ac|goster|bul)""") to false
     )
+    private val english=listOf(
+        Regex("""(?:open|show(?: me)?) (?:the )?notification settings for (.+?)""") to false,
+        Regex("""(?:i am|i['’]m) not getting notifications from (.+?)""") to true
+    )
     private fun fold(s:String)=LocalSpelling.fold(s.lowercase(tr)).replace(Regex(" +")," ").trim()
     fun parse(s:String):Request? {
         if(s.length>140 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val line=fold(s).replace('’','\'').trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen")
+        val enInput=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
+        for((regex,diagnosis) in english){
+            val name=regex.matchEntire(enInput)?.groupValues?.get(1) ?: continue
+            val label=fold(name)
+            if(label.length !in 2..55 || !Regex("""[\p{L}\p{N}][\p{L}\p{N} .&+!-]*""").matches(label) ||
+                label.split(' ').any{it in setOf("and","then","also","or")})return null
+            return Request(label,diagnosis)
+        }
         for((regex,diagnosis) in variants){
             val raw=regex.matchEntire(line)?.groupValues?.get(1) ?: continue
             val label=raw.replace(Regex("'(?:ten|tan|den|dan|ta|te|da|de|nin|nun|un|in|n)$"),"")

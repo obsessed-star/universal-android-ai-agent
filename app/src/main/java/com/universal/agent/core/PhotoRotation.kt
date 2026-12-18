@@ -21,10 +21,22 @@ internal object PhotoRotation {
     private val explicit=Regex("""$objectText (?:(saga|sola)(?: 90 derece)?|(180) derece) (?:cevir|dondur)(?:ip kopyasini hazirla)?""")
     private val flip=Regex("""$objectText (?:tersine cevir|bas asagi cevir)|ters duran fotografi 180 derece cevir""")
     private val ask=Regex("""(?:belge )?fotograf(?:im|i)? yan duruyor(?:,? duzelt)?|yan duran (?:belge )?fotografi duzelt|$objectText duz dondur""")
+    private val english=Regex("""rotate (?:(?:this|the|my) )?(?:photo|picture|image|document scan) (?:by )?(?:(90 degrees? )?(clockwise|counterclockwise|anticlockwise|right|left)(?: 90 degrees?)?|180 degrees?)(?: and (?:save|make) a copy)?""")
+    private val englishSideways=Regex("""(?:my |this |the )?(?:photo|picture|image|document scan) is sideways(?:[, ]+(?:can you )?fix it)?""")
     fun parse(s:String):Request? {
         if(s.length>145 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ")
+            .trimEnd('?','!','.').trimEnd().removePrefix("please ").removeSuffix(" please")
+        english.matchEntire(en)?.let {
+            return Request(when(it.groupValues[2]){
+                "clockwise","right" -> Turn.RIGHT
+                "counterclockwise","anticlockwise","left" -> Turn.LEFT
+                else -> Turn.HALF
+            })
+        }
+        if(englishSideways.matches(en))return Request(null)
         val m=explicit.matchEntire(v)
         if(m!=null)return Request(when(m.groupValues[1]){"saga"->Turn.RIGHT;"sola"->Turn.LEFT;else->Turn.HALF})
         if(flip.matches(v))return Request(Turn.HALF)

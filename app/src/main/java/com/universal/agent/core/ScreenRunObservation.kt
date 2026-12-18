@@ -5,7 +5,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /** Reads the foreground screen; does not issue actions or invoke a provider. */
-internal class ScreenRunObservation(private val service:AgentAccessibilityService) {
+internal class ScreenRunObservation(private val service:AgentAccessibilityService, private val nativeOnly: Boolean = false) {
     var rewardTextOnly=false
 
     suspend fun await(previous:JSONObject?=null): JSONObject {
@@ -15,7 +15,8 @@ internal class ScreenRunObservation(private val service:AgentAccessibilityServic
             delay(80)
         }
         return ScreenSettler.await(previous,read={
-            if(service.agentInForeground()) await() else service.observe(forceVisual=true)
+            if(service.agentInForeground()) await() else if(nativeOnly) service.snapshot(includeRecentOcr = false)
+            else service.observe(forceVisual=true)
         },pause={delay(it)},clock={android.os.SystemClock.elapsedRealtime()})
             .also { markRewardMode(it,rewardTextOnly) }
     }

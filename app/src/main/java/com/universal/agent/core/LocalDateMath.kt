@@ -19,19 +19,26 @@ internal object LocalDateMath {
     private val difference=Regex("""(.+?) (?:ile|ve) (.+?) arasinda kac gun(?: var| eder)?""")
     private val relative=Regex("""(.+?)(?: tarihinden|'?(?:den|dan|ten|tan)) (\d{1,5}) gun (sonra|once)(?: hangi tarih| tarih ne olur| hangi tarihe denk gelir| ayin kaci olur| ne zaman)?""")
     private val until=Regex("""(.+?)(?: tarihine|'?(?:ye|ya|e|a)) kac gun kaldi""")
+    private val englishRelative=Regex("""^what date (?:is|will it be) (\d{1,5}) days? (after|before) (\d{4}-\d{2}-\d{2})$""")
     private val label=DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH)
     private fun norm(input:String)=LocalSpelling.fold(input.trim().lowercase(tr))
         .replace(Regex("[ \t]+")," ").trimEnd('?','!','.').trimEnd()
 
     fun isRequest(input:String):Boolean {
         val s=norm(input.take(220))
-        return dateStart.containsMatchIn(s) && signals.containsMatchIn(s)
+        return englishRelative.matches(s) || (dateStart.containsMatchIn(s) && signals.containsMatchIn(s))
     }
 
     fun transform(input:String,today:LocalDate=LocalDate.now()):String? {
         if(input.length>170 || input.any(Char::isISOControl)) return null
         val s=norm(input)
         return try {
+            englishRelative.matchEntire(s)?.let {
+                val (count,direction,rawDate)=it.destructured
+                val date=parse(rawDate) ?: return null
+                val delta=count.toLong() * if(direction=="after") 1L else -1L
+                return date.plusDays(delta).takeIf { it.year in 1900..2100 }?.format(label)
+            }
             weekday.matchEntire(s)?.let { return parse(it.groupValues[1])?.format(label) }
             difference.matchEntire(s)?.let {
                 val a=parse(it.groupValues[1]) ?: return null

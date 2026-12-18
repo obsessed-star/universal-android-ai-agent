@@ -13,11 +13,16 @@ internal object LinkQr {
     data class Target(val url:String,val domain:String)
     private val tr=Locale.forLanguageTag("tr")
     private val head=Regex("""qr(?: kodu?)? (?:yap|olustur|uret|hazirla)|(?:baglantiyi|linki|adresi) qr koda cevir|(?:baglanti|link|adres) icin qr (?:uret|olustur)|bu (?:baglantiyi|linki) qr koda cevir""")
+    private val englishHead=Regex("""(?:make|create|generate) (?:a )?qr(?: code)? for (?:this |the )?(?:link|url)""")
     private val tail=Regex("""(?:icin )?qr (?:kodu? )?(?:olustur|hazirla|yap|uret)|qr koda cevir""")
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").removePrefix("lutfen ")
     private fun payload(s:String):String? {
         val colon=s.indexOf(':')
-        if(colon>0 && head.matches(fold(s.substring(0,colon))))return s.substring(colon+1).trim()
+        if(colon>0){
+            val prefix=s.substring(0,colon)
+            val en=prefix.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").removePrefix("please ")
+            if(head.matches(fold(prefix)) || englishHead.matches(en))return s.substring(colon+1).trim()
+        }
         val space=s.indexOf(' ')
         if(space>0 && tail.matches(fold(s.substring(space+1)).trimEnd('?','!','.')))return s.substring(0,space)
         return null

@@ -14,11 +14,15 @@ internal object DialDraft {
     private val tr=Locale.forLanguageTag("tr")
     private val atFront=Regex("""(?:telefon numarasini (?:yaz|gir)|numarayi (?:hazirla|yaz|gir)|(?:tus takiminda|arama ekraninda) (?:yaz|hazirla))(?::\s*| |$)(.*)""",RegexOption.DOT_MATCHES_ALL)
     private val atBack=Regex("""(.+?)(?:'?(?:i|yi))? (?:numarasini )?(?:tus takimina|arama ekranina|telefona) (?:yaz|gir|koy|hazirla)(?: ama arama)?""")
+    private val english=Regex("""(?:put|enter|type) (.+?) (?:in|into|on) (?:the )?(?:dialer|dial pad|keypad) (?:but )?(?:do not|don['’]t|without) call(?:ing)?""")
     private val number=Regex("""\+?(?:[0-9]++(?:[ -]?\([0-9]{2,4}\)[ -]?[0-9]++)?|\([0-9]{2,4}\)[ -]?[0-9]++)(?:[ -][0-9]++)*""")
     private fun request(s:String):String? {
         val v=LocalSpelling.fold(s.trim().lowercase(tr).take(220)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=s.trim().lowercase(Locale.ROOT).take(220).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
         return atFront.matchEntire(v)?.groupValues?.get(1) ?: atBack.matchEntire(v)?.groupValues?.get(1)
+            ?: english.matchEntire(en)?.groupValues?.get(1)
     }
     fun isRequest(s:String)=request(s)!=null
     fun parse(s:String):String? {

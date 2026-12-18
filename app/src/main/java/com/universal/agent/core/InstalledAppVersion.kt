@@ -13,6 +13,10 @@ internal object InstalledAppVersion {
         Regex("""(.+?) (?:uygulamasinin )?(?:(?:yuklu )?surumu (?:kac|ne)|hangi surumde|hangi surum(?:u)? yuklu|(?:yuklu )?surumunu (?:goster|soyle|bul))"""),
         Regex("""(?:telefonda|telefonumda) (.+?) (?:hangi surum(?:u)? yuklu|surumu (?:kac|ne))""")
     )
+    private val english=listOf(
+        Regex("""(?:what|which) version of (.+?) (?:do i have(?: installed)?|is installed(?: on (?:my|this) phone)?)"""),
+        Regex("""(?:show(?: me)?|tell me) (?:the )?installed version of (.+?)""")
+    )
     fun parse(s:String):Request? {
         if(s.length>145 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
@@ -25,7 +29,13 @@ internal object InstalledAppVersion {
                 name.split(' ').any{it in setOf("ve","sonra","ile","ayrica")})return null
             return Request(name)
         }
-        return null
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ")
+            .trimEnd('?','!','.').trimEnd().removePrefix("please ").removeSuffix(" please")
+        val name=english.firstNotNullOfOrNull{it.matchEntire(en)?.groupValues?.get(1)} ?: return null
+        if(name.length !in 2..55 || name in setOf("android","phone","system") ||
+            !Regex("""[\p{L}\p{N}][\p{L}\p{N} .&+-]*""").matches(name) ||
+            name.split(' ').any{it in setOf("and","or","then")})return null
+        return Request(name)
     }
     fun resolve(c:Context,request:Request):List<AppNotificationHelp.Target> =
         AppNotificationHelp.resolve(AppNotificationHelp.Request(request.app,false),AppNotificationHelp.visibleApps(c))

@@ -18,10 +18,20 @@ internal object TrashGuide {
     private const val goal="""(?:sildigim (?:fotografi|fotograflari|videoyu|dosyayi) (?:nerede|nereden bulurum|nasil geri alirim|geri getir)|(?:silinen|yanlislikla sildigim) (?:fotograf|fotograflar|fotografi|videoyu|dosyayi) (?:nerede|nasil bulurum|nasil geri alirim|geri getir)|cop kutusu nerede|cop kutusunu (?:ac|goster)|son silinenleri (?:ac|goster)|son silinenler nerede|fotograf cop kutusunu (?:ac|goster))"""
     private val general=Regex(goal)
     private val specific=Regex("""(google fotograflar|samsung galeri|(?:files by google|google dosyalar))(?:'?(?:dan|den|de|da|daki|deki)|(?: uygulamasinda| uygulamasindan))? $goal""")
+    private val english=Regex("""where (?:is|can i find) (?:the )?(?:trash|bin|recently deleted)(?: in (google photos|samsung gallery|files by google))?""")
     fun parse(s:String):Request? {
         if(s.length>150 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+        english.matchEntire(en)?.let { hit ->
+            return Request(when(hit.groupValues[1]){
+                "google photos" -> Source.PHOTOS
+                "samsung gallery" -> Source.SAMSUNG
+                "files by google" -> Source.FILES
+                else -> null
+            })
+        }
         if(general.matches(v))return Request(null)
         val m=specific.matchEntire(v) ?: return null
         return Request(when(m.groupValues[1]){

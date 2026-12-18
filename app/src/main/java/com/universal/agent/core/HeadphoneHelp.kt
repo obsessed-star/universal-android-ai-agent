@@ -11,11 +11,14 @@ import java.util.Locale
 internal object HeadphoneHelp {
     private val tr=Locale.forLanguageTag("tr")
     private val grammar=Regex("""(?:bluetooth |kablosuz |kablolu )?kulaklik (?:takili|bagli|gorunuyor) ama (?:ses gelmiyor|ses telefondan geliyor|muzik telefondan geliyor)|kulakligi (?:taktim|bagladim) ama (?:ses gelmiyor|ses telefondan geliyor)|(?:ses|medya sesi|muzik sesi) (?:hangi cihazdan cikar|nereye gidiyor|nereden geliyor)|(?:medya|ses) cikisini (?:kontrol et|goster)|kulakligim bagli mi,? ses nereden geliyor""")
+    private val english=Regex("""(?:my )?(?:(?:bluetooth |wireless |wired )?headphones are (?:connected|plugged in) but (?:there(?: is|['’]s) no sound|(?:the )?sound is coming from (?:my|the) phone)|(?:show|check) (?:the |my )?(?:media |audio )?output|where is (?:my |the )?(?:media )?sound coming from)""")
     fun matches(s:String):Boolean {
         if(s.length>135 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return false
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
-        return grammar.matches(v)
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
+        return grammar.matches(v) || english.matches(en)
     }
     enum class Output(val label:String){
         SPEAKER("Phone speaker"), EARPIECE("Earpiece"), WIRED("Wired headphones"),

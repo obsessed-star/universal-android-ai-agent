@@ -21,14 +21,19 @@ internal object TextFileReader {
 
     private val tr=Locale.forLanguageTag("tr")
     private val syntax=Regex("""(?:metin dosyasini buyuk yaziyla ac|metin dosyasini ac|txt dosyasini (?:ac|goster)|dosyadan buyuk yaziyla oku|dosyayi buyuk yaziyla goster)""")
+    private val english=Regex("""(?:open|show|read) (?:this |the |a )?(?:text|\.?txt) file (?:in|with) (?:large print|large text|big text)""")
+    private fun englishFold(s:String)=s.trim().lowercase(Locale.ROOT).replace(Regex("[ \t]+")," ")
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
     fun isRequest(input:String):Boolean{
         val s=fold(input.take(135))
-        val m=syntax.find(s) ?: return false
+        val en=englishFold(input.take(135))
+        val m=syntax.find(s) ?: english.find(en)?.let {
+            return it.range.first==0 && (it.range.last==en.lastIndex || en[it.range.last+1] in ": ?!.\n")
+        } ?: return false
         return m.range.first==0 && (m.range.last==s.lastIndex || s[m.range.last+1] in ": ?!.\n")
     }
     fun accepts(input:String):Boolean=input.length<=125 && input.none(Char::isISOControl) &&
-        syntax.matches(fold(input).trimEnd('!','?','.').trimEnd())
+        (syntax.matches(fold(input).trimEnd('!','?','.').trimEnd()) || english.matches(englishFold(input).trimEnd('!','?','.').trimEnd()))
 
     fun read(open:()->InputStream?):Result{
         val bytes=try{

@@ -12,8 +12,8 @@ import java.util.Locale
 internal object MapLookup {
     private val forms=listOf(
         Regex("""(?:haritada|haritalarda|harita aramasi|haritada ara): ?(.+)"""),
-        Regex("""(?:haritada|haritalarda) (.+?) (?:ara|bul|goster|gosterir misin)"""),
-        Regex("""(.+?) (?:haritada|haritalarda) (?:ara|bul|goster|gosterir misin)""")
+        Regex("""(?:haritada|haritalarda) (.+?) (?:ara|arar misin|bul|bulur musun|goster|gosterir misin)"""),
+        Regex("""(.+?) (?:haritada|haritalarda) (?:ara|arar misin|bul|bulur musun|goster|gosterir misin)""")
     )
     private val shape=Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'’\-&()#]{1,119}""")
     private fun tail(s:String):Pair<String,IntRange>?{
@@ -31,7 +31,9 @@ internal object MapLookup {
     fun isRequest(s:String)=tail(s)!=null
     fun parse(s:String):String?{
         val (raw,idx)=tail(s)?:return null
-        val name=raw.substring(idx).trim()
+        val literal=raw.substring(idx).trim()
+        val name=if(raw.substring(0,idx.first).trimEnd().endsWith(':'))literal else
+            literal.replace(Regex("""['’](?:yi|yı|yu|yü|ni|nı|nu|nü|i|ı|u|ü)$""",RegexOption.IGNORE_CASE),"")
         val folded=LocalSpelling.fold(name.lowercase(Locale.forLanguageTag("tr")))
         if(!shape.matches(name)||!name.any{it.isLetter()}||name.contains("..")||
             folded in setOf("burasi","konumum","evim","ev","yakinim","bulundugum yer") ||

@@ -23,6 +23,18 @@ class ApprovalDeadlineTest {
         }
     }
 
+    @Test fun foregroundButtonStopsAcceptingAtTheDeadline() {
+        var now = 99L
+        val answers = mutableListOf<Boolean>()
+        val dialog = ApprovalGate.ForegroundReview("title","summary",100L,{now}) {answers.add(it)}
+        dialog.answer(false)
+        now = 100L
+        dialog.answer(true)
+        now = 110L
+        dialog.answer(true)
+        assertEquals(listOf(false),answers)
+    }
+
     @Test fun explicitReplyAndOuterTaskTimeoutRemainDistinct() {
         runBlocking {
             val rejected = CompletableDeferred(ApprovalGate.Review(false))

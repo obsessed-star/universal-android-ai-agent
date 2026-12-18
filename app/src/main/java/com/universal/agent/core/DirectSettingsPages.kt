@@ -33,7 +33,7 @@ internal object DirectSettingsPages {
         Page.STORAGE_BREAKDOWN to Regex("""depolama kullanimini $nav|telefonda en cok neyin yer kapladigina baktigim ekrani $nav|hafizayi neyin doldurdugunu gordugum yeri $nav|uygulama ve fotograflarin ne kadar yer kapladigini gordugum sayfayi $nav"""),
         Page.MOBILE_DATA_USAGE to Regex("""(?:mobil veri|mobil internet) kullanimini $nav|internet paketimi hangi uygulama bitiriyor|hangi uygulama mobil veriyi en cok kullaniyor|bu ay hangi uygulama en cok internet harcamis|telefonda en cok hangi uygulama internet yiyor"""),
         Page.DATA_SAVER to Regex("""veri tasarrufu ayar(?:ini|larini) $nav|internet daha az gitsin diye veri tasarrufu nerede|veri tasarrufu ayari nerede"""),
-        Page.BATTERY_USAGE to Regex("""(?:pil kullanimini|pil kullanim dokumunu|en cok pil yiyen uygulamalari) $nav|hangi uygulama (?:pili en cok tuketiyor|sarji cok harciyor)|sarjimi hangi uygulama bitiriyor|telefonun sarjini en cok ne harciyor|sarjim (?:niye|neden) bu kadar cabuk bitiyor"""),
+        Page.BATTERY_USAGE to Regex("""(?:pil kullanimini|pil kullanim dokumunu|en cok pil yiyen uygulamalari) $nav|hangi uygulama (?:pili en cok tuketiyor|sarji cok harciyor)|sarjimi hangi uygulama bitiriyor|telefonun sarjini en cok ne harciyor|sarjim (?:niye|neden) bu kadar cabuk bitiyor|(?:sarji|sarjimi|pili) en cok ne (?:yiyor|harciyor|tuketiyor)"""),
         Page.BATTERY_SAVER to Regex("""pil tasarrufu ayar(?:ini|larini) $nav|pil daha uzun gitsin diye kullanilan ayar nerede|sarjim cabuk bitiyor,? pil tasarrufu ayarini $nav|telefonun az pil harcadigi modu ayarladigim yere $nav"""),
         Page.HOTSPOT to Regex("""bilgisayara telefonumdan internet vermek icin hangi ayara gideyim|telefonun internetini paylastigim ayari $nav|mobil erisim noktasi ayarlarini $nav|internet paylasimi ayarlarini $nav"""),
         Page.TEXT_READING to Regex("""yazilari okumakta zorlaniyorum,? yazi boyutu ayarini $nav|telefondaki yazilari buyuttugum sayfayi $nav|yaziyla ekran boyutunu ayarladigim yere $nav|ekran ve yazi boyutu ayarlarini $nav"""),
@@ -43,11 +43,23 @@ internal object DirectSettingsPages {
         Page.KEYBOARDS to Regex("""(?:(?:ekran|sanal) (?:klavyelerini|klavye listesini|klavye ayarlarini)|telefondaki klavyelerin listesine|klavyelerimi yonettigim sayfayi) $nav""")
     )
 
+    private val english=mapOf(
+        Page.STORAGE_BREAKDOWN to Regex("""(?:what(?: is|['’]s) taking up (?:so much )?(?:space|storage) on my phone|which (?:apps|files) are taking up (?:my |the most )?(?:space|storage)|(?:open|show(?: me)?) (?:the |my )?(?:phone )?storage (?:usage|breakdown))"""),
+        Page.MOBILE_DATA_USAGE to Regex("""(?:which apps? (?:uses?|used|is using|are using) (?:the )?most mobile data(?: this month)?|(?:open|show(?: me)?) (?:the |my )?(?:mobile|cellular) data usage(?: settings)?)"""),
+        Page.HOTSPOT to Regex("""where (?:is|are|can i find) (?:the |my )?(?:mobile )?hotspot settings|(?:open|show(?: me)?) (?:the |my )?(?:mobile )?hotspot(?: and tethering)? settings"""),
+        Page.CAPTIONS to Regex("""where (?:do|can) i (?:make captions bigger|change (?:the )?caption size)|(?:open|show(?: me)?) (?:the )?caption (?:preferences|settings|size settings)"""),
+        Page.NOTIFICATION_HISTORY to Regex("""(?:open|show(?: me)?|find) (?:the )?(?:notification history|notifications i (?:dismissed|cleared))|where (?:can i|do i) see (?:the )?notifications i (?:dismissed|cleared)"""),
+        Page.DEFAULTS to Regex("""(?:open|show(?: me)?) (?:the )?default (?:app|apps|browser) settings|where (?:do|can) i (?:change|choose) (?:my|the) default (?:app|apps|browser|phone app|sms app)"""),
+        Page.BATTERY_USAGE to Regex("""(?:what(?: is|['’]s) draining my battery|which apps? (?:uses?|is using|are using) (?:the )?most battery|(?:open|show(?: me)?) (?:the )?battery usage(?: page)?)""")
+    )
     fun parse(input:String):Page? {
         if(input.length>145 || input.any { it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt() })return null
         val s=LocalSpelling.fold(input.trim().lowercase(tr)).replace(Regex(" +")," ")
             .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=input.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ")
+            .trimEnd('?','!','.').trimEnd().removePrefix("please ").removeSuffix(" please")
         return options.entries.singleOrNull{it.value.matches(s)}?.key
+            ?: english.entries.singleOrNull{it.value.matches(en)}?.key
     }
 
     internal fun systemComponent(pm:PackageManager,page:Page, action:String):ComponentName? =

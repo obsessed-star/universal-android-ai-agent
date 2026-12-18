@@ -33,7 +33,7 @@ internal object FileCompare {
         }
     fun read(r:ContentResolver,a:Uri,b:Uri):Result {
         if(a.scheme!="content" || b.scheme!="content")return Result.UNREADABLE
-        if(a==b)return Result.SAME_SELECTION
+        if(SelectedDocument.same(a,b))return Result.SAME_SELECTION
         return try {
             r.openInputStream(a)?.use{left->r.openInputStream(b)?.use{right->compare(left,right)}}
                 ?:Result.UNREADABLE

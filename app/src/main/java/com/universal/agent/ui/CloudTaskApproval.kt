@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.universal.agent.security.CloudPrivacy
 
 @Composable
-internal fun CloudTaskApproval(provider: String, command: String, dismiss: () -> Unit, submit: (String) -> Unit) {
+internal fun CloudTaskApproval(provider: String, command: String, dismiss: () -> Unit, groqFallback: Boolean = false, appHint: com.universal.agent.core.GroqAppHint? = null, submit: (String) -> Unit) {
     val context = LocalContext.current
     val apps = remember(context, command) {
         val manager = context.packageManager
@@ -22,7 +22,24 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             .filterNot { it.pkg == context.packageName }
             .sortedBy { it.label.lowercase() }
     }
-    val resolution = remember(command, apps) { AppScope.resolve(command, apps) }
+    val resolution = remember(command, apps, groqFallback, appHint) {
+        val explicitSettings = groqFallback && (
+            com.universal.agent.core.ScopedSettingsSurface.fromCommand(command) != null ||
+            Regex("(?i)^in settings,? under ").containsMatchIn(command.trim()) &&
+            com.universal.agent.core.ScopedAppNavigation.requestedSettingsAnchor(command) != null)
+        val scopedSearch = com.universal.agent.core.ScopedSearchCommand.parse(command).takeIf { groqFallback }
+        if (scopedSearch != null) {
+            val targets = apps.filter { it.label.equals(scopedSearch.app, true) || it.pkg.equals(scopedSearch.app, true) }
+                .filterNot { CloudPrivacy.blockedPackage(it.pkg) }
+            when(targets.size) {
+                0 -> AppScope.Resolution.Unavailable(listOf(scopedSearch.app))
+                1 -> AppScope.Resolution.Clear(targets.single())
+                else -> AppScope.Resolution.Choose(targets)
+            }
+        } else if (explicitSettings) apps.singleOrNull { it.pkg == "com.android.settings" }
+            ?.let { AppScope.Resolution.Clear(it) } ?: AppScope.resolve(command, apps)
+        else AppScope.resolve(command, apps, if (groqFallback) appHint else null)
+    }
     val direct = (resolution as? AppScope.Resolution.Clear)?.target
     val choice = resolution as? AppScope.Resolution.Choose
     val candidates = choice?.candidates.orEmpty()
@@ -39,7 +56,11 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             "Which app did you mean?" else if (unavailable.isNotEmpty()) "App unavailable" else "Choose an app") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
+                if (groqFallback && com.universal.agent.core.ScopedSearchCommand.parse(command) != null)
+                    Text("Orbit will enter only the exact query you wrote in the approved app's search field. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
+                else if (groqFallback) Text("No built-in task matched. $provider can work inside one app you approve. " +
+                    "It can read and navigate. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
+                else Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
                 if (unavailable.isNotEmpty()) Text("Unavailable for this task: ${unavailable.joinToString()}.")
                 if (choice != null) {
                     if (candidates.isEmpty()) {
@@ -59,7 +80,7 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             }
         },
         confirmButton = {
-            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text("Approve task") }
+            if (target != null) TextButton(onClick = { submit(target.pkg) }) { Text(if (groqFallback) "Continue with $provider" else "Approve task") }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
     )

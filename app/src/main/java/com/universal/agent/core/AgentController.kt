@@ -74,7 +74,7 @@ object AgentController {
         AgentState.complete(result, summary)
         job?.cancel(); job = null; provider?.cancel(); provider = null
         AgentAccessibilityService.instance?.approval?.cancel()
-        AgentAccessibilityService.instance?.hideStop()
+        if (com.universal.agent.mcp.LocalMcpServer.active == null) AgentAccessibilityService.instance?.hideStop()
         AgentState.running.value = false
         TaskExecutionService.stopWhenIdle()
         AgentAccessibilityService.instance?.getSystemService(NotificationManager::class.java)?.cancel(42)
@@ -103,16 +103,23 @@ object AgentController {
         start(context, workflow.name, cloud = false, workflow = workflow)
     }
 
-    fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
+    internal fun start(context: Context, command: String, cloud: Boolean, providerOverride: AiProvider? = null, taskImagesApproved:Boolean=false,
         requestLimit:Int=AgentLimits.DEFAULT_MODEL_REQUESTS,timeoutMillis:Long=AgentLimits.TIMEOUT_MS,preferTextObservation:Boolean=false,
         targetPackage:String?=null, workflow: SettingsWorkflow? = null, allowLocalRewards: Boolean = false,
-        allowTextPlan: Boolean = false, groqFirst: Boolean = false, onLocalPreview: ((String) -> Unit)? = null, onScopedGroqTask: (() -> Unit)? = null) {
+        allowTextPlan: Boolean = false, groqFirst: Boolean = false, groqAppFallback: Boolean = false, onLocalPreview: ((String) -> Unit)? = null, onScopedGroqTask: ((ScopedGroqHandoff) -> Unit)? = null, appProvider: CloudTaskBinding? = null) {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
         if (service == null) { AgentState.log("Enable the Orbit accessibility service first."); return }
         require(command.isNotBlank() && command.length <= 3000)
-        val settings = SecureSettings(context)
+        val configuredSettings = SecureSettings(context)
+        val settings = if (appProvider == null) configuredSettings else {
+            if (!groqAppFallback || !cloud || targetPackage.isNullOrBlank() || providerOverride != null) return
+            appProvider.appSettings(configuredSettings) ?: run {
+                AgentState.log("The provider, model or permission changed. No app screen was shared.")
+                return
+            }
+        }
         val (steps,localRewardRun,askPlanner,usesCloud,rejectList) = TaskRouter.resolve(
             command, targetPackage, workflow, allowLocalRewards, allowTextPlan, cloud,
             settings.cloudConsent && settings.billingConfirmed, settings.plannerReady
@@ -121,6 +128,12 @@ object AgentController {
         if (groqFirst && (!settings.groqTextReady || !RemotePlan.eligible(command) ||
                 cloud || targetPackage != null || workflow != null || allowLocalRewards)) {
             AgentState.log("Groq text interpretation is unavailable. The task did not start.")
+            return
+        }
+        if (groqAppFallback && (!usesCloud || !settings.directGroqAvailableForResearch ||
+                !settings.groqTextReady || (!RemotePlan.eligible(command) && ScopedSearchCommand.parse(command) == null) || targetPackage.isNullOrBlank() ||
+                localRewardRun || providerOverride != null)) {
+            AgentState.log("Groq app access is unavailable. No app screen was shared.")
             return
         }
         if (usesCloud && providerOverride == null && (targetPackage.isNullOrBlank() || CloudPrivacy.blockedPackage(targetPackage))) {
@@ -140,18 +153,20 @@ object AgentController {
         run.event("accessMode", SystemClock.elapsedRealtime(), authorization.mode.name)
         activeRun = run to TaskRunStore(context.applicationContext)
         val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
-        service.showStop()
         job = scope.launch {
             val taskDuration=timeoutMillis.coerceIn(1,AgentLimits.TIMEOUT_MS)
             val startedAt=SystemClock.elapsedRealtime()
             var outcome = TaskResult.FAILED
             var screenAgent: ScreenAgent? = null
             var preview: String? = null
-            var wantsScopedGroq = false
+            var scopedGroq: ScopedGroqHandoff? = null
             try {
                 withTimeout(taskDuration) {
+                    if (!service.showStop()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        "Orbit couldn't show the stop control. The task did not start. Try again after phone control reconnects.")
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     val route = when {
+                        groqAppFallback -> "Groq app fallback"
                         localRewardRun -> "Local reward check"
                         groqFirst -> "Interpreting request"
                         askPlanner -> "Groq suggestion"
@@ -160,8 +175,10 @@ object AgentController {
                     }
                     AgentState.log("Task started • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
-                        service, usesCloud && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
-                        rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage
+                        service, usesCloud && !groqAppFallback && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
+                        rewardGoal = command, sessionId = sessionId, targetPackage = targetPackage,
+                        allowScopedSettingsNavigation = groqAppFallback && targetPackage == "com.android.settings",
+                        approvedSearchText = ScopedSearchCommand.parse(command)?.query.takeIf { groqAppFallback }
                     )
                     if (steps != null || (!localRewardRun && !cloud)) {
                         val plan = if (groqFirst && steps == null) {
@@ -182,19 +199,13 @@ object AgentController {
                             }
                         }
                         LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null)
-                        if (groqFirst && steps == null && run.requests == 1 && run.verifiedSteps == 1 &&
-                            settings.groqTextReady && taskGeneration == generation && accessSession.current.value == authorization) {
-                            currentCoroutineContext().ensureActive()
-                            VerifiedPhrases.fact(command, plan)?.let {
-                                runCatching { VerifiedPhrases.remember(service, command, it.name) }
-                            }
-                        }
                         outcome = TaskResult.SUCCESS
                         return@withTimeout
                     }
                     val agent = ScreenAgent(
                         context, service, executor, settings, run, command, targetPackage, localRewardRun, usesCloud,
-                        taskImagesApproved, preferTextObservation, requestBudget, startedAt, taskDuration
+                        taskImagesApproved, preferTextObservation, requestBudget, startedAt, taskDuration,
+                        groqAppFallback = groqAppFallback
                     ) { provider = it }
                     screenAgent = agent
                     outcome = agent.execute(providerOverride)
@@ -203,8 +214,8 @@ object AgentController {
                 preview = handoff.example
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
                 if (taskGeneration == generation) AgentState.log("Preview approved. Continue in Orbit.")
-            } catch (_: ScopedGroqHandoff) {
-                wantsScopedGroq = true
+            } catch (handoff: ScopedGroqHandoff) {
+                scopedGroq = handoff
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
                 if (taskGeneration == generation) AgentState.log("App access needs separate approval. Your screen was not shared.")
             } catch (_: TimeoutCancellationException) {
@@ -231,7 +242,7 @@ object AgentController {
                     provider?.cancel()
                     provider = null
                     service.approval.cancel()
-                    service.hideStop()
+                    if (com.universal.agent.mcp.LocalMcpServer.active == null) service.hideStop()
                     AgentState.running.value = false
                     TaskExecutionService.stopWhenIdle()
                     AgentState.persist()
@@ -240,14 +251,30 @@ object AgentController {
                         if (service.unlocked() && service.agentInForeground() && AgentAccessibilityService.instance === service &&
                             accessSession.current.value == authorization && settings.groqTextReady) onLocalPreview?.invoke(example)
                     }
-                    if (wantsScopedGroq && service.agentInForeground() &&
-                        accessSession.current.value == authorization && settings.directGroqAvailableForResearch) {
-                        onScopedGroqTask?.invoke()
-                    }
+                    scopedGroq?.let { handoff -> showScopedApprovalWhenReady(service, authorization, configuredSettings, handoff.binding, taskGeneration) { onScopedGroqTask?.invoke(handoff); Unit } }
                 }
             }
         }
     }
+    private fun showScopedApprovalWhenReady(service: AgentAccessibilityService,
+        authorization: com.universal.agent.security.ActionAuthorization, settings: SecureSettings, binding: CloudTaskBinding,
+        expectedGeneration: Long, show: (() -> Unit)?) {
+        if (show == null) return
+        scope.launch {
+            withTimeoutOrNull(2500L) {
+                while (generation == expectedGeneration && accessSession.current.value == authorization &&
+                    AgentAccessibilityService.instance === service && binding.appSettings(settings) != null &&
+                    settings.groqTextReady && service.unlocked()) {
+                    if (service.agentInForeground()) {
+                        show.invoke()
+                        break
+                    }
+                    delay(90L)
+                }
+            }
+        }
+    }
+
     internal suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService, allowReuse: Boolean) =
         LocalPlanRunner.local(section, executor, service, allowReuse)
 

@@ -17,8 +17,9 @@ internal object GroceryList {
     private const val STORE="orbit_grocery"
     private const val KEY="items_v1"
     private const val list="""(?:alisveris|market) liste"""
-    private val show=Regex("""(?:$list(?:mi|sini) (?:goster|ac)|$list(?:m|si)?(?: nerede)?|marketten ne alacagim|alisveris listemde ne var|market listemde ne var)""")
-    private val prefix=Regex("""$list(?:me|sine|sini yap):? ?(.+?)(?: ekle)?""")
+    private val show=Regex("""(?:$list(?:mi|sini) (?:goster|ac)|$list(?:m|si)?(?: nerede)?|marketten ne alacagim|alisveris listemde ne var|market listemde ne var|(?:alisveris|market) listemde ne kaldi)""")
+    private val prefix=Regex("""$list(?:me|sine|sini yap):? ?(.+?)(?: ekle(?:r misin)?| ekleyebilir misin)?""")
+    private val addEnding=Regex(""" (?:ekle(?:r misin)?|ekleyebilir misin)$""")
     private val split=Regex("""[,;]|\s+(?:[vV][eE])\s+""")
     private val item=Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .,'’()&%+\-]{0,64}""")
     private fun key(s:String)=LocalSpelling.fold(s.lowercase(tr))
@@ -31,7 +32,7 @@ internal object GroceryList {
     }
     fun isRequest(s:String):Boolean {
         val q=normalize(s)?.let(::key)?:return false
-        return show.matches(q)||(prefix.matches(q)&&(q.contains(":")||q.endsWith(" ekle")||q.contains(" listesini yap ")))
+        return show.matches(q)||(prefix.matches(q)&&(q.contains(":")||addEnding.containsMatchIn(q)||q.contains(" listesini yap ")))
     }
     fun parse(s:String):Request?{
         val raw=normalize(s)?:return null

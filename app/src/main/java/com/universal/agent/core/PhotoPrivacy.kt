@@ -26,14 +26,18 @@ internal object PhotoPrivacy {
         Regex("""(?:bu )?(?:fotografi|resmi) konum(?: bilgisi)? olmadan (?:kopyala|kaydet)"""),
         Regex("""(?:bu )?(?:fotografin|resmin) konumsuz (?:kopyasini )?(?:olustur|kaydet)""")
     )
+    private val englishInspect=Regex("""(?:does (?:this |the )?(?:photo|image) (?:contain|have) (?:gps|location data|location information)|(?:show|check) the (?:gps|location data) (?:in|on) (?:this |the )?(?:photo|image))""")
+    private val englishCopy=Regex("""(?:save|make|create) a copy of (?:this |the )?(?:photo|image) without (?:gps|location data|location information)""")
+    private val naturalCopy=Regex("""(?:bu )?(?:fotografin|resmin) konum bilgisini (?:silip|kaldirip) kopyasini (?:kaydet|olustur)""")
     fun parse(s:String):Action?{
         if(s.length>135||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return null
         val q=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr")))
             .replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen").replace("fotograftki","fotograftaki")
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
         return when{
-            clean.any{it.matches(q)}->Action.CLEAN
-            check.any{it.matches(q)}->Action.INSPECT
+            clean.any{it.matches(q)} || naturalCopy.matches(q) || englishCopy.matches(en) -> Action.CLEAN
+            check.any{it.matches(q)} || englishInspect.matches(en) -> Action.INSPECT
             else->null
         }
     }

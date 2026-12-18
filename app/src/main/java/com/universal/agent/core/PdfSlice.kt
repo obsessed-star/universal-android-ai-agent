@@ -21,6 +21,7 @@ internal object PdfSlice {
     private val tr=Locale.forLanguageTag("tr")
     private const val list="""[0-9 ,.\-ve]+"""
     private val direct=Regex("""(?:bu )?pdf(?:den|nin) (?:sadece )?(?<pages>$list) sayfa(?:sini|larini|yi) (?:ayir|cikar|al|ayri kaydet)""")
+    private val between=Regex("""(?:bu )?pdf(?:den|nin) (?<start>[0-9]{1,4})\.? (?:ile|ve) (?<end>[0-9]{1,4})\.? arasindaki sayfalari (?:ayir|cikar|ayri kaydet)""")
     private val colon=Regex("""pdf(?:den)? sayfa(?:larini|lari)? (?:ayir|cikar)\s*:\s*(?<pages>$list)""")
     private val first=Regex("""(?:bu )?pdf(?:den|nin) ilk sayfasini (?:ayir|cikar|al|ayri kaydet)""")
     private val token=Regex("""([0-9]{1,4})(?:\s*-\s*([0-9]{1,4}))?""")
@@ -28,11 +29,14 @@ internal object PdfSlice {
         ?.let{LocalSpelling.fold(it.trim().lowercase(tr)).replace("'","").replace(Regex(" +")," ")
              .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")}
 
-    fun isRequest(input:String):Boolean=normalize(input)?.let{first.matches(it)||direct.matches(it)||colon.matches(it)}==true
+    fun isRequest(input:String):Boolean=normalize(input)?.let{first.matches(it)||direct.matches(it)||colon.matches(it)||between.matches(it)}==true
     fun parse(input:String):List<Int>?{
         val s=normalize(input) ?: return null
         if(first.matches(s))return listOf(1)
-        val raw=(direct.matchEntire(s) ?: colon.matchEntire(s))?.groups?.get("pages")?.value?.trim() ?: return null
+        val range = between.matchEntire(s)
+        val raw = if (range != null) {
+            checkNotNull(range.groups["start"]).value + "-" + checkNotNull(range.groups["end"]).value
+        } else (direct.matchEntire(s) ?: colon.matchEntire(s))?.groups?.get("pages")?.value?.trim() ?: return null
         val parts=raw.replace(Regex("""\s+ve\s+"""),",").split(',')
         val result=mutableListOf<Int>()
         for(part in parts){

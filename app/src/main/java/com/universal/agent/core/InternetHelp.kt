@@ -10,10 +10,13 @@ import java.util.Locale
 internal object InternetHelp {
     private val tr=Locale.forLanguageTag("tr")
     private val requests=Regex("""(?:wi-?fi'?ye|kablosuza) bagliyim ama (?:internet yok(?:,? neden)?|sayfalar acilmiyor)|(?:telefon )?internete girmiyor(?:,? bir bakar misin)?|internet (?:neden|niye) calismiyor|(?:mobil|cep) internet(?:i)? (?:neden|niye) cekmiyor|wifi cekiyo ama net yok|baglantida neyin ters gittigini kontrol et|telefonun internet baglantisini kontrol (?:et|eder misin)""")
+    private val english=Regex("""(?:i am|i['’]m) connected to wi-?fi but (?:there(?: is|['’]s) no internet|(?:the )?internet (?:does not|doesn['’]t) work)|why (?:is (?:the |my )?internet not working|(?:doesn['’]t|does not) (?:the |my )?internet work)|check (?:the |my )?internet connection""")
     fun matches(input:String):Boolean = input.length<=155 && input.none{
         it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()
-    } && requests.matches(LocalSpelling.fold(input.trim().lowercase(tr)).replace(Regex(" +")," ")
-        .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen"))
+    } && (requests.matches(LocalSpelling.fold(input.trim().lowercase(tr)).replace(Regex(" +")," ")
+        .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")) ||
+        english.matches(input.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ")
+            .trimEnd('?','!','.').trimEnd().removePrefix("please ").removeSuffix(" please")))
 
     enum class State { UNKNOWN, OFFLINE, AIRPLANE_OFFLINE, PORTAL, WIFI_UNVERIFIED, MOBILE_UNVERIFIED, OTHER_UNVERIFIED, VALIDATED }
     data class Summary(val state:State,val finding:String,val next:String)

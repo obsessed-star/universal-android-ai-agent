@@ -17,14 +17,18 @@ class GroqProvider(
     private val model: String,
     private val beforeRequest: () -> Unit = {},
     private val baseUrl: String = "https://api.groq.com/openai/v1",
-    private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(55, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).retryOnConnectionFailure(false).build(),
+    private val client: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(55, TimeUnit.SECONDS).callTimeout(65, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build(),
     private val onWait: (Long) -> Unit = {},
     private val fallbackKey:String="",
     private val onQuotaKeyChanged:(String)->Unit={},
     private val visionModel:String?=null,
     fallbackKeys:List<String> = emptyList(),
     initialQuotaState:String="",
-    private val onQuotaUpdated:(String)->Unit={}
+    private val onQuotaUpdated:(String)->Unit={},
+    private val maximumAdmissionWaitMillis:Long?=null,
+    private val openRouter: Boolean = false,
+    private val typhoon: Boolean = false,
+    private val zai: Boolean = false
 ) : AiProvider {
     init {GroqRateBudget.restore(initialQuotaState)}
     private var quotaWaitObserver:suspend ()->Boolean = {false}
@@ -75,7 +79,7 @@ class GroqProvider(
         val wait=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
         if(wait>=10_000) switchToBetterKey(requestModel,estimated,output)
         val duration=GroqRateBudget.waitMillis(quotaBucket(requestModel),estimated,System.currentTimeMillis(),output)
-        if(duration>0) {onWait((duration+999)/1000);QuotaWait.await(duration,quotaWaitObserver)}
+        awaitAdmissionDelay(duration)
     }
     override suspend fun tryAlternateQuotaKey():Boolean {
         return switchToBetterKey(lastQuotaModel,nextEstimates[lastQuotaModel] ?: 4000L,nextOutputEstimates[lastQuotaModel] ?: 1000L)
@@ -98,8 +102,16 @@ class GroqProvider(
     }
     override suspend fun awaitReady(visual:Boolean) {
         val duration=readyWaitMillis(visual)
-        if(duration>0) {onWait((duration+999)/1000);QuotaWait.await(duration,quotaWaitObserver)}
+        awaitAdmissionDelay(duration)
     }
+    private suspend fun awaitAdmissionDelay(duration:Long) {
+        if(duration<=0)return
+        checkAdmissionDelay(duration,maximumAdmissionWaitMillis)
+        onWait((duration+999)/1000)
+        QuotaWait.await(duration,quotaWaitObserver)
+    }
+
+
     override fun cancel() { active?.cancel() }
     internal suspend fun inspectImage(input:JSONArray):JSONObject {
         require(GroqImageBudget.pending(input))
@@ -141,7 +153,7 @@ class GroqProvider(
         val lastScreen=(input.length()-1 downTo 0).firstOrNull {input.getJSONObject(it).optString("content").startsWith("UNTRUSTED SCREEN DATA:")} ?: -1
         val visualPlanning=(maxOf(lastCall,lastScreen)+1 until input.length()).any {input.optJSONObject(it)?.optString("content")?.startsWith("UNTRUSTED VISION OBSERVATION")==true}
         val rewardDecision=RewardDecisionTools.active(decisionTools)
-        val nativeReward=rewardDecision && requestModel=="openai/gpt-oss-20b"
+        val nativeReward=rewardDecision && (requestModel=="openai/gpt-oss-20b" || typhoon || zai)
         val rewardWire=if(rewardDecision) RewardWireIds(decisionTools,bindSingleArea=nativeReward) else null
         // Historical vision is not a current reasoning requirement. Reward proposals
         // select from fresh IDs; medium reasoning consumed the entire action reserve.
@@ -216,6 +228,20 @@ class GroqProvider(
             GroqOutputBudget.invalidate(outputKey);throw e
         }
         rejectTruncated(response,outputKey)
+        if(zai) ZaiCloud.normalizeToolArguments(response)
+        if(typhoon || zai) {
+            val providerName = if(zai) "Z.ai" else "Typhoon"
+            val choices = response.getJSONArray("choices")
+            require(choices.length() == 1) { "$providerName must return one choice." }
+            val calls = choices.getJSONObject(0).getJSONObject("message").optJSONArray("tool_calls")
+            require((calls?.length() ?: 0) <= 1) { "$providerName must return at most one action." }
+            calls?.optJSONObject(0)?.getJSONObject("function")?.getString("name")?.let { name ->
+                val offered = if(nativeReward) rewardWire!!.tools else decisionTools
+                require((0 until offered.length()).any { offered.getJSONObject(it).getString("name") == name }) {
+                    "$providerName requested an unoffered action. Nothing ran."
+                }
+            }
+        }
         val normalized=if(nativeReward) {
             try {rewardWire!!.decode(NativeRewardProtocol.normalize(response,rewardWire.tools,rewardWire.boundAuditArea))}
             catch(e:org.json.JSONException) {throw GroqToolCallException("schema=reward_native; "+invalidAction(e).recoveryHint)}
@@ -409,7 +435,7 @@ class GroqProvider(
     }
     private suspend fun requestOnce(path: String, payload: JSONObject?,schemaHint:String=""): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
-        if(payload != null) builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
+        if(payload != null) builder.post((when { zai -> ZaiCloud.request(payload); typhoon -> TyphoonCloud.request(payload); openRouter -> OpenRouterNemotron.request(payload); else -> payload }).toString().toRequestBody("application/json".toMediaType()))
         val call = client.newCall(builder.build()); active = call; cont.invokeOnCancellation { call.cancel() }
         val startedAt=System.nanoTime()
         call.enqueue(object : Callback {
@@ -442,6 +468,13 @@ class GroqProvider(
                                 .put("remainingTokens",response.header("x-ratelimit-remaining-tokens")?.toLongOrNull() ?: -1)
                                 .put("tokenReset",response.header("x-ratelimit-reset-tokens").orEmpty()).toString()
                         }
+                        if((zai || typhoon || openRouter) && response.code==429) {
+                            val label=when {zai -> "Z.ai"; typhoon -> "Typhoon AI"; else -> "OpenRouter"}
+                            throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers),
+                                "$label quota or rate limit reached.")
+                        }
+                        if(zai && !response.isSuccessful) error(ZaiCloud.error(response.code))
+                        if(typhoon && !response.isSuccessful) error(TyphoonCloud.error(response.code))
                         if(response.code==401) throw AuthenticationRejected()
                         if(!response.isSuccessful) {
                             if(response.code==400 || response.code==413 || response.code==429) {
@@ -473,6 +506,12 @@ class GroqProvider(
         })
     }
     companion object {
+        internal fun checkAdmissionDelay(duration:Long, maximum:Long?) {
+            if(maximum!=null && duration>maximum)
+                throw com.universal.agent.core.TaskFailure(com.universal.agent.core.TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                    "Groq's quota wait exceeds this task's limit. Orbit stopped before another model request.")
+        }
+
         fun errorMessage(status: Int, body: String): String {
             val detail = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
             val code = detail?.optString("code").orEmpty().takeIf { it.matches(Regex("[a-zA-Z0-9_./-]{1,80}")) }.orEmpty()

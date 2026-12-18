@@ -54,7 +54,7 @@ class EmulatorCalendarInviteTest {
             x(t("Kütüphane toplantısı"))
             x(By.pkg(c.packageName).textContains("22.12.2026 17:00:00 (UTC)"))
             x(By.pkg(c.packageName).textContains("22.12.2026 17:20:00 (UTC)"))
-            x(t("Yer: Salon 2, Samsun"))
+            x(t("Location: Salon 2, Samsun"))
             mark("1 PASS accurately shows Turkish title, timezone and place")
             x(t("No event was added and no response was sent."))
             assertEquals(c.packageName,d.currentPackageName)

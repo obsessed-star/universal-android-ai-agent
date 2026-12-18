@@ -39,9 +39,9 @@ class AppScopeTest {
         assertTrue(AppScope.resolve("YouTube'da ara", listOf(chrome, spotify)) is Unavailable)
         assertTrue(AppScope.resolve("Firefox ile webde ara", listOf(chrome)) is Unavailable)
         val whatsapp = Target("com.whatsapp", "WhatsApp")
-        assertEquals(Unavailable(listOf("WhatsApp")), AppScope.resolve("WhatsApp'ta ara", installed + whatsapp))
-        assertEquals(Choose(listOf(spotify), listOf("WhatsApp")),
-            AppScope.resolve("WhatsApp veya Spotify", installed + whatsapp))
+        assertEquals(Clear(whatsapp), AppScope.resolve("WhatsApp'ta ara", installed + whatsapp))
+        assertEquals(setOf(whatsapp, spotify),
+            (AppScope.resolve("WhatsApp veya Spotify", installed + whatsapp) as Choose).candidates.toSet())
     }
 
     @Test fun explicitWebCanSuggestInstalledChromeButCannotChooseAnUnavailableApp() {

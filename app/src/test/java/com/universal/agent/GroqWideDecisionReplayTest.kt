@@ -54,7 +54,7 @@ class GroqWideDecisionReplayTest {
                     }
                     is GroqDecision.Preview -> if (guess == id && score == "DOGRU" &&
                         TaskRouting.previewRoute(decision.example) != null) "PREVIEW_MATCH" else "OTHER_PREVIEW"
-                    is GroqDecision.Scope -> "SCOPE"
+                    is GroqDecision.Scope, is GroqDecision.ScopeHint -> "SCOPE"
                     is GroqDecision.Stop -> "STOP"
                 }
             }

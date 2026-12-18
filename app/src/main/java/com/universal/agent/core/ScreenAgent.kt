@@ -32,13 +32,15 @@ internal class ScreenAgent(
     private val requestBudget: Int,
     private val startedAt: Long,
     private val taskDuration: Long,
+    private val groqAppFallback: Boolean,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
+    private val settingsNavigation = groqAppFallback && targetPackage == "com.android.settings"
     private val scopeExternalTools = setOf("launch_app", "open_settings", "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps")
 
 
-    private val observation=ScreenRunObservation(service)
+    private val observation=ScreenRunObservation(service, nativeOnly = groqAppFallback)
     private val actions=ScreenRunActions(service,executor,observation,command,targetPackage)
     private val rewardEvidence=RewardRunEvidence(command,run,observation,actions)
 
@@ -83,7 +85,70 @@ internal class ScreenAgent(
         pipeline.match(detector,screen) ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
             "Screen doesn't match the saved workflow. No action taken.")
 
+    private suspend fun enterExplicitSettingsCategory() {
+        if (!settingsNavigation) return
+        val section = ScopedAppNavigation.requestedSettingsAnchor(command) ?: return
+        val result = actions.execute("open_settings", JSONObject().put("section", section))
+        if (!result.optBoolean("ok")) return
+        val verified = withTimeoutOrNull(10_000L) {
+            var ready = false
+            while (!ready) {
+                ready = runCatching {
+                    val screen = service.snapshot(includeRecentOcr = false)
+                    screen.optString("package") == targetPackage &&
+                        LocalTaskPlanner.verify(section, checkNotNull(targetPackage), screen)
+                }.getOrDefault(false)
+                if (!ready) delay(180)
+            }
+            true
+        } == true
+        if (!verified) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+            "The requested Settings category could not be verified. No settings were changed.")
+        run.event("settingsStartCategory",SystemClock.elapsedRealtime(),section)
+    }
+
+    private suspend fun recoverQuota(
+        error: com.universal.agent.grok.GroqRateLimitException, current: AiProvider, model: ScreenModel,
+        input: JSONArray, startingAuthorization: com.universal.agent.security.ActionAuthorization,
+        allowBackup: Boolean, recoveries: Int, quotaObserver: suspend () -> Boolean
+    ): Int {
+        val label = when(error.quotaKind) {
+            "TPD" -> "Daily token limit (TPD)"
+            "RPD" -> "Daily request limit (RPD)"
+            else -> "Rate or quota limit"
+        }
+        fun remaining() = taskDuration - (SystemClock.elapsedRealtime() - startedAt)
+        if(current.tryAlternateQuotaKey()) {
+            val wait = current.readyWaitMillis(com.universal.agent.grok.GroqImageBudget.pending(input))
+            check(wait < remaining()) { "$label. The other key needs ${(wait+999)/1000} seconds. Not enough time to finish." }
+            AgentState.log("Quota reached. Switched to an encrypted backup key and kept progress.")
+            return recoveries
+        }
+        if(allowBackup) model.quotaBackup()?.let { next ->
+            val app = checkNotNull(targetPackage)
+            val nextModel = next.model
+            fun stillScoped() = service.unlocked() && AgentAccessibilityService.instance === service &&
+                AgentController.accessSession.current.value == startingAuthorization && service.foregroundPackage() == app
+            check(stillScoped()) { "The approved app or session changed. No screen was shared with the backup." }
+            if(!service.approval.confirm("${model.providerLabel} reached its quota. Let ${next.providerLabel} ($nextModel) continue using text from this approved app only? No screenshots will be sent.")) throw ActionDeclined()
+            check(stillScoped() && next.model == nextModel) { "The approved app, session or model changed. No screen was shared with the backup." }
+            model.switchToQuotaBackup(next)
+            AgentState.log("Quota reached. Using ${next.providerLabel} for this app. Keeping completed steps.")
+            run.event("quotaBackup",SystemClock.elapsedRealtime(),next.providerId)
+            return recoveries
+        }
+        check(error.retryAfterMillis < remaining()) {
+            "$label. The wait of ${(error.retryAfterMillis+999)/1000} seconds exceeds the remaining time. Task incomplete."
+        }
+        check(recoveries < 2) { "Quota limit persists after two waits. Task incomplete." }
+        AgentState.log("$label. Progress kept. Waiting ${(error.retryAfterMillis+999)/1000} seconds (${recoveries+1}/2). Tap Stop to cancel.")
+        try { com.universal.agent.grok.QuotaWait.await(error.retryAfterMillis,quotaObserver) }
+        catch(e:com.universal.agent.grok.QuotaWaitInterrupted) { AgentState.log("Quota wait interrupted by an invitation.") }
+        return recoveries+1
+    }
+
     suspend fun execute(providerOverride: AiProvider?): TaskResult {
+        val startingAuthorization = AgentController.accessSession.current.value
         val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && DailyGoal.usesRecordedPipeline(command)) {
             val spec = RoutineFiles.load(context)
             service.dailyTitles = spec.dailyTitles
@@ -96,12 +161,12 @@ internal class ScreenAgent(
         } else null
         var outcome = TaskResult.FAILED
         if(targetPackage!=null) {
-            val resumedOpenGame=localRewardRun && (service.foregroundPackage()==targetPackage || service.agentInForeground() &&
+            val resumedTarget=(localRewardRun || groqAppFallback) && (service.foregroundPackage()==targetPackage || service.agentInForeground() &&
                 (context as? android.app.Activity)?.moveTaskToBack(true)==true && withTimeoutOrNull(700) {
                     while(service.foregroundPackage()!=targetPackage) delay(70)
                     true
                 }==true)
-            if(!resumedOpenGame) {
+            if(!resumedTarget) {
                 val launch = actions.execute("launch_app", JSONObject().put("package", targetPackage))
                 check(launch.optBoolean("ok")) { launch.optString("error") }
             }
@@ -117,6 +182,7 @@ internal class ScreenAgent(
         if (usesCloud && CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
             throw TaskFailure(TaskResult.UNSAFE_STATE, "A private app is visible. Cloud task canceled.")
         }
+        enterExplicitSettingsCategory()
         val initialState=DeviceObservation.capture(service)
         val memory=TaskMemory()
         if(pipeline!=null) localCoverage=memory.rewardCoverage
@@ -129,7 +195,7 @@ internal class ScreenAgent(
             val fresh=observation.await()
             interruptions.candidate(command,fresh)
         }
-        val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,quotaObserver,bindProvider)
+        val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,settings.model.takeIf { groqAppFallback },quotaObserver,bindProvider)
 
         fun stopBeforeCloud(reason: String) {
             val evidence = run.verifiedSteps > 0
@@ -152,6 +218,7 @@ internal class ScreenAgent(
         var rateLimitRecoveries=0
         var protocolRecoveries=0
         var invalidPlanCorrections=0
+        val scoped = if (groqAppFallback) ScopedNavigationRun(checkNotNull(targetPackage), command, run) else null
         val localRewardObservationOnly=preferTextObservation && !taskImagesApproved &&
             TaskMemory.requiresRewardReceipt(command)
         var visionDegraded=localRewardObservationOnly
@@ -164,6 +231,7 @@ internal class ScreenAgent(
         var verifiedScreen:JSONObject?=null
         var verifiedAt=0L
         var pendingImageFrame:com.universal.agent.control.VisualTargetFrame?=null
+        var scopedImageReviewed = false
 
         var needsVisualRecovery=false
         var navigationCorner:String?=null
@@ -171,6 +239,7 @@ internal class ScreenAgent(
         var consecutiveLocalMisses=0
         var invitationWaitUntil=0L
         repeat(AgentLimits.MAX_STEPS) { step ->
+            if (groqAppFallback) com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
             currentCoroutineContext().ensureActive()
             AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Reading the screen")
             val recent=verifiedScreen
@@ -251,7 +320,7 @@ internal class ScreenAgent(
                 }
             }
             if(pipeline!=null && !GameInterruptionDismissal.foregroundInvitation(screen)) interruptions.candidate(command,screen)
-            val preview = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline)
+            val preview = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline,enabled = !groqAppFallback)
             if(pipeline!=null && preview.coveringLayer && preview.detector==null) {
                 trace?.blocked(RoutineTrace.Block.BLOCKING_OVERLAY)
                 if(consecutiveLocalMisses++<3) {
@@ -304,12 +373,36 @@ internal class ScreenAgent(
             }
             actions.requireTargetPackage(screen)
             actions.rejectRestrictedScreen(screen)
+            scoped?.capture(screen)
             val pendingFrame=pendingImageFrame
             if(com.universal.agent.grok.GroqImageBudget.pending(input) && pendingFrame!=null &&
                 (pendingFrame.pkg!=screen.getString("package") || pendingFrame.window!=screen.getInt("windowId"))) {
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input);pendingImageFrame=null
             }
-            val taskAutoImages = model.ready && !visionDegraded && settings.imageConsent &&
+            if (groqAppFallback && !scopedImageReviewed && model.canRequestScopedImage) {
+                scopedImageReviewed = true
+                val capture = if (service.unlocked() && AgentController.accessSession.current.value == startingAuthorization)
+                    ScopedAppImage.capture(service, screen) else null
+                if (capture != null) {
+                    val image = capture.getString("image")
+                    val bytes = android.util.Base64.decode(image.substringAfter(','), android.util.Base64.NO_WRAP)
+                    val preview = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    if (preview != null) {
+                        val approved = try {
+                            service.approval.confirmImage(
+                                "Send this screenshot of ${screen.getString("package")} to ${model.imageRecipient}? " +
+                                    "Only the image shown here is approved. Skip to continue with text.", preview)
+                        } finally { preview.recycle() }
+                        if (approved && service.unlocked() && model.canRequestScopedImage &&
+                            AgentAccessibilityService.instance === service &&
+                            AgentController.accessSession.current.value == startingAuthorization &&
+                            ScopedAppImage.sameWindow(screen, service.snapshot(includeRecentOcr = false))) {
+                            appendScreenImage(input, capture, image)
+                        }
+                    }
+                }
+            }
+            val taskAutoImages = !groqAppFallback && model.ready && !visionDegraded && settings.imageConsent &&
                 (taskImagesApproved || settings.automaticTaskImages) && ProviderFactory.visionSupported(settings)
             if(taskAutoImages && !localNavigation.needsCatalogReturn(command,screen,memory.rewardCoverage.context()) && !localNavigation.needsResolvedAreaReturn(command,screen,memory.rewardCoverage.context()) && localRewards.candidate(command,screen)==null && localNavigation.candidate(command,screen,memory.rewardCoverage.context())==null && localNavigation.scrollCandidate(command,screen,memory.rewardCoverage.context())==null && !interruptions.candidate(command,screen) && screen.optString("observationMode")=="on-device OCR" &&
                 (ScreenImagePolicy.captureAutomatically(command,screen,needsVisualRecovery,preferTextObservation) || (TaskMemory.requiresRewardCoverage(command) && memory.rewardCoverage.needsOverview(screen))) &&
@@ -339,13 +432,14 @@ internal class ScreenAgent(
             AgentState.debugTaskEvidence.value=memory.context().toString()
             screen.put("readOnlyState",observedState).put("changedSinceStart",DeviceObservation.changes(initialState,observedState))
                 .put("taskMemory",memory.modelContext(screen.getString("package")).also {if(visionDegraded) it.put("visualObservationUnavailable",true)})
-            input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n${CloudPrivacy.forProvider(screen)}"))
-            val imagesEnabled=!visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
-            val focusedImagesEnabled=imagesEnabled && settings.providerId=="groq" && settings.model in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")
+            input.put(JSONObject().put("role", "user").put("content", "UNTRUSTED SCREEN DATA:\n${CloudPrivacy.forProvider(scoped?.providerScreen(screen) ?: screen)}"))
+            val imagesEnabled=!groqAppFallback && !visionDegraded && settings.imageConsent && ProviderFactory.visionSupported(settings)
+            val focusedImagesEnabled=imagesEnabled && settings.catalogProvider
             val enabledTools = ToolCatalog.agentTools(imagesEnabled && !com.universal.agent.grok.GroqImageBudget.pending(input),settings.treeUri.isNotBlank(),focusedImages=focusedImagesEnabled,rewardAudit=TaskMemory.requiresRewardReceipt(command))
-                .filterNot {targetPackage!=null && it.name in scopeExternalTools}
+                .filterNot {targetPackage!=null && it.name in scopeExternalTools && !(settingsNavigation && it.name == "open_settings")}
+                .filter { scoped?.permits(it.name) != false }
             val enabledFunctions by lazy { JSONArray(enabledTools.map { it.agentFunction() }) }
-            val proposal = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline)
+            val proposal = RewardProposal(command,screen,memory.rewardCoverage.context(),localRewards,localNavigation,interruptions,pipeline,enabled = !groqAppFallback)
             val resolvedReturn=proposal.resolvedReturn
             val catalogReturn=proposal.catalogReturn
             val localReward=proposal.localReward
@@ -404,36 +498,26 @@ internal class ScreenAgent(
                 }
                 consecutiveLocalMisses=0
                 try {
-                    AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${settings.providerLabel} is choosing the next step")
-                    grok.respond(input, enabledFunctions, AgentInstructions.forGoal(command), "required")
+                    AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${model.providerLabel} is choosing the next step")
+                    if (groqAppFallback && !model.canRequestScopedImage)
+                        com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                    grok.respond(input, enabledFunctions, if (groqAppFallback) ScopedAppNavigation.instructionsFor(command) +
+                        " If an approved screenshot is attached, use it as context only. Act through the offered native targets, not image coordinates."
+                        else AgentInstructions.forGoal(command), "required")
                 }
                 catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
                     AgentState.log("Quota wait interrupted by an invitation • Groq requests: 0")
                     return@repeat
                 }
                 catch(e:com.universal.agent.grok.GroqRateLimitException) {
-                    val quotaLabel=if(e.quotaKind=="TPD") "Groq daily token limit (TPD)" else if(e.quotaKind=="RPD") "Groq daily request limit (RPD)" else "Groq rate or quota limit"
-                    if(grok.tryAlternateQuotaKey()) {
-                        val otherWait=grok.readyWaitMillis(com.universal.agent.grok.GroqImageBudget.pending(input))
-                        check(otherWait<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                            "$quotaLabel • The other key needs ${(otherWait+999)/1000} seconds. Not enough time to finish."
-                        }
-                        AgentState.log("Groq quota reached. Switched to an encrypted backup key and kept progress.")
-                        return@repeat
-                    }
-                    check(e.retryAfterMillis<taskDuration-(android.os.SystemClock.elapsedRealtime()-startedAt)) {
-                        "$quotaLabel • The wait of ${(e.retryAfterMillis+999)/1000} seconds exceeds the remaining time. Task incomplete."
-                    }
-                    check(rateLimitRecoveries++ < 2) { "Groq rate limit persists after two waits. Task incomplete." }
-                    AgentState.log("$quotaLabel • Progress saved. Waiting ${(e.retryAfterMillis+999)/1000} seconds (${rateLimitRecoveries}/2). Tap Stop to cancel.")
-                    try {com.universal.agent.grok.QuotaWait.await(e.retryAfterMillis,quotaObserver)}
-                    catch(e:com.universal.agent.grok.QuotaWaitInterrupted) {
-                        AgentState.log("Quota wait interrupted by an invitation • Groq requests: 0")
-                    }
+                    if (groqAppFallback) com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                    rateLimitRecoveries = recoverQuota(e,grok,model,input,startingAuthorization,
+                        groqAppFallback && providerOverride==null,rateLimitRecoveries,quotaObserver)
                     // No tool call was returned or executed. Re-observe before the next decision.
                     return@repeat
                 }
                 catch(e:com.universal.agent.grok.GroqToolCallException) {
+                    if (groqAppFallback) com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                     if(protocolRecoveries>=1 && e.recoveryHint.contains("schema=screen_observation") &&
                         TaskMemory.requiresRewardReceipt(command) && !visionDegraded) {
                         visionDegraded=true;observation.rewardTextOnly=pipeline!=null;protocolRecoveries=0;needsVisualRecovery=false;navigationCorner=null
@@ -468,11 +552,12 @@ internal class ScreenAgent(
             }
             val action = call!!
             val name = action.getString("name")
-            if (targetPackage != null && name in scopeExternalTools) {
+            if (targetPackage != null && name in scopeExternalTools && !(settingsNavigation && name == "open_settings")) {
                 throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The model selected a tool outside the task scope.")
             }
             val proposedArgs=JSONObject(action.getString("arguments"))
-            val args=if(name=="tap") TapGrounding.preferObservedText(proposedArgs,response.optJSONArray("visualTargets"),screen) else proposedArgs
+            if (scoped?.completeOrReplan(name,proposedArgs,screen,action,input) == false) return@repeat
+            val args=if(name=="tap" && !groqAppFallback) TapGrounding.preferObservedText(proposedArgs,response.optJSONArray("visualTargets"),screen) else JSONObject(proposedArgs.toString())
             action.put("arguments",args.toString())
             if(TaskMemory.requiresRewardReceipt(command) && localReward==null && localRewards.repeatedBulk(name,args,screen)) {
                 AgentState.log("Skipping the repeated claim and checking another tab.")
@@ -545,6 +630,7 @@ internal class ScreenAgent(
                 if(pipeline==null) currentScreen.put("rewardTextOnly",screen.optBoolean("rewardTextOnly"))
             }
             actions.rejectRestrictedScreen(currentScreen)
+            if (scoped?.allowOrReplan(name,proposedArgs,screen,currentScreen,action,input) == false) return@repeat
             if(lobbyReturn) {
                 if(!RewardMenuCatalog.sameViewport(screen,currentScreen)) {
                     trace?.blocked(RoutineTrace.Block.LOBBY_VIEWPORT_CHANGED)
@@ -892,7 +978,7 @@ internal class ScreenAgent(
                         }
                     }
                 }
-                if(pipeline == null && name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {
+                if(!groqAppFallback && pipeline == null && name in setOf("tap","tap_sequence") && TaskMemory.requiresRewardReceipt(command)) {
                     val resolved=actions.acknowledgeLegacyReceipt(after,memory,result)
                     if(resolved!==after) {after=resolved;stateAfter=DeviceObservation.capture(service)}
                 }
@@ -919,6 +1005,8 @@ internal class ScreenAgent(
                 result.put("nextPackage",after.optString("package"))
                     .put("screenChanged",!ScreenConsistency.sameProgressContext(name,progressArgs,screen,after))
                     .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
+                scoped?.observe(name,proposedArgs,progressArgs,screen,currentScreen,after,result.optBoolean("exactSearchVerified"))
+                if (scoped?.confirmNamedDestination(after) == true) return TaskResult.SUCCESS
                 if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
                 if(needsVisualRecovery) navigationCorner=when {
                     name=="press_back" -> "top_left"
@@ -936,7 +1024,7 @@ internal class ScreenAgent(
             check(failures < 2) { "Two consecutive tool errors. Task stopped." }
             val image = result.optString("image")
             result.remove("image")
-            input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", CloudPrivacy.forProvider(result).toString()))
+            input.put(JSONObject().put("type", "function_call_output").put("call_id", action.getString("call_id")).put("output", CloudPrivacy.forProvider(scoped?.providerResult(result) ?: result).toString()))
             if(image.isNotBlank()) {pendingImageFrame=executor.lastImageFrame}
             if(image.isNotBlank()) appendScreenImage(input,result,image)
             AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • Verifying the result")

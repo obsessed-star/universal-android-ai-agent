@@ -3,7 +3,7 @@ package com.universal.agent.core
 import java.util.Locale
 
 internal object LargePrintCommand {
-    private val patterns=Regex("""(?:lutfen )?(?:buyuk yaziyla goster|buyuk puntoda goster|(?:bu |su )?metni buyuk goster|(?:bunu|sunu) buyuk goster|okuma gorunumu)(?: lutfen)?""")
+    private val patterns=Regex("""(?:lutfen )?(?:buyuk yaziyla goster|buyuk puntoda goster|(?:bu |su )?metni buyuk goster|(?:bunu|sunu) buyuk goster|okuma gorunumu|show (?:this|the text|this text|it) in (?:large print|big letters)|(?:show|display) in large print)(?: lutfen)?""")
     private fun normalize(s:String)=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr"))).replace(Regex(" +")," ")
     fun isRequest(input:String):Boolean{
         val text=normalize(input.take(100))

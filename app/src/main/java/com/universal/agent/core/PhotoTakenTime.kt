@@ -14,6 +14,7 @@ import java.util.Locale
 internal object PhotoTakenTime {
     private val tr=Locale.forLanguageTag("tr")
     private val command=Regex("""(?:(?:bu|su) )?(?:fotograf|resim|gorsel) (?:ne zaman|hangi tarihte|hangi gun|saat kacta) cekilmis|(?:(?:bu|su) )?(?:fotografin|resmin) (?:cekim tarihini|cekildigi tarihi|cekim saatini) (?:soyle|goster|bul)|fotograf ne zaman cekildi""")
+    private val english=Regex("""when was (?:this |the )?(?:photo|picture|image) taken|(?:show|tell) me (?:the )?capture (?:date|time) of (?:this |the )?(?:photo|picture|image)""")
     private val raw=DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss",Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
     private val display=DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss",tr)
     data class Stamp(val text:String,val zone:String)
@@ -24,8 +25,10 @@ internal object PhotoTakenTime {
     }
     fun matches(s:String):Boolean{
         if(s.length>132 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return false
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
         return command.matches(LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ")
-            .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen"))
+            .trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")) || english.matches(en)
     }
     internal fun stamp(date:String?,off:String?):Stamp? {
         if(date==null || !Regex("""[0-9]{4}:[0-9]{2}:[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}""").matches(date))return null

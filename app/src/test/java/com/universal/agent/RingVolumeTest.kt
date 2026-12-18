@@ -9,6 +9,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RingVolumeTest {
+    @Test fun mediaDownUsesOneVerifiedStepAndCannotMute() = runBlocking {
+        var state=RingVolume.Level(4,10,false,false,false)
+        val writes=mutableListOf<Int>()
+        fun write(value:Int){writes.add(value);state=state.copy(current=value)}
+        assertTrue(RingVolume.raise({state},{it.contains("decrease by one step?")},{},
+            "Media volume",media=true,lower=true,write=::write).contains("3/10"))
+        assertEquals(listOf(3),writes)
+        state=state.copy(current=1)
+        assertTrue(RingVolume.raise({state},{error("Must not prompt to mute")},{},
+            "Media volume",media=true,lower=true,write=::write).contains("lowest audible"))
+        assertEquals(listOf(3),writes)
+    }
+
     private val normal = Level(3, 7, fixed = false, muted = false, dnd = false)
 
     @Test fun writesExactlyOneApprovedIncrementAndChecksIt() = runBlocking {

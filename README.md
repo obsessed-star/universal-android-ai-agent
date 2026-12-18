@@ -25,6 +25,8 @@ The [dev.82 follow-up](docs/DEVICE_MENU_RESEARCH.md) covers device-specific Sett
 
 Type a request and press **Start task**. Orbit picks how to handle it. Common Turkish commands run directly on the phone, including older devices, without a model download or API call. Join up to three supported steps with **sonra**. Orbit checks the whole plan before starting, verifies each action and stops if a step fails. Data from the screen cannot add instructions to a plan.
 
+If neither on-device matching nor Groq's built-in task list fits a clear in-app request, Orbit can offer to continue with Groq in one approved app. This is a separate approval: permitted screen text can be sent to Groq, but screenshots are not shared by this fallback. Ambiguous or unsupported requests do not start it.
+
 | Type this in Orbit | Expected result |
 | --- | --- |
 | Wi-Fi açık mı, sonra boş alanı göster | Show the Wi-Fi state and available storage |

@@ -23,12 +23,15 @@ internal object ZipPreview {
         Regex("""(?:bu )?zip(?: dosyasini| arsivini) (?:incele|onizle)"""),
         Regex("""zip(?:'teki|teki| icindeki| arsivindeki) dosyalari (?:goster|listele)""")
     )
+    private val english=Regex("""(?:what(?: is|['’]s) (?:inside|in) (?:this |the )?zip(?: file| archive)?|(?:list|preview|show) (?:the )?(?:files|contents) (?:inside|in|of) (?:this |the )?zip(?: file| archive)?)""")
     fun matches(s:String):Boolean{
         if(s.length>125||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return false
         val q=LocalSpelling.fold(s.trim().lowercase(Locale.forLanguageTag("tr")))
             .replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen")
             .replace("icergini","icerigini")
-        return forms.any{it.matches(q)}
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
+        return forms.any{it.matches(q)} || english.matches(en)
     }
     internal fun safeName(path:String):String?{
         if(path.isBlank()||path.length>300||path.startsWith("/")||

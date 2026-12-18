@@ -27,6 +27,7 @@ internal object CalendarDayTask {
         Regex("""(?:google )?takvimde (.+?) (?:gununu |tarihini |tarihine |gunune )?$verbs"""),
         Regex("""beni (.+?) (?:tarihine|gunune) (?:google )?takvimde gotur""")
     )
+    private val english=Regex("""(?:open (?:the )?calendar for|show(?: me)? (?:the )?calendar for|go to) (today|tomorrow|yesterday|\d{4}-\d{2}-\d{2})(?: in (?:the )?calendar)?""")
     private val natural=Regex("""(\d{1,2}) (${months.joinToString("|")}) (\d{4})""")
     private val dotted=Regex("""(\d{1,2})[./](\d{1,2})[./](\d{4})""")
     private val iso=Regex("""(\d{4})-(\d{2})-(\d{2})""")
@@ -47,11 +48,14 @@ internal object CalendarDayTask {
     fun parse(input:String):EverydayTask.CalendarDay? {
         if(input.length>140 || input.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val s=LocalSpelling.fold(input.trim().lowercase(tr)).trimEnd('.','!','?').replace(Regex("""\s+""")," ")
-        val phrase=candidates.firstNotNullOfOrNull{it.matchEntire(s)?.groupValues?.get(1)} ?: return null
+        val en=input.trim().lowercase(Locale.ROOT).trimEnd('.','!','?').replace(Regex("""\s+""")," ")
+        val englishPhrase=english.matchEntire(en)?.groupValues?.get(1)
+            ?.takeUnless { en.startsWith("go to ") && !en.endsWith("calendar") }
+        val phrase=candidates.firstNotNullOfOrNull{it.matchEntire(s)?.groupValues?.get(1)} ?: englishPhrase ?: return null
         val relative=when(phrase){
-            "bugunu" -> 0L
-            "yarini" -> 1L
-            "dunu" -> -1L
+            "bugunu","today" -> 0L
+            "yarini","tomorrow" -> 1L
+            "dunu","yesterday" -> -1L
             "obur gunu","yarindan sonraki gunu" -> 2L
             else -> offset.matchEntire(phrase)?.destructured?.let{(count,dir)->
                 count.toLong().takeIf{it in 1..90}?.let{if(dir=="sonrasini")it else -it}

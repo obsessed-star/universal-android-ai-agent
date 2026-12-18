@@ -20,7 +20,7 @@ internal object LocalShoppingMath {
     private val start=Regex("""^(?:(?:hesap )?-?\d+(?:[.,]\d+)? *$currencySuffix(?=\s|'|$)|\d+(?:[.,]\d+)? *(?:gram|g|kg|kilo|kilogram|ml|mililitre|l|litre|adet|tane) -?\d)""")
     private val signal=Regex("""\b(?:indirim|indirimli|indirimle|kisiye|kisi basi|kilosu|litresi|tanesi|adedi)\b""")
     private fun norm(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ").trimEnd('?','!','.').trimEnd()
-    private fun num(s:String)=s.replace(',','.').toBigDecimalOrNull()
+    private fun num(s:String)=TurkishDecimal.read(s)
     private fun money(value:BigDecimal)=value.setScale(2,RoundingMode.HALF_UP).toPlainString()+" TL"
 
     fun isRequest(input:String):Boolean {

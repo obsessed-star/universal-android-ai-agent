@@ -4,6 +4,15 @@ import com.universal.agent.ui.TaskRouting
 import org.junit.Assert.*
 import org.junit.Test
 class AudioClipTest {
+    @Test fun naturalSecondsAndMinutesStillUseTheSameSafetyBounds() {
+        assertEquals(AudioClip.Range(2,5), AudioClip.parse("Ses kaydının 2. saniyesinden 5. saniyesine kadar kes"))
+        assertEquals(AudioClip.Range(0,30), AudioClip.parse("Ses kaydının ilk yarım dakikasını kes"))
+        assertEquals(AudioClip.Range(0,120), AudioClip.parse("Ses kaydının ilk 2 dakikasını ayır"))
+        assertNull(AudioClip.parse("Ses kaydının ilk 3 dakikasını kes"))
+        assertNull(AudioClip.parse("Ses kaydının 5. saniyesinden 2. saniyesine kadar kes"))
+        assertNull(AudioClip.parse("Ses kaydının ilk yarım dakikasını kes ve paylaş"))
+    }
+
     @Test fun recognizesRangesAndBeginningsInTurkish(){
         val variants=mapOf(
             "Ses kaydının 00:02 ile 00:05 arasını kes" to AudioClip.Range(2,5),

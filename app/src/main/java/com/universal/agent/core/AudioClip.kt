@@ -28,13 +28,18 @@ internal object AudioClip {
     private const val action="""(?:kes|ayir|cikar|ayri kaydet|klip yap)"""
     private const val stamp="""[0-9]{1,2}:[0-9]{2}"""
     private val first=Regex("""$record ilk ([0-9]{1,3}) saniyesini $action""")
+    private val firstMinutes=Regex("""$record ilk (yarim|[0-9]{1,2}) dakikasini $action""")
+    private val spokenSeconds=Regex("""$record ([0-9]{1,4})\.? saniyesinden ([0-9]{1,4})\.? saniyesine kadar $action""")
     private val range=Regex("""$record ($stamp)(?: ile | ?- ?)($stamp) arasini $action""")
     private val short=Regex("""(?:ses kaydini kes|ses klibi olustur): ($stamp)(?: ile | ?- ?)($stamp)""")
+    private val englishRange=Regex("""(?:trim|clip|cut) (?:(?:this|the|my) )?(?:audio|voice recording|audio recording|recording|audio file) (?:from )?($stamp)(?: to | ?- ?)($stamp)(?: and save a copy)?""")
+    private fun english(s:String)=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ")
+        .trimEnd('!','?','.').trimEnd().removePrefix("please ").removeSuffix(" please")
     private fun clean(s:String):String?=s.takeIf{it.length<=145 && it.none{c->c.isISOControl()||Character.getType(c)==Character.FORMAT.toInt()}}?.let{
         LocalSpelling.fold(it.trim().lowercase(Locale.forLanguageTag("tr"))).replace(Regex(" +")," ")
             .trimEnd('!','?','.').trimEnd().removePrefix("lutfen ").removeSuffix(" lutfen").replace("kaydnin","kaydinin")
     }
-    fun isRequest(s:String)=clean(s)?.let{first.matches(it)||range.matches(it)||short.matches(it)}==true
+    fun isRequest(s:String)=clean(s)?.let{first.matches(it)||firstMinutes.matches(it)||spokenSeconds.matches(it)||range.matches(it)||short.matches(it)||englishRange.matches(english(s))}==true
     private fun sec(s:String):Int? {
         val p=s.split(':')
         val m=p[0].toIntOrNull()?:return null
@@ -44,9 +49,16 @@ internal object AudioClip {
     fun parse(s:String):Range? {
         val x=clean(s)?:return null
         val head=first.matchEntire(x)
-        val values=if(head!=null)0 to (head.groupValues[1].toIntOrNull()?:return null) else {
-            val m=range.matchEntire(x)?:short.matchEntire(x)?:return null
-            (sec(m.groupValues[1])?:return null) to (sec(m.groupValues[2])?:return null)
+        val minutes=firstMinutes.matchEntire(x)?.groupValues?.get(1)
+        val seconds=spokenSeconds.matchEntire(x)
+        val values=when {
+            head!=null -> 0 to (head.groupValues[1].toIntOrNull()?:return null)
+            minutes!=null -> 0 to (if(minutes=="yarim") 30 else (minutes.toIntOrNull()?:return null)*60)
+            seconds!=null -> seconds.groupValues[1].toInt() to seconds.groupValues[2].toInt()
+            else -> {
+                val m=range.matchEntire(x)?:short.matchEntire(x)?:englishRange.matchEntire(english(s))?:return null
+                (sec(m.groupValues[1])?:return null) to (sec(m.groupValues[2])?:return null)
+            }
         }
         val (a,b)=values
         return Range(a,b).takeIf{a in 0..1799 && b in 1..1800 && b-a in 1..120}

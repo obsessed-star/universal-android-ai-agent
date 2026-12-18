@@ -10,9 +10,12 @@ import java.util.Locale
 internal object ChargeHelp {
     private val tr=Locale.forLanguageTag("tr")
     private val phrases=Regex("""(?:sarja|sarj aletine) taktim,? ama yuzde artmiyor|(?:sarj aleti|kablo) takili,? ama sarj olmuyor|kablo takili,? (?:telefon )?sarj aliyor mu|(?:telefon )?sar[jz] (?:olmuyor|almiyo|almiyor)(?:,? bir kontrol eder misin)?|sarj (?:neden|niye) dolmuyor|pili sarja bagladim,? doluyor mu|sarj baglantisini kontrol (?:et|eder misin)""")
+    private val english=Regex("""(?:is my phone charging|(?:my |the )?phone is plugged in but (?:the )?battery percentage (?:is not|isn['’]t) going up|(?:my |the )?phone is plugged in but (?:it is not|it isn['’]t|it['’]s not) charging)""")
     fun matches(s:String):Boolean = s.length<=150 && s.none{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()} &&
-        phrases.matches(LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
-            .removePrefix("lutfen ").removeSuffix(" lutfen"))
+        (phrases.matches(LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("lutfen ").removeSuffix(" lutfen")) ||
+            english.matches(s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+                .removePrefix("please ").removeSuffix(" please")))
 
     enum class State { CHARGING, FULL, CONNECTED_NOT_CHARGING, NO_POWER, UNKNOWN }
     data class Summary(val state:State,val percent:Int?,val finding:String,val next:String)

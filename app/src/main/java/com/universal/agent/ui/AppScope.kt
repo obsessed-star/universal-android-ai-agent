@@ -19,11 +19,17 @@ internal object AppScope {
     private val spaces = Regex("\\s+")
     private val aliases = mapOf(
         "com.google.android.youtube" to setOf("youtube"),
+        "com.google.android.apps.photos" to setOf("google photos"),
+        "com.android.vending" to setOf("google play","play store"),
         "com.google.android.apps.youtube.music" to setOf("youtube music", "youtube muzik"),
         "com.spotify.music" to setOf("spotify"),
         "com.whatsapp" to setOf("whatsapp", "whats app"),
         "com.whatsapp.w4b" to setOf("whatsapp business"),
         "com.android.chrome" to setOf("chrome", "google chrome"),
+        "zte.com.cn.filer" to setOf("file manager", "my files", "dosya yoneticisi"),
+        "com.android.camera" to setOf("camera"),
+        "com.google.android.calendar" to setOf("google calendar", "google takvim"),
+        "com.google.android.apps.maps" to setOf("google maps", "google haritalar"),
         "org.mozilla.firefox" to setOf("firefox"),
         "com.microsoft.emmx" to setOf("microsoft edge", "edge"),
         "com.mobile.legends" to setOf("mobile legends", "mlbb")
@@ -32,10 +38,15 @@ internal object AppScope {
     private fun normalized(text: String) = Normalizer.normalize(text.lowercase(tr), Normalizer.Form.NFD)
         .replace(marks, "").replace('ı', 'i').replace('’', '\'').trim().replace(spaces, " ")
 
-    fun resolve(command: String, installed: List<Target>): Resolution {
+    fun resolve(command: String, installed: List<Target>, hint: com.universal.agent.core.GroqAppHint? = null): Resolution {
         val text = normalized(command)
         val apps = installed.distinctBy(Target::pkg)
         val available = apps.filterNot { CloudPrivacy.blockedPackage(it.pkg) }
+        val namedRead=com.universal.agent.core.ScopedAppNavigation.readDestination(command)
+        if(namedRead!=null) {
+            val expected=com.universal.agent.core.ScopedAppNavigation.targetPackage(namedRead)
+            available.singleOrNull { it.pkg==expected }?.let { return Resolution.Clear(it) }
+        }
         val mentionedApps = apps + (aliases.keys - apps.map(Target::pkg).toSet()).map { pkg ->
             Target(pkg, aliases.getValue(pkg).first())
         }
@@ -58,6 +69,9 @@ internal object AppScope {
         if (BrowserSuggestion.matches(command)) {
             available.singleOrNull { it.pkg == ChromeTask.PACKAGE }?.let { return Resolution.Clear(it) }
         }
+        val suggested = available.filter { it.pkg in (hint ?: com.universal.agent.core.GroqAppHint.infer(command))?.packages.orEmpty() }
+        if (suggested.size == 1) return Resolution.Clear(suggested.single())
+        if (suggested.size > 1) return Resolution.Choose(suggested)
         return Resolution.Choose(emptyList())
     }
 }

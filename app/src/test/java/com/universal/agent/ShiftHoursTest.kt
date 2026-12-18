@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShiftHoursTest {
+    @Test fun spokenBreakDurationsAreCalculatedWithoutAcceptingExtraCommands() {
+        assertEquals("Net time: 5 hr\nTotal: 5 hr 30 min • Break: 30 min • Ends the next day",
+            ShiftHours.calculate("Vardiya: 22:00-03:30, yarım saat mola"))
+        assertEquals("Net time: 3 hr 15 min\nTotal: 3 hr 30 min • Break: 15 min",
+            ShiftHours.calculate("Vardiya: 08:00-11:30, çeyrek saat mola"))
+        assertEquals("Net time: 6 hr 30 min\nTotal: 8 hr • Break: 1 hr 30 min",
+            ShiftHours.calculate("Mesai: 09:00-17:00, bir buçuk saat mola"))
+        assertNull(ShiftHours.calculate("Vardiya: 09:00-09:20, yarım saat mola"))
+        assertNull(ShiftHours.calculate("Vardiya: 22:00-03:30, yarım saat mola ve Wi-Fi aç"))
+    }
+
     @Test fun countsBreaksMidnightAndSplitShiftsOffline(){
         for((goal,result) in listOf(
             "Vardiya: 18:00-02:00, 30 dakika mola" to "Net time: 7 hr 30 min\nTotal: 8 hr • Break: 30 min • Ends the next day",

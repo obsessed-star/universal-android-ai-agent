@@ -10,7 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class SecureSettings(context: Context) {
+class SecureSettings(private val context: Context, private val fixedProvider: String? = null) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     // Admission state contains only credential hashes and quota counters, never keys or screen text.
     var groqQuotaState:String
@@ -25,6 +25,11 @@ class SecureSettings(context: Context) {
         }.generateKey()
     }
     fun saveKey(value: String) {
+        require(value.isBlank() || (providerId == "openrouter") == value.trim().startsWith("sk-or-v1-")) { "Use a key for the selected provider." }
+        require(providerId != "typhoon" || value.isBlank() || com.universal.agent.grok.TyphoonCloud.acceptsKey(value.trim())) { "Use a Typhoon API key." }
+        require(providerId != "zai" || value.isBlank() || com.universal.agent.grok.ZaiCloud.acceptsKey(value.trim())) { "Use a Z.ai API key." }
+        require(providerId != "claude" || value.isBlank() || com.universal.agent.grok.ClaudeProvider.acceptsKey(value.trim())) { "Use a Claude API key." }
+        require(value.isBlank() || providerId == "claude" || !value.trim().startsWith("sk-ant-")) { "Select Claude before saving a Claude key." }
         if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
         require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
         require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
@@ -33,16 +38,17 @@ class SecureSettings(context: Context) {
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
-    val agentReady: Boolean get() = cloudConsent && billingConfirmed &&
-        (prefs.contains("secret_$providerId") || prefs.contains("secret"))
-    val directGroqAvailableForResearch: Boolean get() = providerId == "groq" && agentReady
+    val catalogProvider: Boolean get() = providerId in setOf("groq", "openrouter", "typhoon", "zai", "claude")
+    val hasSavedProviderKey: Boolean get() = prefs.contains("secret_$providerId") ||
+        (providerId in setOf("groq","xai") && prefs.contains("secret") && runCatching { readKey().isNotBlank() }.getOrDefault(false))
+    val agentReady: Boolean get() = cloudConsent && billingConfirmed && hasSavedProviderKey
+    val directGroqAvailableForResearch: Boolean get() = catalogProvider && agentReady
     /** Text opt-in never grants access to application screens or images. */
     var groqTextFirst: Boolean
-        get() = prefs.getBoolean("groq_text_first", cloudConsent)
-        set(value) { prefs.edit().putBoolean("groq_text_first", value).apply() }
-    val groqTextReady: Boolean get() = providerId == "groq" && groqTextFirst && billingConfirmed &&
-        (prefs.contains("secret_groq") || prefs.contains("secret"))
-    val directGroqPlanner: Boolean get() = groqTextReady && plannerSite.isBlank()
+        get() = prefs.getBoolean("${providerId}_text_first", cloudConsent)
+        set(value) { prefs.edit().putBoolean("${providerId}_text_first", value).apply() }
+    val groqTextReady: Boolean get() = catalogProvider && groqTextFirst && billingConfirmed && hasSavedProviderKey
+    val directGroqPlanner: Boolean get() = groqTextReady && (providerId != "groq" || plannerSite.isBlank())
     val plannerReady: Boolean get() = directGroqPlanner || plannerSite.isNotBlank()
 
     fun clearPlanner() {
@@ -138,6 +144,7 @@ class SecureSettings(context: Context) {
     }
     fun readKey(): String {
         val scoped = prefs.contains("secret_$providerId")
+        if (providerId !in setOf("groq", "xai") && !scoped) return ""
         val secret = prefs.getString(if(scoped) "secret_$providerId" else "secret", null) ?: return ""
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString(if(scoped) "iv_$providerId" else "iv", ""), Base64.NO_WRAP)))
@@ -148,15 +155,38 @@ class SecureSettings(context: Context) {
             if(providerId == "groq" && !plaintext.startsWith("gsk_")) return ""
             if(providerId == "xai" && !plaintext.startsWith("xai-")) return ""
         }
-        return plaintext
+        return plaintext.takeIf { providerId != "openrouter" || it.startsWith("sk-or-v1-") }.orEmpty()
     }
     var providerId: String
-        get() = prefs.getString("provider", "groq")!!
-        set(value) { require(value in setOf("groq", "xai")); prefs.edit().putString("provider", value).apply() }
-    val providerLabel get() = if(providerId == "groq") "Groq" else "xAI Grok"
+        get() = fixedProvider ?: prefs.getString("provider", "groq")!!
+        set(value) { check(fixedProvider == null); require(value in setOf("groq", "xai", "openrouter", "typhoon", "zai", "claude")); prefs.edit().putString("provider", value).apply() }
+    val providerLabel get() = when(providerId) { "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "claude" -> "Claude"; else -> "xAI Grok" }
+    var acceptQuotaFallback: Boolean
+        get() = prefs.getBoolean("quota_backup_$providerId",false)
+        set(value) { prefs.edit().putBoolean("quota_backup_$providerId",value).apply() }
+
+    internal fun forProvider(id: String): SecureSettings = SecureSettings(context, id)
+
+    internal fun quotaFallback(excluded: Set<String>, appScope: Boolean): SecureSettings? =
+        com.universal.agent.grok.QuotaFallbackPolicy.order.asSequence().filter { it !in excluded }
+            .map { SecureSettings(context,it) }.firstOrNull { it.eligibleQuotaBackup(appScope) }
+
+    internal fun eligibleQuotaBackup(appScope: Boolean): Boolean =
+        com.universal.agent.grok.QuotaFallbackPolicy.isFree(providerId,model) && acceptQuotaFallback &&
+            groqTextReady && (!appScope || agentReady) &&
+            runCatching { readKey().isNotBlank() }.getOrDefault(false)
+
+    val modelOptions: List<String> get() = com.universal.agent.grok.OrbitModels.options(providerId)
     var model: String
-        get() = if(providerId == "groq") com.universal.agent.grok.GroqModels.QWEN else prefs.getString("model", "grok-4.7")!!
-        set(value) { if (providerId != "groq") prefs.edit().putString("model", value.trim()).apply() }
+        get() = if(providerId == "xai") prefs.getString("model", "grok-4.7")!! else
+            prefs.getString("model_choice_$providerId", null)?.takeIf {it in modelOptions} ?: modelOptions.first()
+        set(value) {
+            val id = providerId
+            val next = value.trim()
+            require(id == "xai" || next in modelOptions)
+            if(next != model) prefs.edit().putString(if(id=="xai") "model" else "model_choice_$id",next)
+                .putBoolean("billing_$id",false).apply()
+        }
     var setupDone: Boolean
         get() = prefs.getBoolean("setup", false)
         set(value) { prefs.edit().putBoolean("setup", value).apply() }

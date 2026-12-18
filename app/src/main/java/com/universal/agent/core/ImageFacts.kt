@@ -13,8 +13,12 @@ internal object ImageFacts {
     private val kinds=mapOf("image/jpeg" to "JPEG","image/png" to "PNG","image/webp" to "WebP","image/gif" to "GIF",
         "image/bmp" to "BMP","image/x-ms-bmp" to "BMP","image/heif" to "HEIF","image/heic" to "HEIC","image/avif" to "AVIF")
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")
-    fun isRequest(s:String)=opener.containsMatchIn(fold(s.take(135)))
-    fun accepts(s:String)=s.length<=125 && s.none(Char::isISOControl) && exact.matches(fold(s).trimEnd('!','?','.').trimEnd())
+    private val english=Regex("""(?:what are (?:the )?dimensions of (?:this |the )?(?:image|photo|picture)|(?:show|tell) me (?:the )?(?:dimensions|resolution|file size) of (?:this |the )?(?:image|photo|picture))""")
+    private fun plainEnglish(s:String)=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('!','?','.').trimEnd()
+        .removePrefix("please ").removeSuffix(" please")
+    fun isRequest(s:String)=opener.containsMatchIn(fold(s.take(135))) || (s.length<=125 && english.matches(plainEnglish(s)))
+    fun accepts(s:String)=s.length<=125 && s.none(Char::isISOControl) &&
+        (exact.matches(fold(s).trimEnd('!','?','.').trimEnd()) || english.matches(plainEnglish(s)))
 
     data class Facts(val width:Int,val height:Int,val format:String,val bytes:Long?){
         fun rows():List<Pair<String,String>> {

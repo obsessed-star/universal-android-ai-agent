@@ -51,7 +51,7 @@ internal object LocalMeasures {
         val from=byAlias.getValue(fromName)
         val to=byAlias.getValue(toName)
         if(from.family!=to.family) return null
-        val n=number.replace(',','.').toBigDecimalOrNull() ?: return null
+        val n=TurkishDecimal.read(number) ?: return null
         val result=when {
             from==to -> n
             from==UnitOf.C -> n.multiply(BigDecimal(9)).divide(BigDecimal(5), MathContext.DECIMAL128).add(BigDecimal(32))

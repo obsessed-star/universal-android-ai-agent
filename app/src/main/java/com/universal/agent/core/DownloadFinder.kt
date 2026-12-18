@@ -18,13 +18,17 @@ internal object DownloadFinder {
     private val tr=Locale.forLanguageTag("tr")
     private val pdf=Regex("""(?:indirdigim|indirilen|telefona indirdigim) pdf(?:'?(?:yi|i|ler|leri))? (?:nerede|nereden bulurum|nereden acarim|bul|goster)|indirilenlerdeki pdf(?:'?(?:yi|i|leri)) (?:bul|goster)""")
     private val all=Regex("""(?:indirdigim dosya(?:yi|lar|lari)?|indirilen(?: dosyalar(?:i)?| belgeler(?:i)?)|telefona indirdigim dosya) (?:nerede|nereden bulurum|nereye gitti|bul|goster|klasorunu ac|ekranini ac|ac)|indirilenler(?:i| klasorunu) (?:ac|goster)|indirilenler nerede""")
+    private val englishPdf=Regex("""(?:where (?:is|are|can i find) (?:the |my )?(?:pdfs? i downloaded|downloaded pdfs?)|(?:find|show(?: me)?) (?:the |my )?downloaded pdfs?|where did (?:the |my )?pdfs? i (?:just )?downloaded go)""")
+    private val englishAll=Regex("""(?:where (?:are|can i find) (?:the |my )?downloads|open (?:the |my )?downloads(?: folder)?|(?:show(?: me)?|find) (?:the |my )?downloaded files|where did (?:the |my )?files? i (?:just )?downloaded go)""")
     fun parse(s:String):Kind? {
         if(s.length>140 || s.any{it.isISOControl() || Character.getType(it)==Character.FORMAT.toInt()})return null
         val v=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
             .removePrefix("lutfen ").removeSuffix(" lutfen")
+        val en=s.trim().lowercase(Locale.ROOT).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
+            .removePrefix("please ").removeSuffix(" please")
         return when{
-            pdf.matches(v)->Kind.PDF
-            all.matches(v)->Kind.ALL
+            pdf.matches(v) || englishPdf.matches(en) -> Kind.PDF
+            all.matches(v) || englishAll.matches(en) -> Kind.ALL
             else->null
         }
     }
