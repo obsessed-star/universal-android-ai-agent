@@ -78,7 +78,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
 Respond ONLY with valid JSON (no markdown, no explanation):
 {"steps":[{"type":"local","intent":"<CODE>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>"}]}
 
-Saved reusable workflows on this device (prefer {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} whenever one matches!):
+Saved reusable workflows on this device (ONLY emit {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} if BOTH the app AND action strictly match the user's requested app — NEVER reuse a workflow from a different app):
 $workflowSection
 
 Allowed "local" intent codes:
@@ -95,26 +95,22 @@ Allowed "local" intent codes:
 - CHROME_OPEN, CHROME_NEW_TAB
 
 Rules:
-- Use 1 to 16 steps in exact execution order.
-- For "take screenshot of first 3 videos in TikTok, swipe 2 videos, take screenshot of 2 more videos, then open screenshots", emit alternating steps like:
+- Use 1 to 32 steps in exact execution order.
+- When the user asks to repeat an action N times (e.g. "2 times" / "2 kez") and take a screenshot each time, emit N separate alternating action + SCREENSHOT steps instead of merging them.
+- Always use the EXACT app name the user asked for in every "ai" step's "app" field. NEVER substitute another app.
+- Generic example format (use the user's requested app and steps, not these placeholders):
   {"steps":[
-    {"type":"ai","app":"TikTok","goal":"Open TikTok and make sure the first video is visible on screen"},
+    {"type":"ai","app":"<App>","goal":"Open <App>"},
     {"type":"local","intent":"SCREENSHOT"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"ai","app":"<App>","goal":"Scroll down once"},
     {"type":"local","intent":"SCREENSHOT"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
-    {"type":"local","intent":"SCREENSHOT"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to skip 1 video"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to skip 1 more video"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
-    {"type":"local","intent":"SCREENSHOT"},
-    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"local","intent":"WIFI_SETTINGS"},
     {"type":"local","intent":"SCREENSHOT"},
     {"type":"local","intent":"PHOTOS"}
   ]}
-- If a saved workflow above matches a step, emit {"type":"workflow","id":"...","app":"...","goal":"..."} instead of "ai".
+- If a saved workflow above matches BOTH the requested app AND the exact action, emit {"type":"workflow","id":"...","app":"...","goal":"..."} instead of "ai".
 - Each "ai" step should be ONE clear screen action so a vision model can execute it quickly.
-- Always prefer "local" for SCREENSHOT and PHOTOS (gallery/screenshots folder) instead of "ai".
+- Always prefer "local" for SCREENSHOT, PHOTOS (gallery/screenshots folder), and supported Settings pages instead of "ai".
 - Keep each step concise."""
         val rawText = try {
             if (providerId == "claude") {
@@ -125,7 +121,7 @@ Rules:
                     .put(JSONObject().put("role", "user").put("content", command))
                 val baseBody = JSONObject().put("model", model).put("messages", messages)
                     .put("temperature", 0)
-                    .put("max_completion_tokens", 1024)
+                    .put("max_completion_tokens", 2048)
                 val finalBody = when (providerId) {
                     "zai" -> com.universal.agent.grok.ZaiCloud.request(baseBody)
                     "typhoon" -> com.universal.agent.grok.TyphoonCloud.request(baseBody)
@@ -160,7 +156,7 @@ Rules:
             val json = JSONObject(cleaned.substring(start, end + 1))
             val arr = json.optJSONArray("steps") ?: return null
             val out = mutableListOf<LightStep>()
-            for (i in 0 until minOf(arr.length(), 16)) {
+            for (i in 0 until minOf(arr.length(), 32)) {
                 val item = arr.optJSONObject(i) ?: continue
                 when (item.optString("type").lowercase(java.util.Locale.ROOT)) {
                     "local" -> {

@@ -85,4 +85,51 @@ class ZaiCloudTest {
             server.shutdown()
         }
     }
+
+    @Test fun retriesTransient429WithErrorCodeAndSucceeds() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":{"code":"1302","message":"Rate limit reached for requests"}}"""))
+            server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":{"code":"1302","message":"Rate limit reached for requests"}}"""))
+            server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"t-1","type":"function","function":{"name":"get_device_info","arguments":{}}}]}}]}"""))
+            val provider = GroqProvider("zai-test.dummy", ZaiCloud.FREE_MODEL,
+                baseUrl = server.url("/api/paas/v4").toString().trimEnd('/'),
+                zai = true, zaiRetryDelaysMs = listOf(10L, 10L, 10L))
+            val info = ToolCatalog.all.first { it.name == "get_device_info" }.function()
+            val result = provider.respond(
+                JSONArray().put(JSONObject().put("role", "user").put("content", "Retry test")),
+                JSONArray().put(info), "Return a function call.",
+                JSONObject().put("type", "function").put("name", "get_device_info")
+            )
+            assertEquals("{}", result.getJSONArray("output").getJSONObject(0).getString("arguments"))
+            assertEquals(3, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun failsFastWithoutRetryOnInsufficientBalance1113() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":{"code":"1113","message":"Insufficient balance or no resource package."}}"""))
+            val provider = GroqProvider("zai-test.dummy", ZaiCloud.FREE_MODEL,
+                baseUrl = server.url("/api/paas/v4").toString().trimEnd('/'),
+                zai = true, zaiRetryDelaysMs = listOf(10L, 10L, 10L))
+            val info = ToolCatalog.all.first { it.name == "get_device_info" }.function()
+            val err = runCatching {
+                provider.respond(
+                    JSONArray().put(JSONObject().put("role", "user").put("content", "Balance test")),
+                    JSONArray().put(info), "Return a function call.",
+                    JSONObject().put("type", "function").put("name", "get_device_info")
+                )
+            }.exceptionOrNull()
+            assertNotNull(err)
+            assertTrue(err!!.message.orEmpty().contains("1113"))
+            assertEquals(1, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

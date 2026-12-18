@@ -152,7 +152,8 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                     learnedEntries.forEach { wf ->
                         val appLabel = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
                         val actionSummary = wf.actions.joinToString(" → ") { it.tool }
-                        Text("${wf.name} • $appLabel • used ${wf.useCount}x", style = MaterialTheme.typography.bodyMedium)
+                        val statusLabel = if (wf.status == com.universal.agent.storage.LearnedWorkflow.STATUS_VERIFIED) "Verified" else "Candidate"
+                        Text("${wf.name} • $appLabel • $statusLabel • used ${wf.useCount}x", style = MaterialTheme.typography.bodyMedium)
                         Text(actionSummary, style = MaterialTheme.typography.bodySmall)
                         TextButton(enabled = !busy, onClick = {
                             learnedStore.delete(wf.id)

@@ -115,6 +115,12 @@ object GroqActionCodec {
         val remaining=arguments.remove("remaining_steps") ?: JSONArray()
         return JSONObject().put("name",name).put("arguments",arguments).put("task_step",step).put("remaining_steps",remaining)
     }
+    fun compactHints(definitions: JSONArray): String = (0 until definitions.length()).joinToString("\n") { i ->
+        val def = definitions.getJSONObject(i)
+        val name = def.getString("name")
+        val short = def.optString("description").substringBefore(". ").trim().take(78)
+        "$name: $short"
+    }
     fun unwrap(envelope:JSONObject):Pair<String,JSONObject> {
         require(envelope.keys().asSequence().all {it in setOf("name","arguments","task_step","remaining_steps")}) {"Unknown action envelope field"}
         val args=JSONObject(envelope.getJSONObject("arguments").toString())

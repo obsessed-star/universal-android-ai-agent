@@ -62,10 +62,38 @@ internal object ZaiCloud {
         }
     }
 
-    fun error(status: Int) = when(status) {
-        401 -> "Z.ai rejected the saved API key (401)."
-        403 -> "This Z.ai account cannot access the selected model (403)."
-        429 -> "Z.ai quota or rate limit reached (429)."
-        else -> "Z.ai request failed (HTTP $status). No new phone action ran."
+    data class ApiError(val code: String, val message: String) {
+        val isInsufficientBalance: Boolean get() = code == "1113"
+        val isRateLimit: Boolean get() = !isInsufficientBalance && (
+            code in setOf("1302", "1303", "1305") ||
+                message.contains("rate", ignoreCase = true) ||
+                message.contains("concurrency", ignoreCase = true) ||
+                message.contains("too many", ignoreCase = true)
+            )
+    }
+
+    fun parseError(body: String): ApiError {
+        val err = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
+        val code = err?.opt("code")?.toString().orEmpty().trim().take(40)
+        val rawMessage = err?.optString("message").orEmpty().trim()
+        val message = rawMessage
+            .replace(Regex("(?:gsk_|sk-|xai-)[A-Za-z0-9_-]+"), "[redacted]")
+            .take(200)
+        return ApiError(code, message)
+    }
+
+    fun error(status: Int, body: String = ""): String {
+        val apiError = if (body.isNotBlank()) parseError(body) else ApiError("", "")
+        val codeTag = if (apiError.code.isNotBlank()) " • code=${apiError.code}" else ""
+        val detailTag = if (apiError.message.isNotBlank()) " • ${apiError.message}" else ""
+        return when (status) {
+            401 -> "Z.ai rejected the saved API key (401$codeTag)."
+            403 -> "This Z.ai account cannot access the selected model (403$codeTag)."
+            429 -> if (apiError.isInsufficientBalance)
+                "Z.ai insufficient balance or no active resource package (429$codeTag)$detailTag"
+            else
+                "Z.ai rate or concurrency limit reached (429$codeTag)$detailTag"
+            else -> "Z.ai request failed (HTTP $status$codeTag). No new phone action ran."
+        }
     }
 }

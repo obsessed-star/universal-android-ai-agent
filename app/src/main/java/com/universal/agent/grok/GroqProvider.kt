@@ -28,7 +28,8 @@ class GroqProvider(
     private val maximumAdmissionWaitMillis:Long?=null,
     private val openRouter: Boolean = false,
     private val typhoon: Boolean = false,
-    private val zai: Boolean = false
+    private val zai: Boolean = false,
+    private val zaiRetryDelaysMs: List<Long> = listOf(3_000L, 6_000L, 10_000L)
 ) : AiProvider {
     init {GroqRateBudget.restore(initialQuotaState)}
     private var quotaWaitObserver:suspend ()->Boolean = {false}
@@ -169,17 +170,22 @@ class GroqProvider(
         var messages = GroqProtocol.messages(input, taughtInstructions,compactActions)
         if(compactActions) {
             messages=GroqActionCodec.jsonMessages(messages,typedArguments)
-            val catalog=GroqActionCodec.tools(decisionTools).getJSONObject(0).getJSONObject("function")
-            val fields=catalog.getJSONObject("parameters").getJSONObject("properties").getJSONObject("arguments").getJSONObject("properties")
-            val types=fields.keys().asSequence().joinToString {it+":"+fields.getJSONObject(it).getString("type")}
+            val hintText = if(typedArguments) {
+                GroqActionCodec.compactHints(decisionTools)
+            } else {
+                val catalog=GroqActionCodec.tools(decisionTools).getJSONObject(0).getJSONObject("function")
+                val fields=catalog.getJSONObject("parameters").getJSONObject("properties").getJSONObject("arguments").getJSONObject("properties")
+                val types=fields.keys().asSequence().joinToString {it+":"+fields.getJSONObject(it).getString("type")}
+                "Argument types: $types.\n"+catalog.getString("description")
+            }
             messages.getJSONObject(0).put("content",messages.getJSONObject(0).getString("content")+
                 "\nReturn ONE JSON action object matching the response schema, NOT a function/tool call. "+
                 (if(typedArguments) "Return {\"action\":{\"name\":\"offered action\",\"arguments\":{}},\"task_step\":\"short step\",\"remaining_steps\":[]}. action contains name and its typed arguments object. Choose the matching action schema; set unused optional fields to null. task_step and remaining_steps are outside action. " else "arguments is a JSON object encoded as a string; task_step and remaining_steps are outside it. ")+
-                "Argument types: $types.\n"+catalog.getString("description"))
+                hintText)
         }
         com.universal.agent.core.AgentState.debugLedger.value = messages.optJSONObject(1)?.optString("content")?.substringAfter("UNTRUSTED EXECUTED RECEIPTS", "")?.takeLast(1600).orEmpty()
         val body = JSONObject().put("model", requestModel).put("messages", messages).put("tools",GroqProtocol.tools(decisionTools))
-            .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", if(rewardDecision) 1500 else if(deeperPlan) 2000 else 1000).put("temperature", 0)
+            .put("tool_choice", choice).put("parallel_tool_calls", false).put("max_completion_tokens", if(rewardDecision) 1500 else if(deeperPlan) 2000 else if(requestModel=="qwen/qwen3.8-27b") 448 else 1000).put("temperature", 0)
         if(compactActions) {
             body.remove("tools");body.remove("tool_choice");body.remove("parallel_tool_calls")
             body.put("response_format",if(recoveringAction) JSONObject().put("type","json_object") else GroqActionCodec.responseFormat(decisionTools,typedArguments))
@@ -220,7 +226,7 @@ class GroqProvider(
         if(requestModel in setOf("openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b")) body.put("reasoning_effort",if(requestModel=="qwen/qwen3.8-27b") "none" else if(deeperPlan) "medium" else "low")
         val outputKey="$baseUrl/$requestModel/action/${body.optString("reasoning_effort")}/${decisionTools.length()}"
         val baseline=body.getLong("max_completion_tokens")
-        val outputFloor=if(rewardDecision) 1024L else if(deeperPlan) 768L else 512L
+        val outputFloor=if(rewardDecision) 1024L else if(deeperPlan) 768L else if(requestModel=="qwen/qwen3.8-27b") 256L else 512L
         body.put("max_completion_tokens",GroqOutputBudget.limit(outputKey,baseline,outputFloor))
         val response=try {sendWithBudget(body,if(nativeReward) "reward_native" else if(rewardDecision) "reward_choice" else "")} catch(e:GroqToolCallException) {
             // Server-side JSON rejection happens before local normalization. A learned
@@ -417,6 +423,7 @@ class GroqProvider(
         return GroqToolCallException(safe)
     }
     private suspend fun request(path:String,payload:JSONObject?,schemaHint:String=""):JSONObject {
+        var zaiRateRetries = 0
         while(true) {
             try {return requestOnce(path,payload,schemaHint)}
             catch(e:AuthenticationRejected) {
@@ -430,6 +437,21 @@ class GroqProvider(
                     awaitQuota(requestModel,nextEstimates[requestModel] ?: 4000L,payload.optLong("max_completion_tokens",1000))
                     beforeRequest()
                 }
+            }
+            catch(e:GroqRateLimitException) {
+                if(zai && payload!=null && zaiRateRetries < zaiRetryDelaysMs.size) {
+                    val baseDelay = zaiRetryDelaysMs[zaiRateRetries]
+                    val serverWait = if(e.retryAfterMillis > 1_000L) e.retryAfterMillis else 0L
+                    val waitMs = maxOf(baseDelay, serverWait).coerceAtMost(maxOf(baseDelay, 12_000L))
+                    zaiRateRetries++
+                    val waitSeconds = (waitMs + 999) / 1000
+                    onWait(waitSeconds)
+                    com.universal.agent.core.AgentState.log("Z.ai rate limit (${e.quotaKind}). Waiting ${waitSeconds}s before retry $zaiRateRetries/${zaiRetryDelaysMs.size}...")
+                    QuotaWait.await(waitMs, quotaWaitObserver)
+                    beforeRequest()
+                    continue
+                }
+                throw e
             }
         }
     }
@@ -468,12 +490,25 @@ class GroqProvider(
                                 .put("remainingTokens",response.header("x-ratelimit-remaining-tokens")?.toLongOrNull() ?: -1)
                                 .put("tokenReset",response.header("x-ratelimit-reset-tokens").orEmpty()).toString()
                         }
-                        if((zai || typhoon || openRouter) && response.code==429) {
-                            val label=when {zai -> "Z.ai"; typhoon -> "Typhoon AI"; else -> "OpenRouter"}
+                        if(zai && response.code==429) {
+                            val zaiErr = ZaiCloud.parseError(text)
+                            val formatted = ZaiCloud.error(429, text)
+                            com.universal.agent.core.AgentState.debugProviderError.value = formatted.take(1600)
+                            com.universal.agent.core.AgentState.log("Z.ai HTTP 429 (code=${zaiErr.code.ifBlank { "none" }}): ${zaiErr.message.ifBlank { "rate/quota limit" }.take(200)}")
+                            if(zaiErr.isInsufficientBalance) throw IllegalStateException(formatted)
+                            val kind = if(zaiErr.code.isNotBlank()) "ZAI_${zaiErr.code}" else "ZAI_429"
+                            throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers), formatted, quotaKind = kind)
+                        }
+                        if((typhoon || openRouter) && response.code==429) {
+                            val label=when {typhoon -> "Typhoon AI"; else -> "OpenRouter"}
                             throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers),
                                 "$label quota or rate limit reached.")
                         }
-                        if(zai && !response.isSuccessful) error(ZaiCloud.error(response.code))
+                        if(zai && !response.isSuccessful) {
+                            val formatted = ZaiCloud.error(response.code, text)
+                            com.universal.agent.core.AgentState.debugProviderError.value = formatted.take(1600)
+                            error(formatted)
+                        }
                         if(typhoon && !response.isSuccessful) error(TyphoonCloud.error(response.code))
                         if(response.code==401) throw AuthenticationRejected()
                         if(!response.isSuccessful) {

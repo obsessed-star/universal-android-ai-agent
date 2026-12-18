@@ -241,7 +241,8 @@ internal object LocalPlanRunner {
                     if (args.has("endX")) args.put("endX", (args.getInt("endX") * sx).toInt().coerceIn(0, curW - 1))
                     if (args.has("y")) args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
                     if (args.has("endY")) args.put("endY", (args.getInt("endY") * sy).toInt().coerceIn(0, curH - 1))
-                } else if (action.tool == "tap" && (action.targetViewId.isNotBlank() || action.targetText.isNotBlank()) && liveScreen != null) {
+                } else if (action.tool == "tap" && (action.targetViewId.isNotBlank() || action.targetText.isNotBlank())) {
+                    if (liveScreen == null) return false
                     val nodes = liveScreen.optJSONArray("nodes")
                     val matchedId = nodes?.let { arr ->
                         (0 until arr.length()).mapNotNull(arr::optJSONObject).firstOrNull { n ->
@@ -249,16 +250,40 @@ internal object LocalPlanRunner {
                                 (action.targetText.isNotBlank() && (n.optString("text").equals(action.targetText, true) || n.optString("description").equals(action.targetText, true)))
                         }?.optString("id")
                     }
-                    if (!matchedId.isNullOrBlank()) args.put("id", matchedId)
+                    if (matchedId.isNullOrBlank()) {
+                        AgentState.log("Workflow replay '${wf.name}' target '${action.targetText.ifBlank { action.targetViewId }}' not found; falling back to Vision AI")
+                        return false
+                    }
+                    args.put("id", matchedId)
                 } else if (action.tool in setOf("tap", "long_press") && args.has("x") && args.has("y") && wf.screenWidth > 0 && wf.screenHeight > 0) {
                     val sx = curW.toFloat() / wf.screenWidth.toFloat()
                     val sy = curH.toFloat() / wf.screenHeight.toFloat()
                     args.put("x", (args.getInt("x") * sx).toInt().coerceIn(0, curW - 1))
                     args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
                 }
+                val needsVerify = action.tool in setOf("tap", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home")
+                val beforeLuma = if (needsVerify) {
+                    runCatching {
+                        service.screenshot()?.let { bmp ->
+                            try { WorkflowVerifier.sampleLuma(bmp) } finally { bmp.recycle() }
+                        }
+                    }.getOrNull()
+                } else null
                 val res = executor.execute(action.tool, args)
                 if (!res.optBoolean("ok")) return false
                 if (action.tool in setOf("swipe", "tap", "launch_app")) delay(850)
+                if (needsVerify) {
+                    val afterUi = runCatching { service.snapshot(includeRecentOcr = false) }.getOrNull()
+                    val afterLuma = runCatching {
+                        service.screenshot()?.let { bmp ->
+                            try { WorkflowVerifier.sampleLuma(bmp) } finally { bmp.recycle() }
+                        }
+                    }.getOrNull()
+                    if (!WorkflowVerifier.screenChanged(liveScreen, afterUi, beforeLuma, afterLuma)) {
+                        AgentState.log("Workflow replay '${wf.name}' produced no screen change; falling back to Vision AI")
+                        return false
+                    }
+                }
             }
             return true
         }
@@ -267,24 +292,43 @@ internal object LocalPlanRunner {
             run.event("ai_step", SystemClock.elapsedRealtime(), appName.orEmpty())
             val targetPkg = appName?.takeIf { it.isNotBlank() }?.let { name ->
                 val pm = service.packageManager
+                val targetNorm = name.trim().lowercase(java.util.Locale.ROOT)
                 val apps = pm.queryIntentActivities(
                     android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0
                 )
-                apps.firstOrNull { info ->
+                apps.mapNotNull { info ->
                     val label = info.loadLabel(pm).toString()
-                    com.universal.agent.tools.AppNameMatcher.matches(name, label, info.activityInfo.packageName)
-                }?.activityInfo?.packageName
+                    val pkg = info.activityInfo.packageName
+                    if (!com.universal.agent.tools.AppNameMatcher.matches(name, label, pkg)) return@mapNotNull null
+                    val labelNorm = label.trim().lowercase(java.util.Locale.ROOT)
+                    val pkgNorm = pkg.lowercase(java.util.Locale.ROOT)
+                    val score = when {
+                        labelNorm == targetNorm -> 0
+                        pkgNorm.endsWith(".$targetNorm") -> 1
+                        labelNorm.startsWith(targetNorm) -> 2
+                        else -> 3
+                    }
+                    Triple(score, labelNorm.length, pkg)
+                }.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third.length }))?.third
             }
-            val matched = preferredWorkflowId?.let { workflowStore.get(it) }
-                ?: workflowStore.findMatch(targetPkg, appName, stepGoal)
+            val preferred = preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
+                (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
+                    (appName.isNullOrBlank() || wf.appLabel.isBlank() || wf.appLabel.equals(appName, ignoreCase = true))
+            }
+            val matched = preferred ?: workflowStore.findMatch(targetPkg, appName, stepGoal)
             if (matched != null) {
-                AgentState.log("Step ${index + 1}/${plan.size} • Workflow replay: ${matched.name} (API requests: 0)")
+                AgentState.log("Step ${index + 1}/${plan.size} • Workflow replay [${matched.status}]: ${matched.name} (API requests: 0)")
                 if (replayLearnedWorkflow(matched)) {
-                    workflowStore.incrementUse(matched.id)
+                    workflowStore.markReplaySuccess(matched.id)
                     run.event("workflow_replay", SystemClock.elapsedRealtime(), matched.id)
                     return "Workflow: ${matched.name}"
                 }
-                AgentState.log("Workflow '${matched.name}' failed, falling back to Vision AI...")
+                val deleted = workflowStore.markReplayFailure(matched.id)
+                if (deleted) {
+                    AgentState.log("Workflow '${matched.name}' removed after 2 failed replays; re-learning with Vision AI...")
+                } else {
+                    AgentState.log("Workflow '${matched.name}' failed, falling back to Vision AI...")
+                }
             }
             val needLaunch = targetPkg != null && service.foregroundPackage() != targetPkg
             if (needLaunch) {
@@ -296,7 +340,7 @@ internal object LocalPlanRunner {
                 delay(800)
             }
             val openOnly = needLaunch && Regex("""(?i)\b(open|launch|start|aç|ac)\b""").containsMatchIn(stepGoal) &&
-                !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla)\b""").containsMatchIn(stepGoal)
+                !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla|shorts|tab|sekme)\b""").containsMatchIn(stepGoal)
             if (openOnly && service.foregroundPackage() == targetPkg) {
                 workflowStore.save(
                     com.universal.agent.storage.LearnedWorkflow(
@@ -348,9 +392,14 @@ internal object LocalPlanRunner {
                         if (h > 0) recH = h
                     }
                 ) {}
-                fun persistLearned(): com.universal.agent.storage.LearnedWorkflow? {
+                fun persistLearned(verifiedByModel: Boolean): com.universal.agent.storage.LearnedWorkflow? {
                     if (recordedActions.isEmpty()) return null
                     val wfPkg = targetPkg ?: service.foregroundPackage().orEmpty()
+                    val status = if (verifiedByModel) {
+                        com.universal.agent.storage.LearnedWorkflow.STATUS_VERIFIED
+                    } else {
+                        com.universal.agent.storage.LearnedWorkflow.STATUS_CANDIDATE
+                    }
                     val saved = workflowStore.save(
                         com.universal.agent.storage.LearnedWorkflow(
                             id = "",
@@ -360,22 +409,23 @@ internal object LocalPlanRunner {
                             goalKey = workflowStore.canonicalGoal(stepGoal),
                             screenWidth = recW,
                             screenHeight = recH,
-                            actions = recordedActions.toList()
+                            actions = recordedActions.toList(),
+                            status = status
                         )
                     )
-                    AgentState.log("Learned workflow saved: ${saved.name}")
+                    AgentState.log("Learned workflow saved [$status]: ${saved.name}")
                     return saved
                 }
                 try {
                     val res = agent.execute(null)
-                    persistLearned()
+                    persistLearned(verifiedByModel = (res == TaskResult.MODEL_ASSESSED || res == TaskResult.SUCCESS))
                     stepSummary = "AI (${aiSettings.providerLabel}): $stepGoal [$res]"
                     break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     lastError = e
-                    val saved = persistLearned()
+                    val saved = persistLearned(verifiedByModel = false)
                     val msg = e.message.orEmpty().lowercase(java.util.Locale.ROOT)
                     val rateLimited = e is com.universal.agent.grok.GroqRateLimitException ||
                         msg.contains("quota") || msg.contains("rate limit") || msg.contains("429")

@@ -38,7 +38,9 @@ data class LearnedWorkflow(
     val screenHeight: Int,
     val actions: List<RecordedAction>,
     val useCount: Int = 1,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val status: String = STATUS_VERIFIED,
+    val failCount: Int = 0
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -50,9 +52,14 @@ data class LearnedWorkflow(
         .put("screenHeight", screenHeight)
         .put("useCount", useCount)
         .put("updatedAt", updatedAt)
+        .put("status", status)
+        .put("failCount", failCount)
         .put("actions", JSONArray().apply { actions.forEach { put(it.toJson()) } })
 
     companion object {
+        const val STATUS_CANDIDATE = "candidate"
+        const val STATUS_VERIFIED = "verified"
+
         fun fromJson(raw: String): LearnedWorkflow {
             val obj = JSONObject(raw)
             val arr = obj.optJSONArray("actions") ?: JSONArray()
@@ -69,7 +76,9 @@ data class LearnedWorkflow(
                 screenHeight = obj.optInt("screenHeight", 0),
                 actions = list,
                 useCount = obj.optInt("useCount", 1),
-                updatedAt = obj.optLong("updatedAt", 0L)
+                updatedAt = obj.optLong("updatedAt", 0L),
+                status = obj.optString("status", STATUS_VERIFIED).ifBlank { STATUS_VERIFIED },
+                failCount = obj.optInt("failCount", 0)
             )
         }
     }
@@ -91,10 +100,17 @@ class LearnedWorkflowStore(context: Context) {
             it.appPackage.equals(workflow.appPackage, ignoreCase = true) && it.goalKey == workflow.goalKey
         }
         val toSave = if (existing != null) {
+            val promotedStatus = if (existing.status == LearnedWorkflow.STATUS_VERIFIED) {
+                LearnedWorkflow.STATUS_VERIFIED
+            } else {
+                workflow.status
+            }
             workflow.copy(
                 id = existing.id,
                 useCount = existing.useCount + 1,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                status = promotedStatus,
+                failCount = 0
             )
         } else {
             val all = list()
@@ -103,11 +119,37 @@ class LearnedWorkflowStore(context: Context) {
             }
             workflow.copy(
                 id = workflow.id.ifBlank { UUID.randomUUID().toString().take(8) },
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                failCount = 0
             )
         }
         prefs.edit().putString(toSave.id, toSave.toJson().toString()).apply()
         return toSave
+    }
+
+    fun markReplaySuccess(id: String): LearnedWorkflow? {
+        val current = get(id) ?: return null
+        val updated = current.copy(
+            useCount = current.useCount + 1,
+            updatedAt = System.currentTimeMillis(),
+            status = LearnedWorkflow.STATUS_VERIFIED,
+            failCount = 0
+        )
+        prefs.edit().putString(id, updated.toJson().toString()).apply()
+        return updated
+    }
+
+    fun markReplayFailure(id: String): Boolean {
+        val current = get(id) ?: return false
+        val newFail = current.failCount + 1
+        return if (newFail >= 2) {
+            prefs.edit().remove(id).apply()
+            true
+        } else {
+            val updated = current.copy(failCount = newFail, updatedAt = System.currentTimeMillis())
+            prefs.edit().putString(id, updated.toJson().toString()).apply()
+            false
+        }
     }
 
     fun incrementUse(id: String) {
@@ -133,6 +175,7 @@ class LearnedWorkflowStore(context: Context) {
             .trim()
         val multiVideo = MULTI_VIDEO.containsMatchIn(folded)
         if (!multiVideo && NEXT_VIDEO.containsMatchIn(folded)) return "swipe up next"
+        if (!multiVideo && SCROLL_DOWN.containsMatchIn(folded)) return "scroll down"
         if (OPEN_ONLY.matches(folded)) return "open app"
         return folded.split(" ").filter { it.length > 1 && it !in STOPWORDS }.joinToString(" ").ifBlank { folded }
     }
@@ -140,8 +183,12 @@ class LearnedWorkflowStore(context: Context) {
     fun findMatch(appPackage: String?, appLabel: String?, goal: String): LearnedWorkflow? {
         val key = canonicalGoal(goal)
         val sameApp = list().filter { wf ->
-            (!appPackage.isNullOrBlank() && wf.appPackage.equals(appPackage, ignoreCase = true)) ||
-                (!appLabel.isNullOrBlank() && wf.appLabel.equals(appLabel, ignoreCase = true))
+            if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
+                wf.appPackage.equals(appPackage, ignoreCase = true)
+            } else {
+                (!appPackage.isNullOrBlank() && wf.appPackage.equals(appPackage, ignoreCase = true)) ||
+                    (!appLabel.isNullOrBlank() && wf.appLabel.equals(appLabel, ignoreCase = true))
+            }
         }
         if (sameApp.isEmpty()) return null
         sameApp.firstOrNull { it.goalKey == key }?.let { return it }
@@ -162,7 +209,7 @@ class LearnedWorkflowStore(context: Context) {
         if (entries.isEmpty()) return "(none yet)"
         return entries.joinToString("\n") { wf ->
             val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
-            "- id=${wf.id} | app=$app | name=${wf.name}"
+            "- id=${wf.id} | status=${wf.status} | app=$app | name=${wf.name}"
         }
     }
 
@@ -170,8 +217,9 @@ class LearnedWorkflowStore(context: Context) {
         private const val MAX_WORKFLOWS = 100
         private val NON_ALNUM = Regex("[^a-z0-9 ]+")
         private val SPACES = Regex("\\s+")
-        private val MULTI_VIDEO = Regex("""\b(?:[2-9]|1[0-9]|two|three|four|five|iki|uc|dort|bes)\s+(?:more\s+)?videos?\b|\b(?:[2-9]|two|three|iki|uc)\s+videoyu\b""")
-        private val NEXT_VIDEO = Regex("""\b(?:swipe up|scroll down|next video|skip 1|skip one|sonraki video|yukari kaydir|bir video kaydir|kaydir|1 more video|one more video)\b""")
+        private val MULTI_VIDEO = Regex("""\b(?:[2-9]|1[0-9]|two|three|four|five|twice|iki|uc|dort|bes)\s+(?:more\s+)?videos?\b|\b(?:[2-9]|two|three|iki|uc)\s+videoyu\b|\b(?:twice|iki kez|[2-9]\s*kez|[2-9]\s*times)\b""")
+        private val NEXT_VIDEO = Regex("""\b(?:swipe up|next video|next short|skip 1|skip one|sonraki video|sonraki short|yukari kaydir|bir video kaydir|1 more video|one more video)\b""")
+        private val SCROLL_DOWN = Regex("""\b(?:scroll down|asagi kaydir)\b""")
         private val OPEN_ONLY = Regex("""^(?:open|launch|start|ac)\s+[a-z0-9 ]{1,30}$""")
         private val STOPWORDS = setOf(
             "the", "and", "for", "that", "this", "with", "into", "from", "make", "sure",

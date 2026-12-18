@@ -37,6 +37,7 @@ object ProviderFactory {
             val key = settings.readKey()
             require(ZaiCloud.acceptsKey(key)) { "Check your Z.ai API key." }
             GroqProvider(key, model, beforeRequest, baseUrl = ZaiCloud.BASE_URL,
+                onWait = { seconds -> com.universal.agent.core.AgentState.log("Z.ai rate limit. Waiting ${seconds}s. Tap Stop to cancel.") },
                 visionModel = model.takeIf { OrbitModels.vision("zai", it) },
                 maximumAdmissionWaitMillis = maximumAdmissionWaitMillis ?: 30_000, zai = true)
         } else if(settings.providerId == ClaudeProvider.ID) {

@@ -265,7 +265,7 @@ internal class ScreenAgent(
             beforeSend={
                 requireCurrent()
             },bindProvider=bindProvider)
-        val tools=ToolCatalog.agentTools(images=model.canRequestScopedImage,filesEnabled=settings.treeUri.isNotBlank(),focusedImages=model.canRequestScopedImage,reviewedUi=true).filter {
+        val tools=ToolCatalog.agentTools(images=false,filesEnabled=settings.treeUri.isNotBlank(),focusedImages=model.canRequestScopedImage && TaskMemory.requiresRewardReceipt(command),reviewedUi=true).filter {
             it.name!="switch_reviewed_app" || requestBudget>1
         }
         val functions=JSONArray(tools.map { it.agentFunction() })
@@ -300,13 +300,30 @@ internal class ScreenAgent(
                 if (!scope.completeOrReplan(name,args,fresh,action,input) ||
                     !scope.allowOrReplan(name,args,observed,fresh,action,input)) continue
                 if (handleReviewedAppSwitch(name,args,fresh,authorization,model.providerLabel,input,action)) continue
+                val recordable = name in setOf("tap", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")
+                val beforeLuma = if (recordable && onActionRecorded != null) {
+                    runCatching {
+                        service.screenshot()?.let { bmp ->
+                            try { WorkflowVerifier.sampleLuma(bmp) } finally { bmp.recycle() }
+                        }
+                    }.getOrNull()
+                } else null
                 val result=actions.execute(name,args,fresh)
                 if (name=="finish_task") return finishModelTask(result)
                 val accepted=result.optBoolean("ok")
                 run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")
                 if (accepted) {
                     failed=0
-                    if (name in setOf("tap", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")) {
+                    val after=observation.await(fresh)
+                    actions.requireTargetPackage(after)
+                    val current=requireCurrent()
+                    if (recordable && onActionRecorded != null) {
+                        val afterLuma = runCatching {
+                            service.screenshot()?.let { bmp ->
+                                try { WorkflowVerifier.sampleLuma(bmp) } finally { bmp.recycle() }
+                            }
+                        }.getOrNull()
+                        val changed = WorkflowVerifier.screenChanged(fresh, current, beforeLuma, afterLuma)
                         val targetId = args.optString("id")
                         var targetText = ""
                         var targetViewId = ""
@@ -318,14 +335,14 @@ internal class ScreenAgent(
                                 targetViewId = matched.optString("viewId")
                             }
                         }
-                        onActionRecorded?.invoke(
-                            com.universal.agent.storage.RecordedAction(name, args.toString(), targetText, targetViewId),
-                            fresh.optInt("width"), fresh.optInt("height")
-                        )
+                        val recorded = com.universal.agent.storage.RecordedAction(name, args.toString(), targetText, targetViewId)
+                        val durability = WorkflowVerifier.checkDurability(recorded, command)
+                        if (changed && durability.durable) {
+                            onActionRecorded.invoke(recorded, fresh.optInt("width"), fresh.optInt("height"))
+                        } else {
+                            AgentState.log("Workflow gate skipped '$name': ${if (!changed) "no_screen_change" else durability.reason}")
+                        }
                     }
-                    val after=observation.await(fresh)
-                    actions.requireTargetPackage(after)
-                    val current=requireCurrent()
                     scope.observe(name,args,args,observed,fresh,current,result.optBoolean("reviewedTextVerified"))
                 } else if (++failed>=2) {
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
