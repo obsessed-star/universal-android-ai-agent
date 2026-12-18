@@ -39,9 +39,10 @@ internal object LocalPlanRunner {
         val backup = if(link == null) settings.quotaFallback(setOf(initialId),appScope=false) else null
         val backupModel = backup?.model
         val backupDisclosure = backup?.let { "\nIf the first provider hits its quota, Orbit may send this command text to ${it.providerLabel} ($backupModel)." }.orEmpty()
+        val autoApprove = authorization.mode == com.universal.agent.security.AgentAccessMode.FULL
         val disclosure = "Orbit will send your command $route to the " + settings.providerLabel + " API (${settings.model}).\n" +
             "This uses your quota. Your screen stays private. Do not send personal or confidential information.$backupDisclosure\n\n$command"
-        if (!service.approval.confirmInOrbit("Send command text to AI?",disclosure)) throw ActionDeclined()
+        if (!autoApprove && !service.approval.confirmInOrbit("Send command text to AI?",disclosure)) throw ActionDeclined()
         active()
         if (link == null) {
             check(settings.providerId==initialId && settings.model==initialModel) { "The provider or model changed. Approve the command again." }
@@ -55,6 +56,13 @@ internal object LocalPlanRunner {
         var selectedTextProvider = settings
         var binding = CloudTaskBinding(initialId, initialModel)
         val plan = if (link == null) {
+            val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
+            val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary) }.getOrNull()
+            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow })) {
+                AgentState.log("Plan (${hybrid.size} steps via ${settings.providerLabel}): " +
+                    hybrid.joinToString(" -> ") { LightPlan.preview(it) })
+                return hybrid
+            }
             val modelIntent = try {
                 RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty(),
                     openRouter = settings.providerId == "openrouter", typhoon = settings.providerId == "typhoon",
@@ -151,8 +159,11 @@ internal object LocalPlanRunner {
             }
             run.event("groqIntent",SystemClock.elapsedRealtime(),intent.name)
             when (val decision = intent.resolve(localSteps, groqFirst, command)) {
-                is GroqDecision.Stop -> throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                    "${decision.message} No action was taken on your phone.")
+                is GroqDecision.Stop -> {
+                    if (binding.appSettings(settings) != null) throw ScopedGroqHandoff(null, binding)
+                    throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        "${decision.message} No action was taken on your phone.")
+                }
                 is GroqDecision.Preview -> {
                     if (!service.approval.confirmInOrbit("Preview this step in Orbit?",checkNotNull(intent.previewLabel)))
                         throw ActionDeclined()
@@ -182,18 +193,207 @@ internal object LocalPlanRunner {
         active()
         val summary = if (exactLocal) "Orbit will run this command on your phone only.\n${QuickTask.display(CommandCatalog.display(command))}"
             else plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
-        if (!service.approval.confirmInOrbit("Run these steps?",summary)) throw ActionDeclined()
+        if (!autoApprove && !service.approval.confirmInOrbit("Run these steps?",summary)) throw ActionDeclined()
         active()
         return plan
     }
 
     suspend fun runLightPlan(
         plan: List<LightStep>, service: AgentAccessibilityService, executor: AndroidToolExecutor,
-        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun, workflow: Boolean
+        authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun, workflow: Boolean,
+        context: android.content.Context = service, settings: SecureSettings = SecureSettings(service)
     ) {
         val results = mutableListOf<String>()
+        val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
         val progress = if (plan.size > 1) LocalRunProgress(plan.size) else null
         run.localProgress = progress
+
+        suspend fun replayLearnedWorkflow(wf: com.universal.agent.storage.LearnedWorkflow): Boolean {
+            if (wf.appPackage.isNotBlank() && service.foregroundPackage() != wf.appPackage) {
+                val res = executor.execute("launch_app", JSONObject().put("package", wf.appPackage))
+                if (!res.optBoolean("ok")) return false
+                withTimeoutOrNull(5000) {
+                    while (service.foregroundPackage() != wf.appPackage) delay(200)
+                    true
+                } ?: return false
+                delay(800)
+            }
+            val dm = service.resources.displayMetrics
+            for (action in wf.actions) {
+                if (!service.unlocked() || AgentAccessibilityService.instance !== service) return false
+                if (action.tool == "local_screenshot") {
+                    LocalScreenshot.capture(service) {
+                        if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
+                            AgentAccessibilityService.instance !== service) {
+                            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Your session or permissions changed.")
+                        }
+                    }
+                    continue
+                }
+                val args = runCatching { JSONObject(action.argsJson) }.getOrElse { return false }
+                val liveScreen = runCatching { service.snapshot(includeRecentOcr = false) }.getOrNull()
+                val curW = liveScreen?.optInt("width")?.takeIf { it > 0 } ?: dm.widthPixels
+                val curH = liveScreen?.optInt("height")?.takeIf { it > 0 } ?: dm.heightPixels
+                if (action.tool == "swipe" && wf.screenWidth > 0 && wf.screenHeight > 0) {
+                    val sx = curW.toFloat() / wf.screenWidth.toFloat()
+                    val sy = curH.toFloat() / wf.screenHeight.toFloat()
+                    if (args.has("x")) args.put("x", (args.getInt("x") * sx).toInt().coerceIn(0, curW - 1))
+                    if (args.has("endX")) args.put("endX", (args.getInt("endX") * sx).toInt().coerceIn(0, curW - 1))
+                    if (args.has("y")) args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
+                    if (args.has("endY")) args.put("endY", (args.getInt("endY") * sy).toInt().coerceIn(0, curH - 1))
+                } else if (action.tool == "tap" && (action.targetViewId.isNotBlank() || action.targetText.isNotBlank()) && liveScreen != null) {
+                    val nodes = liveScreen.optJSONArray("nodes")
+                    val matchedId = nodes?.let { arr ->
+                        (0 until arr.length()).mapNotNull(arr::optJSONObject).firstOrNull { n ->
+                            (action.targetViewId.isNotBlank() && n.optString("viewId") == action.targetViewId) ||
+                                (action.targetText.isNotBlank() && (n.optString("text").equals(action.targetText, true) || n.optString("description").equals(action.targetText, true)))
+                        }?.optString("id")
+                    }
+                    if (!matchedId.isNullOrBlank()) args.put("id", matchedId)
+                } else if (action.tool in setOf("tap", "long_press") && args.has("x") && args.has("y") && wf.screenWidth > 0 && wf.screenHeight > 0) {
+                    val sx = curW.toFloat() / wf.screenWidth.toFloat()
+                    val sy = curH.toFloat() / wf.screenHeight.toFloat()
+                    args.put("x", (args.getInt("x") * sx).toInt().coerceIn(0, curW - 1))
+                    args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
+                }
+                val res = executor.execute(action.tool, args)
+                if (!res.optBoolean("ok")) return false
+                if (action.tool in setOf("swipe", "tap", "launch_app")) delay(850)
+            }
+            return true
+        }
+
+        suspend fun runAiOrWorkflowStep(stepGoal: String, appName: String?, preferredWorkflowId: String?, index: Int): String {
+            run.event("ai_step", SystemClock.elapsedRealtime(), appName.orEmpty())
+            val targetPkg = appName?.takeIf { it.isNotBlank() }?.let { name ->
+                val pm = service.packageManager
+                val apps = pm.queryIntentActivities(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0
+                )
+                apps.firstOrNull { info ->
+                    val label = info.loadLabel(pm).toString()
+                    com.universal.agent.tools.AppNameMatcher.matches(name, label, info.activityInfo.packageName)
+                }?.activityInfo?.packageName
+            }
+            val matched = preferredWorkflowId?.let { workflowStore.get(it) }
+                ?: workflowStore.findMatch(targetPkg, appName, stepGoal)
+            if (matched != null) {
+                AgentState.log("Step ${index + 1}/${plan.size} • Workflow replay: ${matched.name} (API requests: 0)")
+                if (replayLearnedWorkflow(matched)) {
+                    workflowStore.incrementUse(matched.id)
+                    run.event("workflow_replay", SystemClock.elapsedRealtime(), matched.id)
+                    return "Workflow: ${matched.name}"
+                }
+                AgentState.log("Workflow '${matched.name}' failed, falling back to Vision AI...")
+            }
+            val needLaunch = targetPkg != null && service.foregroundPackage() != targetPkg
+            if (needLaunch) {
+                executor.execute("launch_app", JSONObject().put("package", targetPkg))
+                withTimeoutOrNull(6000) {
+                    while (service.foregroundPackage() != targetPkg) delay(200)
+                    true
+                }
+                delay(800)
+            }
+            val openOnly = needLaunch && Regex("""(?i)\b(open|launch|start|aç|ac)\b""").containsMatchIn(stepGoal) &&
+                !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla)\b""").containsMatchIn(stepGoal)
+            if (openOnly && service.foregroundPackage() == targetPkg) {
+                workflowStore.save(
+                    com.universal.agent.storage.LearnedWorkflow(
+                        id = "",
+                        name = "Open ${appName ?: targetPkg}",
+                        appPackage = targetPkg,
+                        appLabel = appName.orEmpty(),
+                        goalKey = "open app",
+                        screenWidth = 0,
+                        screenHeight = 0,
+                        actions = listOf(
+                            com.universal.agent.storage.RecordedAction(
+                                "launch_app",
+                                JSONObject().put("package", targetPkg).toString()
+                            )
+                        )
+                    )
+                )
+                return "Opened ${appName ?: targetPkg}"
+            }
+            val candidates = settings.visionExecutionCandidates()
+            var lastError: Exception? = null
+            var stepSummary: String? = null
+            for ((idx, aiSettings) in candidates.withIndex()) {
+                val recordedActions = mutableListOf<com.universal.agent.storage.RecordedAction>()
+                var recW = 0
+                var recH = 0
+                AgentState.log("Step ${index + 1}/${plan.size} • ${aiSettings.providerLabel} (${aiSettings.model}): $stepGoal")
+                val aiExecutor = AndroidToolExecutor(
+                    service, taskImagesApproved = true,
+                    reviewedProvider = { true },
+                    automaticAppSteps = true,
+                    rewardGoal = stepGoal,
+                    sessionId = authorization.sessionId,
+                    targetPackage = targetPkg
+                )
+                val promptGoal = "$stepGoal\nThis is step ${index + 1} of ${plan.size} in a multi-step plan. Complete ONLY this single step, then immediately call finish_task(verified=true, summary=..., evidence=...). Do NOT take screenshots yourself unless explicitly asked in this step; later local steps handle saving screenshots and opening the gallery."
+                val agent = ScreenAgent(
+                    context, service, aiExecutor, aiSettings, run, promptGoal,
+                    targetPkg ?: service.foregroundPackage(),
+                    localRewardRun = false, usesCloud = true, taskImagesApproved = true,
+                    preferTextObservation = false, requestBudget = run.requests + 6,
+                    startedAt = SystemClock.elapsedRealtime(), taskDuration = 60_000L,
+                    groqAppFallback = false, reviewedProvider = { true },
+                    reuseTaskImages = false, shareLiveLayout = false,
+                    onActionRecorded = { act, w, h ->
+                        recordedActions.add(act)
+                        if (w > 0) recW = w
+                        if (h > 0) recH = h
+                    }
+                ) {}
+                fun persistLearned(): com.universal.agent.storage.LearnedWorkflow? {
+                    if (recordedActions.isEmpty()) return null
+                    val wfPkg = targetPkg ?: service.foregroundPackage().orEmpty()
+                    val saved = workflowStore.save(
+                        com.universal.agent.storage.LearnedWorkflow(
+                            id = "",
+                            name = "${appName ?: wfPkg.ifBlank { "Device" }}: ${stepGoal.take(48)}",
+                            appPackage = wfPkg,
+                            appLabel = appName.orEmpty(),
+                            goalKey = workflowStore.canonicalGoal(stepGoal),
+                            screenWidth = recW,
+                            screenHeight = recH,
+                            actions = recordedActions.toList()
+                        )
+                    )
+                    AgentState.log("Learned workflow saved: ${saved.name}")
+                    return saved
+                }
+                try {
+                    val res = agent.execute(null)
+                    persistLearned()
+                    stepSummary = "AI (${aiSettings.providerLabel}): $stepGoal [$res]"
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    val saved = persistLearned()
+                    val msg = e.message.orEmpty().lowercase(java.util.Locale.ROOT)
+                    val rateLimited = e is com.universal.agent.grok.GroqRateLimitException ||
+                        msg.contains("quota") || msg.contains("rate limit") || msg.contains("429")
+                    if (rateLimited && saved != null) {
+                        AgentState.log("${aiSettings.providerLabel} limit reached after action executed; saved workflow '${saved.name}' and continuing.")
+                        delay(850)
+                        stepSummary = "AI (${aiSettings.providerLabel}) -> Workflow saved: ${saved.name}"
+                        break
+                    }
+                    if (rateLimited && idx < candidates.lastIndex) {
+                        AgentState.log("${aiSettings.providerLabel} limit reached, failing over to ${candidates[idx + 1].providerLabel}...")
+                        continue
+                    }
+                    throw e
+                }
+            }
+            return stepSummary ?: throw (lastError ?: IllegalStateException("No vision provider succeeded."))
+        }
         for ((index, step) in plan.withIndex()) {
             currentCoroutineContext().ensureActive()
             if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
@@ -230,10 +430,28 @@ internal object LocalPlanRunner {
                     EverydayTaskRunner.run(step.task, service, executor, ::validateSession, priorReadings = results.toList())
                 }
                 is LightStep.Local -> {
-                    check(plan.size == 1)
                     run.event("device", SystemClock.elapsedRealtime(), step.action.name)
-                    step.action.run(service, executor, ::validateSession)
+                    step.action.run(service, executor, ::validateSession).also {
+                        if (step.action == LocalAction.SCREENSHOT) {
+                            workflowStore.save(
+                                com.universal.agent.storage.LearnedWorkflow(
+                                    id = "",
+                                    name = "Save screenshot",
+                                    appPackage = "",
+                                    appLabel = "Device",
+                                    goalKey = "save screenshot",
+                                    screenWidth = 0,
+                                    screenHeight = 0,
+                                    actions = listOf(com.universal.agent.storage.RecordedAction("local_screenshot", "{}"))
+                                )
+                            )
+                        }
+                    }
                 }
+                is LightStep.Workflow -> runAiOrWorkflowStep(
+                    step.fallbackGoal ?: step.workflowId, step.app, step.workflowId, index
+                )
+                is LightStep.Ai -> runAiOrWorkflowStep(step.goal, step.app, null, index)
             } } catch (missing: MenuUnavailable) {
                 // Research can recover missing menus, never a rejected or already attempted change.
                 if (workflow || plan.size != 1 || run.requests > 0) throw missing

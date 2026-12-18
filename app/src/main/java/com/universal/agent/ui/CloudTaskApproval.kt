@@ -90,18 +90,8 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
                 else Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
                 if (imageScope && !visionAvailable)
                     Text("Image upload is unavailable with $provider ($imageModel). This task uses text.")
-                else if (imageScope && !imageEnabled)
-                    Text("Image analysis is off for $provider ($imageModel). This task uses text.")
                 else if (imageScope) {
-                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked=reuseImages,onCheckedChange={reuseImages=it;if(it)liveLayout=false})
-                        Text("Reuse an approved, unchanged screenshot in this task")
-                    }
-                    Text("${target?.label} → $provider ($imageModel). New screenshot content requires a separate preview.")
-                    if (general) Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked=liveLayout,onCheckedChange={liveLayout=it;if(it)reuseImages=false})
-                        Text("Share changing masked layouts for this task (control outlines only; no screen pixels or text)")
-                    }
+                    Text("${target?.label} → $provider ($imageModel). Screenshots will be sent directly to the model.")
                 }
                 if (unavailable.isNotEmpty()) Text("Unavailable for this task: ${unavailable.joinToString()}.")
                 if (choice != null) {
@@ -122,8 +112,7 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
             }
         },
         confirmButton = {
-            if (target != null) TextButton(onClick = { submit(target.pkg,general && automatic,imageScope && visionAvailable && imageEnabled && reuseImages,
-                    general && imageScope && visionAvailable && imageEnabled && liveLayout) }) { Text(if (groqFallback) "Continue with $provider" else "Approve task") }
+            if (target != null) TextButton(onClick = { submit(target.pkg,general && automatic,false,false) }) { Text(if (groqFallback) "Continue with $provider" else "Approve task") }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
     )

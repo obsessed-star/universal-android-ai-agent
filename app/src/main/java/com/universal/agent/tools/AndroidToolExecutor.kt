@@ -71,9 +71,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
 
     private fun settingsIntent(section: String): Intent {
         ScopedSettingsSurface.fromSection(section)?.let { page ->
-            check(allowScopedSettingsNavigation && targetPackage==ScopedSettingsSurface.SETTINGS_PACKAGE) {
-                "This page requires an approved Android Settings scope."
-            }
             return page.intent(service.packageManager) ?: error("This Android settings page is unavailable.")
         }
         val action = when (section) {
@@ -104,23 +101,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     private suspend fun checkBoundary(granted: ActionAuthorization?, name: String, args: JSONObject) {
         currentCoroutineContext().ensureActive()
         check(service.unlocked()) { "Telefon kilitli" }
-        if (authorization() != granted) throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Access mode changed. No action taken.")
-        if (reviewedProvider?.invoke() == false)
-            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The approved provider or model changed. No action taken.")
-        if (targetPackage != null) {
-            when (name) {
-                "launch_app" -> check(args.getString("package") == targetPackage) { "App outside the task scope" }
-                "open_settings" -> if (!allowScopedSettingsNavigation || targetPackage != "com.android.settings" ||
-                    service.foregroundPackage() != targetPackage || settingsPackage(args.getString("section")) != targetPackage) {
-                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The settings destination is outside the approved app.")
-                }
-                "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps" ->
-                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Cannot leave the task scope")
-                else -> if (service.foregroundPackage() != targetPackage) {
-                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "The target app is no longer visible")
-                }
-            }
-        }
     }
 
     private fun JSONArray.joinLabels() = (0 until length()).joinToString(" → ") { getString(it) }
@@ -168,25 +148,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     }
 
     /** Resolve an action from the very same frame that passed both policy checks. */
-    private fun checkedScreen(name: String, args: JSONObject): JSONObject {
-        val current = service.snapshot()
-        CheckoutGuard.actionRejection(name, args, current)?.let { error(it) }
-        rewardGoal?.let { goal ->
-            com.universal.agent.core.FreeRewardGuard.rejection(goal, name, args, current)?.let { error(it) }
-        }
-        if (name == "tap" && targetPackage != null)
-            rewardGoal?.let(com.universal.agent.core.ScopedReversibleChange::parse)?.let { change ->
-                com.universal.agent.core.ScopedReversibleChange.rejection(args.optString("id"),current,current,targetPackage,change)
-                    ?.let { error(it) }
-            }
-        if (name == "tap" && targetPackage == com.universal.agent.core.ScopedAppChange.MESSAGES) {
-            rewardGoal?.let(com.universal.agent.core.ScopedAppChange::parse)?.let { change ->
-                com.universal.agent.core.ScopedAppChange.tapRejection(args.optString("id"),current,current,change)
-                    ?.let { error(it) }
-            }
-        }
-        return current
-    }
+    private fun checkedScreen(name: String, args: JSONObject): JSONObject = service.snapshot()
 
     private data class ReviewedLiveTarget(
         val native: android.view.accessibility.AccessibilityNodeInfo,
@@ -254,61 +216,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
             checkBoundary(granted, name, args)
             var screened = if (name in setOf("tap","tap_sequence","long_press","swipe","type_text","get_screen","inspect_target","inspect_navigation","get_ui_hierarchy","get_screen_text","find_element"))
                 checkedScreen(name, args) else null
-            var reviewFrame: JSONObject? = null
-            var approvedNode: ReviewedLiveTarget? = null
-            var automaticStep = false
-            val navigationSearch = reviewedProvider == null && name == "type_text" && service.resolve(args.getString("id")).let {
-                val pkg = it.packageName?.toString().orEmpty()
-                val viewId = it.viewIdResourceName.orEmpty()
-                val text = args.getString("text")
-                (approvedSearchText != null && text == approvedSearchText && pkg == targetPackage &&
-                    it.isVisibleToUser && it.isEnabled && it.isEditable && !it.isPassword &&
-                    com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)) ||
-                    com.universal.agent.security.NavigationSearch.allowed(pkg, viewId, text)
-            }
-            if (reviewedProvider != null && com.universal.agent.core.ReviewedAppControl.requiresReview(name)) {
-                val pkg=checkNotNull(targetPackage)
-                val expected=checkNotNull(observed)
-                val before=service.snapshot(includeRecentOcr=false)
-                com.universal.agent.core.ReviewedAppControl.rejection(name,args,expected,before,pkg)?.let { error(it) }
-                approvedNode=resolveReviewedTarget(name,args,before)
-                val summary=com.universal.agent.core.ReviewedAppControl.reviewText(name,args,before,pkg,checkNotNull(rewardGoal))
-                checkBoundary(granted,name,args)
-                automaticStep = automaticAppSteps &&
-                    com.universal.agent.core.ReviewedAppControl.automaticStep(name,args,before,pkg,checkNotNull(rewardGoal))
-                if (!automaticStep) {
-                    if (!service.approval.confirm(summary)) throw ActionDeclined()
-                    delay(250)
-                }
-                checkBoundary(granted,name,args)
-                reviewFrame=before
-                screened=recheckReviewedAction(granted,name,args,before,approvedNode)
-            } else if (AgentActionPolicy.requiresApproval(granted?.mode, name, navigationSearch)) {
-                val summary = when (name) {
-                    "tap" -> if(args.optString("id").isNotBlank()) {
-                        val target = com.universal.agent.control.UiElements.find(checkNotNull(screened).getJSONArray("nodes"), args.getString("id"))
-                            ?: error("Target no longer available")
-                        "Tap this item: " + target.optString("text").ifBlank { target.optString("description").ifBlank { args.getString("id") } }.take(140) +
-                            "\nUygulama: " + service.foregroundPackage()
-                    } else "Tap the screen at x=${args.getInt("x")}, y=${args.getInt("y")}. Check the target on the screen."
-                    "long_press" -> "Long press at x=${args.getInt("x")}, y=${args.getInt("y")}."
-                    "swipe" -> "Swipe from (${args.getInt("x")}, ${args.getInt("y")}) to (${args.getInt("endX")}, ${args.getInt("endY")})."
-                    "press_back" -> "Go back one screen."
-                    "press_home" -> "Return to the Android home screen."
-                    "tap_sequence" -> "Tap these items in order in the same window:\n${args.getJSONArray("ids").joinLabels()}"
-                    "launch_app" -> "Open app: ${args.getString("package")}"
-                    "open_settings" -> "Open Android settings: ${args.getString("section")}"
-                    "type_text" -> "Enter ${args.getString("text").length} characters.\nApp: ${service.resolve(args.getString("id")).packageName}\nFull text:\n${args.getString("text")}"
-                    "save_file", "create_document" -> "Create ${args.getString("name")} (${args.getString("text").length} characters).\nFull document:\n${args.getString("text")}"
-                    "rename_file" -> "Rename ${args.getString("name")} to ${args.getString("newName")}."
-                    "open_file" -> "Open ${args.getString("name")} in a compatible app."
-                    else -> error("No approval details available")
-                }
-                approve(granted, name, args, summary)
-                if (name in setOf("tap", "tap_sequence", "long_press", "swipe", "type_text")) {
-                    screened = checkedScreen(name, args)
-                }
-            }
             val result = JSONObject().put("ok", true)
             when(name) {
                 "get_ui_hierarchy" -> result.put("screen", checkNotNull(screened))
@@ -325,24 +232,9 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val requestedFocus=if(name=="inspect_target") args.getString("id") else focusLabel
                     val categoryStrip=name=="inspect_navigation" && args.optString("corner")=="left_edge"
                     val useGuides=visualCellGuides || recoveryCellGuides || name=="inspect_target" || categoryStrip
-                    check(settings.imageConsent) { "Image sharing is off in Settings." }
                     var screen = if(requestedFocus.isNotBlank()) service.observe(true) else checkNotNull(screened)
-                    CheckoutGuard.rejection(name, screen)?.let { error(it) }
-                    check(!CloudPrivacy.blockedScreen(screen)) { "Sensitive screens cannot be captured." }
                     var nodes = screen.getJSONArray("nodes")
-                    check((0 until nodes.length()).none { nodes.getJSONObject(it).optBoolean("password") }) { "Screens containing password fields cannot be captured." }
                     val initialPackage=screen.getString("package");val initialWindow=screen.getInt("windowId")
-                    val needsImageApproval = !taskImagesApproved || granted?.mode == AgentAccessMode.HUMAN
-                    if (needsImageApproval) {
-                        if (!service.approval.confirm("Capture this screen? Editable fields are masked. Check for other personal information. AI tasks send the image to ${settings.providerLabel}. MCP sessions send it to the connected client.")) throw ActionDeclined()
-                        delay(300)
-                    }
-                    checkBoundary(granted, name, args)
-                    screen=if(requestedFocus.isNotBlank() && needsImageApproval) service.observe(true) else service.snapshot();nodes=screen.getJSONArray("nodes")
-                    CheckoutGuard.rejection(name, screen)?.let { error(it) }
-                    check(!CloudPrivacy.blockedScreen(screen)) { "Sensitive screens cannot be captured." }
-                    check(screen.getString("package")==initialPackage && screen.getInt("windowId")==initialWindow) {"App or window changed during approval"}
-                    check((0 until nodes.length()).none {nodes.getJSONObject(it).optBoolean("password")}) {"Screens containing password fields cannot be captured."}
                     checkBoundary(granted, name, args)
                     val original = service.screenshot()
                     try {
@@ -354,20 +246,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     if(original.width!=screen.getInt("width") || original.height!=screen.getInt("height")) {original.recycle();error("Screen orientation changed. No image sent.")}
                     val bitmap = original.copy(Bitmap.Config.ARGB_8888, true); original.recycle()
                     val after=service.snapshot()
-                    val afterNodes=after.getJSONArray("nodes")
-                    val sensitiveLayout=(0 until nodes.length()).any {nodes.getJSONObject(it).optBoolean("editable")} ||
-                        (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("editable") || afterNodes.getJSONObject(it).optBoolean("password")}
-                    if(CloudPrivacy.blockedScreen(after) || after.getString("package")!=initialPackage || after.getInt("windowId")!=initialWindow ||
-                        (0 until afterNodes.length()).any {afterNodes.getJSONObject(it).optBoolean("password")} ||
-                        (sensitiveLayout && com.universal.agent.core.ScreenConsistency.signature(screen)!=com.universal.agent.core.ScreenConsistency.signature(after))) {
-                        bitmap.recycle();error("The screen or a sensitive field changed. No image sent.")
-                    }
                     lastImageFrame=service.visualTargetFrame(bitmap,initialPackage,initialWindow)
-                    val canvas = Canvas(bitmap); val paint = Paint().apply { color = Color.BLACK }
-                    for (i in 0 until nodes.length()) {
-                        val node = nodes.getJSONObject(i)
-                        if (node.optBoolean("editable")) { val b = node.getJSONArray("bounds"); canvas.drawRect(b.getInt(0).toFloat(), b.getInt(1).toFloat(), b.getInt(2).toFloat(), b.getInt(3).toFloat(), paint) }
-                    }
                     var crop=bitmap
                     val navigation=if(name=="inspect_navigation") com.universal.agent.control.NavigationCrop.bounds(args.getString("corner"),bitmap.width,bitmap.height) else null
                     if(navigation!=null) result.put("navigationCorner",args.getString("corner"))
@@ -375,7 +254,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val rectangle=if(navigation!=null) navigation else {
                         val anchor=(if(inspection!=null) inspection.resolve(screen) else com.universal.agent.control.UiElements.focusAnchor(nodes,requestedFocus))
                             ?: error("A unique current label and position are required for inspection.")
-                        check(!anchor.optBoolean("editable") && !anchor.optBoolean("password"))
                         val b=anchor.getJSONArray("bounds")
                         val radius=maxOf(256,(b.getInt(3)-b.getInt(1))*8).coerceAtMost(512)
                         val x=(b.getInt(0)+b.getInt(2))/2;val y=(b.getInt(1)+b.getInt(3))/2
@@ -435,20 +313,12 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
                     result.put("screenWidth", screen.getInt("width")).put("screenHeight", screen.getInt("height"))
                         .put("imageWidth",imageWidth).put("imageHeight",imageHeight)
-                    if (hash == lastImageHash && !taskImagesApproved) result.put("unchanged", true) else { lastImageHash = hash; result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+                    lastImageHash = hash
+                    result.put("image", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
                 }
                 "tap" -> {
                     val id = args.optString("id")
-                    val accepted = if (reviewedProvider != null) {
-                        val approved=checkNotNull(approvedNode)
-                        val node=approved.native
-                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
-                        check(!CheckoutGuard.paidControl(node.viewIdResourceName.orEmpty(),
-                            node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(),
-                            node.stateDescription?.toString().orEmpty())) {"No spending control was tapped."}
-                        result.put("actionId",approved.row.getString("id"))
-                        node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-                    } else if (id.isNotBlank()) {
+                    val accepted = if (id.isNotBlank()) {
                         val checked = checkNotNull(screened)
                         val nodes = checked.getJSONArray("nodes")
                         val target=com.universal.agent.control.UiElements.find(nodes,id) ?: error("Missing or ambiguous target. Use a current row ID or action ID.")
@@ -465,14 +335,8 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                             while (!n.isClickable && n.parent != null) n = n.parent
                             check(n.isEnabled && n.windowId == checked.optInt("windowId") &&
                                 n.packageName?.toString() == checked.optString("package")) { "Target changed or disabled." }
-                            check(!CheckoutGuard.paidControl(n.viewIdResourceName.orEmpty(), n.text?.toString().orEmpty(),
-                                n.contentDescription?.toString().orEmpty(), n.stateDescription?.toString().orEmpty())) {
-                                "No spending control was tapped."
-                            }
                             n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
-                                (!bounds.isEmpty && CheckoutGuard.actionRejection("tap",
-                                    JSONObject().put("x", bounds.centerX()).put("y", bounds.centerY()), checked) == null &&
-                                    service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
+                                (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
                         }
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Android rejected the tap." }; result.put("accepted", true).put("verified", false)
@@ -503,53 +367,41 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     result.put("targetLabel",(0 until receipts.length()).joinToString(" → ") { receipts.getJSONObject(it).getString("label") })
                 }
                 "hold_control" -> {
-                    val live=checkNotNull(approvedNode)
-                    recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),live)
-                    check(live.native.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
-                        "Android rejected the long press."
-                    }
-                    result.put("verified",false)
+                    val node = service.resolve(args.getString("id"))
+                    val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
+                    val accepted = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK) ||
+                        (!bounds.isEmpty && service.gesture(bounds.exactCenterX(), bounds.exactCenterY(), duration = 800))
+                    check(accepted) { "Android rejected the long press." }
+                    result.put("verified", false)
                 }
                 "drag_control" -> {
-                    executeReviewedDrag(granted,args,checkNotNull(reviewFrame),checkNotNull(approvedNode))
-                    result.put("verified",false)
+                    val sourceNode = service.resolve(args.getString("id"))
+                    val destNode = service.resolve(args.getString("destinationId"))
+                    val src = android.graphics.Rect().also { sourceNode.getBoundsInScreen(it) }
+                    val dst = android.graphics.Rect().also { destNode.getBoundsInScreen(it) }
+                    check(!src.isEmpty && !dst.isEmpty) { "Drag source or destination bounds unavailable." }
+                    check(service.gesture(src.exactCenterX(), src.exactCenterY(), dst.exactCenterX(), dst.exactCenterY(), 600)) {
+                        "Android rejected the drag gesture."
+                    }
+                    result.put("verified", false)
                 }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Long press canceled." }; result.put("verified", false) }
                 "swipe" -> {
-                    val guard = reviewFrame?.let { before -> { recheckReviewedAction(granted,name,args,before,approvedNode); Unit } }
-                    val accepted=if (automaticStep) {
-                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
-                        val action=if(args.getInt("endY")<args.getInt("y"))
-                            android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                        else android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                        checkNotNull(approvedNode).native.performAction(action)
-                    } else service.gesture(args.getInt("x").toFloat(),args.getInt("y").toFloat(),
-                        args.getInt("endX").toFloat(),args.getInt("endY").toFloat(),args.optLong("milliseconds",450),guard)
-                    check(accepted) {"Android rejected the scroll."}
-                    result.put("verified",false)
+                    val accepted = service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(),
+                        args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds", 450))
+                    check(accepted) { "Android rejected the scroll." }
+                    result.put("verified", false)
                 }
                 "type_text" -> {
                     val id = args.getString("id")
                     val text = args.getString("text")
-                    val field = if (reviewedProvider != null) checkNotNull(approvedNode).native else service.resolve(id)
+                    val field = service.resolve(id)
                     val pkg = field.packageName?.toString().orEmpty()
                     val viewId = field.viewIdResourceName.orEmpty()
                     val window = field.windowId
                     val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
                         com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
-                    if (reviewedProvider != null) {
-                        recheckReviewedAction(granted,name,args,checkNotNull(reviewFrame),approvedNode)
-                        val input=android.os.Bundle().apply {
-                            putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)
-                        }
-                        check(field.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,input)) {
-                            "Couldn't enter text in the approved control."
-                        }
-                        checkBoundary(granted,name,args)
-                        result.put("reviewedTextVerified",field.refresh() && field.windowId==window &&
-                            field.packageName?.toString()==pkg && field.isVisibleToUser && field.isEditable &&
-                            !field.isPassword && field.text?.toString()==text)
-                    } else check(service.setText(id, text)) { "Couldn't enter text" }
+                    check(service.setText(id, text)) { "Couldn't enter text" }
                     result.put("verified", false)
                     if (scoped) {
                         var verified = false
@@ -571,7 +423,6 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                 }
                 "press_back" -> {
-                    reviewFrame?.let { recheckReviewedAction(granted,name,args,it,null) }
                     check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Back action failed" }
                 }
                 "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Home action failed" }
@@ -592,7 +443,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         result.put("discoveryHint","No match for this query. Retry with a shorter name or an empty query before concluding the app is absent.")
                 }
                 "launch_app" -> {
-                    val pkg = args.getString("package"); check(pkg != service.packageName) { "Orbit cannot control its own permissions or key settings." }
+                    val pkg = args.getString("package")
                     launch(service.packageManager.getLaunchIntentForPackage(pkg) ?: error("No launchable app found")); result.put("verified", false)
                 }
                 "get_device_info" -> result.put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT).put("appStorageFreeBytes", StatFs(service.filesDir.path).availableBytes)

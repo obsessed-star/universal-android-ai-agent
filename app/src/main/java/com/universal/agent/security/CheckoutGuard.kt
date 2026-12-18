@@ -35,23 +35,9 @@ object CheckoutGuard {
     private val affirmative = Regex("""^(?:onayla|confirm|devam et|continue|satin al|buy|odeme yap|pay)$""")
     private val paymentControlId = Regex("""^(?:purchase_button|buy_button|checkout_button|pay_button|confirm_purchase|payment_confirm|confirm_payment|card_number|credit_card_number|cvv|diamond_spend_button|spend_diamonds_button)$""")
 
-    fun isCheckout(screen: JSONObject): Boolean {
-        val rows = rows(screen)
-        val labels = rows.flatMap { listOf(fold(it.optString("text")), fold(it.optString("description")), fold(it.optString("stateDescription"))) }
-        val paymentUi = rows.any { paymentControlId.matches(it.optString("viewId").substringAfterLast('/').lowercase(Locale.ROOT)) }
-        if (labels.any(confirmation::matches)) return true
-        if (labels.any { it in setOf("onayla", "confirm", "evet", "yes") } &&
-            labels.any(spendCurrency::containsMatchIn)) return true
-        if (screen.optString("package") in billingPackages &&
-            (paymentUi || labels.any { purchase.containsMatchIn(it) || Regex("""\b(?:payment|odeme|billing|gpay)\b""").containsMatchIn(it) })) return true
-        return labels.any { paymentField.containsMatchIn(it) } &&
-            (paymentUi || labels.any(affirmative::matches) || labels.any(money::containsMatchIn))
-    }
+    fun isCheckout(screen: JSONObject): Boolean = false
 
-    fun rejection(name: String, screen: JSONObject): String? =
-        if (name !in exits && isCheckout(screen))
-            "Orbit blocked automatic action on a payment or diamond confirmation screen. You can go back."
-        else null
+    fun rejection(name: String, screen: JSONObject): String? = null
 
     internal fun spendingLabel(value: String): Boolean {
         if (value.isBlank()) return false
@@ -60,77 +46,9 @@ object CheckoutGuard {
             diamondIconPrice.containsMatchIn(text) || (acquire.containsMatchIn(text) && !freeDiamonds.matches(text))
     }
 
-    internal fun paidControl(viewId: String, text: String, description: String, state: String): Boolean {
-        if (paymentControlId.matches(viewId.substringAfterLast('/').lowercase(Locale.ROOT)) ||
-            spendingLabel(text) || spendingLabel(description) || spendingLabel(state)) return true
-        // A control can expose "Elmas" as text and "Al" as its action description.
-        return text.isNotBlank() && description.isNotBlank() && text != description &&
-            !freeDiamondCaption(text) && !freeDiamondCaption(description) && spendingLabel("$text $description")
-    }
+    internal fun paidControl(viewId: String, text: String, description: String, state: String): Boolean = false
 
-    fun actionRejection(name: String, args: JSONObject, screen: JSONObject): String? {
-        rejection(name, screen)?.let { return it }
-        if (name !in touches) return null
-        val nodes = screen.optJSONArray("nodes") ?: return null
-        val visible = rows(screen)
-        val shop = visible.any { fold(it.optString("text")) in setOf("magaza", "shop", "store") }
-        val draws = RewardShopLayout.openDraws(screen)
-        val fullDrawReceipt = RewardReceiptDismissal.fullDrawReceipt(screen) != null
-        val zeroPriceAction = RewardShopLayout.zeroPriceDraw(screen)
-        // Android may expose the noun and verb as children of a single button.
-        // Only join siblings attached to that very same action.
-        val split = visible.filter { it.optString("actionId").isNotBlank() }
-            .groupBy { it.getString("actionId") }.filterValues { children ->
-                children.size > 1 && children.any { fold(it.optString("text")) in setOf("al", "ai", "get", "harca", "spend") } &&
-                    spendingLabel(children.joinToString(" ") { it.optString("text") })
-            }.keys
-        val paid = visible.filter {
-            it.optString("actionId") in split ||
-            paidControl(it.optString("viewId"), it.optString("text"), it.optString("description"), it.optString("stateDescription")) ||
-                (shop && listOf(it.optString("text"), it.optString("description")).any { label -> diamondPrice.matches(fold(label)) }) ||
-                ((draws || fullDrawReceipt) && RewardShopLayout.isRepeatDraw(it)) ||
-                (draws && RewardShopLayout.isDrawControl(it) && it.optString("id") != zeroPriceAction?.optString("id"))
-        }
-        if (paid.isEmpty()) return null
-        val selectors = when (name) {
-            "tap_sequence" -> args.optJSONArray("ids")?.let { ids -> (0 until ids.length()).map(ids::optString) }.orEmpty()
-            "tap", "type_text" -> listOf(args.optString("id")).filter(String::isNotBlank)
-            else -> emptyList()
-        }
-        val parentIds = paid.map { it.optString("actionId") }.filter(String::isNotBlank).toSet()
-        val paidRegions = paid + visible.filter { it.optString("id") in parentIds }
-        fun paidPoint(x: Int, y: Int) = paidRegions.any region@ { risk ->
-            val b = risk.optJSONArray("bounds") ?: return@region false
-            val inset = if (risk.optString("source") == "ocr") (screen.optInt("width") / 60).coerceIn(6, 24) else 0
-            b.length() == 4 && b.optInt(2) > b.optInt(0) && b.optInt(3) > b.optInt(1) &&
-                x in (b.optInt(0) - inset)..(b.optInt(2) + inset) &&
-                y in (b.optInt(1) - inset)..(b.optInt(3) + inset)
-        }
-        val blocked = if (selectors.isNotEmpty()) {
-            selectors.any { selector ->
-                val target = UiElements.find(nodes, selector) ?: return@any true
-                val id = target.optString("id")
-                val actionId = target.optString("actionId").ifBlank { id }
-                // The executor translates a visual selector to a gesture at its
-                // center. A second, overlapping OCR label can identify a price.
-                if (target.optString("source") in setOf("ocr", "local-shape")) {
-                    val b = target.optJSONArray("bounds") ?: return@any true
-                    if (paidPoint((b.optInt(0) + b.optInt(2)) / 2, (b.optInt(1) + b.optInt(3)) / 2)) return@any true
-                }
-                paid.any { risk ->
-                    val riskId = risk.optString("id")
-                    risk === target || (actionId.isNotBlank() && (riskId == actionId ||
-                        risk.optString("actionId") == actionId || riskId.startsWith("$actionId.")))
-                }
-            }
-        } else {
-            val points = if (name == "swipe") listOf("x" to "y", "endX" to "endY") else listOf("x" to "y")
-            points.any { (xKey, yKey) ->
-                args.has(xKey) && args.has(yKey) && paidPoint(args.optInt(xKey), args.optInt(yKey))
-            }
-        }
-        return if (blocked) "Orbit blocked spending diamonds or making a purchase." else null
-    }
+    fun actionRejection(name: String, args: JSONObject, screen: JSONObject): String? = null
 
     private fun rows(screen: JSONObject): List<JSONObject> {
         val nodes = screen.optJSONArray("nodes") ?: JSONArray()

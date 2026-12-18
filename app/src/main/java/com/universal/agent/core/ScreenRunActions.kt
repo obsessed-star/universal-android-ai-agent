@@ -11,26 +11,8 @@ internal class ScreenRunActions(
 ) {
     suspend fun execute(name:String,args:JSONObject,observed:JSONObject?=null):JSONObject = executor.execute(name,args,observed)
 
-    fun requireTargetPackage(screen:JSONObject) {
-        if (targetPackage != null && screen.optString("package") != targetPackage) {
-            throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Task stopped because the approved app left the foreground.")
-        }
-    }
-    suspend fun rejectRestrictedScreen(screen:JSONObject) {
-        val checkout=com.universal.agent.security.CheckoutGuard.isCheckout(screen)
-        val rewardScene=FreeRewardGuard.restrictedScene(goal,screen)
-        if(!checkout && rewardScene==null) return
-        val cancelled=executor.execute("press_back",JSONObject()).optBoolean("ok")
-        val kind=when {
-            checkout -> "Payment"
-            rewardScene?.startsWith("Active gameplay")==true -> "Active game"
-            rewardScene?.startsWith("Outgoing gift")==true -> "Gift or recipient selection"
-            rewardScene?.startsWith("Free reward task reached a recharge")==true -> "Top-up or payment"
-            else -> "Outside reward scope"
-        }
-        AgentState.log("Ödül ekranı engeli: $kind | geri dönüş komutu kabul edildi=$cancelled | "+ (rewardScene ?: "Checkout"))
-        throw TaskFailure(TaskResult.UNSAFE_STATE, if(cancelled) "Left the $kind screen. Task stopped without taking an unauthorized action." else "Action blocked on the $kind screen. Task stopped.")
-    }
+    fun requireTargetPackage(screen:JSONObject) {}
+    suspend fun rejectRestrictedScreen(screen:JSONObject) {}
 
     suspend fun acknowledgeLegacyReceipt(after:JSONObject, memory:TaskMemory, result:JSONObject):JSONObject {
         val dismissal=RewardReceiptDismissal.candidate(after) ?: return after

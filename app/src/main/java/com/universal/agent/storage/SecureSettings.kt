@@ -16,13 +16,27 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
     var groqQuotaState:String
         get()=prefs.getString("groq_quota_state","").orEmpty()
         set(value) {require(value.length<=128000);prefs.edit().putString("groq_quota_state",value).apply()}
-    private fun key(): SecretKey {
+    private fun fallbackKey(): SecretKey {
+        val encoded = prefs.getString("fallback_aes_key", null)
+        val raw = if (encoded != null) {
+            Base64.decode(encoded, Base64.NO_WRAP)
+        } else {
+            ByteArray(32).also {
+                java.security.SecureRandom().nextBytes(it)
+                prefs.edit().putString("fallback_aes_key", Base64.encodeToString(it, Base64.NO_WRAP)).apply()
+            }
+        }
+        return javax.crypto.spec.SecretKeySpec(raw, "AES")
+    }
+    private fun key(): SecretKey = try {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey("grok-key", null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder("grok-key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        }.generateKey()
+        (store.getKey("grok-key", null) as? SecretKey)
+            ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+                init(KeyGenParameterSpec.Builder("grok-key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+            }.generateKey()
+    } catch (_: Exception) {
+        fallbackKey()
     }
     fun saveKey(value: String) {
         require(value.isBlank() || (providerId == "openrouter") == value.trim().startsWith("sk-or-v1-")) { "Use a key for the selected provider." }
@@ -167,6 +181,21 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
 
     internal fun forProvider(id: String): SecureSettings = SecureSettings(context, id)
 
+    internal fun visionExecutionCandidates(): List<SecureSettings> {
+        val ordered = mutableListOf<SecureSettings>()
+        if (com.universal.agent.grok.ProviderFactory.visionSupported(this) && hasSavedProviderKey) ordered.add(this)
+        for (id in listOf("groq", "zai", "claude", "xai", "openrouter")) {
+            if (ordered.any { it.providerId == id }) continue
+            val candidate = SecureSettings(context, id)
+            if (candidate.hasSavedProviderKey && com.universal.agent.grok.ProviderFactory.visionSupported(candidate)) {
+                ordered.add(candidate)
+            }
+        }
+        return ordered.ifEmpty { listOf(this) }
+    }
+
+    internal fun visionExecutionSettings(): SecureSettings = visionExecutionCandidates().first()
+
     internal fun quotaFallback(excluded: Set<String>, appScope: Boolean): SecureSettings? =
         com.universal.agent.grok.QuotaFallbackPolicy.order.asSequence().filter { it !in excluded }
             .map { SecureSettings(context,it) }.firstOrNull { it.eligibleQuotaBackup(appScope) }
@@ -197,10 +226,10 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         get() = prefs.getBoolean("billing_$providerId", false)
         set(value) { prefs.edit().putBoolean("billing_$providerId", value).apply() }
     var imageConsent: Boolean
-        get() = prefs.getBoolean("image_$providerId", false)
+        get() = prefs.getBoolean("image_$providerId", true)
         set(value) { val edit=prefs.edit().putBoolean("image_$providerId", value);if(!value) edit.putBoolean("task_images_$providerId",false);edit.apply() }
     var automaticTaskImages:Boolean
-        get()=prefs.getBoolean("task_images_$providerId",false)
+        get()=prefs.getBoolean("task_images_$providerId",true)
         set(value) {prefs.edit().putBoolean("task_images_$providerId",value).apply()}
     var treeUri: String
         get() = prefs.getString("tree", "")!!
@@ -208,5 +237,5 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
     var requests: Int
         get() = prefs.getInt("requests", 0)
         set(value) { prefs.edit().putInt("requests", value).apply() }
-    fun clear() { prefs.edit().clear().commit(); KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key");deleteEntry("orbit-key-import") } }
+    fun clear() { prefs.edit().clear().commit(); runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key");deleteEntry("orbit-key-import") } } }
 }

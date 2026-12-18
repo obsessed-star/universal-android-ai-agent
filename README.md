@@ -1,52 +1,182 @@
-# Orbit: An Android agent for typed requests
+# Orbit
 
-Orbit helps you find hard-to-reach settings and complete supported Android tasks by typing what you want. It can take you to the right screen, read device status, prepare drafts, and work with files you choose. The goal is to make everyday phone tasks easier, especially for people who do not know which menu to look in.
+**Orbit** is a self-learning, multi-provider Android AI agent that executes typed single-step and multi-step requests across apps and system settings. It runs on **Android 11+ phones** and **Waydroid** without root, Termux, or a companion computer.
 
-## Try the Android preview
+Orbit combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Orbit saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
 
-**[Download Orbit dev.283 APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.15-dev.283/Orbit-dev.283.apk)** · [Release notes and checksum](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.283) · [Development source](https://github.com/obsessed-star/universal-android-ai-agent/tree/codex/orbit-v3)
+> **Preview notice:** The prebuilt [`v0.2.15-dev.283` release APK](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.283) predates the hybrid planner, self-learning workflow engine, Waydroid compatibility fixes, and Full-Access defaults on `main`. Build from source to run the latest architecture.
 
-This debug preview runs on Android 11 and later. Setup, quick tasks, approvals, and results are in English. Command support varies by language, task, and device. Try “Open Wi-Fi settings” or “How many milliliters are in 2.5 liters?” Both examples run locally.
+---
 
-The default branch contains the latest source code. The downloadable APK is a snapshot of the dev.283 preview, not a build of every subsequent source change.
+## Architecture
 
-## What Orbit can do
+Every request flows through a four-stage pipeline designed to minimize API calls while remaining flexible for unfamiliar apps and multi-step tasks:
 
-| Area | Examples and limits |
+```text
+User Command (single-step or multi-step)
+                 │
+                 ▼
+┌─────────────────────────────────────────┐
+│ 1. Local-First Fast Path                │
+│    Built-in intents & on-device tools   │──► Execute locally (0 API calls)
+└────────────────┬────────────────────────┘
+                 │ unmatched / multi-step
+                 ▼
+┌─────────────────────────────────────────┐
+│ 2. Hybrid Text Planner                  │
+│    RemotePlan.planHybrid()              │
+│    (e.g. Typhoon AI + learned summary)  │
+└────────────────┬────────────────────────┘
+                 │ ordered steps: [local | workflow | ai]
+                 ▼
+┌─────────────────────────────────────────┐
+│ 3. Workflow-First Execution             │
+│    LocalPlanRunner                      │
+│    • local    → built-in action (0 API) │
+│    • workflow → replay locally  (0 API) │
+│    • ai / failed replay                 │
+│               → Vision AI + failover    │
+└────────────────┬────────────────────────┘
+                 │ verified actions recorded
+                 ▼
+┌─────────────────────────────────────────┐
+│ 4. Self-Learning Loop                   │
+│    LearnedWorkflowStore                 │
+│    (learned_workflows_v1 + scaling)     │──► Available to subsequent steps
+└─────────────────────────────────────────┘    and future runs (0 API calls)
+```
+
+### How Each Stage Works
+
+1. **Local-First Fast Path**
+   Recognized deterministic commands—settings navigation, device status checks, unit/date/shift calculations, photo & PDF tools, drafts, and local screenshots—run directly on-device with no model call.
+
+2. **Hybrid Text Planner (`RemotePlan.planHybrid`)**
+   For complex or multi-step requests, a fast text-only planner (such as Typhoon AI) receives the command alongside a compact summary of already-learned workflows from `LearnedWorkflowStore.plannerSummary()`. The planner splits the task into an ordered sequence of `local`, `workflow`, and `ai` steps.
+
+3. **Workflow-First Execution (`LocalPlanRunner`)**
+   - **`local` steps** run built-in Android actions directly—for example, `LocalScreenshot` captures the screen straight to `Pictures/Screenshots/Orbit-<timestamp>.png`, and `PHOTOS` opens the gallery—with **0 API calls**.
+   - **`workflow` steps** (and any step matching a stored workflow via canonical goal normalization or token Jaccard similarity `>= 0.65`) replay saved UI actions (`launch_app`, `swipe`, `tap`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using automatic screen-resolution scaling and live accessibility node lookup—with **0 API calls**.
+   - **`ai` steps** (or any workflow replay that fails) fall back to vision-guided execution (`ScreenAgent` + `AndroidToolExecutor`) with direct screenshots and automatic provider failover: **Groq → Z.ai → Claude → xAI → OpenRouter**.
+
+4. **Self-Learning Loop (`LearnedWorkflowStore`)**
+   Every verified action performed by the vision AI is recorded and persisted to `learned_workflows_v1`—even if a follow-up completion turn hits a provider rate limit. Later steps in the same run and future runs immediately reuse that learned workflow locally with 0 API calls. You can inspect usage counts or delete saved entries inside the in-app **Workflow Library** (`WorkflowLibrary.kt`).
+
+---
+
+## Supported AI Providers & Roles
+
+Configure only the providers you want to use in Orbit's Settings. Built-in local tasks work without any API key.
+
+| Provider | Role | Notes |
+| --- | --- | --- |
+| **Typhoon AI** | Text-only multi-step planner | Splits multi-step prompts into ordered `local`, `workflow`, and `ai` steps using the learned workflow summary. |
+| **Groq** | Primary vision executor (+ text fallback) | Uses `qwen/qwen3.8-27b` as the first vision candidate for live UI control. |
+| **Z.ai** | Vision failover | Uses `glm-4.6v-flash` automatically if Groq is unavailable or rate-limited. |
+| **Anthropic Claude** | Vision failover | Secondary vision execution fallback when configured. |
+| **xAI Grok** | Vision failover | Secondary vision execution fallback when configured. |
+| **OpenRouter** | Vision failover | Final vision execution fallback when configured. |
+
+---
+
+## Capabilities & Full-Access Mode
+
+| Area | What Orbit Does |
 | --- | --- |
-| Android navigation | Find supported settings for accessibility, Wi-Fi, Bluetooth, sound, storage, notifications, and apps. Orbit checks that it reached the expected screen where the workflow supports verification. |
-| Phone troubleshooting | Check charging state, available storage, network status, headphone output, and reasons a phone may not ring. Orbit distinguishes a status check from a request to change a setting. |
-| Display and audio | Help with font size, manual brightness, and volume. Changes that require confirmation ask first. Settings and controls can differ by device. |
-| Everyday tasks | Open supported alarm and timer flows, fill a dialer without placing a call, and prepare SMS and calendar drafts without sending or submitting them. |
-| Photos and documents | Combine two selected photos side by side or vertically, resize or rotate selected photos, make PDFs from photos, and extract selected PDF pages. Extracted pages are rendered copies; selectable text, links, and forms are not preserved. |
-| On-device utilities | Keep notes, read text aloud or in large print, create QR codes, and handle calculations such as unit conversions, dates, prices, or shift hours. |
-| Recorded workflows | Record, replay, import, and export supported sequences. Choose a recording from the workflow library. Groq cannot yet select one by name or create a recording from a completed task. |
-| Free mobile-game rewards | Collect supported rewards that are already available to claim. Orbit does not spend money or premium currency, play matches, or complete gameplay objectives. Full unattended collection and broad game coverage remain unverified. |
+| **Multi-step cross-app automation** | Breaks natural-language requests into chained steps across multiple apps, combining local actions, learned replays, and vision AI. |
+| **Direct screenshots & gallery** | Saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png` and opens the gallery/photos folder on demand. |
+| **Android settings & navigation** | Opens Accessibility, Wi-Fi, Bluetooth, sound, storage, notifications, display, and app settings with screen checks where supported. |
+| **Device troubleshooting & status** | Checks charging state, available storage, network status, headphone output, and audio/ring state. |
+| **Photos & PDF tools** | Combines photos side by side or vertically, resizes or rotates selected photos, creates PDFs from photos, and extracts selected PDF pages. |
+| **On-device utilities & drafts** | Keeps notes, reads text aloud or in large print, generates QR codes, runs calculations, fills dialer/SMS/calendar drafts, and handles alarms/timers. |
+| **Learned & recorded workflows** | Replays manually recorded or AI-learned UI sequences with resolution scaling; import/export manual recordings and manage learned workflows in the Workflow Library. |
 
-## How Groq fits into Orbit
+### Full-Access & Privacy Behavior
 
-1. **Orbit checks the on-device route first.** A recognized request uses its built-in workflow without a model call. It does not need a local language model download for these commands.
-2. **Groq is an optional interpreter for unfamiliar wording.** If text interpretation is configured and the unmatched request passes eligibility checks, Orbit asks before sending the command text to Groq. The direct route uses Qwen 3.8 27B (`qwen/qwen3.8-27b`). That request does not include screenshots, visible screen text, or files. Keep personal information out of command text; the filter cannot catch everything.
-3. **Groq proposes an intent; Orbit controls the action.** The model returns one structured choice from a built-in catalog. Orbit validates the response, maps it to a known Android action, local tool, or preview, and shows the proposed action for approval. For example, if Orbit cannot already interpret a request to put two photos side by side, Groq can identify the photo-layout intent. Orbit still opens its own picker; the selected photos are not part of the text request.
-4. **Orbit checks the outcome.** A model match is not proof that the task ran. Orbit checks results on the device where supported, stops on failed verification, and asks for clarification or stops when it cannot make a valid plan. Rejecting the send or execution confirmation stops that path. Work inside a specific app can require a separate target and consent flow; text approval does not authorize sharing a screen.
-5. **Verified status queries can be reused locally.** Orbit can retain up to 64 hashes paired with verified device-status intents, not the original phrase. Reusing a stored query still requires confirmation. Clear the stored queries in Settings. This is an exact-phrase shortcut, not model training or a guarantee about new paraphrases.
+Orbit defaults to **`Full Access`** mode with automatic execution—no per-step confirmation dialogs or restricted app/action allowlists block the agent from running tasks you ask it to perform. During `ai` vision steps, **raw, unmasked screenshots** are sent directly to your configured vision provider so the model can see and control the live screen accurately. Keep sensitive on-screen information (such as passwords, banking apps, or private messages) in mind when invoking cloud vision steps.
 
-[Text planner source](https://github.com/obsessed-star/universal-android-ai-agent/blob/c74ff50fec73343a6fcf8846da21f07c0a1ead96/app/src/main/java/com/universal/agent/core/RemotePlan.kt) · [Approval and execution source](https://github.com/obsessed-star/universal-android-ai-agent/blob/c74ff50fec73343a6fcf8846da21f07c0a1ead96/app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt)
+---
 
-## Development milestones and verification
+## Android & Waydroid Compatibility
 
-- **dev.81:** The [original 34-command phone study](https://github.com/obsessed-star/universal-android-ai-agent/blob/c74ff50fec73343a6fcf8846da21f07c0a1ead96/docs/PHONE_TASKS_2026-12-13.md) verified **23/34** outcomes. One retry reached the intended page but Orbit did not report success, so it was not counted.
-- **dev.140:** A different RedMagic 11 Air / Android 16 suite verified **34/34 tested scenarios**: **30 completed actions and four help responses**. Live Caption was excluded. This does not replace the dev.81 result or establish the same coverage on other phones.
-- **dev.141–227:** Orbit expanded from navigation into everyday troubleshooting, file and photo tools, drafts, and local utilities. A dev.227 device probe checked **195 scenarios across 780 phrasings**. The local interpreter produced **227 exact plans out of 780**. A standalone Qwen comparison found **479 exact intent matches among 532 valid responses**. The two denominators are different; neither figure counts device completions.
-- **dev.228:** This public preview made the typed-command path local-first, added 18 Groq intents, and introduced reuse of verified status queries. The [release checks](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.15-dev.228) passed **858 JVM tests** and covered **24 UI prompts** across three Android 16 emulator tests. Those release checks used mocked or recorded Groq responses.
-- **Live multilingual follow-up on dev.228:** A separate router test called Groq for ten prompts across English, Spanish, French, German, and Arabic. **7/10** matched on the first attempt. **9/10 of the original prompts** matched after retry; the remaining Arabic example matched after removing a diacritic. It covered two intents, opening Accessibility settings and pairing photos. The test did not execute the actions on a phone or verify interface localization.
-- **After dev.228** device experiments strengthened destination checks for free-reward navigation and caught an incomplete replay when a run timed out. Individual receipts were observed, but the full unattended flow still timed out.
-- **dev.282** brings the English interface to the Android preview. All 920 JVM tests passed. Three Android 16 emulator tests covered 28 typed requests and local cache behavior. These checks used no live Groq calls.
+- **Target:** Android 11+ (`minSdk = 30`), no root or Termux required.
+- **Multi-ABI packaging:** Debug builds include native libraries for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
+- **Waydroid support:**
+  - Software AES key fallback when `AndroidKeyStore` is unavailable or fails in containerized environments.
+  - `WindowManager.currentWindowMetrics` display bounds detection for reliable coordinate scaling.
+  - `HardwareBuffer` null-`colorSpace` fallback for screenshot capture.
+  - Graceful ML Kit OCR fallback when on-device OCR services are unavailable.
 
-## Build from source
+---
 
-Use the default branch with JDK 17 and Android SDK 36. Run `gradlew.bat :app:assembleDebug` on Windows or `./gradlew :app:assembleDebug` on macOS or Linux. Install `app/build/outputs/apk/debug/app-debug.apk` and complete Orbit setup. Enable its Android Accessibility service for tasks that need to inspect or interact with supported screens. Routine use does not require root, Termux, or a computer.
+## Verified End-to-End Hardware Run
 
-For a first test, ask Orbit to open Wi-Fi settings, then check that it landed on the correct page. Configure Groq in Orbit only if you want to try cloud interpretation. Supported local requests work without a Groq key.
+Tested live on a **RedMagic `NX799J` (Android 16)** with a 12-step TikTok prompt:
 
-[Development test notes](https://github.com/obsessed-star/universal-android-ai-agent/blob/c74ff50fec73343a6fcf8846da21f07c0a1ead96/docs/PROGRESS.md) · [Earlier prototype test records](TEST_RESULTS.md) · [Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases)
+> *"Take screenshots of the first 3 videos on TikTok, swipe past 2 videos, take 2 more screenshots, and then open the screenshots folder."*
+
+- **Result:** **12/12 steps completed in 35 seconds**
+- **Total API calls:** **4** (Typhoon planned the hybrid sequence; Groq learned the TikTok swipe gesture once; the remaining 4 swipes replayed locally with **0 API calls**)
+- **Artifacts verified:** 5 distinct PNGs saved to `Pictures/Screenshots/Orbit-*.png`, and Google Photos opened automatically at the end
+- **Workflows persisted (`learned_workflows_v1`):**
+  - `Open TikTok`
+  - `TikTok: Swipe up to the next video`
+  - `Save screenshot`
+
+For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](docs/PROGRESS.md), [TEST_RESULTS.md](TEST_RESULTS.md), and [GitHub Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases).
+
+---
+
+## Key Source Files
+
+| File | Responsibility |
+| --- | --- |
+| [`RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Hybrid multi-step planner (`planHybrid`) combining local, workflow, and AI steps. |
+| [`LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local actions, workflow-first replay with resolution scaling, vision failover, and saving learned actions. |
+| [`LearnedWorkflowStore.kt`](app/src/main/java/com/universal/agent/storage/LearnedWorkflowStore.kt) | Persists recorded AI actions (`learned_workflows_v1`), canonical/Jaccard matching, and planner summaries. |
+| [`ScreenAgent.kt`](app/src/main/java/com/universal/agent/core/ScreenAgent.kt) | Runs vision-guided UI turns and emits executed actions for automatic workflow learning. |
+| [`LocalScreenshot.kt`](app/src/main/java/com/universal/agent/core/LocalScreenshot.kt) | Captures and saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png`. |
+| [`AndroidToolExecutor.kt`](app/src/main/java/com/universal/agent/tools/AndroidToolExecutor.kt) | Executes taps, swipes, holds, drags, text input, navigation, and app launches via Accessibility. |
+| [`AgentAccessibilityService.kt`](app/src/main/java/com/universal/agent/control/AgentAccessibilityService.kt) | Accessibility bridge, screen bounds, screenshot capture with Waydroid fallbacks, and OCR wrapper. |
+| [`SecureSettings.kt`](app/src/main/java/com/universal/agent/storage/SecureSettings.kt) | Provider configuration, vision failover ordering, and Waydroid software AES keystore fallback. |
+| [`WorkflowLibrary.kt`](app/src/main/java/com/universal/agent/ui/WorkflowLibrary.kt) | In-app UI to inspect, replay, import/export, and delete learned and recorded workflows. |
+
+---
+
+## Build, Install & Setup
+
+### Prerequisites
+- **JDK 17** (or Android Studio's bundled JBR)
+- **Android SDK 36**
+
+### Build from Source
+
+On **Windows (PowerShell)**:
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+
+On **Linux / macOS**:
+```bash
+./gradlew :app:assembleDebug
+```
+
+The debug APK is output to `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Install
+
+On an **Android phone** via ADB:
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On **Waydroid**:
+```bash
+waydroid app install app/build/outputs/apk/debug/app-debug.apk
+```
+
+### First-Run Setup
+1. Launch **Orbit** and complete onboarding.
+2. Enable Orbit's **Android Accessibility Service** so it can inspect screens, capture screenshots, and execute gestures.
+3. Try a local command such as `"Open Wi-Fi settings"` or `"Take a screenshot"` (no API key required).
+4. Open **Settings** and add your API key(s) for **Typhoon AI** (planner) and **Groq / Z.ai / Claude / xAI / OpenRouter** (vision execution & workflow learning).

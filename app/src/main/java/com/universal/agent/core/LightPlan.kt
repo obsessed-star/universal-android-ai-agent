@@ -7,6 +7,8 @@ internal sealed interface LightStep {
     data class Chrome(val request: ChromeTask.Request) : LightStep
     data class Local(val action: LocalAction) : LightStep
     data class Utility(val task: EverydayTask) : LightStep
+    data class Ai(val goal: String, val app: String? = null) : LightStep
+    data class Workflow(val workflowId: String, val fallbackGoal: String? = null, val app: String? = null) : LightStep
 }
 
 internal object LightPlan {
@@ -98,6 +100,8 @@ internal object LightPlan {
             else -> error("This browser action cannot be suggested.")
         }
         is LightStep.Utility -> EverydayTaskRunner.preview(step.task)
+        is LightStep.Ai -> step.app?.takeIf { it.isNotBlank() }?.let { "AI ($it): ${step.goal}" } ?: "AI: ${step.goal}"
+        is LightStep.Workflow -> "Workflow: ${step.fallbackGoal ?: step.workflowId}"
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Increase screen brightness slightly"
             LocalAction.BRIGHTNESS_MAX -> "Set screen brightness to maximum"

@@ -37,6 +37,8 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
     val draft by WorkflowRecording.draft.collectAsState()
     val running by AgentState.running.collectAsState()
     var entries by remember { mutableStateOf(store.list()) }
+    val learnedStore = remember(context) { com.universal.agent.storage.LearnedWorkflowStore(context.applicationContext) }
+    var learnedEntries by remember { mutableStateOf(learnedStore.list()) }
     var name by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -142,6 +144,20 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                             exportFile.launch("orbit-workflow.json")
                         }) { Text("Export") }
                         TextButton(enabled = !busy, onClick = { deleting = workflow }) { Text("Delete") }
+                    }
+                }
+                if (learnedEntries.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Learned AI workflows (${learnedEntries.size})", style = MaterialTheme.typography.titleSmall)
+                    learnedEntries.forEach { wf ->
+                        val appLabel = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
+                        val actionSummary = wf.actions.joinToString(" → ") { it.tool }
+                        Text("${wf.name} • $appLabel • used ${wf.useCount}x", style = MaterialTheme.typography.bodyMedium)
+                        Text(actionSummary, style = MaterialTheme.typography.bodySmall)
+                        TextButton(enabled = !busy, onClick = {
+                            learnedStore.delete(wf.id)
+                            learnedEntries = learnedStore.list()
+                        }) { Text("Delete") }
                     }
                 }
                 val recent = remember(running) { TaskRunStore(context).recent().take(5) }

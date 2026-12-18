@@ -19,7 +19,7 @@ object ProviderFactory {
             initialQuotaState=settings.groqQuotaState,onQuotaUpdated={settings.groqQuotaState=it},
             maximumAdmissionWaitMillis=maximumAdmissionWaitMillis,
             onWait = { seconds -> com.universal.agent.core.AgentState.log("Groq rate limit. Waiting ${seconds} seconds. Tap Stop to cancel.") },
-            visionModel=model.takeIf {settings.imageConsent && OrbitModels.vision("groq", it)},
+            visionModel=model.takeIf {OrbitModels.vision("groq", it)},
             fallbackKeys=settings.readBackupKeys(),onQuotaKeyChanged={ next->
                 settings.activateGroqKey(next)
                 com.universal.agent.core.AgentState.log("Groq switched to an available saved key and kept existing quota timers.")
@@ -27,7 +27,7 @@ object ProviderFactory {
         else if(settings.providerId == OpenRouterNemotron.ID) {
             require(model in OrbitModels.options(OpenRouterNemotron.ID))
             GroqProvider(settings.readKey(), model, beforeRequest, baseUrl = OpenRouterNemotron.BASE_URL,
-                visionModel = model.takeIf { settings.imageConsent && OrbitModels.vision("openrouter", it) }, maximumAdmissionWaitMillis = 30_000, openRouter = true)
+                visionModel = model.takeIf { OrbitModels.vision("openrouter", it) }, maximumAdmissionWaitMillis = 30_000, openRouter = true)
         } else if(settings.providerId == TyphoonCloud.ID) {
             require(model in OrbitModels.options(TyphoonCloud.ID))
             GroqProvider(settings.readKey(), model, beforeRequest, baseUrl = TyphoonCloud.BASE_URL,
@@ -37,7 +37,7 @@ object ProviderFactory {
             val key = settings.readKey()
             require(ZaiCloud.acceptsKey(key)) { "Check your Z.ai API key." }
             GroqProvider(key, model, beforeRequest, baseUrl = ZaiCloud.BASE_URL,
-                visionModel = model.takeIf { settings.imageConsent && OrbitModels.vision("zai", it) },
+                visionModel = model.takeIf { OrbitModels.vision("zai", it) },
                 maximumAdmissionWaitMillis = maximumAdmissionWaitMillis ?: 30_000, zai = true)
         } else if(settings.providerId == ClaudeProvider.ID) {
             ClaudeProvider(settings.readKey(), model.also {require(it in OrbitModels.options("claude"))}, beforeRequest)

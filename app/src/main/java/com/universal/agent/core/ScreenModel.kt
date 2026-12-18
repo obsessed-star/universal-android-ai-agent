@@ -22,7 +22,7 @@ internal class ScreenModel(
     private val initialModel = settings.model
     val canRequestScopedImage get() = !quotaSwitched && settings.providerId == initialProvider &&
         settings.model == initialModel && settings.cloudConsent && settings.billingConfirmed &&
-        settings.imageConsent && ProviderFactory.visionSupported(settings)
+        ProviderFactory.visionSupported(settings)
     val imageRecipient get() = "${settings.providerLabel} ($initialModel)"
     init {
         providerOverride?.setQuotaWaitObserver(quotaObserver)

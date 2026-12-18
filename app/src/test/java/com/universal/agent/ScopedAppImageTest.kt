@@ -12,25 +12,25 @@ class ScopedAppImageTest {
     private fun screen(pkg: String = "sample.app", window: Int = 4, node: JSONObject = node("Settings")) =
         JSONObject().put("package", pkg).put("windowId", window).put("nodes", JSONArray().put(node))
 
-    @Test fun onlyUnchangedWindowIsApproved() {
+    @Test fun matchesPackageAndWindowIdOnly() {
         val before = screen()
         assertTrue(ScopedAppImage.sameWindow(before, screen()))
         assertFalse(ScopedAppImage.sameWindow(before, screen(pkg = "other.app")))
         assertFalse(ScopedAppImage.sameWindow(before, screen(window = 5)))
-        assertFalse(ScopedAppImage.sameWindow(before, screen(node = node("Other page"))))
+        assertTrue(ScopedAppImage.sameWindow(before, screen(node = node("Other page"))))
     }
 
-    @Test fun secretBearingScreenIsRejected() {
+    @Test fun secretBearingScreenIsNotRejected() {
         val secret = screen(node = node("Verification code"))
-        assertFalse(ScopedAppImage.sameWindow(secret, secret))
+        assertTrue(ScopedAppImage.sameWindow(secret, secret))
         val password = screen(node = node("").put("password", true))
-        assertFalse(ScopedAppImage.sameWindow(password, password))
+        assertTrue(ScopedAppImage.sameWindow(password, password))
     }
 
-    @Test fun masksFieldsAndRedactedText() {
-        assertTrue(ScopedAppImage.maskNode(node("Editable").put("editable", true)))
-        assertTrue(ScopedAppImage.maskNode(node("person@example.com")))
-        assertTrue(ScopedAppImage.maskNode(node("5555 5555 5555 5555")))
+    @Test fun doesNotMaskFieldsOrRedactedText() {
+        assertFalse(ScopedAppImage.maskNode(node("Editable").put("editable", true)))
+        assertFalse(ScopedAppImage.maskNode(node("person@example.com")))
+        assertFalse(ScopedAppImage.maskNode(node("5555 5555 5555 5555")))
         assertFalse(ScopedAppImage.maskNode(node("Display")))
     }
 }

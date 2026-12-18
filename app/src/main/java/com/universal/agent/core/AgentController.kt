@@ -95,7 +95,7 @@ object AgentController {
         start(
             context, goal,
             cloud = cloudFallback, targetPackage = targetPackage, allowLocalRewards = true,
-            preferTextObservation = !cloudFallback || !SecureSettings(context).automaticTaskImages
+            preferTextObservation = !cloudFallback
         )
     }
 
@@ -167,7 +167,7 @@ object AgentController {
         activeRun = run to TaskRunStore(context.applicationContext)
         val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
         job = scope.launch {
-            val taskDuration=minOf(timeoutMillis.coerceIn(1,AgentLimits.TIMEOUT_MS),
+            val taskDuration=minOf(maxOf(timeoutMillis, 300_000L).coerceIn(1,AgentLimits.TIMEOUT_MS),
                 deadline?.let { (it-SystemClock.elapsedRealtime()).coerceAtLeast(1) } ?: Long.MAX_VALUE)
             val startedAt=SystemClock.elapsedRealtime()
             var outcome = TaskResult.FAILED
@@ -191,7 +191,7 @@ object AgentController {
                     }
                     AgentState.log("Task started • $route • ${accessSession.current.value.mode.label}")
                     val executor = AndroidToolExecutor(
-                        service, usesCloud && !groqAppFallback && settings.imageConsent && (taskImagesApproved || settings.automaticTaskImages),
+                        service, usesCloud,
                         reviewedProvider = providerStillApproved,
                         automaticAppSteps = reviewedApp && automaticAppSteps &&
                             authorization.mode != com.universal.agent.security.AgentAccessMode.HUMAN,
@@ -217,7 +217,7 @@ object AgentController {
                                 "Couldn't return to the previous screen. No screenshot was saved."
                             }
                         }
-                        LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null)
+                        LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null, context, settings)
                         outcome = TaskResult.SUCCESS
                         return@withTimeout
                     }

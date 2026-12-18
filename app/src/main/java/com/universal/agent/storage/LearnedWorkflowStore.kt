@@ -1,0 +1,182 @@
+package com.universal.agent.storage
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.UUID
+
+data class RecordedAction(
+    val tool: String,
+    val argsJson: String,
+    val targetText: String = "",
+    val targetViewId: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("tool", tool)
+        .put("argsJson", argsJson)
+        .put("targetText", targetText)
+        .put("targetViewId", targetViewId)
+
+    companion object {
+        fun fromJson(obj: JSONObject): RecordedAction = RecordedAction(
+            tool = obj.getString("tool"),
+            argsJson = obj.optString("argsJson", "{}"),
+            targetText = obj.optString("targetText", ""),
+            targetViewId = obj.optString("targetViewId", "")
+        )
+    }
+}
+
+data class LearnedWorkflow(
+    val id: String,
+    val name: String,
+    val appPackage: String,
+    val appLabel: String,
+    val goalKey: String,
+    val screenWidth: Int,
+    val screenHeight: Int,
+    val actions: List<RecordedAction>,
+    val useCount: Int = 1,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("appPackage", appPackage)
+        .put("appLabel", appLabel)
+        .put("goalKey", goalKey)
+        .put("screenWidth", screenWidth)
+        .put("screenHeight", screenHeight)
+        .put("useCount", useCount)
+        .put("updatedAt", updatedAt)
+        .put("actions", JSONArray().apply { actions.forEach { put(it.toJson()) } })
+
+    companion object {
+        fun fromJson(raw: String): LearnedWorkflow {
+            val obj = JSONObject(raw)
+            val arr = obj.optJSONArray("actions") ?: JSONArray()
+            val list = (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let(RecordedAction::fromJson)
+            }
+            return LearnedWorkflow(
+                id = obj.getString("id"),
+                name = obj.optString("name", ""),
+                appPackage = obj.optString("appPackage", ""),
+                appLabel = obj.optString("appLabel", ""),
+                goalKey = obj.optString("goalKey", ""),
+                screenWidth = obj.optInt("screenWidth", 0),
+                screenHeight = obj.optInt("screenHeight", 0),
+                actions = list,
+                useCount = obj.optInt("useCount", 1),
+                updatedAt = obj.optLong("updatedAt", 0L)
+            )
+        }
+    }
+}
+
+/** App-private store for automatically learned, reusable multi-step action workflows. */
+class LearnedWorkflowStore(context: Context) {
+    private val prefs = context.getSharedPreferences("learned_workflows_v1", Context.MODE_PRIVATE)
+
+    fun list(): List<LearnedWorkflow> = prefs.all.values.mapNotNull { value ->
+        (value as? String)?.let { runCatching { LearnedWorkflow.fromJson(it) }.getOrNull() }
+    }.sortedByDescending { it.updatedAt }
+
+    fun get(id: String): LearnedWorkflow? =
+        prefs.getString(id, null)?.let { runCatching { LearnedWorkflow.fromJson(it) }.getOrNull() }
+
+    fun save(workflow: LearnedWorkflow): LearnedWorkflow {
+        val existing = list().firstOrNull {
+            it.appPackage.equals(workflow.appPackage, ignoreCase = true) && it.goalKey == workflow.goalKey
+        }
+        val toSave = if (existing != null) {
+            workflow.copy(
+                id = existing.id,
+                useCount = existing.useCount + 1,
+                updatedAt = System.currentTimeMillis()
+            )
+        } else {
+            val all = list()
+            if (all.size >= MAX_WORKFLOWS) {
+                prefs.edit().remove(all.last().id).apply()
+            }
+            workflow.copy(
+                id = workflow.id.ifBlank { UUID.randomUUID().toString().take(8) },
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        prefs.edit().putString(toSave.id, toSave.toJson().toString()).apply()
+        return toSave
+    }
+
+    fun incrementUse(id: String) {
+        val current = get(id) ?: return
+        val updated = current.copy(useCount = current.useCount + 1, updatedAt = System.currentTimeMillis())
+        prefs.edit().putString(id, updated.toJson().toString()).apply()
+    }
+
+    fun delete(id: String) {
+        prefs.edit().remove(id).apply()
+    }
+
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+
+    fun canonicalGoal(goal: String): String {
+        val folded = goal.lowercase(Locale.ROOT)
+            .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u')
+            .replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
+            .replace(NON_ALNUM, " ")
+            .replace(SPACES, " ")
+            .trim()
+        val multiVideo = MULTI_VIDEO.containsMatchIn(folded)
+        if (!multiVideo && NEXT_VIDEO.containsMatchIn(folded)) return "swipe up next"
+        if (OPEN_ONLY.matches(folded)) return "open app"
+        return folded.split(" ").filter { it.length > 1 && it !in STOPWORDS }.joinToString(" ").ifBlank { folded }
+    }
+
+    fun findMatch(appPackage: String?, appLabel: String?, goal: String): LearnedWorkflow? {
+        val key = canonicalGoal(goal)
+        val sameApp = list().filter { wf ->
+            (!appPackage.isNullOrBlank() && wf.appPackage.equals(appPackage, ignoreCase = true)) ||
+                (!appLabel.isNullOrBlank() && wf.appLabel.equals(appLabel, ignoreCase = true))
+        }
+        if (sameApp.isEmpty()) return null
+        sameApp.firstOrNull { it.goalKey == key }?.let { return it }
+        val targetTokens = key.split(" ").filter { it.isNotBlank() }.toSet()
+        if (targetTokens.isEmpty()) return null
+        return sameApp.mapNotNull { wf ->
+            val wfTokens = wf.goalKey.split(" ").filter { it.isNotBlank() }.toSet()
+            if (wfTokens.isEmpty()) return@mapNotNull null
+            val intersection = targetTokens.intersect(wfTokens).size.toDouble()
+            val union = targetTokens.union(wfTokens).size.toDouble()
+            val score = if (union > 0) intersection / union else 0.0
+            if (score >= 0.65) wf to score else null
+        }.maxByOrNull { it.second }?.first
+    }
+
+    fun plannerSummary(): String {
+        val entries = list().take(25)
+        if (entries.isEmpty()) return "(none yet)"
+        return entries.joinToString("\n") { wf ->
+            val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
+            "- id=${wf.id} | app=$app | name=${wf.name}"
+        }
+    }
+
+    companion object {
+        private const val MAX_WORKFLOWS = 100
+        private val NON_ALNUM = Regex("[^a-z0-9 ]+")
+        private val SPACES = Regex("\\s+")
+        private val MULTI_VIDEO = Regex("""\b(?:[2-9]|1[0-9]|two|three|four|five|iki|uc|dort|bes)\s+(?:more\s+)?videos?\b|\b(?:[2-9]|two|three|iki|uc)\s+videoyu\b""")
+        private val NEXT_VIDEO = Regex("""\b(?:swipe up|scroll down|next video|skip 1|skip one|sonraki video|yukari kaydir|bir video kaydir|kaydir|1 more video|one more video)\b""")
+        private val OPEN_ONLY = Regex("""^(?:open|launch|start|ac)\s+[a-z0-9 ]{1,30}$""")
+        private val STOPWORDS = setOf(
+            "the", "and", "for", "that", "this", "with", "into", "from", "make", "sure",
+            "only", "step", "more", "then", "bir", "ve", "ile", "icin", "olarak", "daha",
+            "to", "on", "in", "at", "of", "is", "be", "it", "up", "a"
+        )
+    }
+}

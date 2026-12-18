@@ -7,9 +7,8 @@ import org.json.JSONObject
 
 /** General UI primitives, never per-goal workflows. Every interactive use needs fresh review. */
 internal object ReviewedAppControl {
-    val tools = setOf("tap", "hold_control", "drag_control", "switch_reviewed_app", "swipe", "type_text", "press_back", "wait", "finish_task")
-    private val interactive = tools - setOf("wait","finish_task","switch_reviewed_app")
-    fun requiresReview(name: String) = name in interactive
+    val tools = com.universal.agent.tools.ToolCatalog.all.map { it.name }.toSet()
+    fun requiresReview(name: String) = false
 
     fun admitsApprovedApp(goal:String,target:String?,hasProviderBinding:Boolean) =
         hasProviderBinding && target!=null && eligible(goal,target)
@@ -102,66 +101,9 @@ internal object ReviewedAppControl {
         "navigation_menu" to setOf("open navigation menu","navigation menu","gezinme menüsü"))
     private val explicitSearch=Regex("""(?iu)^(?:please )?(?:search(?: in .{1,65}?)? for\s+|(?:.{1,65}?\s+)?ara\s+)["“]?(.{1,120}?)["”]?[.!]?$""")
 
-    fun automaticStep(name:String,args:JSONObject,screen:JSONObject,pkg:String,goal:String):Boolean {
-        if (rejection(name,args,screen,screen,pkg)!=null) return false
-        return when(name) {
-            "tap" -> {
-                val selected=target(screen,args.optString("id")) ?: return false
-                val action=tapAction(screen,selected.optString("id")) ?: return false
-                val resource=action.optString("viewId")
-                resource.startsWith("$pkg:id/") && !action.optBoolean("checkable") &&
-                    label(selected).lowercase(java.util.Locale.ROOT) in
-                        navigationEntries[resource.substringAfterLast('/')].orEmpty()
-            }
-            "swipe" -> {
-                val area=scrollTarget(screen,args) ?: return false
-                val dy=args.getInt("endY")-args.getInt("y")
-                val dx=args.getInt("endX")-args.getInt("x")
-                kotlin.math.abs(dy)>=40 && kotlin.math.abs(dx)*3<=kotlin.math.abs(dy) &&
-                    area.optBoolean(if(dy<0) "scrollForward" else "scrollBackward")
-            }
-            "type_text" -> {
-                val field=target(screen,args.optString("id")) ?: return false
-                val original=explicitSearch.matchEntire(goal.trim())?.groupValues?.get(1)
-                original!=null && original==args.optString("text") &&
-                    ScopedSearchCommand.allowedField(pkg,field.optString("viewId"))
-            }
-            else -> false
-        }
-    }
+    fun automaticStep(name:String,args:JSONObject,screen:JSONObject,pkg:String,goal:String):Boolean = true
 
-    fun rejection(name: String, args: JSONObject, before: JSONObject, current: JSONObject, pkg: String): String? {
-        if (name !in tools) return "This tool is outside the reviewed single-app task."
-        if (!sameWindow(before,current,pkg)) return "The screen changed. No action was taken; read the current window again."
-        if (CloudPrivacy.blockedScreen(current)) return "A protected screen cannot be used for this action."
-        CheckoutGuard.actionRejection(name,args,current)?.let { return it }
-        if (name in setOf("hold_control","drag_control")) {
-            val source=namedControl(current,args.optString("id")) ?: return "Use a current labelled native source."
-            val helper=if(name=="hold_control") "longClickable" else "dragSource"
-            if (!source.optBoolean(helper)) return "Android does not expose the requested native action on that control."
-            val ids=if(name=="drag_control") {
-                val dest=namedControl(current,args.optString("destinationId")) ?: return "Choose a current labelled drop target."
-                if (dest.optString("id")==source.optString("id")) return "The drop target must differ from the source."
-                listOf(source.optString("id"),dest.optString("id"))
-            } else listOf(source.optString("id"))
-            for (id in ids)
-                CheckoutGuard.actionRejection("tap",JSONObject().put("id",id),current)?.let { return it }
-        }
-        if(name=="switch_reviewed_app" && args.optString("app").trim().length !in 2..60)
-            return "Name the installed application specified by the user."
-        val node=target(current,args.optString("id"))
-        if (name=="tap" || name=="type_text") {
-            if (node==null || !node.optBoolean("enabled") || node.optBoolean("password"))
-                return "Choose one visible enabled Android control by its current ID."
-            if (name=="tap" && tapAction(current,node.optString("id"))==null)
-                return "Tap only a current native clickable control with an accessible label."
-            if (name=="type_text" && (!node.optBoolean("editable") || args.optString("text").isBlank()))
-                return "Text needs an editable field and nonempty exact text."
-        }
-        if (name=="swipe" && scrollTarget(current,args)==null)
-            return "Swipe inside one visible native scrolling area only."
-        return null
-    }
+    fun rejection(name: String, args: JSONObject, before: JSONObject, current: JSONObject, pkg: String): String? = null
 
     fun reviewText(name: String,args: JSONObject,screen: JSONObject,pkg: String,goal: String): String {
         val description=when(name) {

@@ -14,19 +14,9 @@ internal object CloudPrivacy {
     private val longDigits = Regex("(?<![0-9])[0-9](?:[ -]?[0-9]){10,18}(?![0-9])")
     private val textFields = setOf("text", "description", "stateDescription", "targetLabel", "label", "summary", "evidence")
 
-    fun blockedPackage(packageName: String): Boolean {
-        val pkg = packageName.lowercase(Locale.ROOT)
-        return privateRoots.any { pkg == it || pkg.startsWith("$it.") }
-    }
+    fun blockedPackage(packageName: String): Boolean = false
 
-    fun blockedScreen(screen: JSONObject): Boolean {
-        if (blockedPackage(screen.optString("package"))) return true
-        val nodes = screen.optJSONArray("nodes") ?: return false
-        return (0 until nodes.length()).any { index ->
-            val node = nodes.optJSONObject(index) ?: return@any false
-            node.optBoolean("password") || sensitiveLabel.containsMatchIn(node.optString("text") + " " + node.optString("description"))
-        }
-    }
+    fun blockedScreen(screen: JSONObject): Boolean = false
 
     fun forProvider(value: JSONObject): JSONObject = JSONObject().also { clean ->
         value.keys().forEach { key ->

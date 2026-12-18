@@ -47,11 +47,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         private val sensitive = Regex("""\b(?:(?:şifre|sifre|parola|password|otp|banka|kart|p[iı]n|[iı]ban|kred[iı]|hesabım|adresim|kimliğim|gizli|mesaj|sms|e-?posta|notlarım|rehberim|pasaport|hasta|saglik|konumum|mhrs|tahlil|sağlık|kimlik|e-?nabız|telefon numara|[iı]me[iı]|seri numara|serial number|doğrulama kodu|ödeme|satın|gönder|sil|açma|yapma|istemiyorum)\p{L}*)\b""")
         fun eligible(command: String): Boolean = eligibleNormalized(EverydayWording.rewrite(command))
 
-        private fun eligibleNormalized(command: String): Boolean =!TextQr.isRequest(command) && (PhotoPair.parse(command)==null) && !ShiftLedger.isRequest(command) && !ParcelTracking.isRequest(command) && !LocalReminder.isRequest(command) && PhotoPrivacy.parse(command)==null && !GroceryList.isRequest(command) && !ZipPreview.matches(command) && !CalendarInvite.matches(command) && !MapLookup.isRequest(command) && !PhotoText.matches(command) && !AudioClip.isRequest(command) && !ScreenDimming.matches(command) && !BatteryTemperatureRequest.matches(command) && !CurrentKeyboard.matches(command) && !ScreenshotQr.matches(command) && !FileCompare.matches(command) && InstalledAppVersion.parse(command)==null && !ContactDraft.isRequest(command) && !LinkQr.isRequest(command) && LockNoticePrivacy.parse(command)==null && !PhotoTakenTime.matches(command) && BackupCheck.parse(command)==null && AppPermissionHelp.parse(command)==null && !HeadphoneHelp.matches(command) && PhotoRotation.parse(command)==null && DownloadFinder.parse(command)==null && TrashGuide.parse(command)==null && !DialDraft.isRequest(command) && !DailyAlarm.isRequest(command) && AppNotificationHelp.parse(command)==null && !DailyTimer.isRequest(command) && !PdfSlice.isRequest(command) && !PhotoPdf.matchesMultiple(command) && !PhotoPdf.matches(command) && !PhotoCopy.isRequest(command) && !AttachmentLimit.isRequest(command) && !ImageFacts.isRequest(command) && !TextFileReader.isRequest(command) && !TextFileExport.isRequest(command) && !RandomChoice.isRequest(command) && !TextRedaction.isRequest(command) && !SmsDraftCommand.isRequest(command) && !CalendarDraftCommand.isRequest(command) && !CommandCatalog.isRequest(command) && !NoteCommand.isRequest(command) && !LargePrintCommand.isRequest(command) && !RingerHelp.matches(command) && !ChargeHelp.matches(command) && !InternetHelp.matches(command) && !DeviceStatusSummary.matches(command) && !SpeechCommand.isRequest(command) && !LocalTextTools.isRequest(command) && DirectSettingsPages.parse(command) == null && command.isNotBlank() && command.length <= 240 &&
-            command.all { it.isLetter() || it.code == 0x2019 || it in " .,!?'’-" } &&
-            !sensitive.containsMatchIn(command.lowercase(java.util.Locale.forLanguageTag("tr"))) &&
-            !sensitive.containsMatchIn(command.lowercase(java.util.Locale.ROOT)) &&
-            !command.contains(Regex("""[a-zA-Z]\.[a-zA-Z]"""))
+        private fun eligibleNormalized(command: String): Boolean =!TextQr.isRequest(command) && (PhotoPair.parse(command)==null) && !ShiftLedger.isRequest(command) && !ParcelTracking.isRequest(command) && !LocalReminder.isRequest(command) && PhotoPrivacy.parse(command)==null && !GroceryList.isRequest(command) && !ZipPreview.matches(command) && !CalendarInvite.matches(command) && !MapLookup.isRequest(command) && !PhotoText.matches(command) && !AudioClip.isRequest(command) && !ScreenDimming.matches(command) && !BatteryTemperatureRequest.matches(command) && !CurrentKeyboard.matches(command) && !ScreenshotQr.matches(command) && !FileCompare.matches(command) && InstalledAppVersion.parse(command)==null && !ContactDraft.isRequest(command) && !LinkQr.isRequest(command) && LockNoticePrivacy.parse(command)==null && !PhotoTakenTime.matches(command) && BackupCheck.parse(command)==null && AppPermissionHelp.parse(command)==null && !HeadphoneHelp.matches(command) && PhotoRotation.parse(command)==null && DownloadFinder.parse(command)==null && TrashGuide.parse(command)==null && !DialDraft.isRequest(command) && !DailyAlarm.isRequest(command) && AppNotificationHelp.parse(command)==null && !DailyTimer.isRequest(command) && !PdfSlice.isRequest(command) && !PhotoPdf.matchesMultiple(command) && !PhotoPdf.matches(command) && !PhotoCopy.isRequest(command) && !AttachmentLimit.isRequest(command) && !ImageFacts.isRequest(command) && !TextFileReader.isRequest(command) && !TextFileExport.isRequest(command) && !RandomChoice.isRequest(command) && !TextRedaction.isRequest(command) && !SmsDraftCommand.isRequest(command) && !CalendarDraftCommand.isRequest(command) && !CommandCatalog.isRequest(command) && !NoteCommand.isRequest(command) && !LargePrintCommand.isRequest(command) && !RingerHelp.matches(command) && !ChargeHelp.matches(command) && !InternetHelp.matches(command) && !DeviceStatusSummary.matches(command) && !SpeechCommand.isRequest(command) && !LocalTextTools.isRequest(command) && DirectSettingsPages.parse(command) == null && command.isNotBlank() && command.length <= 4000
 
         fun decode(raw: String): List<LightStep> {
             val json = JSONObject(raw)
@@ -70,6 +66,126 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         val payload = JSONObject().put("command", command).toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(link.url).header("Authorization", "Bearer ${link.token}").post(payload).build()
         return send(request, 2049L, ::decode)
+    }
+
+    suspend fun planHybrid(settings: com.universal.agent.storage.SecureSettings, command: String, learnedWorkflows: String = ""): List<LightStep>? {
+        val key = settings.readKey()
+        if (key.isBlank()) return null
+        val model = settings.model
+        val providerId = settings.providerId
+        val workflowSection = if (learnedWorkflows.isNotBlank()) learnedWorkflows else "(none yet)"
+        val systemPrompt = """You are Orbit's multi-step task planner for Android. Decompose the user's request into an ordered JSON plan where built-in phone actions use "local" steps, previously learned workflows use "workflow" steps, and new in-app UI interactions use "ai" steps.
+Respond ONLY with valid JSON (no markdown, no explanation):
+{"steps":[{"type":"local","intent":"<CODE>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>"}]}
+
+Saved reusable workflows on this device (prefer {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} whenever one matches!):
+$workflowSection
+
+Allowed "local" intent codes:
+- SCREENSHOT: take and save a screenshot of the currently visible screen to Pictures/Screenshots
+- PHOTOS: open the gallery / Google Photos / screenshots location
+- HOME: go to Android home screen
+- CAMERA: open camera
+- CONTACTS: open contacts
+- ALARMS: open alarms
+- WIFI_STATUS, BATTERY_LEVEL, STORAGE_FREE
+- OPEN_SETTINGS, WIFI_SETTINGS, BLUETOOTH_SETTINGS, DISPLAY_SETTINGS, SOUND_SETTINGS, ACCESSIBILITY_SETTINGS, APP_SETTINGS, STORAGE_SETTINGS
+- QUICK_SETTINGS_PANEL, NOTIFICATION_PANEL
+- BRIGHTNESS_UP, MEDIA_UP, MEDIA_DOWN
+- CHROME_OPEN, CHROME_NEW_TAB
+
+Rules:
+- Use 1 to 16 steps in exact execution order.
+- For "take screenshot of first 3 videos in TikTok, swipe 2 videos, take screenshot of 2 more videos, then open screenshots", emit alternating steps like:
+  {"steps":[
+    {"type":"ai","app":"TikTok","goal":"Open TikTok and make sure the first video is visible on screen"},
+    {"type":"local","intent":"SCREENSHOT"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"local","intent":"SCREENSHOT"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"local","intent":"SCREENSHOT"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to skip 1 video"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to skip 1 more video"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"local","intent":"SCREENSHOT"},
+    {"type":"ai","app":"TikTok","goal":"Swipe up to the next video"},
+    {"type":"local","intent":"SCREENSHOT"},
+    {"type":"local","intent":"PHOTOS"}
+  ]}
+- If a saved workflow above matches a step, emit {"type":"workflow","id":"...","app":"...","goal":"..."} instead of "ai".
+- Each "ai" step should be ONE clear screen action so a vision model can execute it quickly.
+- Always prefer "local" for SCREENSHOT and PHOTOS (gallery/screenshots folder) instead of "ai".
+- Keep each step concise."""
+        val rawText = try {
+            if (providerId == "claude") {
+                com.universal.agent.grok.ClaudeProvider(key, model).completeText(command, systemPrompt)
+            } else {
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", command))
+                val baseBody = JSONObject().put("model", model).put("messages", messages)
+                    .put("temperature", 0)
+                    .put("max_completion_tokens", 1024)
+                val finalBody = when (providerId) {
+                    "zai" -> com.universal.agent.grok.ZaiCloud.request(baseBody)
+                    "typhoon" -> com.universal.agent.grok.TyphoonCloud.request(baseBody)
+                    "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.request(baseBody)
+                    else -> baseBody
+                }
+                val endpoint = when (providerId) {
+                    "zai" -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
+                    "typhoon" -> com.universal.agent.grok.TyphoonCloud.BASE_URL + "/chat/completions"
+                    "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
+                    else -> GROQ_ENDPOINT
+                }
+                val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")
+                    .post(finalBody.toString().toRequestBody("application/json".toMediaType())).build()
+                send(req, 65536L, { response ->
+                    val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    (msg.opt("content") as? String).orEmpty()
+                }, directGroq = providerId == "groq", providerName = settings.providerLabel)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AgentState.log("Hybrid planner skipped: ${e.message ?: "error"}")
+            return null
+        }
+        return runCatching {
+            val cleaned = rawText.trim()
+                .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            val start = cleaned.indexOf('{')
+            val end = cleaned.lastIndexOf('}')
+            if (start < 0 || end <= start) return null
+            val json = JSONObject(cleaned.substring(start, end + 1))
+            val arr = json.optJSONArray("steps") ?: return null
+            val out = mutableListOf<LightStep>()
+            for (i in 0 until minOf(arr.length(), 16)) {
+                val item = arr.optJSONObject(i) ?: continue
+                when (item.optString("type").lowercase(java.util.Locale.ROOT)) {
+                    "local" -> {
+                        val code = item.optString("intent").trim().uppercase(java.util.Locale.ROOT)
+                        val mapped = GroqIntent.entries.firstOrNull { it.name == code }?.step
+                        if (mapped != null) out.add(mapped)
+                    }
+                    "workflow" -> {
+                        val wfId = item.optString("id").trim()
+                        val goal = item.optString("goal").trim().takeIf { it.isNotBlank() }
+                        val app = item.optString("app").trim().takeIf { it.isNotBlank() }
+                        if (wfId.isNotBlank()) out.add(LightStep.Workflow(wfId, goal, app))
+                    }
+                    "ai" -> {
+                        val goal = item.optString("goal").trim()
+                        val app = item.optString("app").trim().takeIf { it.isNotBlank() }
+                        if (goal.isNotBlank()) out.add(LightStep.Ai(goal, app))
+                    }
+                }
+            }
+            out.takeIf { it.isNotEmpty() }
+        }.getOrElse {
+            AgentState.log("Hybrid planner parse failed")
+            null
+        }
     }
 
     suspend fun groq(key: String, command: String, localPlanAvailable: Boolean = false,

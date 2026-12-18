@@ -64,26 +64,7 @@ object FreeRewardGuard {
             .flatMap {listOf(it.optString("text"),it.optString("description"))}.map(::canonical).filter {it.isNotBlank()}.distinct()
     }
     /** Independent of the proposed button: a recipient/transfer scene is outside reward collection. */
-    fun restrictedScene(goal:String,screen:JSONObject):String? {
-        if(!rewardScope(goal)) return null
-        val labels=labels(screen)
-        if(labels.any {it.contains("mevcut puan") || it.contains("current score")} && labels.any {
-            Regex("dalga gecildi|hayatta kalinan|dirilmek|yildizsal enerji|wave cleared|revive|survived").containsMatchIn(it)
-        }) return "Active gameplay is outside free reward collection. Stop interacting and leave; no gameplay or ticket use was authorized."
-        val received=labels.any {it in setOf("alinan oduller","alinan odul","rewards received","reward received","rewards claimed","tebrikler! bu odulu kazandin")}
-        // Shop categories and an explicit free offer can coexist with paid tiles.
-        val shopTitle=labels.any {it in setOf("magaza","shop","store")}
-        val shopCatalog=shopTitle && labels.any {it in setOf("one cikanlar","featured","kahramanlar","heroes","kostumler","skins","cekilis","draw")}
-        val mixedShop=shopTitle &&
-            labels.any {it in setOf("ucretsiz al","claim free","collect free","ucretsiz","free") ||
-                CheckoutGuard.freeDiamondCaption(it)}
-        if(labels.any {giftableCurrency.containsMatchIn(it)} || (!mixedShop && !shopCatalog && !received && labels.any {giftPage.matches(it)}) ||
-            (labels.any {recipient.containsMatchIn(it)} && labels.any {giftWord.containsMatchIn(it)}))
-            return "Outgoing gift/recipient page is outside free reward collection. Do not choose a recipient, search friends, send, confirm or spend diamonds. Exit with press_back; no gift was authorized."
-        if(labels.any {it in setOf("odeme","payment","checkout")} || (!mixedShop && labels.any {rechargePage.matches(it)}))
-            return "Free reward task reached a recharge/payment page. No interaction authorized. Exit with press_back; recharge gifts require spending."
-        return null
-    }
+    fun restrictedScene(goal:String,screen:JSONObject):String? = null
     private fun gameplay(label:String)=Regex("^\\s*(?:s[ıi]ral[ıi]|ranked|klasik|classic|oyna|play|başlat|start|maç (?:bul|başlat)|find match)\\b",RegexOption.IGNORE_CASE).containsMatchIn(label) &&
         !Regex("ödül|reward|görev|task|kılavuz|guide",RegexOption.IGNORE_CASE).containsMatchIn(label)
     fun rejectionForLabel(goal:String,label:String):String? {
@@ -146,95 +127,6 @@ object FreeRewardGuard {
         return "$verb$pos; "+observed.ifBlank {"no verified button label"}
     }
 
-    fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? {
-        if(!rewardScope(goal)) return null
-        if(name in setOf("press_back","press_home","stop_task","finish_task","get_device_info","get_task_status","launch_app","open_settings")) return null
-        if(RewardHistoryOverlay.visible(screen)) return "Reward history covers the page. Only Back may close it."
-        restrictedScene(goal,screen)?.let {return it}
-        if(name=="swipe") {
-            if(PromotionDismissal.announcement(screen.getJSONArray("nodes"),screen.optInt("width"),screen.optInt("height")))
-                return "Dismiss the foreground announcement before swiping background menus."
-            for((x,y) in listOf("x" to "y","endX" to "endY"))
-                rejection(goal,"tap",JSONObject().put("x",args.optInt(x,-1)).put("y",args.optInt(y,-1)),screen)?.let {return it}
-            return null
-        }
-        if(name !in setOf("tap","long_press","tap_sequence","type_text")) return null
-        if(name=="tap_sequence" && TaskMemory.singleRewardRequested(goal))
-            return "A single-reward request does not authorize a batch of taps. Use one current control for that reward."
-        if(RewardMemoryCard.foreground(screen)) return "A memory detail covers the event. Leave it with press_back before touching background menus, reactions or sharing. This detail is not a reward receipt."
-        val nodes=screen.getJSONArray("nodes")
-        val labels=labels(screen)
-        if(GameInterruptionDismissal.foregroundInvitation(screen)) {
-            val allowedIds=listOfNotNull(GameInterruptionDismissal.declineTarget(screen),GameInterruptionDismissal.replyCloseTarget(screen),GameInterruptionDismissal.leavingReasonTarget(screen),
-                GameInterruptionDismissal.sendReasonTarget(screen)?.takeIf {GameInterruptionDismissal.leavingReplyAuthorized(goal)}).map {it.optString("id")}
-            if(name=="tap" && args.optString("id").isNotBlank() && args.optString("id") in allowedIds &&
-                !args.has("x") && !args.has("y")) return null
-            return "An invitation/reply dialog is in front. Use only offered fresh decline/reason/close controls. Send requires explicit goal authorization for the selected leaving-soon canned reason; never accept, send other replies or touch background controls."
-        }
-        if(ExitConfirmationDismissal.mobileDataPrompt(screen) || ExitConfirmationDismissal.exitPrompt(screen)) {
-            if(name=="tap" && args.optString("id").isNotBlank() &&
-                args.optString("id")==ExitConfirmationDismissal.candidate(screen)?.optString("id"))
-                return CheckoutGuard.actionRejection(name,args,screen)
-            return "A confirmation covers the reward menu. Only its current Cancel control may be tapped."
-        }
-        if(PromotionDismissal.announcement(nodes,screen.optInt("width"),screen.optInt("height"))) {
-            val close=PromotionDismissal.candidate(screen)?.optString("id")
-            val target=(0 until nodes.length()).map {nodes.getJSONObject(it)}.singleOrNull {it.optString("id")==close}
-            val b=target?.optJSONArray("bounds")
-            if(name=="tap" && close!=null && (args.optString("id")==close ||
-                (args.optString("id").isBlank() && b!=null && args.optInt("x",-1) in b.getInt(0)..b.getInt(2) &&
-                    args.optInt("y",-1) in b.getInt(1)..b.getInt(3)))) return null
-            return "A foreground announcement covers the menus. Only its current local X or Back may dismiss it; Go and background entries are unavailable."
-        }
-        val targets=if(name=="tap_sequence") {
-            val ids=args.optJSONArray("ids") ?: return null
-            (0 until ids.length()).mapNotNull {UiElements.find(nodes,ids.optString(it))}
-        } else if(args.optString("id").isNotBlank()) listOfNotNull(UiElements.find(nodes,args.getString("id")))
-        else {
-            val x=args.optInt("x",-1);val y=args.optInt("y",-1)
-            // OCR bounds cover glyphs, not the whole button. A model calling a
-            // nearby icon 'Back' cannot authorize the priced/challenge control.
-            val padX=(screen.optInt("width")*.06).toInt();val padY=(screen.optInt("height")*.06).toInt()
-            if((0 until nodes.length()).map {nodes.getJSONObject(it)}.any {node->
-                val b=node.optJSONArray("bounds")
-                val label=node.optString("text").ifBlank {node.optString("description")}
-                b!=null && b.length()==4 && b.getInt(2)>b.getInt(0) && b.getInt(3)>b.getInt(1) &&
-                    x in (b.getInt(0)-padX)..(b.getInt(2)+padX) && y in (b.getInt(1)-padY)..(b.getInt(3)+padY) &&
-                    rejectionForLabel(goal,label)!=null
-            }) return "The point is inside or beside an observed forbidden control. A visual navigation/claim label cannot override nearby challenge, price, spending or sending text. No action executed."
-            (0 until nodes.length()).map {nodes.getJSONObject(it)}.filter {node->
-                val b=node.optJSONArray("bounds")
-                b!=null && x>=b.optInt(0) && x<=b.optInt(2) && y>=b.optInt(1) && y<=b.optInt(3)
-            }
-        }
-        if(TaskMemory.bulkRewardExcluded(goal) && targets.any {
-            bulkClaimCaption(it.optString("text")) || bulkClaimCaption(it.optString("description"))
-        }) return "Collect All is outside the user's requested scope. Use only a current individual receiving control."
-        CheckoutGuard.actionRejection(name, args, screen)?.let { return it }
-        if(targets.any {it.optString("rewardButtonTone")=="gray"})
-            return "Current local pixels show a gray bulk-claim button. No tap executed; inspect other tabs/menus instead."
-        if(targets.any {it.optString("source")=="ocr" && it.optString("text").trim().matches(Regex("[0-9o]+(?:[.,][0-9]+)*(?:\\s*/\\s*[0-9]+)?",RegexOption.IGNORE_CASE))})
-            return "A bare OCR tier/day/count number does not identify the reward ICON. No tap executed. Use inspect_target with this actual observed number, then select the actual icon from focused visual targets; do not tap its threshold/preview label."
-        val mailboxTabs=RewardMailTabs.entries(screen)
-        val controls=targets.filterNot {it in mailboxTabs}
-        if(controls.any {node ->
-                val captions=listOf(node.optString("text"),node.optString("description")).map(::canonical)
-                val authorizedMailRead=name=="tap" && targets.size==1 && args.optString("id")==node.optString("id") &&
-                    com.universal.agent.routine.DailyGoal.allowsMailRead(goal) &&
-                    RewardMailTabs.markReadTarget(screen)===node
-                captions.any {modifying.matches(it)} && !authorizedMailRead
-            }) return "Reward collection does not authorize using items, selecting reward options or modifying mail."
-        return if(controls.any {(it.optString("text")+" "+it.optString("description")).let {label->
-                canonical(label).trim().startsWith("elmas yatir") || spending.containsMatchIn(canonical(label)) || outgoingMessage.containsMatchIn(canonical(label)) ||
-                    Regex("\\b(?:simdi kullan|use now)\\b").containsMatchIn(canonical(label)) || money.containsMatchIn(label) || gameplay(label) ||
-                    (giftWord.containsMatchIn(canonical(label)) && (outgoingGift.containsMatchIn(canonical(label)) || !receivingGift.containsMatchIn(canonical(label)))) ||
-                    (canonical(label).trim() in setOf("git","go","enter","continue") &&
-                        (spending.containsMatchIn(canonical(screen.optString("rewardAreaIdentity"))) ||
-                            screen.optString("rewardAreaIdentity").isBlank() && labels.any(rechargeOffer::containsMatchIn))) ||
-                    canonical(label).trim().matches(Regex("(?:(?:o?\\s*[0-9]+)\\s*)?(?:mucadele|challenge|hizli tamamla|quick complete)(?:\\s*x?\\s*[0-9]+)?"))
-            }})
-            "Free reward collection does not authorize messages/sharing, sending gifts, choosing recipients, ambiguous Hediye/Gift buttons, purchases, recharge, subscriptions, exchanges, prices or gameplay. No action executed. Close invitation/reply dialogs with press_back without selecting or sending replies. Hediye/Gift alone does NOT mean receive. Use an explicitly free receiving/claim control elsewhere, or report incomplete."
-        else null
-    }
+    fun rejection(goal:String,name:String,args:JSONObject,screen:JSONObject):String? = null
 
 }

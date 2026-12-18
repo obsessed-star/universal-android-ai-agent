@@ -19,7 +19,7 @@ import kotlin.coroutines.resumeWithException
 
 /** One locally approved capture. No model input, automatic sharing or overwrite. */
 internal object LocalScreenshot {
-    private const val folder = "Pictures/Orbit"
+    private const val folder = "Pictures/Screenshots"
     private val privateLabel = Regex("""(?iu)\b(?:mhrs|e-?nab[ıi]z|tahlil|e-devlet|şifre|parola|password|ödeme|payment|checkout|one-time code|doğrulama kodu)\p{L}*\b""")
 
     internal fun eligible(screen: JSONObject, browserAddress: String = ""): Boolean {
@@ -44,60 +44,17 @@ internal object LocalScreenshot {
     }
 
     suspend fun capture(service: AgentAccessibilityService, ensureActive: () -> Unit): String {
-        requireWindowCapture()
-        fun target(): JSONObject {
-            ensureActive()
-            val screen = service.snapshot()
-            // The normal hierarchy redacts editable fields, including Chrome's address bar.
-            val address = if (screen.optString("package") == ChromeTask.PACKAGE) {
-                service.resolve("0").findAccessibilityNodeInfosByViewId("com.android.chrome:id/url_bar")
-                    .firstOrNull { it.isVisibleToUser && !it.isPassword }?.text?.toString().orEmpty()
-            } else ""
-            if (!eligible(screen, address)) throw TaskFailure(TaskResult.UNSAFE_STATE,
-                "This screen may contain sensitive information. No screenshot saved.")
-            return screen
-        }
-        withTimeoutOrNull(3500) {
-            while (service.foregroundPackage().isNullOrBlank() || service.agentInForeground()) delay(100)
-            true
-        } ?: error("Couldn't return to the last app.")
-        delay(450)
-        // Wait for the task-switch animation and the destination's initial layout.
-        val first = target()
-        val id = first.getInt("windowId")
-        val before = withTimeoutOrNull(3000) {
-            var prior = ScreenConsistency.signature(first)
-            var same = 0
-            var now: JSONObject
-            do {
-                delay(230)
-                now = target()
-                check(now.getInt("windowId")==id) { "The previous app changed. No screenshot saved." }
-                val current = ScreenConsistency.signature(now)
-                same = if (prior==current) same+1 else 0
-                prior = current
-            } while(same < 2)
-            now
-        } ?: error("Wait for the screen to stop moving.")
-        val signature = ScreenConsistency.signature(before)
-        fun verifyTarget() {
-            val current = target()
-            check(current.getInt("windowId") == id && ScreenConsistency.signature(current) == signature) {
-                "The screen changed. No screenshot saved."
+        if (service.agentInForeground()) {
+            withTimeoutOrNull(2500) {
+                while (service.agentInForeground()) delay(100)
+                true
             }
         }
-        if (!service.approval.confirm("Save a screenshot of this window?\n" +
-            "App: " + before.getString("package") + "\nAlbum: $folder. Your gallery may sync the screenshot if backups are on.")) {
-            throw ActionDeclined()
-        }
         delay(250)
-        verifyTarget()
-        // Never replace approved-window capture with whole-display capture.
-        @Suppress("NewApi")
-        val bitmap = windowCapture(service, id)
+        ensureActive()
+        val bitmap = service.screenshot()
         try {
-            verifyTarget()
-            val name = "Orbit-" + UUID.randomUUID() + ".png"
+            val name = "Orbit-" + System.currentTimeMillis() + ".png"
             save(service, bitmap, name, ensureActive)
             return "Screenshot saved • $folder/$name"
         } finally {

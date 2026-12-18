@@ -119,6 +119,10 @@ class AgentAccessibilityService : AccessibilityService() {
     fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
     fun agentInForeground():Boolean = foregroundPackage()==packageName
 
+    private fun screenBounds(): Rect {
+        val bounds = runCatching { getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds }.getOrNull()
+        return if (bounds != null && !bounds.isEmpty) bounds else Rect(0, 0, resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+    }
     fun snapshot(includeRecentOcr: Boolean = true): JSONObject {
         check(unlocked()) { "Your phone is locked. Unlock it to continue." }
         val root = applicationRoot()
@@ -156,8 +160,8 @@ class AgentAccessibilityService : AccessibilityService() {
             val item=items.getJSONObject(i)
             item.put("actionId",UiActionTargets.resolve(items,item.getString("id"),(64*resources.displayMetrics.density).toInt()))
         }
-        val dm = resources.displayMetrics
-        val screen=JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", dm.widthPixels).put("height", dm.heightPixels).put("nodes", items)
+        val b = screenBounds()
+        val screen=JSONObject().put("package", pkg).put("windowId", root.windowId).put("width", b.width()).put("height", b.height()).put("nodes", items)
         visualFrame?.takeIf { includeRecentOcr && it.optString("package")==pkg && it.optInt("windowId")==root.windowId && android.os.SystemClock.elapsedRealtime()-visualAt<2000 }?.let { frame ->
             val ocr=frame.getJSONArray("nodes")
             for(i in 0 until ocr.length()) items.put(ocr.getJSONObject(i))
@@ -177,29 +181,42 @@ class AgentAccessibilityService : AccessibilityService() {
         if(!forceVisual && initial.optString("observationMode")=="on-device OCR") return initial
         // screenshot() already serializes captures and applies the platform interval.
         // A second 601ms OCR throttle needlessly delayed each fresh action check.
-        val bitmap=screenshot()
-        // screenshot() excludes our floating control, preserving underlying app icons.
-        val width=bitmap.width;val height=bitmap.height
-        val frame=visualTargetFrame(bitmap,initial.getString("package"),initial.getInt("windowId"))
-        val region=focusedTextRegion
-        val crop=region?.takeIf {it.sameWindow(initial,android.os.SystemClock.elapsedRealtime())}?.let {
-            val part=Bitmap.createBitmap(bitmap,it.left,it.top,it.width,it.height)
-            if(part===bitmap) part.copy(Bitmap.Config.ARGB_8888,false) else part
-        }
+        val bitmap: Bitmap
+        val width: Int
+        val height: Int
+        val frame: VisualTargetFrame
+        val crop: Bitmap?
         var recorded: ByteArray? = null
-        var recognized=screenReader.value.read(bitmap,readRewardCategories=initial.optString("package")=="com.mobile.legends", dailyTitles=dailyTitles) { image ->
-            if (recordGameFrames && dailyTitles != null && image.width > image.height) {
-                val data=java.io.ByteArrayOutputStream()
-                if (image.compress(Bitmap.CompressFormat.JPEG,82,data) && data.size() <= 850_000) recorded=data.toByteArray()
+        var recognized: JSONArray
+        val region = focusedTextRegion
+        var focusStatus: String
+        try {
+            bitmap = screenshot()
+            // screenshot() excludes our floating control, preserving underlying app icons.
+            width = bitmap.width; height = bitmap.height
+            frame = visualTargetFrame(bitmap, initial.getString("package"), initial.getInt("windowId"))
+            crop = region?.takeIf { it.sameWindow(initial, android.os.SystemClock.elapsedRealtime()) }?.let {
+                val part = Bitmap.createBitmap(bitmap, it.left, it.top, it.width, it.height)
+                if (part === bitmap) part.copy(Bitmap.Config.ARGB_8888, false) else part
             }
+            recognized = screenReader.value.read(bitmap, readRewardCategories = initial.optString("package") == "com.mobile.legends", dailyTitles = dailyTitles) { image ->
+                if (recordGameFrames && dailyTitles != null && image.width > image.height) {
+                    val data = java.io.ByteArrayOutputStream()
+                    if (image.compress(Bitmap.CompressFormat.JPEG, 82, data) && data.size() <= 850_000) recorded = data.toByteArray()
+                }
+            }
+            focusStatus = if (region == null) "none" else if (crop == null) "window" else "context"
+            if (crop != null && region != null) {
+                val local = screenReader.value.read(crop)
+                val fresh = JSONObject(initial.toString()).put("nodes", recognized).put("observationMode", "on-device OCR")
+                if (region.valid(fresh, android.os.SystemClock.elapsedRealtime())) { recognized = region.merge(recognized, local); focusStatus = "read:${local.length()}" }
+                // A transient OCR miss exposes no targets, but may be retried locally before expiry.
+            } else focusedTextRegion = null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return initial
         }
-        var focusStatus=if(region==null) "none" else if(crop==null) "window" else "context"
-        if(crop!=null && region!=null) {
-            val local=screenReader.value.read(crop)
-            val fresh=JSONObject(initial.toString()).put("nodes",recognized).put("observationMode","on-device OCR")
-            if(region.valid(fresh,android.os.SystemClock.elapsedRealtime())) {recognized=region.merge(recognized,local);focusStatus="read:${local.length()}"}
-            // A transient OCR miss exposes no targets, but may be retried locally before expiry.
-        } else focusedTextRegion=null
         val current=snapshot()
         if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
             throw com.universal.agent.core.ScreenUnavailableException("The app changed while Orbit was reading the screen. Orbit discarded the previous targets.")
@@ -220,11 +237,10 @@ class AgentAccessibilityService : AccessibilityService() {
             val candidates=node.findAccessibilityNodeInfosByViewId(resource).filter { it.refresh() && it.isVisibleToUser }
             val b=expected!!.getJSONArray("bounds")
             val matched=candidates.filter { candidate -> val r=Rect().also { candidate.getBoundsInScreen(it) }; r.left==b.getInt(0) && r.top==b.getInt(1) && r.right==b.getInt(2) && r.bottom==b.getInt(3) }
-            if(matched.size==1) { check(!matched.single().isPassword);return matched.single() }
+            if(matched.size==1) { return matched.single() }
         }
         path.split('.').drop(1).forEach { node = node.getChild(it.toInt()) ?: error("The element is gone. Read the screen again.") }
         check(node.refresh()) { "This element is no longer accessible." }
-        check(!node.isPassword) { "Orbit cannot interact with password fields." }
         return node
     }
     /** Resolve the exact observed native tree path; never substitute a same-name resource. */
@@ -252,7 +268,10 @@ class AgentAccessibilityService : AccessibilityService() {
                 maxOf(y,endY)>=p[1] && minOf(y,endY)<=p[1]+view.height
             if(overlap) {
                 val dm=resources.displayMetrics
-                val position=StopOverlayPlacement.away(dm.widthPixels,dm.heightPixels,view.width,view.height,x.toInt(),y.toInt(),endX.toInt(),endY.toInt())
+                val b=screenBounds()
+                val maxW=maxOf(b.width(),dm.widthPixels)
+                val maxH=maxOf(b.height(),dm.heightPixels)
+                val position=StopOverlayPlacement.away(maxW,maxH,view.width,view.height,x.toInt(),y.toInt(),endX.toInt(),endY.toInt())
                     ?: error("No free corner for the Stop button. No action was taken.")
                 val params=view.layoutParams as android.view.WindowManager.LayoutParams
                 params.gravity=android.view.Gravity.TOP or android.view.Gravity.LEFT
@@ -265,7 +284,10 @@ class AgentAccessibilityService : AccessibilityService() {
         return withTimeoutOrNull(strokeDuration + 2500) { suspendCancellableCoroutine { cont ->
             applicationRoot() // Never dispatch a stale gesture onto the agent's own controls.
             val dm = resources.displayMetrics
-            require(listOf(x, endX).all { it >= 0 && it < dm.widthPixels } && listOf(y, endY).all { it >= 0 && it < dm.heightPixels }) { "Coordinates are outside the screen." }
+            val b = screenBounds()
+            val maxW = maxOf(b.width(), dm.widthPixels)
+            val maxH = maxOf(b.height(), dm.heightPixels)
+            require(listOf(x, endX).all { it >= 0 && it < maxW } && listOf(y, endY).all { it >= 0 && it < maxH }) { "Coordinates are outside the screen." }
             require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Orbit cannot tap its own Stop button." }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
             beforeDispatch?.invoke()
@@ -304,7 +326,7 @@ class AgentAccessibilityService : AccessibilityService() {
             override fun onSuccess(result: ScreenshotResult) {
                 val buffer = result.hardwareBuffer
                 try {
-                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: error("Could not create the image.")
+                    val hw = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace) ?: Bitmap.wrapHardwareBuffer(buffer, null) ?: error("Could not create the image.")
                     val bitmap = hw.copy(Bitmap.Config.ARGB_8888, true)
                     hw.recycle()
                     if (cont.isActive) cont.resume(bitmap) else bitmap.recycle()

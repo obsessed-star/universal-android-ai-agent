@@ -1768,8 +1768,8 @@ class MainActivity : ComponentActivity() {
             val effective=approved.binding?.appSettings(settings) ?: settings.takeIf {approved.binding==null}
             com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingGroqFallback = null },
                 groqFallback = true, appHint = approved.appHint, reviewedHandoff = approved.binding != null, imageModel=approved.model,
-                visionAvailable=effective?.let(com.universal.agent.grok.ProviderFactory::visionSupported)==true && android.os.Build.VERSION.SDK_INT>=34,
-                imageEnabled=effective?.imageConsent==true) { pkg, automatic, reuseImages, liveLayout ->
+                visionAvailable=effective?.let(com.universal.agent.grok.ProviderFactory::visionSupported)==true,
+                imageEnabled=true) { pkg, automatic, reuseImages, liveLayout ->
                 pendingGroqFallback = null
                 if (canStartApprovedApp(approved)) {
                     AgentController.start(this@MainActivity, approved.command, cloud = true, targetPackage = pkg, groqAppFallback = true, appProvider = approved.binding, automaticAppSteps = automatic, reuseTaskImages = reuseImages, shareLiveLayout = liveLayout)
@@ -1779,8 +1779,8 @@ class MainActivity : ComponentActivity() {
         pendingScope?.let { approved ->
             com.universal.agent.ui.CloudTaskApproval(approved.providerLabel, approved.command, dismiss = { pendingScope = null },
                 reviewedHandoff = true, imageModel=approved.model,
-                visionAvailable=com.universal.agent.grok.ProviderFactory.visionSupported(settings) && android.os.Build.VERSION.SDK_INT>=34,
-                imageEnabled=settings.imageConsent) { pkg, automatic, reuseImages, liveLayout ->
+                visionAvailable=com.universal.agent.grok.ProviderFactory.visionSupported(settings),
+                imageEnabled=true) { pkg, automatic, reuseImages, liveLayout ->
                 pendingScope = null
                 if (canStartApprovedApp(approved)) {
                     val reviewed = com.universal.agent.core.ReviewedAppControl.eligible(approved.command,pkg)

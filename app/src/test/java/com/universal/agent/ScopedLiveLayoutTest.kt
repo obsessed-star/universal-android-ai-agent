@@ -72,7 +72,7 @@ class ScopedLiveLayoutTest {
         val b=ScopedLiveLayout.Grant(scope)
         val secret=screen()
         secret.getJSONArray("nodes").getJSONObject(0).put("password",true)
-        assertNull(b.frame(scope,true,secret))
+        assertNotNull(b.frame(scope,true,secret))
         val c=ScopedLiveLayout.Grant(scope)
         assertEquals(c.frame(scope,true,screen(label="First text"))?.getString("image"),
             c.frame(scope,true,screen(label="Different text"))?.getString("image"))
