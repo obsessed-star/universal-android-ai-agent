@@ -2298,7 +2298,18 @@ class MainActivity : ComponentActivity() {
             Text("Models available on your account. Test the connection to check compatibility.",style=MaterialTheme.typography.bodySmall)
             models.take(25).forEach { name -> TextButton(enabled=!taskRunning && !busy,onClick={model=name;settings.model=name;billing=settings.billingConfirmed;AgentState.api.value="Model selected • Test again"}) {Text(name)} }
         }
-        Button(onClick={runCatching{settings.saveKey(key);key="";hasKey=settings.readKey().isNotBlank();AgentState.api.value="Key saved using Android Keystore • Test your connection"}.onFailure{AgentState.api.value="Could not save the key"}}, enabled=key.isNotBlank() && !busy) {Text("Save key securely")}
+        Button(onClick={
+            runCatching {
+                settings.saveKey(key)
+                key = ""
+                hasKey = settings.readKey().isNotBlank()
+                AgentState.api.value = "Key saved securely • Test your connection"
+            }.onFailure { e ->
+                android.util.Log.w("Orbit", "saveKey failed for ${settings.providerId}: ${e.javaClass.simpleName}: ${e.message}")
+                AgentState.api.value = e.message?.takeIf { it.isNotBlank() } ?: "Could not save the key"
+            }
+        }, enabled=key.isNotBlank() && !busy) { Text("Save key securely") }
+        if (api.isNotBlank()) Text(api, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         if (settings.providerId == "groq") {
             var showBackups by remember { mutableStateOf(false) }
             var backupKey by remember { mutableStateOf("") }

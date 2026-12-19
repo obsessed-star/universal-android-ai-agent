@@ -39,18 +39,23 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         fallbackKey()
     }
     fun saveKey(value: String) {
-        require(value.isBlank() || (providerId == "openrouter") == value.trim().startsWith("sk-or-v1-")) { "Use a key for the selected provider." }
-        require(providerId != "typhoon" || value.isBlank() || com.universal.agent.grok.TyphoonCloud.acceptsKey(value.trim())) { "Use a Typhoon API key." }
-        require(providerId != "zai" || value.isBlank() || com.universal.agent.grok.ZaiCloud.acceptsKey(value.trim())) { "Use a Z.ai API key." }
-        require(providerId != "claude" || value.isBlank() || com.universal.agent.grok.ClaudeProvider.acceptsKey(value.trim())) { "Use a Claude API key." }
-        require(value.isBlank() || providerId == "claude" || !value.trim().startsWith("sk-ant-")) { "Select Claude before saving a Claude key." }
-        require(providerId != "gemini" || value.isBlank() || com.universal.agent.grok.GeminiCloud.acceptsKey(value.trim())) { "Use a Gemini API key (starts with AIza)." }
-        require(value.isBlank() || providerId == "gemini" || !value.trim().startsWith("AIza")) { "Select Gemini before saving a Gemini key." }
-        if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
-        require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
-        require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(value.trim().toByteArray()), Base64.NO_WRAP))
+        val cleaned = value.trim().replace("\r", "").replace("\n", "")
+        require(cleaned.isBlank() || (providerId == "openrouter") == cleaned.startsWith("sk-or-v1-")) { "Use a key for the selected provider." }
+        require(providerId != "typhoon" || cleaned.isBlank() || com.universal.agent.grok.TyphoonCloud.acceptsKey(cleaned)) { "Use a Typhoon API key." }
+        require(providerId != "zai" || cleaned.isBlank() || com.universal.agent.grok.ZaiCloud.acceptsKey(cleaned)) { "Use a Z.ai API key." }
+        require(providerId != "claude" || cleaned.isBlank() || com.universal.agent.grok.ClaudeProvider.acceptsKey(cleaned)) { "Use a Claude API key." }
+        require(cleaned.isBlank() || providerId == "claude" || !cleaned.startsWith("sk-ant-")) { "Select Claude before saving a Claude key." }
+        require(providerId != "gemini" || cleaned.isBlank() || com.universal.agent.grok.GeminiCloud.acceptsKey(cleaned)) { "Use a Gemini API key (starts with AIza)." }
+        require(cleaned.isBlank() || providerId == "gemini" || !cleaned.startsWith("AIza")) { "Select Gemini before saving a Gemini key." }
+        if (cleaned.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
+        require(!(providerId == "groq" && cleaned.startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
+        require(!(providerId == "xai" && cleaned.startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
+        val cipher = runCatching {
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        }.getOrElse {
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, fallbackKey()) }
+        }
+        prefs.edit().putString("secret_$providerId", Base64.encodeToString(cipher.doFinal(cleaned.toByteArray()), Base64.NO_WRAP))
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
@@ -162,10 +167,20 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         val scoped = prefs.contains("secret_$providerId")
         if (providerId !in setOf("groq", "xai") && !scoped) return ""
         val secret = prefs.getString(if(scoped) "secret_$providerId" else "secret", null) ?: return ""
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(prefs.getString(if(scoped) "iv_$providerId" else "iv", ""), Base64.NO_WRAP)))
+        val ivBytes = Base64.decode(prefs.getString(if(scoped) "iv_$providerId" else "iv", ""), Base64.NO_WRAP)
+        val encryptedBytes = Base64.decode(secret, Base64.NO_WRAP)
+        val plaintext = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, ivBytes))
+            }
+            String(cipher.doFinal(encryptedBytes))
+        } catch (e: Exception) {
+            if (!prefs.contains("fallback_aes_key")) throw e
+            val fallbackCipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(Cipher.DECRYPT_MODE, fallbackKey(), GCMParameterSpec(128, ivBytes))
+            }
+            String(fallbackCipher.doFinal(encryptedBytes))
         }
-        val plaintext = String(cipher.doFinal(Base64.decode(secret, Base64.NO_WRAP)))
         if (!scoped) {
             // Legacy keys are routed only to their matching provider; never disclose to another API.
             if(providerId == "groq" && !plaintext.startsWith("gsk_")) return ""
