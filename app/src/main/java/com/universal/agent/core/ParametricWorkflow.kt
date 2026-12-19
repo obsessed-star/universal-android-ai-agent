@@ -27,6 +27,9 @@ object ParametricWorkflow {
     private val PLACEHOLDER_REGEX = Regex("""\{\{([a-z]+_\d+)\}\}""")
     private val MATH_EXPR_REGEX = Regex("""\d+(?:\.\d+)?(?:\s*[+\-*/×x÷−–]\s*\d+(?:\.\d+)?)+""")
     private val URL_REGEX = Regex("""https?://[^\s,;]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z]{2,})+(?:/[^\s,;]*)?""")
+    private val FOLLOW_UP_ACTION = Regex(
+        """\b(?:download|install|click|tap|read|tell|scroll|save|copy|select|indir|kur|yukle|oku|kaydir|tikla|sec)\b"""
+    )
     private val UNSUPPORTED_MATH = Regex("""\b(?:sqrt|square\s+root|karekok|sin|cos|tan|log|ln|percent|power|factorial)\b|[%^!]""")
     private val OPTIONAL_STOPWORDS = setOf("for", "the", "to", "a", "an", "in", "on", "ile", "icin")
     private val KEY_STOPWORDS = setOf(
@@ -385,10 +388,14 @@ object ParametricWorkflow {
                 return mapOf("expr_0" to expr)
             }
             SKILL_URL_NAVIGATE -> {
-                val url = URL_REGEX.find(fold(goal))?.value?.trim()?.trimEnd('.', ',', ';') ?: return null
+                val foldedGoal = fold(goal)
+                if (FOLLOW_UP_ACTION.containsMatchIn(foldedGoal)) return null
+                val url = URL_REGEX.find(foldedGoal)?.value?.trim()?.trimEnd('.', ',', ';') ?: return null
                 return mapOf("url_0" to url)
             }
             SKILL_SEARCH_QUERY -> {
+                val foldedGoal = fold(goal)
+                if (FOLLOW_UP_ACTION.containsMatchIn(foldedGoal)) return null
                 val query = extractSearchQuery(goal) ?: return null
                 return mapOf("query_0" to query)
             }

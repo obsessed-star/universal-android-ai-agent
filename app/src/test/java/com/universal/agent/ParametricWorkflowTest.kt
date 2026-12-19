@@ -88,6 +88,7 @@ class ParametricWorkflowTest {
 
         assertEquals("wikipedia.org", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Open wikipedia.org")?.get("url_0"))
         assertEquals("github.com", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "github.com adresine git")?.get("url_0"))
+        assertNull(ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Go to f-droid.org and download Termux APK"))
 
         val wf = LearnedWorkflow(
             id = "wf2",
@@ -119,6 +120,7 @@ class ParametricWorkflowTest {
         assertEquals("dogs", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Find dogs")?.get("query_0"))
         assertEquals("kediler", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "kediler ara")?.get("query_0"))
         assertEquals("weather", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Type weather in search")?.get("query_0"))
+        assertNull(ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Search for Termux and install it"))
     }
 
     @Test fun literalTemplateFallbackWorksForNonUrlNonSearchFields() {
