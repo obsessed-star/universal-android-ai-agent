@@ -43,6 +43,8 @@ internal class ScreenAgent(
     private val maxAdmissionWaitMillis: Long = 45_000L,
     private val onTaskSummary: ((String) -> Unit)? = null,
     private val canFailoverToVision: Boolean = true,
+    private val expectedInstallApp: String? = null,
+    private val expectedInstallRequired: Boolean = false,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
@@ -272,6 +274,7 @@ internal class ScreenAgent(
         var layout:ScopedLiveLayout.Grant?=null
         val input=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: $command"))
         var pendingImage:PendingScopedImage?=null
+        var prematureFinishRejects = 0
         fun requireCurrent():JSONObject {
             check(service.unlocked() && AgentAccessibilityService.instance===service) {
                 "The session or provider changed. Nothing was sent or executed."
@@ -373,7 +376,53 @@ internal class ScreenAgent(
                 } else {
                     actions.execute(name, args, fresh)
                 }
-                if (name=="finish_task") return finishModelTask(result)
+                if (name=="finish_task") {
+                    if (result.optBoolean("verified") && prematureFinishRejects < 3) {
+                        val requestedApp = expectedInstallApp ?: WorkflowVerifier.extractRequestedInstallApp(command)
+                        if (requestedApp != null) {
+                            val isInstalled = runCatching {
+                                val pm = service.packageManager
+                                val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+                                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                                pm.queryIntentActivities(intent, 0).any { info ->
+                                    val label = info.loadLabel(pm).toString()
+                                    val appPkg = info.activityInfo.packageName
+                                    com.universal.agent.tools.AppNameMatcher.matches(requestedApp, label, appPkg)
+                                }
+                            }.getOrDefault(false)
+                            val downloadedApk = runCatching {
+                                val dlDir = android.os.Environment.getExternalStoragePublicDirectory(
+                                    android.os.Environment.DIRECTORY_DOWNLOADS
+                                )
+                                dlDir?.listFiles()?.firstOrNull { f ->
+                                    f.isFile && f.length() > 0L &&
+                                        f.name.endsWith(".apk", ignoreCase = true) &&
+                                        f.name.contains(requestedApp, ignoreCase = true)
+                                }?.name
+                            }.getOrNull()
+                            val firstLine = command.lineSequence().firstOrNull().orEmpty()
+                            val wantsInstall = expectedInstallRequired ||
+                                Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(firstLine)
+                            if ((wantsInstall && !isInstalled) || (!wantsInstall && !isInstalled && downloadedApk == null)) {
+                                prematureFinishRejects++
+                                val feedback = if (downloadedApk != null) {
+                                    "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open the downloaded APK (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task."
+                                } else {
+                                    "PREMATURE FINISH REJECTED: '$requestedApp' is NOT installed and no matching APK is in Downloads yet. Do NOT call finish_task yet — complete the search, open the '$requestedApp' page, scroll to the APK download link (prefer x86_64 or universal), download it, and install it."
+                                }
+                                runCatching { android.util.Log.i("Orbit", "Finish rejected ($prematureFinishRejects/3): $requestedApp installed=$isInstalled apk=$downloadedApk") }
+                                AgentState.log("Finish rejected ($prematureFinishRejects/3): $requestedApp not verified yet")
+                                input.put(
+                                    JSONObject().put("type", "function_call_output")
+                                        .put("call_id", action.getString("call_id"))
+                                        .put("output", JSONObject().put("ok", false).put("error", feedback).toString())
+                                )
+                                continue
+                            }
+                        }
+                    }
+                    return finishModelTask(result)
+                }
                 val accepted=result.optBoolean("ok")
                 run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")
                 if (accepted) {

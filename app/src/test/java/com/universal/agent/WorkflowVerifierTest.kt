@@ -377,4 +377,12 @@ class WorkflowVerifierTest {
         val legacy = RecordedAction.fromJson(legacyJson)
         assertTrue(legacy.targetSequence.isEmpty())
     }
+
+    @Test fun extractsRequestedInstallAppNamesAndRejectsGenericNouns() {
+        assertEquals("termux", WorkflowVerifier.extractRequestedInstallApp("Download and install Termux"))
+        assertEquals("firefox", WorkflowVerifier.extractRequestedInstallApp("Install Firefox app"))
+        assertEquals("termux", WorkflowVerifier.extractRequestedInstallApp("Termux yükle"))
+        assertNull(WorkflowVerifier.extractRequestedInstallApp("Download the APK"))
+        assertNull(WorkflowVerifier.extractRequestedInstallApp("Open Calculator and compute 47*23"))
+    }
 }

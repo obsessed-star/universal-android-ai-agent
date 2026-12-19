@@ -287,4 +287,25 @@ object WorkflowVerifier {
         }
         return DurabilityCheck(true, "recorded_action")
     }
+
+    private val INSTALL_EN_REGEX = Regex(
+        """(?i)\b(?:download\s+and\s+install|install|download)\s+(?:the\s+)?([a-z][a-z0-9._-]{1,30})(?:\s+app|\s+apk)?\b"""
+    )
+    private val INSTALL_TR_REGEX = Regex(
+        """(?i)\b([a-z][a-z0-9._-]{1,30})\s+(?:indir(?:ip)?\s+kur|yukle|y[uü]kle|kur)\b"""
+    )
+    private val NON_APP_NOUNS = setOf(
+        "app", "apk", "file", "image", "photo", "video", "page", "link",
+        "it", "this", "that", "the", "an", "and", "from", "to", "for", "new"
+    )
+
+    fun extractRequestedInstallApp(goal: String): String? {
+        val firstLine = goal.lineSequence().firstOrNull().orEmpty().trim()
+        if (firstLine.isBlank()) return null
+        val en = INSTALL_EN_REGEX.find(firstLine)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)
+        if (en != null && en !in NON_APP_NOUNS) return en
+        val tr = INSTALL_TR_REGEX.find(firstLine)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)
+        if (tr != null && tr !in NON_APP_NOUNS) return tr
+        return null
+    }
 }

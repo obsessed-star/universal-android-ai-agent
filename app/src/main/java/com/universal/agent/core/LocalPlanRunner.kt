@@ -536,15 +536,21 @@ internal object LocalPlanRunner {
                 } else ""
                 val promptGoal = "$stepGoal\nThis is phase ${index + 1} of ${plan.size} in a multi-phase plan. Complete all UI actions described in this phase inside this app, then immediately call finish_task(verified=true, summary=..., evidence=...). Do NOT take screenshots yourself unless explicitly asked in this phase.$memoryBlock"
                 val hasBackup = idx < candidates.lastIndex
-                val perProviderBudget = if (chunked) 14 else 10
-                val candidateTimeoutMs = if (hasBackup) 80_000L else 115_000L
+                val installApp = WorkflowVerifier.extractRequestedInstallApp(originalCommand)
+                    ?: WorkflowVerifier.extractRequestedInstallApp(stepGoal)
+                val installRequired = installApp != null &&
+                    Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn("$originalCommand $stepGoal")
+                val isInstallTask = installApp != null
+                val perProviderBudget = if (isInstallTask) 20 else if (chunked) 14 else 10
+                val candidateTimeoutMs = if (isInstallTask) 150_000L else if (hasBackup) 80_000L else 115_000L
+                val taskDurationMs = if (isInstallTask) 145_000L else if (hasBackup) 75_000L else 110_000L
                 var capturedSummary: String? = null
                 val agent = ScreenAgent(
                     context, service, aiExecutor, aiSettings, run, promptGoal,
                     targetPkg ?: service.foregroundPackage(),
                     localRewardRun = false, usesCloud = true, taskImagesApproved = true,
                     preferTextObservation = true, requestBudget = run.requests + perProviderBudget,
-                    startedAt = SystemClock.elapsedRealtime(), taskDuration = if (hasBackup) 75_000L else 110_000L,
+                    startedAt = SystemClock.elapsedRealtime(), taskDuration = taskDurationMs,
                     groqAppFallback = false, reviewedProvider = { true },
                     reuseTaskImages = false, shareLiveLayout = false,
                     onActionRecorded = { act, w, h ->
@@ -554,7 +560,9 @@ internal object LocalPlanRunner {
                     },
                     maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L,
                     onTaskSummary = { capturedSummary = it },
-                    canFailoverToVision = hasBackup
+                    canFailoverToVision = hasBackup,
+                    expectedInstallApp = installApp.takeIf { index == activePlan.lastIndex },
+                    expectedInstallRequired = installRequired && index == activePlan.lastIndex
                 ) {}
                 fun persistLearned(verifiedByModel: Boolean): com.universal.agent.storage.LearnedWorkflow? {
                     if (recordedActions.isEmpty()) return null
