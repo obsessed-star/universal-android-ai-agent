@@ -15,7 +15,9 @@ internal object GeminiCloud {
     val MODELS = listOf(GEMMA_4_31B, LITE_MODEL, GEMMA_4_26B, GEMMA_3_27B, MODEL, LEGACY_MODEL, PRO_MODEL)
 
     fun acceptsKey(value: String): Boolean =
-        value.startsWith("AIza") && value.length >= 20 && value.none(Char::isWhitespace)
+        (value.startsWith("AIza") || value.startsWith("AQ.")) &&
+            value.length >= 20 &&
+            value.none(Char::isWhitespace)
 
     fun request(body: JSONObject): JSONObject {
         val model = body.getString("model")
@@ -50,7 +52,7 @@ internal object GeminiCloud {
             errObj?.optString("message").orEmpty()
         }.getOrDefault("").trim()
         val message = rawMessage
-            .replace(Regex("AIza[A-Za-z0-9_-]+"), "[redacted]")
+            .replace(Regex("(?:AIza|AQ\\.)[A-Za-z0-9._-]+"), "[redacted]")
             .take(200)
         val detailTag = if (message.isNotBlank()) " • $message" else ""
         return when (status) {

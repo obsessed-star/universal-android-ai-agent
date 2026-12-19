@@ -2368,7 +2368,7 @@ class MainActivity : ComponentActivity() {
         }
         Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("I agree to send requests and on-screen text to ${settings.providerLabel} for cloud tasks.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         Text(when(settings.providerId) {
-            "gemini" -> "Use a Google AI Studio Gemini API key (starts with AIza). Supports text and vision with generous free-tier limits."
+            "gemini" -> "Use a Google AI Studio Gemini API key (starts with AIza or AQ.). Supports text and vision with generous free-tier limits."
             "groq" -> "Check Groq Console for your limits. The local counter does not show remaining quota."
             "zai" -> "Use a Z.ai general API key. The paid model is opt-in; Orbit never switches models automatically."
             "claude" -> "Use an Anthropic Console API key. Claude API usage may be billed separately."

@@ -20,7 +20,9 @@ import org.junit.Test
 class GeminiCloudTest {
     @Test fun acceptsOnlyValidGeminiKeys() {
         assertTrue(GeminiCloud.acceptsKey("AIzaSyDummyKeyForUnitTest1234567890"))
+        assertTrue(GeminiCloud.acceptsKey("AQ.DummyKeyForUnitTest1234567890"))
         assertFalse(GeminiCloud.acceptsKey("AIzaShort"))
+        assertFalse(GeminiCloud.acceptsKey("AQ.Short"))
         assertFalse(GeminiCloud.acceptsKey("AIzaSyDummy KeyWithSpace1234567890"))
         assertFalse(GeminiCloud.acceptsKey("gsk_123456789012345678901234567890"))
         assertFalse(GeminiCloud.acceptsKey("sk-or-v1-123456789012345678901234"))
@@ -85,6 +87,12 @@ class GeminiCloudTest {
         assertTrue(msg401.contains("Gemini rejected the saved API key (401)"))
         assertFalse(msg401.contains("AIzaSySecretValue"))
         assertTrue(msg401.contains("[redacted]"))
+
+        val aqBody = """{"error":{"message":"Invalid key AQ.SecretValue1234567890123456 in request"}}"""
+        val msgAq401 = GeminiCloud.error(401, aqBody)
+        assertTrue(msgAq401.contains("Gemini rejected the saved API key (401)"))
+        assertFalse(msgAq401.contains("AQ.SecretValue"))
+        assertTrue(msgAq401.contains("[redacted]"))
 
         val msg429 = GeminiCloud.error(429, """{"error":{"message":"Quota exceeded"}}""")
         assertTrue(msg429.contains("Gemini quota or rate limit reached (429)"))

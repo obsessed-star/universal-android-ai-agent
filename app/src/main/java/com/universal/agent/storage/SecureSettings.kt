@@ -45,8 +45,8 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         require(providerId != "zai" || cleaned.isBlank() || com.universal.agent.grok.ZaiCloud.acceptsKey(cleaned)) { "Use a Z.ai API key." }
         require(providerId != "claude" || cleaned.isBlank() || com.universal.agent.grok.ClaudeProvider.acceptsKey(cleaned)) { "Use a Claude API key." }
         require(cleaned.isBlank() || providerId == "claude" || !cleaned.startsWith("sk-ant-")) { "Select Claude before saving a Claude key." }
-        require(providerId != "gemini" || cleaned.isBlank() || com.universal.agent.grok.GeminiCloud.acceptsKey(cleaned)) { "Use a Gemini API key (starts with AIza)." }
-        require(cleaned.isBlank() || providerId == "gemini" || !cleaned.startsWith("AIza")) { "Select Gemini before saving a Gemini key." }
+        require(providerId != "gemini" || cleaned.isBlank() || com.universal.agent.grok.GeminiCloud.acceptsKey(cleaned)) { "Use a Gemini API key (starts with AIza or AQ.)." }
+        require(cleaned.isBlank() || providerId == "gemini" || (!cleaned.startsWith("AIza") && !cleaned.startsWith("AQ."))) { "Select Gemini before saving a Gemini key." }
         if (cleaned.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
         require(!(providerId == "groq" && cleaned.startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
         require(!(providerId == "xai" && cleaned.startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
@@ -186,7 +186,7 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
             if(providerId == "groq" && !plaintext.startsWith("gsk_")) return ""
             if(providerId == "xai" && !plaintext.startsWith("xai-")) return ""
         }
-        return plaintext.takeIf { (providerId != "openrouter" || it.startsWith("sk-or-v1-")) && (providerId != "gemini" || it.startsWith("AIza")) }.orEmpty()
+        return plaintext.takeIf { (providerId != "openrouter" || it.startsWith("sk-or-v1-")) && (providerId != "gemini" || com.universal.agent.grok.GeminiCloud.acceptsKey(it)) }.orEmpty()
     }
     var providerId: String
         get() = fixedProvider ?: prefs.getString("provider", "groq")!!

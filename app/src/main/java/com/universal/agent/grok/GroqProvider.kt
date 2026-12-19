@@ -522,7 +522,7 @@ class GroqProvider(
                             if(response.code==400 || response.code==413 || response.code==429) {
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
                                 val detail=error?.optString("message").orEmpty()
-                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-|AIza)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
+                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-|AIza|AQ\\.)[A-Za-z0-9._-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
                                 if(error?.optString("code") in setOf("tool_use_failed","json_validate_failed","output_parse_failed")) {
                                     val schema=schemaHint.ifBlank {payload?.optJSONObject("response_format")?.optJSONObject("json_schema")?.optString("name").orEmpty()}
                                     val hint=GroqSchemaFailure.describe(error,schema)
