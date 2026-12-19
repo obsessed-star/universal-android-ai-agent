@@ -322,7 +322,20 @@ internal class ScreenAgent(
                 check(name in names) {"Model selected an unavailable tool: $name"}
                 val args=JSONObject(action.getString("arguments"))
                 args.remove("task_step");args.remove("remaining_steps")
-                ToolCatalog.validate(name,args)
+                val chunkedTapSeqIds = if (name == "tap_sequence") {
+                    val arr = args.optJSONArray("ids")
+                    if (arr != null && arr.length() > 8) {
+                        val allIds = (0 until arr.length()).map { arr.optString(it) }
+                        allIds.chunked(8)
+                    } else null
+                } else null
+                if (chunkedTapSeqIds != null) {
+                    for (chunk in chunkedTapSeqIds) {
+                        ToolCatalog.validate("tap_sequence", JSONObject(args.toString()).put("ids", JSONArray(chunk)))
+                    }
+                } else {
+                    ToolCatalog.validate(name, args)
+                }
                 val fresh=requireCurrent()
                 if (!scope.completeOrReplan(name,args,fresh,action,input) ||
                     !scope.allowOrReplan(name,args,observed,fresh,action,input)) {
@@ -338,7 +351,18 @@ internal class ScreenAgent(
                         }
                     }.getOrNull()
                 } else null
-                val result=actions.execute(name,args,fresh)
+                val result = if (chunkedTapSeqIds != null) {
+                    var lastRes = JSONObject().put("ok", true)
+                    for ((ci, chunk) in chunkedTapSeqIds.withIndex()) {
+                        val chunkScreen = if (ci == 0) fresh else requireCurrent()
+                        val chunkArgs = JSONObject(args.toString()).put("ids", JSONArray(chunk))
+                        lastRes = actions.execute("tap_sequence", chunkArgs, chunkScreen)
+                        if (!lastRes.optBoolean("ok")) break
+                    }
+                    lastRes
+                } else {
+                    actions.execute(name, args, fresh)
+                }
                 if (name=="finish_task") return finishModelTask(result)
                 val accepted=result.optBoolean("ok")
                 run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")

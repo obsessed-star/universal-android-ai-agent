@@ -616,11 +616,23 @@ internal object LocalPlanRunner {
             }
             var stepFailed = false
             val summary = try { when (step) {
-                is LightStep.Settings -> {
+                is LightStep.Settings -> try {
                     local(step.section, executor, service, allowReuse = workflow)
                     if (!workflow) WorkflowRecording.verified(step.section)
                     run.event("settings", SystemClock.elapsedRealtime(), step.section)
                     LocalTaskPlanner.label(step.section) + " settings opened"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ActionDeclined) {
+                    throw e
+                } catch (e: Exception) {
+                    if (plan.size <= 1 || (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED)) throw e
+                    stepFailed = true
+                    failedSteps++
+                    lastStepError = e
+                    runCatching { android.util.Log.w("Orbit", "Step ${index + 1}/${plan.size} Settings incomplete: ${e.message}") }
+                    AgentState.log("Step ${index + 1}/${plan.size} incomplete (${e.message}); continuing remaining steps...")
+                    "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Phone -> PhoneTask.run(step.action, executor, service).also {
                     run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
@@ -747,8 +759,9 @@ internal object LocalPlanRunner {
             while (!matched) {
                 if (service.unlocked() && service.foregroundPackage() == expectedPackage) {
                     // No readable tree is a normal intermediate state during activity transitions.
+                    // Two-pane tablet/Waydroid Settings may not show a single-pane "Settings" header.
                     val screen = runCatching { service.snapshot() }.getOrNull()
-                    matched = screen != null && LocalTaskPlanner.verify(section, expectedPackage, screen)
+                    matched = section == "general" || (screen != null && LocalTaskPlanner.verify(section, expectedPackage, screen))
                 }
                 if (!matched) delay(200)
             }
