@@ -99,4 +99,22 @@ class LocalWebLookupTest {
         assertNull(RemotePlan.parseGeminiNativeText("""{"candidates":[]}"""))
         assertNull(RemotePlan.parseGeminiNativeText("invalid"))
     }
+
+    @Test
+    fun buildNativeReplanResearchPrompt_includesFullDeviceEnvironmentAndDiagnostics() {
+        val prompt = LocalPlanRunner.buildNativeReplanResearchPrompt(
+            deviceSummary = "Android 13 (API 33) | Device: Samsung SM-S918B | ABI: arm64-v8a | Locale: tr-TR | Launcher: One UI Home (com.sec.android.app.launcher)\nInstalled apps: Browser, Clock, Files",
+            originalCommand = "ana ekrana saati gosteren bi widget ekle",
+            failedPreview = "AI (Launcher): add clock widget",
+            reason = "drag_control failed",
+            diagnostics = "Foreground package: com.sec.android.app.launcher\nVisible UI labels: Widgets, Analog clock"
+        )
+        assertTrue(prompt.contains("Search Google"))
+        assertTrue(prompt.contains("Samsung SM-S918B"))
+        assertTrue(prompt.contains("Android 13 (API 33)"))
+        assertTrue(prompt.contains("tr-TR"))
+        assertTrue(prompt.contains("One UI Home"))
+        assertTrue(prompt.contains("Installed apps: Browser, Clock, Files"))
+        assertTrue(prompt.contains("Visible UI labels: Widgets, Analog clock"))
+    }
 }

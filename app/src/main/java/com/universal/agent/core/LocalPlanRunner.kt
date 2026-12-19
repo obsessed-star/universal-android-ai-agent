@@ -92,16 +92,36 @@ internal object LocalPlanRunner {
         return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine"
     }
 
+    internal fun buildNativeReplanResearchPrompt(
+        deviceSummary: String,
+        originalCommand: String,
+        failedPreview: String,
+        reason: String,
+        diagnostics: String
+    ): String = buildString {
+        append("Search Google for the exact step-by-step instructions to accomplish the user goal on this specific phone, Android version, launcher, and UI language.\n\n")
+        append("DEVICE & ENVIRONMENT:\n").append(deviceSummary.trim()).append('\n')
+        if (diagnostics.isNotBlank()) {
+            append("\nLIVE SCREEN & DOWNLOADS:\n").append(diagnostics.trim()).append('\n')
+        }
+        append("\nUSER GOAL: ").append(originalCommand.trim()).append('\n')
+        append("FAILED STEP: ").append(failedPreview.trim()).append('\n')
+        append("FAILURE REASON: ").append(reason.trim().take(300)).append('\n')
+        append("\nReturn 2-5 concrete, exact UI/shell actions (naming exact menus, buttons, or toggles in the device's language) that avoid the failed step.")
+    }
+
     internal fun buildReplanResearchQuery(
         originalCommand: String,
         failedPreview: String,
         reason: String,
         androidVersion: String,
         launcherLabel: String,
-        localeTag: String
+        localeTag: String,
+        deviceModel: String = ""
     ): String {
         val combined = "$originalCommand $failedPreview $reason".lowercase(java.util.Locale.ROOT)
         val parts = mutableListOf<String>()
+        if (deviceModel.isNotBlank()) parts.add(deviceModel)
         if (androidVersion.isNotBlank()) parts.add("Android $androidVersion")
         if (launcherLabel.isNotBlank() && Regex("""(?i)\b(widget|launcher|home|ana ekran|k[iı]sayol)\b""").containsMatchIn(combined)) {
             parts.add(launcherLabel)
@@ -815,22 +835,32 @@ internal object LocalPlanRunner {
             val doneText = if (results.isEmpty()) "(none)" else results.joinToString("; ")
             val failedPreview = LightPlan.preview(failedStep)
             val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
+            val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
             val launcherLabel = resolveDefaultLauncher(service)?.first.orEmpty()
             val localeTag = java.util.Locale.getDefault().toLanguageTag()
+            val deviceCtx = deviceEnvironmentSummary(service)
+            val diagnostics = liveReplanDiagnostics(service)
             val researchQuery = buildReplanResearchQuery(
                 originalCommand = originalCommand,
                 failedPreview = failedPreview,
                 reason = reason,
                 androidVersion = androidVer,
                 launcherLabel = launcherLabel,
-                localeTag = localeTag
+                localeTag = localeTag,
+                deviceModel = deviceModel
             )
             AgentState.log("Step failed/blocked; researching alternative approach ($researchQuery)...")
             runCatching { android.util.Log.i("Orbit", "Replan research query: $researchQuery") }
             var researchSource = "empty"
             var research = ""
             if (RemotePlan.supportsNativeWebSearch(settings.providerId)) {
-                val nativePrompt = "Android $androidVer (launcher: $launcherLabel, locale: $localeTag). User goal: '$originalCommand'. Failed step: '$failedPreview'. Reason: '$reason'. Search the web if needed and give 2-4 concrete, exact UI steps to accomplish this on this Android version."
+                val nativePrompt = buildNativeReplanResearchPrompt(
+                    deviceSummary = deviceCtx,
+                    originalCommand = originalCommand,
+                    failedPreview = failedPreview,
+                    reason = reason,
+                    diagnostics = diagnostics
+                )
                 val nativeResult = withTimeoutOrNull(10_000L) {
                     RemotePlan().researchWithNativeSearch(settings, nativePrompt)
                 }.orEmpty()
@@ -848,7 +878,6 @@ internal object LocalPlanRunner {
                 researchSource = if (research.isNotBlank()) "fallback" else "empty"
             }
             run.event("replan_research", SystemClock.elapsedRealtime(), researchSource)
-            val diagnostics = liveReplanDiagnostics(service)
             val replanCtx = buildString {
                 append("Failed/blocked step: ").append(failedPreview).append('\n')
                 append("Reason: ").append(reason.take(300)).append('\n')
@@ -868,7 +897,7 @@ internal object LocalPlanRunner {
                     settings,
                     originalCommand,
                     workflowStore.plannerSummary(),
-                    deviceContext = deviceEnvironmentSummary(service),
+                    deviceContext = deviceCtx,
                     replanContext = replanCtx
                 )
             }.getOrNull() ?: return false
