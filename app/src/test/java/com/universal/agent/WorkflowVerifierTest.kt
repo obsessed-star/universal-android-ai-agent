@@ -340,4 +340,41 @@ class WorkflowVerifierTest {
         assertFalse(groqFirstRoute.rejectList)
         assertNull(groqFirstRoute.steps)
     }
+
+    @Test fun resolveLiveNodeIdMatchesExactViewIdThenResourceSuffixThenText() {
+        val nodes = JSONArray()
+            .put(JSONObject().put("id", "live_0").put("viewId", "com.android.calculator2:id/digit_4").put("text", "4"))
+            .put(JSONObject().put("id", "live_1").put("viewId", "com.android.calculator2:id/op_mul").put("description", "multiply"))
+            .put(JSONObject().put("id", "live_2").put("viewId", "com.android.deskclock:id/tab").put("text", "Timer"))
+
+        // Exact viewId match
+        assertEquals("live_0", WorkflowVerifier.resolveLiveNodeId(nodes, "com.android.calculator2:id/digit_4", ""))
+        // Cross-OEM :id/<name> suffix match (Google Calculator -> AOSP Calculator)
+        assertEquals("live_0", WorkflowVerifier.resolveLiveNodeId(nodes, "com.google.android.calculator:id/digit_4", ""))
+        assertEquals("live_1", WorkflowVerifier.resolveLiveNodeId(nodes, "op_mul", ""))
+        // Fallback to case-insensitive text / description match
+        assertEquals("live_2", WorkflowVerifier.resolveLiveNodeId(nodes, "com.other.clock:id/missing", "timer"))
+        assertEquals("live_1", WorkflowVerifier.resolveLiveNodeId(nodes, "", "MULTIPLY"))
+        // Missing target returns null
+        assertNull(WorkflowVerifier.resolveLiveNodeId(nodes, "com.other:id/nope", "Nonexistent"))
+        assertNull(WorkflowVerifier.resolveLiveNodeId(null, "id/a", "A"))
+    }
+
+    @Test fun recordedActionRoundTripsTargetSequenceWithBackwardCompatibility() {
+        val seqAction = RecordedAction(
+            tool = "tap_sequence",
+            argsJson = """{"ids":["0.1","0.2"]}""",
+            targetSequence = listOf("com.android.calculator2:id/digit_4|4", "com.android.calculator2:id/eq|equals")
+        )
+        val restored = RecordedAction.fromJson(seqAction.toJson())
+        assertEquals(seqAction.targetSequence, restored.targetSequence)
+
+        val legacyJson = JSONObject()
+            .put("tool", "tap")
+            .put("argsJson", """{"id":"0.1"}""")
+            .put("targetText", "Save")
+            .put("targetViewId", "id/save")
+        val legacy = RecordedAction.fromJson(legacyJson)
+        assertTrue(legacy.targetSequence.isEmpty())
+    }
 }

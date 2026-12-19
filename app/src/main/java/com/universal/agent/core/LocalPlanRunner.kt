@@ -293,27 +293,61 @@ internal object LocalPlanRunner {
                     if (args.has("endX")) args.put("endX", (args.getInt("endX") * sx).toInt().coerceIn(0, curW - 1))
                     if (args.has("y")) args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
                     if (args.has("endY")) args.put("endY", (args.getInt("endY") * sy).toInt().coerceIn(0, curH - 1))
-                } else if (action.tool == "tap" && (action.targetViewId.isNotBlank() || action.targetText.isNotBlank())) {
+                } else if (action.tool in setOf("tap", "long_press", "hold_control", "type_text") && (action.targetViewId.isNotBlank() || action.targetText.isNotBlank())) {
                     if (liveScreen == null) return false
-                    val nodes = liveScreen.optJSONArray("nodes")
-                    val matchedId = nodes?.let { arr ->
-                        (0 until arr.length()).mapNotNull(arr::optJSONObject).firstOrNull { n ->
-                            (action.targetViewId.isNotBlank() && n.optString("viewId") == action.targetViewId) ||
-                                (action.targetText.isNotBlank() && (n.optString("text").equals(action.targetText, true) || n.optString("description").equals(action.targetText, true)))
-                        }?.optString("id")
-                    }
+                    val matchedId = WorkflowVerifier.resolveLiveNodeId(
+                        liveScreen.optJSONArray("nodes"),
+                        action.targetViewId,
+                        action.targetText
+                    )
                     if (matchedId.isNullOrBlank()) {
                         AgentState.log("Workflow replay '${wf.name}' target '${action.targetText.ifBlank { action.targetViewId }}' not found; falling back to Vision AI")
                         return false
                     }
                     args.put("id", matchedId)
+                    args.remove("x")
+                    args.remove("y")
+                } else if (action.tool == "tap_sequence") {
+                    if (liveScreen == null) return false
+                    val nodes = liveScreen.optJSONArray("nodes")
+                    if (action.targetSequence.isNotEmpty()) {
+                        val resolved = org.json.JSONArray()
+                        for (entry in action.targetSequence) {
+                            val vId = entry.substringBefore('|')
+                            val txt = entry.substringAfter('|', "")
+                            val matchedId = WorkflowVerifier.resolveLiveNodeId(nodes, vId, txt)
+                            if (matchedId.isNullOrBlank()) {
+                                AgentState.log("Workflow replay '${wf.name}' sequence target '${txt.ifBlank { vId }}' not found; falling back to Vision AI")
+                                return false
+                            }
+                            resolved.put(matchedId)
+                        }
+                        args.put("ids", resolved)
+                    } else {
+                        val rawIds = args.optJSONArray("ids")
+                        if (rawIds != null) {
+                            val resolved = org.json.JSONArray()
+                            for (i in 0 until rawIds.length()) {
+                                val rawId = rawIds.optString(i).trim()
+                                val found = nodes?.let { com.universal.agent.control.UiElements.find(it, rawId) }?.optString("id")
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: WorkflowVerifier.resolveLiveNodeId(nodes, rawId, rawId)
+                                if (found.isNullOrBlank()) {
+                                    AgentState.log("Workflow replay '${wf.name}' sequence item '$rawId' not found; falling back to Vision AI")
+                                    return false
+                                }
+                                resolved.put(found)
+                            }
+                            args.put("ids", resolved)
+                        }
+                    }
                 } else if (action.tool in setOf("tap", "long_press") && args.has("x") && args.has("y") && wf.screenWidth > 0 && wf.screenHeight > 0) {
                     val sx = curW.toFloat() / wf.screenWidth.toFloat()
                     val sy = curH.toFloat() / wf.screenHeight.toFloat()
                     args.put("x", (args.getInt("x") * sx).toInt().coerceIn(0, curW - 1))
                     args.put("y", (args.getInt("y") * sy).toInt().coerceIn(0, curH - 1))
                 }
-                val needsVerify = action.tool in setOf("tap", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home")
+                val needsVerify = action.tool in setOf("tap", "tap_sequence", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home")
                 val beforeLuma = if (needsVerify) {
                     runCatching {
                         service.screenshot()?.let { bmp ->

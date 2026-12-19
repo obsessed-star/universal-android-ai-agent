@@ -137,6 +137,46 @@ object WorkflowVerifier {
         return LoopStatus.NONE
     }
 
+    fun resolveLiveNodeId(
+        nodes: org.json.JSONArray?,
+        targetViewId: String,
+        targetText: String
+    ): String? {
+        if (nodes == null) return null
+        val list = ArrayList<JSONObject>(nodes.length())
+        for (i in 0 until nodes.length()) {
+            nodes.optJSONObject(i)?.let(list::add)
+        }
+        val viewId = targetViewId.trim()
+        val text = targetText.trim()
+        if (viewId.isNotBlank()) {
+            list.firstOrNull { it.optString("viewId") == viewId }
+                ?.optString("id")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+            val resName = viewId.substringAfter(
+                ":id/",
+                missingDelimiterValue = if (!viewId.contains('/')) viewId else ""
+            )
+            if (resName.isNotBlank()) {
+                val suffix = ":id/$resName"
+                list.firstOrNull { it.optString("viewId").endsWith(suffix) }
+                    ?.optString("id")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { return it }
+            }
+        }
+        if (text.isNotBlank()) {
+            list.firstOrNull {
+                it.optString("text").equals(text, true) ||
+                    it.optString("description").equals(text, true)
+            }?.optString("id")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+        }
+        return null
+    }
+
     fun checkSequenceDurability(actions: List<RecordedAction>): DurabilityCheck {
         if (actions.size > 12) return DurabilityCheck(false, "sequence_too_long")
         val sigs = actions.map { action ->

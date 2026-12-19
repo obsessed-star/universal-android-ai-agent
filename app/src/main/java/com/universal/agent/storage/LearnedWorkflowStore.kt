@@ -10,21 +10,36 @@ data class RecordedAction(
     val tool: String,
     val argsJson: String,
     val targetText: String = "",
-    val targetViewId: String = ""
+    val targetViewId: String = "",
+    val targetSequence: List<String> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("tool", tool)
         .put("argsJson", argsJson)
         .put("targetText", targetText)
         .put("targetViewId", targetViewId)
+        .also { obj ->
+            if (targetSequence.isNotEmpty()) {
+                obj.put("targetSequence", JSONArray().apply { targetSequence.forEach { put(it) } })
+            }
+        }
 
     companion object {
-        fun fromJson(obj: JSONObject): RecordedAction = RecordedAction(
-            tool = obj.getString("tool"),
-            argsJson = obj.optString("argsJson", "{}"),
-            targetText = obj.optString("targetText", ""),
-            targetViewId = obj.optString("targetViewId", "")
-        )
+        fun fromJson(obj: JSONObject): RecordedAction {
+            val seqArr = obj.optJSONArray("targetSequence")
+            val seq = if (seqArr != null) {
+                (0 until seqArr.length()).mapNotNull { i -> seqArr.optString(i).takeIf { it.isNotBlank() } }
+            } else {
+                emptyList()
+            }
+            return RecordedAction(
+                tool = obj.getString("tool"),
+                argsJson = obj.optString("argsJson", "{}"),
+                targetText = obj.optString("targetText", ""),
+                targetViewId = obj.optString("targetViewId", ""),
+                targetSequence = seq
+            )
+        }
     }
 }
 

@@ -366,7 +366,27 @@ internal class ScreenAgent(
                         }.getOrNull()
                         val changed = WorkflowVerifier.screenChanged(fresh, current, beforeLuma, afterLuma)
                         if (!changed) needVisionForTurn = true
-                        val recorded = com.universal.agent.storage.RecordedAction(name, args.toString(), targetText, targetViewId)
+                        val targetSequence = if (name == "tap_sequence") {
+                            val ids = args.optJSONArray("ids")
+                            val nodes = fresh.optJSONArray("nodes")
+                            if (ids != null) {
+                                (0 until ids.length()).mapNotNull { i ->
+                                    val seqId = ids.optString(i).trim()
+                                    if (seqId.isBlank()) return@mapNotNull null
+                                    val matched = nodes?.let { com.universal.agent.control.UiElements.find(it, seqId) }
+                                    if (matched != null) {
+                                        val vId = matched.optString("viewId")
+                                        val txt = matched.optString("text").ifBlank { matched.optString("description") }
+                                        "$vId|$txt"
+                                    } else {
+                                        "$seqId|"
+                                    }
+                                }
+                            } else emptyList()
+                        } else emptyList()
+                        val recorded = com.universal.agent.storage.RecordedAction(
+                            name, args.toString(), targetText, targetViewId, targetSequence
+                        )
                         val durability = WorkflowVerifier.checkDurability(recorded, command)
                         if (changed && durability.durable) {
                             onActionRecorded.invoke(recorded, fresh.optInt("width"), fresh.optInt("height"))
