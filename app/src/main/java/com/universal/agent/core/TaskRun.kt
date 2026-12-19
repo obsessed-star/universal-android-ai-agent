@@ -44,11 +44,16 @@ internal fun resultAfterTaskFailure(explicit: TaskResult?, verifiedSteps: Int, i
 internal class ActionDeclined : kotlinx.coroutines.CancellationException("You declined the action")
 
 /** UI-only results for one multi-step local run. The diagnostic report still stores counts and event codes only. */
-internal class LocalRunProgress(private val total: Int) {
+internal class LocalRunProgress(private var total: Int) {
     private var started = 0
     private val verified = mutableListOf<String>()
 
     fun begin() { started++ }
+
+    fun replanned(newTotal: Int) {
+        total = newTotal
+        started = verified.size
+    }
 
     fun complete(summary: String) { verified.add(summary) }
 
@@ -72,6 +77,9 @@ internal class TaskRun(
     private val events = JSONArray()
     var requests = 0
     var verifiedSteps = 0
+    // In-memory, scoped to one attempt. Never persist raw review evidence in the metrics.
+    var lastReview: ReviewDecision? = null
+    var incompleteRecording = false
     var localProgress: LocalRunProgress? = null
 
     fun interrupted(reason: String): String = localProgress?.interrupted(reason) ?: reason

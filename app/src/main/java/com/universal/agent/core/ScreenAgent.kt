@@ -20,6 +20,94 @@ import org.json.JSONObject
 internal class ReviewedAppSwitch(val target:String):Exception()
 internal class VisionEscalationRequired(message: String) : IllegalStateException(message)
 
+/** Observed tool receipts for the independent review. Never include prompts, image data or typed text. */
+internal class ScreenReviewTrace {
+    private val receipts = ArrayDeque<String>()
+
+    fun snapshot(): List<String> = receipts.toList()
+
+    fun add(receipt: String) {
+        if (receipts.size == 15) receipts.removeFirst()
+        receipts.addLast(receipt.take(200))
+    }
+
+    fun record(name: String, args: JSONObject, result: JSONObject, before: JSONObject, after: JSONObject? = null) {
+        val completed = result.optInt("completed")
+        val requested = result.optInt("requested", args.optJSONArray("ids")?.length() ?: 0)
+        val status = when {
+            !result.optBoolean("ok") -> "FAILED"
+            name == "tap_sequence" && completed != requested -> "PARTIAL"
+            else -> "accepted"
+        }
+        val target = when (name) {
+            "tap_sequence" -> "$completed/$requested " + result.optString("targetLabel")
+            "swipe" -> WorkflowVerifier.actionSignature(name, args).substringAfter(':')
+            "launch_app" -> args.optString("package")
+            "open_settings" -> args.optString("section")
+            "tap", "long_press", "hold_control", "drag_control", "type_text" -> {
+                val id = args.optString("id")
+                val node = if (id.isBlank()) null else before.optJSONArray("nodes")?.let {
+                    com.universal.agent.control.UiElements.find(it, id)
+                }
+                when {
+                    node == null && args.has("x") -> "(${args.optInt("x")},${args.optInt("y")})"
+                    node == null -> if (name == "type_text") "" else result.optString("targetLabel")
+                    node.optBoolean("password") -> "[private field]"
+                    node.optBoolean("editable") || name == "type_text" -> node.optString("viewId")
+                    else -> node.optString("text").ifBlank { node.optString("description") }.ifBlank { node.optString("viewId") }
+                }
+            }
+            else -> ""
+        }
+        val detail = result.optString("error").ifBlank { result.optString("sequenceStopped") }
+        add(buildString {
+            append("$status $name")
+            if (target.isNotBlank()) append(" ").append(redact(target).take(64))
+            if (detail.isNotBlank()) append(" ").append(redact(detail).take(72))
+            if (result.optBoolean("verified")) append(" readback verified")
+            if (result.optBoolean("exactSearchVerified") || result.optBoolean("reviewedTextVerified")) append(" text verified")
+            if (after != null) {
+                append(" UI changed=").append(WorkflowVerifier.uiTreeChanged(before, after))
+                append(" foreground=").append(after.optString("package"))
+            }
+        })
+    }
+
+    private fun redact(value: String): String =
+        CloudPrivacy.forProvider(JSONObject().put("label", value)).getString("label").replace('\n', ' ').replace('\r', ' ')
+}
+
+/** Model completion claims must pass the review before they reach task history or workflow learning. */
+internal suspend fun assessScreenCompletion(
+    claimedSuccess: Boolean,
+    usesCloud: Boolean,
+    onRejected: (String) -> Unit,
+    review: suspend () -> ReviewDecision
+): TaskResult {
+    currentCoroutineContext().ensureActive()
+    if (!claimedSuccess) return TaskResult.PARTIAL_SUCCESS
+    if (!usesCloud) return TaskResult.MODEL_ASSESSED
+    val decision = try {
+        review()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: TaskFailure) {
+        if (e.result != TaskResult.FAILED) throw e
+        ReviewDecision(false, e.message.orEmpty())
+    } catch (_: Exception) {
+        ReviewDecision(false, "Could not independently check the current screen.")
+    }
+    currentCoroutineContext().ensureActive()
+    if (!decision.verified || decision.evidence.isBlank()) {
+        val reason = decision.reason.trim().takeIf { !decision.verified && it.isNotEmpty() } ?: "No evidence of completion."
+        val message = "Completion check failed: " + CloudPrivacy.forProvider(JSONObject().put("summary", reason))
+            .getString("summary").take(300)
+        onRejected(message)
+        throw TaskFailure(TaskResult.FAILED, message)
+    }
+    return TaskResult.MODEL_ASSESSED
+}
+
 internal class ScreenAgent(
     private val context: Context,
     private val service: AgentAccessibilityService,
@@ -45,9 +133,13 @@ internal class ScreenAgent(
     private val canFailoverToVision: Boolean = true,
     private val expectedInstallApp: String? = null,
     private val expectedInstallRequired: Boolean = false,
+    private val originalGoalForReview: String? = null,
+    private val priorResultsForReview: List<String> = emptyList(),
+    private val finalStepForReview: Boolean = true,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
+    private val reviewTrace = ScreenReviewTrace()
 
     companion object {
         internal fun isLaunchSystemOverlay(pkg: String): Boolean {
@@ -246,6 +338,7 @@ internal class ScreenAgent(
         if (name=="switch_reviewed_app" && reviewedProvider!=null) {
             val destination=reviewAppSwitch(args.getString("app"),currentScreen,startingAuthorization,providerLabel)
             if (destination!=null) throw ReviewedAppSwitch(destination)
+            reviewTrace.add("FAILED switch_reviewed_app: no unique eligible app")
             input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                 .put("output",JSONObject().put("ok",false).put("error","No unique eligible installed app matching the original user request was found. No app was opened.").toString()))
             return true
@@ -253,12 +346,46 @@ internal class ScreenAgent(
         return false
     }
 
-    private fun finishModelTask(result:JSONObject):TaskResult {
+    private suspend fun finishModelTask(
+        result: JSONObject,
+        authorization: com.universal.agent.security.ActionAuthorization,
+        providerOverride: AiProvider? = null
+    ): TaskResult {
         check(result.optBoolean("ok")) { result.optString("error") }
-        val outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
-        // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
         val aiSummary = result.optString("summary").trim()
         val evidence = result.optString("evidence").trim()
+        val outcome = assessScreenCompletion(result.optBoolean("verified"), usesCloud, onRejected = { reason ->
+            onTaskSummary?.invoke(reason)
+            run.event("review_failure", SystemClock.elapsedRealtime(), "unconfirmed")
+            AgentState.log(reason)
+        }) {
+            // An injected provider is an isolated test transport. Never fall through to real credentials.
+            if (providerOverride != null) return@assessScreenCompletion ReviewDecision(false, "No independent reviewer for the injected provider.")
+            fun checkAccess() {
+                if (!service.unlocked() || AgentAccessibilityService.instance !== service ||
+                    AgentController.accessSession.current.value != authorization || reviewedProvider?.invoke() == false) {
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Access changed before completion could be confirmed.")
+                }
+            }
+            checkAccess()
+            val fresh = observation.await()
+            actions.requireTargetPackage(fresh)
+            actions.rejectRestrictedScreen(fresh)
+            if (CloudPrivacy.blockedScreen(fresh)) throw TaskFailure(TaskResult.UNSAFE_STATE, "Sensitive screen withheld from review.")
+            checkAccess()
+            currentCoroutineContext().ensureActive()
+            val claim = CloudPrivacy.forProvider(JSONObject().put("summary", aiSummary.take(240)).put("evidence", evidence.take(240)))
+            val decision = IndependentVerifier.checkScreen(
+                settings = settings, run = run,
+                command = if (originalGoalForReview == null) command else command.substringBefore("\nOriginal request (preserve all constraints): "),
+                screen = fresh, actions = reviewTrace.snapshot(), claim = claim.toString(),
+                originalGoal = originalGoalForReview ?: command, completed = priorResultsForReview,
+                finalStep = finalStepForReview
+            )
+            currentCoroutineContext().ensureActive()
+            checkAccess()
+            decision
+        }
         val combinedSummary = listOf(aiSummary, evidence)
             .filter { it.isNotBlank() }
             .joinToString(" — ")
@@ -381,6 +508,7 @@ internal class ScreenAgent(
                 val fresh=requireCurrent()
                 if (!scope.completeOrReplan(name,args,fresh,action,input) ||
                     !scope.allowOrReplan(name,args,observed,fresh,action,input)) {
+                    reviewTrace.add("REJECTED $name: scope check")
                     needVisionForTurn = true
                     continue
                 }
@@ -399,6 +527,10 @@ internal class ScreenAgent(
                         val chunkScreen = if (ci == 0) fresh else requireCurrent()
                         val chunkArgs = JSONObject(args.toString()).put("ids", JSONArray(chunk))
                         lastRes = actions.execute("tap_sequence", chunkArgs, chunkScreen)
+                        reviewTrace.record(name, chunkArgs, lastRes, chunkScreen)
+                        if (!lastRes.optBoolean("ok") || lastRes.optInt("completed") != chunk.size) {
+                            run.incompleteRecording = true
+                        }
                         if (!lastRes.optBoolean("ok")) break
                     }
                     lastRes
@@ -420,7 +552,9 @@ internal class ScreenAgent(
                                 }
                             }.getOrDefault(false)
                             val apkState = DownloadStatusProbe.inspectApkDownloadLive(requestedApp)
+                            reviewTrace.add("Device check: $requestedApp installed=$isInstalled, complete APK=${apkState?.complete == true}")
                             if (apkState != null && !apkState.complete && downloadWaits < 6) {
+                                reviewTrace.add("REJECTED finish_task: download in progress")
                                 downloadWaits++
                                 val mb = apkState.bytes / (1024L * 1024L)
                                 val waitMsg = "DOWNLOAD IN PROGRESS: '${apkState.fileName}' ($mb MB) is still downloading and incomplete. Do NOT tap Download again and do NOT open the APK yet — call wait(milliseconds=5000) until the download finishes."
@@ -439,6 +573,7 @@ internal class ScreenAgent(
                             val wantsInstall = expectedInstallRequired ||
                                 Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(firstLine)
                             if ((wantsInstall && !isInstalled) || (!wantsInstall && !isInstalled && downloadedApk == null)) {
+                                reviewTrace.add("REJECTED finish_task: required download or installation not confirmed")
                                 if (prematureFinishRejects < 5) {
                                     prematureFinishRejects++
                                     val feedback = if (downloadedApk != null) {
@@ -463,15 +598,21 @@ internal class ScreenAgent(
                             }
                         }
                     }
-                    return finishModelTask(result)
+                    return finishModelTask(result, authorization)
                 }
                 val accepted=result.optBoolean("ok")
+                if (!accepted && chunkedTapSeqIds == null) reviewTrace.record(name, args, result, fresh)
                 run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")
                 if (accepted) {
                     failed=0
                     val after=observation.await(fresh)
                     actions.requireTargetPackage(after)
                     val current=requireCurrent()
+                    if (chunkedTapSeqIds == null) reviewTrace.record(name, args, result, fresh, current)
+                    if (onActionRecorded != null && name in setOf("create_document", "save_file", "open_file", "rename_file", "drag_control")) {
+                        // File effects and drag destinations are not reconstructed from a fresh selector on replay.
+                        run.incompleteRecording = true
+                    }
                     val targetId = args.optString("id")
                     var targetText = ""
                     var targetViewId = ""
@@ -504,11 +645,16 @@ internal class ScreenAgent(
                                         val txt = matched.optString("text").ifBlank { matched.optString("description") }
                                         "$vId|$txt"
                                     } else {
+                                        run.incompleteRecording = true
                                         "$seqId|"
                                     }
                                 }
                             } else emptyList()
                         } else emptyList()
+                        if (name == "tap_sequence" && (
+                            targetSequence.isEmpty() || targetSequence.any { it == "|" } ||
+                            (chunkedTapSeqIds == null && result.optInt("completed") != targetSequence.size)
+                        )) run.incompleteRecording = true
                         val recorded = com.universal.agent.storage.RecordedAction(
                             name, args.toString(), targetText, targetViewId, targetSequence
                         )
@@ -516,6 +662,7 @@ internal class ScreenAgent(
                         if (changed && durability.durable) {
                             onActionRecorded.invoke(recorded, fresh.optInt("width"), fresh.optInt("height"))
                         } else {
+                            run.incompleteRecording = true
                             AgentState.log("Workflow gate skipped '$name': ${if (!changed) "no_screen_change" else durability.reason}")
                         }
                     }
@@ -563,8 +710,7 @@ internal class ScreenAgent(
             com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
         }
     }
-    suspend fun execute(providerOverride: AiProvider?): TaskResult {
-        val startingAuthorization = AgentController.accessSession.current.value
+    private suspend fun prepareTarget(): PipelineSession? {
         val pipeline = if (localRewardRun && targetPackage == MLBB_PACKAGE && DailyGoal.usesRecordedPipeline(command)) {
             val spec = RoutineFiles.load(context)
             service.dailyTitles = spec.dailyTitles
@@ -575,7 +721,6 @@ internal class ScreenAgent(
             run.event("pipeline",SystemClock.elapsedRealtime(),spec.revision.toString())
             session
         } else null
-        var outcome = TaskResult.FAILED
         if(targetPackage!=null && targetPackage != "android" && service.foregroundPackage()!=targetPackage) {
             val resumedTarget=(localRewardRun || groqAppFallback) && (service.foregroundPackage()==targetPackage || service.agentInForeground() &&
                 (context as? android.app.Activity)?.moveTaskToBack(true)==true && withTimeoutOrNull(700) {
@@ -584,6 +729,7 @@ internal class ScreenAgent(
                 }==true)
             if(!resumedTarget) {
                 val launch = actions.execute("launch_app", JSONObject().put("package", targetPackage))
+                if (usesCloud) reviewTrace.add("${if (launch.optBoolean("ok")) "accepted" else "FAILED"} launch_app $targetPackage")
                 check(launch.optBoolean("ok")) { launch.optString("error") }
             }
             val entered=withTimeoutOrNull(15_000) {
@@ -598,6 +744,33 @@ internal class ScreenAgent(
         if (usesCloud && CloudPrivacy.blockedPackage(service.foregroundPackage().orEmpty())) {
             throw TaskFailure(TaskResult.UNSAFE_STATE, "A private app is visible. Cloud task canceled.")
         }
+        return pipeline
+    }
+
+    private fun localRewardResponse(
+        proposal: RewardProposal, memory: TaskMemory, singleReward: Boolean, step: Int
+    ): JSONObject = with(proposal) {
+        val localArgs=checkNotNull(proposal.arguments)
+        localArgs.put("task_step",if(choosingReason) "Select the approved leaving reason" else if(closingReply) "Close the reason dialog using the visible X" else if(declineInterruption!=null) "Decline the current match invitation" else if(dismissInterruption) "Go back without sending a reply" else if(resolvedReturn) "Return to the event list" else if(catalogReturn) "Go back once to check more events" else if(cancelExit) "Cancel the exit prompt" else if(localScroll!=null) "Scroll the event menu" else if(localRoute!=null) "Open the visible task once" else "Visible free reward button").put("remaining_steps",
+            memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
+                ?: JSONArray().put(if(singleReward) "Verify only the requested reward" else "Check other reward areas"))
+        if(sendingReason) localArgs.put("task_step","Send the approved leaving reply")
+        if(closePromotion) localArgs.put("task_step","Close the promotion using the visible X")
+        if(localCategory!=null) localArgs.put("task_step","Open the visible event category")
+        when(localArgs.optString("id")) {
+            DailySurprisePixels.BANNER -> localArgs.put("task_step","Open the marked event banner")
+            DailySurprisePixels.CHEST -> localArgs.put("task_step","Claim the marked Daily Surprise chest")
+        }
+        if(returnToLobby) localArgs.put("task_step","Return to the lobby to check other menus")
+        AgentState.log((if(closePromotion) "Closing the promotion" else if(sendingReason) "Sending the approved leaving reply" else if(choosingReason) "Selecting the leaving reason" else if(closingReply) "Closing the reason dialog" else if(declineInterruption!=null) "Declining the invitation" else if(dismissInterruption) "Leaving the invitation dialog" else if(resolvedReturn) "Returning to the event list" else if(catalogReturn) "Leaving the task panel to check the catalog" else if(cancelExit) "Canceling the exit prompt" else if(localScroll!=null) "Scrolling the event menu" else if(localCategory!=null) "Opening the event category" else if(localRoute!=null) "Opening the task" else "Using the current reward button")+" • Groq requests: 0")
+        JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
+            .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || returnToLobby) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
+    }
+
+    suspend fun execute(providerOverride: AiProvider?): TaskResult {
+        val startingAuthorization = AgentController.accessSession.current.value
+        val pipeline = prepareTarget()
+        var outcome = TaskResult.FAILED
         if (reviewedProvider!=null) return executeReviewedApp(startingAuthorization)
         enterExplicitSettingsCategory()
         val initialState=DeviceObservation.capture(service)
@@ -850,35 +1023,16 @@ internal class ScreenAgent(
             val mailboxReturn=proposal.mailboxReturn
             val lobbyReturn=proposal.lobbyReturn
             val collectionReturn=proposal.collectionReturn
-            val returnToLobby=proposal.returnToLobby
             val cancelExit=proposal.cancelExit
             val acknowledgeReceipt=proposal.acknowledgeReceipt
-            val closePromotion=proposal.closePromotion
             val claimShopReward=proposal.claimShopReward
             val declineInterruption=proposal.declineInterruption
-            val choosingReason=proposal.choosingReason
-            val sendingReason=proposal.sendingReason
-            val closingReply=proposal.closingReply
             val dismissInterruption=proposal.dismissInterruption
             val rule = if (pipeline != null && proposal.detector != null) requireRule(pipeline,proposal.detector,screen) else null
             val response = if(proposal.detector != null) {
                 consecutiveLocalMisses=0
                 if(dismissInterruption) interruptions.markAttempt(screen) else if(resolvedReturn) localNavigation.markResolvedAreaReturned(screen,memory.rewardCoverage.context()) else if(catalogReturn) localNavigation.markCatalogReturned(screen,memory.rewardCoverage.context())
-                val localArgs=checkNotNull(proposal.arguments)
-                localArgs.put("task_step",if(choosingReason) "Select the approved leaving reason" else if(closingReply) "Close the reason dialog using the visible X" else if(declineInterruption!=null) "Decline the current match invitation" else if(dismissInterruption) "Go back without sending a reply" else if(resolvedReturn) "Return to the event list" else if(catalogReturn) "Go back once to check more events" else if(cancelExit) "Cancel the exit prompt" else if(localScroll!=null) "Scroll the event menu" else if(localRoute!=null) "Open the visible task once" else "Visible free reward button").put("remaining_steps",
-                    memory.context().getJSONObject("modelProposedPlan").optJSONArray("remainingAfterCurrent")
-                        ?: JSONArray().put(if(singleReward) "Verify only the requested reward" else "Check other reward areas"))
-                if(sendingReason) localArgs.put("task_step","Send the approved leaving reply")
-                if(closePromotion) localArgs.put("task_step","Close the promotion using the visible X")
-                if(localCategory!=null) localArgs.put("task_step","Open the visible event category")
-                when(localArgs.optString("id")) {
-                    DailySurprisePixels.BANNER -> localArgs.put("task_step","Open the marked event banner")
-                    DailySurprisePixels.CHEST -> localArgs.put("task_step","Claim the marked Daily Surprise chest")
-                }
-                if(returnToLobby) localArgs.put("task_step","Return to the lobby to check other menus")
-                AgentState.log((if(closePromotion) "Closing the promotion" else if(sendingReason) "Sending the approved leaving reply" else if(choosingReason) "Selecting the leaving reason" else if(closingReply) "Closing the reason dialog" else if(declineInterruption!=null) "Declining the invitation" else if(dismissInterruption) "Leaving the invitation dialog" else if(resolvedReturn) "Returning to the event list" else if(catalogReturn) "Leaving the task panel to check the catalog" else if(cancelExit) "Canceling the exit prompt" else if(localScroll!=null) "Scrolling the event menu" else if(localCategory!=null) "Opening the event category" else if(localRoute!=null) "Opening the task" else "Using the current reward button")+" • Groq requests: 0")
-                JSONObject().put("status","completed").put("output",JSONArray().put(JSONObject().put("type","function_call")
-                    .put("call_id","local_reward_$step").put("name",if(dismissInterruption || catalogReturn || returnToLobby) "press_back" else if(localScroll!=null) "swipe" else "tap").put("arguments",localArgs.toString())))
+                localRewardResponse(proposal, memory, singleReward, step)
             } else {
                 if (pipeline != null && (pipeline.receipts > 0 || !singleReward) && memory.rewardCoverage.canFinishLocalSweep(pipeline.unconfirmedNavigation, pipeline.unconfirmedClaim)) {
                     AgentState.log(if(pipeline.receipts > 0) "All reward areas and new rewards verified" else "All reward areas checked. No free rewards left.")
@@ -1143,6 +1297,7 @@ internal class ScreenAgent(
                 action.put("arguments",args.toString())
             }
             if((visualTarget!=null && !visualCoordinate) || (!consistent && !visualCoordinate)) {
+                reviewTrace.add("REJECTED $name: screen changed before execution")
                 trace?.blocked(RoutineTrace.Block.OBSERVATION_CHANGED)
                 if(localRoute!=null) {
                     val coverage=memory.rewardCoverage.context()
@@ -1163,6 +1318,7 @@ internal class ScreenAgent(
             val forbiddenRewardAction=if(name=="tap" && visualTarget!=null) FreeRewardGuard.rejectionForVisualTarget(command,visualTarget,currentScreen)
                 else FreeRewardGuard.rejection(command,name,args,currentScreen)
             if(forbiddenRewardAction!=null) {
+                reviewTrace.add("REJECTED $name: reward restriction")
                 trace?.blocked(RoutineTrace.Block.FREE_ACTION_REJECTED)
                 val trace=FreeRewardGuard.rejectionTrace(name,args,currentScreen,visualTarget)
                 AgentState.log("Reward blocked: $trace • $forbiddenRewardAction")
@@ -1195,6 +1351,7 @@ internal class ScreenAgent(
             previousSelection=selection;previousScreen=JSONObject(screen.toString());previousStateSignature=observedState.toString()
             val confirmsMenuEnd=name=="swipe" && (taskListScroll!=null || memory.rewardCoverage.needsMenuEndConfirmation(args,screen))
             if(!confirmsMenuEnd && ((repeats >= 1 && name!="wait") || ineffective.repeated(name,args,screen,observedState))) {
+                reviewTrace.add("REJECTED $name: repeated ineffective action")
                 trace?.blocked(RoutineTrace.Block.INEFFECTIVE_REPEAT)
                 needsVisualRecovery=true;executor.recoveryCellGuides=true
                 if(name=="press_back") navigationCorner="top_left"
@@ -1210,6 +1367,7 @@ internal class ScreenAgent(
                 return outcome
             }
             if(name=="finish_task" && args.optBoolean("verified") && coverageIssue!=null) {
+                reviewTrace.add("REJECTED finish_task: incomplete coverage")
                 if(unsupportedCompletions++>=2) {AgentState.log("Incomplete. Some reward areas remain unverified.");return outcome}
                 AgentState.log("Success rejected due to incomplete coverage.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -1218,6 +1376,7 @@ internal class ScreenAgent(
             }
             if(name=="finish_task" && args.optBoolean("verified") && TaskMemory.requiresRewardReceipt(command) && !memory.hasRewardReceipt() &&
                 !TaskMemory.requiresRewardCoverage(command)) {
+                reviewTrace.add("REJECTED finish_task: missing reward receipt")
                 if(unsupportedCompletions++>=2) {AgentState.log("Incomplete. No evidence of a collected reward.");return outcome}
                 AgentState.log("Model success rejected. No reward evidence.")
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
@@ -1253,7 +1412,11 @@ internal class ScreenAgent(
             }
             currentCoroutineContext().ensureActive()
             runCatching {service.snapshot()}.getOrNull()?.let {actions.rejectRestrictedScreen(it)}
-            if (name=="finish_task") { outcome=finishModelTask(result); return outcome }
+            if (name=="finish_task") {
+                outcome = finishModelTask(result, startingAuthorization, providerOverride)
+                return outcome
+            }
+            if (usesCloud && !result.optBoolean("ok")) reviewTrace.record(name, args, result, screen)
             if(result.optBoolean("ok")) {
                 // A fresh, pixel-verified OCR tap may execute as coordinates
                 // after OCR ID jitter. Retain its observed selector only for
@@ -1387,6 +1550,7 @@ internal class ScreenAgent(
                     .put("screenChanged",!ScreenConsistency.sameProgressContext(name,progressArgs,screen,after))
                     .put("readOnlyState",stateAfter).put("changedSinceStart",DeviceObservation.changes(initialState,stateAfter))
                 scoped?.observe(name,proposedArgs,progressArgs,screen,currentScreen,after,result.optBoolean("exactSearchVerified") || result.optBoolean("reviewedTextVerified"))
+                if (usesCloud) reviewTrace.record(name, recordedArgs, result, screen, after)
                 if (scoped?.confirmNamedDestination(after) == true) return TaskResult.SUCCESS
                 if(changesScreen) needsVisualRecovery=!result.optBoolean("screenChanged") && DeviceObservation.changes(observedState,stateAfter).length()==0
                 if(needsVisualRecovery) navigationCorner=when {

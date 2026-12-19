@@ -218,8 +218,10 @@ object AgentController {
                                 "Couldn't return to the previous screen. No screenshot was saved."
                             }
                         }
-                        LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null, context, settings, originalCommand = command)
-                        outcome = TaskResult.SUCCESS
+                        outcome = LocalPlanRunner.runLightPlan(
+                            plan, service, executor, authorization, run, workflow != null, context, settings,
+                            originalCommand = command, plannedByModel = (askPlanner || groqFirst) && steps == null
+                        )
                         return@withTimeout
                     }
                     val agent = ScreenAgent(

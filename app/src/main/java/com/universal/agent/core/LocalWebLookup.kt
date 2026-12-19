@@ -1,6 +1,9 @@
 package com.universal.agent.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -86,6 +89,51 @@ internal object LocalWebLookup {
 
     fun shellSingleQuote(value: String): String =
         "'" + value.replace("'", "'\\''") + "'"
+
+    internal fun formatMultiQueryResults(
+        results: List<Pair<String, List<String>>>,
+        maxTotalChars: Int = 2_400
+    ): String {
+        val seen = LinkedHashSet<String>()
+        val out = StringBuilder()
+        for ((query, snippets) in results) {
+            val fresh = snippets
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .filter { seen.add(it.lowercase(Locale.ROOT)) }
+            if (fresh.isEmpty()) continue
+            val section = buildString {
+                append("[Query: ").append(query.trim()).append("]\n")
+                for (line in fresh) {
+                    append("- ").append(line).append('\n')
+                }
+            }
+            if (out.isNotEmpty() && out.length + section.length > maxTotalChars) break
+            out.append(section)
+        }
+        return out.toString().trim().take(maxTotalChars)
+    }
+
+    suspend fun lookupMultiple(
+        queries: List<String>,
+        maxSnippetsPerQuery: Int = 4,
+        maxTotalChars: Int = 2_400
+    ): String = coroutineScope {
+        val cleanQueries = queries.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(3)
+        if (cleanQueries.isEmpty()) return@coroutineScope ""
+        val fetched = cleanQueries.map { q ->
+            async(Dispatchers.IO) {
+                val content = runCatching { lookup(q).content }.getOrNull().orEmpty()
+                val lines = content.lineSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .take(maxSnippetsPerQuery)
+                    .toList()
+                q to lines
+            }
+        }.awaitAll()
+        formatMultiQueryResults(fetched, maxTotalChars = maxTotalChars)
+    }
 
     private fun fetchString(url: String): String? = runCatching {
         val req = Request.Builder()
