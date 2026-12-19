@@ -133,7 +133,7 @@ Tested live on a **RedMagic `NX799J` (Android 16)**:
   - **Notepad (`V08` → `W08`):** `V08` stalled for `485s` after `press_back`. With the hard per-candidate timeout and loop guard, **`W08`** completed **10 real steps / 74 API** in `366s` (`timedOut=False`, **0 unrequested screenshots**), reopening the note, appending `buy coffee too` (`verified`), saving, and opening the three-dot menu.
   - **6-App Cross-App (`V20`):** **19 verified steps / 90 API calls** (`521s`, no timeout) chaining **Calculator → Notepad → Chrome → Google Maps (`Kadikoy ferry terminal` verified) → Clock → Settings** with Groq keys remaining at `5467/8000` and `8000/8000`.
 
-For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](docs/PROGRESS.md), [TEST_RESULTS.md](TEST_RESULTS.md), and [GitHub Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases).
+For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](docs/PROGRESS.md) and [GitHub Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases).
 
 ---
 
