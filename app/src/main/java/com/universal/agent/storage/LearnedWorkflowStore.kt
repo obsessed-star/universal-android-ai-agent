@@ -214,7 +214,7 @@ class LearnedWorkflowStore(context: Context) {
     fun findMatchWithParams(appPackage: String?, appLabel: String?, goal: String): WorkflowMatch? {
         val key = canonicalGoal(goal)
         val sameApp = list().filter { wf ->
-            if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
+            wf.status == LearnedWorkflow.STATUS_VERIFIED && if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
                 wf.appPackage.equals(appPackage, ignoreCase = true)
             } else {
                 (!appPackage.isNullOrBlank() && wf.appPackage.equals(appPackage, ignoreCase = true)) ||
@@ -222,7 +222,9 @@ class LearnedWorkflowStore(context: Context) {
             }
         }
         if (sameApp.isEmpty()) return null
-        sameApp.firstOrNull { it.goalKey == key && !hasConflictingNumbers(goal, it) }?.let { return WorkflowMatch(it, emptyMap()) }
+        sameApp.firstOrNull {
+            it.goalKey == key && !hasConflictingNumbers(goal, it) && !hasMissingCriticalAction(goal, it)
+        }?.let { return WorkflowMatch(it, emptyMap()) }
         val parametricCandidates = sameApp
             .filter { it.templateGoal.isNotBlank() && it.paramSpecs.isNotEmpty() }
             .sortedWith(
@@ -236,14 +238,14 @@ class LearnedWorkflowStore(context: Context) {
         val targetTokens = key.split(" ").filter { it.isNotBlank() }.toSet()
         if (targetTokens.isEmpty()) return null
         return sameApp
-            .filter { it.templateGoal.isBlank() && !hasConflictingNumbers(goal, it) }
+            .filter { it.templateGoal.isBlank() && !hasConflictingNumbers(goal, it) && !hasMissingCriticalAction(goal, it) }
             .mapNotNull { wf ->
                 val wfTokens = wf.goalKey.split(" ").filter { it.isNotBlank() }.toSet()
                 if (wfTokens.isEmpty()) return@mapNotNull null
                 val intersection = targetTokens.intersect(wfTokens).size.toDouble()
                 val union = targetTokens.union(wfTokens).size.toDouble()
                 val score = if (union > 0) intersection / union else 0.0
-                if (score >= 0.65) wf to score else null
+                if (score >= 0.80) wf to score else null
             }.maxByOrNull { it.second }?.first?.let { WorkflowMatch(it, emptyMap()) }
     }
 
@@ -251,12 +253,15 @@ class LearnedWorkflowStore(context: Context) {
         findMatchWithParams(appPackage, appLabel, goal)?.workflow
 
     fun plannerSummary(): String {
-        val entries = list().take(25)
+        val entries = list()
+            .filter { it.status == LearnedWorkflow.STATUS_VERIFIED }
+            .take(25)
         if (entries.isEmpty()) return "(none yet)"
         return entries.joinToString("\n") { wf ->
             val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
             val templateSuffix = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
-            "- id=${wf.id} | status=${wf.status} | app=$app | name=${wf.name}$templateSuffix"
+            val actionsSummary = describeActions(wf.actions)
+            "- id=${wf.id} | app=$app | name=${wf.name}$templateSuffix | actions=$actionsSummary"
         }
     }
 
@@ -276,6 +281,56 @@ class LearnedWorkflowStore(context: Context) {
         )
 
         private val NUMBER_TOKEN = Regex("""\d+(?:\.\d+)?""")
+        private val CRITICAL_ACTION_VERBS = setOf(
+            "install", "download", "delete", "uninstall", "remove", "send", "buy", "pay",
+            "run", "execute", "kur", "yukle", "indir", "sil", "gonder"
+        )
+
+        fun describeActions(actions: List<RecordedAction>): String {
+            if (actions.isEmpty()) return "(empty)"
+            val shown = actions.take(6).joinToString(" -> ") { action ->
+                when (action.tool) {
+                    "tap_sequence" -> {
+                        val seq = if (action.targetSequence.isNotEmpty()) {
+                            action.targetSequence.joinToString(", ") { entry ->
+                                val label = entry.substringAfter('|', "").ifBlank { entry.substringBefore('|') }
+                                label.take(18)
+                            }
+                        } else {
+                            "keys"
+                        }
+                        "tap_sequence([$seq])"
+                    }
+                    "type_text" -> {
+                        val text = runCatching { JSONObject(action.argsJson).optString("text") }.getOrDefault("")
+                        "type_text(${text.take(24)})"
+                    }
+                    "tap", "long_press", "hold_control" -> {
+                        val label = action.targetText.ifBlank {
+                            action.targetViewId.substringAfter(":id/", action.targetViewId)
+                        }.ifBlank { "coords" }
+                        "${action.tool}(${label.take(24)})"
+                    }
+                    else -> action.tool
+                }
+            }
+            return if (actions.size > 6) "$shown -> ..." else shown
+        }
+
+        internal fun hasMissingCriticalAction(goal: String, candidate: LearnedWorkflow): Boolean {
+            if (candidate.templateGoal.isNotBlank() && candidate.paramSpecs.isNotEmpty()) return false
+            val fold = { s: String ->
+                s.lowercase(Locale.ROOT)
+                    .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u')
+                    .replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
+                    .replace(NON_ALNUM, " ")
+                    .replace(SPACES, " ")
+                    .trim()
+            }
+            val goalTokens = fold(goal).split(" ").toSet()
+            val wfTokens = (fold(candidate.goalKey) + " " + fold(candidate.name)).split(" ").toSet()
+            return CRITICAL_ACTION_VERBS.any { it in goalTokens && it !in wfTokens }
+        }
 
         internal fun hasConflictingNumbers(goal: String, candidate: LearnedWorkflow): Boolean {
             if (candidate.templateGoal.isNotBlank() && candidate.paramSpecs.isNotEmpty()) return false

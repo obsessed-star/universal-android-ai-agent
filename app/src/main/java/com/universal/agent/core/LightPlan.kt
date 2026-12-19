@@ -7,7 +7,7 @@ internal sealed interface LightStep {
     data class Chrome(val request: ChromeTask.Request) : LightStep
     data class Local(val action: LocalAction) : LightStep
     data class Utility(val task: EverydayTask) : LightStep
-    data class Ai(val goal: String, val app: String? = null) : LightStep
+    data class Ai(val goal: String, val app: String? = null, val skipWorkflowReplay: Boolean = false) : LightStep
     data class Workflow(val workflowId: String, val fallbackGoal: String? = null, val app: String? = null) : LightStep
     data class Shell(val command: String) : LightStep
 }

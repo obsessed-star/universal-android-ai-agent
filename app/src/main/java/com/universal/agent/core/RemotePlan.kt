@@ -89,6 +89,28 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             return true
         }
 
+        internal fun parseWorkflowVerificationDecisions(rawText: String): Map<Int, Pair<Boolean, String>> {
+            return runCatching {
+                val cleaned = rawText.trim()
+                    .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                val start = cleaned.indexOf('{')
+                val end = cleaned.lastIndexOf('}')
+                if (start < 0 || end <= start) return emptyMap()
+                val json = JSONObject(cleaned.substring(start, end + 1))
+                val arr = json.optJSONArray("decisions") ?: return emptyMap()
+                val out = mutableMapOf<Int, Pair<Boolean, String>>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    if (!item.has("index") || !item.has("approve")) continue
+                    val idx = item.getInt("index")
+                    val approve = item.optBoolean("approve", false)
+                    val reason = item.optString("reason", "").trim()
+                    out[idx] = approve to reason
+                }
+                out
+            }.getOrDefault(emptyMap())
+        }
+
         internal fun shortGroqQuotaRetry(kind:String, retryAfter:String?):Long? {
             if(kind !in setOf("RPM","TPM","ITPM","OTPM"))return null
             val seconds=retryAfter?.toDoubleOrNull()?.takeIf{it.isFinite() && it in 0.01..45.0} ?: return null
@@ -161,6 +183,124 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         return null
     }
 
+    private suspend fun completeTextJson(
+        settings: com.universal.agent.storage.SecureSettings,
+        systemPrompt: String,
+        userPrompt: String,
+        maxTokens: Int = 2048
+    ): String {
+        val key = settings.readKey()
+        val model = settings.model
+        val providerId = settings.providerId
+        return if (providerId == "claude") {
+            com.universal.agent.grok.ClaudeProvider(key, model).completeText(userPrompt, systemPrompt)
+        } else {
+            val messages = JSONArray()
+                .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                .put(JSONObject().put("role", "user").put("content", userPrompt))
+            val baseBody = JSONObject().put("model", model).put("messages", messages)
+                .put("temperature", 0)
+                .put("max_completion_tokens", maxTokens)
+            val finalBody = when (providerId) {
+                "gemini" -> com.universal.agent.grok.GeminiCloud.request(baseBody)
+                "zai" -> com.universal.agent.grok.ZaiCloud.request(baseBody)
+                "typhoon" -> com.universal.agent.grok.TyphoonCloud.request(baseBody)
+                "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.request(baseBody)
+                else -> baseBody
+            }
+            val endpoint = when (providerId) {
+                "gemini" -> com.universal.agent.grok.GeminiCloud.BASE_URL + "/chat/completions"
+                "zai" -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
+                "typhoon" -> com.universal.agent.grok.TyphoonCloud.BASE_URL + "/chat/completions"
+                "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
+                "xai" -> "https://api.x.ai/v1/chat/completions"
+                else -> GROQ_ENDPOINT
+            }
+            val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")
+                .post(finalBody.toString().toRequestBody("application/json".toMediaType())).build()
+            var gemini503Retries = 0
+            var reply = ""
+            while (true) {
+                try {
+                    reply = send(req, 65536L, { response ->
+                        val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                        (msg.opt("content") as? String).orEmpty()
+                    }, directGroq = providerId == "groq", providerName = settings.providerLabel)
+                    break
+                } catch (e: RemotePlanUnavailable) {
+                    if (providerId == "gemini" && e.diagnostic == "http_503" && gemini503Retries < 2) {
+                        val waitMs = if (gemini503Retries == 0) 1_500L else 3_000L
+                        gemini503Retries++
+                        AgentState.log("Gemini planner temporarily unavailable (503). Retrying $gemini503Retries/2...")
+                        delay(waitMs)
+                        continue
+                    }
+                    throw e
+                }
+            }
+            reply
+        }
+    }
+
+    suspend fun verifyWorkflowSelections(
+        settings: com.universal.agent.storage.SecureSettings,
+        command: String,
+        steps: List<LightStep>,
+        store: com.universal.agent.storage.LearnedWorkflowStore,
+        onApiRequest: () -> Unit = {}
+    ): List<LightStep> {
+        val result = steps.toMutableList()
+        val toVerify = mutableListOf<Triple<Int, LightStep.Workflow, com.universal.agent.storage.LearnedWorkflow>>()
+        for ((index, step) in steps.withIndex()) {
+            if (step !is LightStep.Workflow) continue
+            val wf = store.get(step.workflowId)
+            if (wf == null || wf.status != com.universal.agent.storage.LearnedWorkflow.STATUS_VERIFIED) {
+                AgentState.log("Workflow check rejected '${step.workflowId}' (missing or not verified); using AI")
+                result[index] = LightStep.Ai(step.fallbackGoal ?: step.workflowId, step.app, skipWorkflowReplay = true)
+            } else {
+                toVerify.add(Triple(index, step, wf))
+            }
+        }
+        if (toVerify.isEmpty()) return result
+        val systemPrompt = """You are Orbit's workflow safety verifier. Check whether each proposed saved workflow STRICTLY accomplishes the step's goal and the user's request.
+Respond ONLY with valid JSON (no markdown, no explanation):
+{"decisions":[{"index":0,"approve":true,"reason":"short reason"}]}
+
+Rules:
+- Approve (true) ONLY if the workflow's recorded actions strictly accomplish the exact target/folder/tab/feature requested (for example, a parametric calculator skill @skill:calc_expr matches any math calculation in Calculator).
+- Reject (false) if the folder/tab/target differs (e.g. Images vs Downloads, Timer vs Alarm), or if critical requested actions (such as download, install, delete, send, verify, save) are missing from the recorded actions.
+- When in doubt, reject (false)."""
+        val candidatesText = toVerify.joinToString("\n") { (idx, step, wf) ->
+            val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
+            val tmpl = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
+            "- index=$idx | stepGoal=${step.fallbackGoal ?: wf.name} | wfName=${wf.name} | app=$app$tmpl | actions=${com.universal.agent.storage.LearnedWorkflowStore.describeActions(wf.actions)}"
+        }
+        val userPrompt = "User request: $command\n\nProposed workflows:\n$candidatesText"
+        val decisions = try {
+            onApiRequest()
+            val raw = completeTextJson(settings, systemPrompt, userPrompt, maxTokens = 512)
+            parseWorkflowVerificationDecisions(raw)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("Orbit", "verifyWorkflowSelections failed: ${e.message}") }
+            emptyMap()
+        }
+        for ((idx, step, wf) in toVerify) {
+            val decision = decisions[idx]
+            if (decision != null && decision.first) {
+                runCatching { android.util.Log.i("Orbit", "Workflow check approved '${wf.name}' (${decision.second})") }
+                AgentState.log("Workflow check approved '${wf.name}'")
+            } else {
+                val reason = decision?.second?.takeIf { it.isNotBlank() } ?: "verification unavailable or rejected"
+                runCatching { android.util.Log.i("Orbit", "Workflow check rejected '${wf.name}' ($reason); using AI") }
+                AgentState.log("Workflow check rejected '${wf.name}' ($reason); using AI")
+                result[idx] = LightStep.Ai(step.fallbackGoal ?: wf.name, step.app, skipWorkflowReplay = true)
+            }
+        }
+        return result
+    }
+
     private suspend fun planHybridOnce(
         settings: com.universal.agent.storage.SecureSettings,
         command: String,
@@ -228,54 +368,7 @@ Rules:
 - Keep a single calculation (e.g. "Compute 47*23"), a single URL navigation (e.g. "Go to example.com"), or a single search (e.g. "Search for cats") as ONE atomic "ai" step; NEVER split a single calculation into separate digit/operator steps.
 - Keep each step concise."""
         val rawText = try {
-            if (providerId == "claude") {
-                com.universal.agent.grok.ClaudeProvider(key, model).completeText(command, systemPrompt)
-            } else {
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", command))
-                val baseBody = JSONObject().put("model", model).put("messages", messages)
-                    .put("temperature", 0)
-                    .put("max_completion_tokens", 2048)
-                val finalBody = when (providerId) {
-                    "gemini" -> com.universal.agent.grok.GeminiCloud.request(baseBody)
-                    "zai" -> com.universal.agent.grok.ZaiCloud.request(baseBody)
-                    "typhoon" -> com.universal.agent.grok.TyphoonCloud.request(baseBody)
-                    "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.request(baseBody)
-                    else -> baseBody
-                }
-                val endpoint = when (providerId) {
-                    "gemini" -> com.universal.agent.grok.GeminiCloud.BASE_URL + "/chat/completions"
-                    "zai" -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
-                    "typhoon" -> com.universal.agent.grok.TyphoonCloud.BASE_URL + "/chat/completions"
-                    "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
-                    "xai" -> "https://api.x.ai/v1/chat/completions"
-                    else -> GROQ_ENDPOINT
-                }
-                val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")
-                    .post(finalBody.toString().toRequestBody("application/json".toMediaType())).build()
-                var gemini503Retries = 0
-                var hybridReply = ""
-                while (true) {
-                    try {
-                        hybridReply = send(req, 65536L, { response ->
-                            val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-                            (msg.opt("content") as? String).orEmpty()
-                        }, directGroq = providerId == "groq", providerName = settings.providerLabel)
-                        break
-                    } catch (e: RemotePlanUnavailable) {
-                        if (providerId == "gemini" && e.diagnostic == "http_503" && gemini503Retries < 2) {
-                            val waitMs = if (gemini503Retries == 0) 1_500L else 3_000L
-                            gemini503Retries++
-                            AgentState.log("Gemini planner temporarily unavailable (503). Retrying $gemini503Retries/2...")
-                            delay(waitMs)
-                            continue
-                        }
-                        throw e
-                    }
-                }
-                hybridReply
-            }
+            completeTextJson(settings, systemPrompt, command, maxTokens = 2048)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

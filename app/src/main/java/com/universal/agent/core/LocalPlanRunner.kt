@@ -131,8 +131,22 @@ internal object LocalPlanRunner {
             val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary, deviceContext = deviceCtx) }.getOrNull()
             if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell })) {
                 val store = com.universal.agent.storage.LearnedWorkflowStore(service)
+                val verifiedHybrid = if (hybrid.any { it is LightStep.Workflow }) {
+                    RemotePlan().verifyWorkflowSelections(
+                        settings,
+                        command,
+                        hybrid,
+                        store,
+                        onApiRequest = {
+                            run.requests++
+                            settings.requests++
+                        }
+                    )
+                } else {
+                    hybrid
+                }
                 val coalesced = RemotePlan.coalesceConsecutiveAiSteps(
-                    hybrid,
+                    verifiedHybrid,
                     hasStoredMatch = { app, goal -> store.findMatch(null, app, goal) != null }
                 )
                 val sizeInfo = if (coalesced.size < hybrid.size) "${hybrid.size}->${coalesced.size}" else "${coalesced.size}"
@@ -294,6 +308,7 @@ internal object LocalPlanRunner {
         val activePlan = plan.toMutableList()
         val results = mutableListOf<String>()
         val stepMemory = mutableListOf<String>()
+        val replayedWorkflowIds = mutableListOf<String>()
         val runDeprioritized = mutableSetOf<String>()
         val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
         val progress = if (activePlan.size > 1) LocalRunProgress(activePlan.size) else null
@@ -413,7 +428,7 @@ internal object LocalPlanRunner {
             return true
         }
 
-        suspend fun runAiOrWorkflowStep(stepGoal: String, appName: String?, preferredWorkflowId: String?, index: Int): String {
+        suspend fun runAiOrWorkflowStep(stepGoal: String, appName: String?, preferredWorkflowId: String?, index: Int, skipWorkflowReplay: Boolean = false): String {
             run.event("ai_step", SystemClock.elapsedRealtime(), appName.orEmpty())
             val targetPkg = appName?.takeIf { it.isNotBlank() }?.let { name ->
                 val pm = service.packageManager
@@ -436,8 +451,9 @@ internal object LocalPlanRunner {
                     Triple(score, labelNorm.length, pkg)
                 }.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third.length }))?.third
             }
-            val preferredMatch = preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
-                val appOk = (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
+            val preferredMatch = if (skipWorkflowReplay) null else preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
+                val statusOk = wf.status == com.universal.agent.storage.LearnedWorkflow.STATUS_VERIFIED
+                val appOk = statusOk && (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
                     (appName.isNullOrBlank() || wf.appLabel.isBlank() || wf.appLabel.equals(appName, ignoreCase = true))
                 if (appOk && com.universal.agent.storage.LearnedWorkflowStore.hasConflictingNumbers(stepGoal, wf)) {
                     AgentState.log("Skipping workflow '${wf.name}' due to conflicting numbers for '$stepGoal'")
@@ -453,7 +469,7 @@ internal object LocalPlanRunner {
                     com.universal.agent.storage.WorkflowMatch(wf, emptyMap())
                 }
             }
-            val match = preferredMatch ?: workflowStore.findMatchWithParams(targetPkg, appName, stepGoal)
+            val match = if (skipWorkflowReplay) null else (preferredMatch ?: workflowStore.findMatchWithParams(targetPkg, appName, stepGoal))
             if (match != null) {
                 val matched = match.workflow
                 val runnable = if (match.bindings.isNotEmpty()) {
@@ -464,7 +480,7 @@ internal object LocalPlanRunner {
                 val replayKind = if (match.bindings.isNotEmpty()) "Parametric workflow replay" else "Workflow replay"
                 AgentState.log("Step ${index + 1}/${plan.size} • $replayKind [${matched.status}]: ${matched.name} (API requests: 0)")
                 if (replayLearnedWorkflow(runnable)) {
-                    workflowStore.markReplaySuccess(matched.id)
+                    replayedWorkflowIds.add(matched.id)
                     run.event("workflow_replay", SystemClock.elapsedRealtime(), matched.id)
                     return "Workflow: ${matched.name}"
                 }
@@ -870,7 +886,7 @@ internal object LocalPlanRunner {
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Ai -> try {
-                    val aiOut = runAiOrWorkflowStep(step.goal, step.app, null, index)
+                    val aiOut = runAiOrWorkflowStep(step.goal, step.app, null, index, skipWorkflowReplay = step.skipWorkflowReplay)
                     if (looksLikeBlockerSummary(aiOut) && tryReplan(step, aiOut)) continue
                     aiOut
                 } catch (e: CancellationException) {
@@ -911,6 +927,7 @@ internal object LocalPlanRunner {
             stepIdx++
         }
         if (failedSteps > 0) {
+            replayedWorkflowIds.distinct().forEach { workflowStore.markReplayFailure(it) }
             if (run.verifiedSteps > 0) {
                 throw TaskFailure(TaskResult.PARTIAL_SUCCESS, "Completed ${run.verifiedSteps}/${activePlan.size} steps ($failedSteps incomplete). API requests: ${run.requests}")
             }
@@ -932,9 +949,11 @@ internal object LocalPlanRunner {
                 }
             }.getOrDefault(false)
             if (!installedNow) {
+                replayedWorkflowIds.distinct().forEach { workflowStore.markReplayFailure(it) }
                 throw TaskFailure(TaskResult.FAILED, "'$requiredApp' was not installed on this device.")
             }
         }
+        replayedWorkflowIds.distinct().forEach { workflowStore.markReplaySuccess(it) }
         val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
         AgentState.log("$label\n(API: ${run.requests})")
     }
