@@ -15,7 +15,10 @@ import org.junit.Test
 
 class QuotaFallbackPolicyTest {
     @Test fun onlyFreeProviderSpecificModelsAreEligible() {
-        assertEquals(listOf("zai","typhoon","openrouter"),QuotaFallbackPolicy.order)
+        assertEquals(listOf("gemini","zai","typhoon","openrouter"),QuotaFallbackPolicy.order)
+        assertTrue(QuotaFallbackPolicy.isFree("gemini",com.universal.agent.grok.GeminiCloud.MODEL))
+        assertTrue(QuotaFallbackPolicy.isFree("gemini",com.universal.agent.grok.GeminiCloud.LITE_MODEL))
+        assertFalse(QuotaFallbackPolicy.isFree("gemini",com.universal.agent.grok.GeminiCloud.PRO_MODEL))
         assertTrue(QuotaFallbackPolicy.isFree("zai",ZaiCloud.FREE_MODEL))
         assertFalse(QuotaFallbackPolicy.isFree("zai",ZaiCloud.PAID_MODEL))
         assertTrue(QuotaFallbackPolicy.isFree("openrouter","openai/gpt-oss-120b:free"))

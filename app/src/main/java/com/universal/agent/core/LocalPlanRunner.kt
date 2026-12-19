@@ -113,7 +113,7 @@ internal object LocalPlanRunner {
             val modelIntent = try {
                 RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty(),
                     openRouter = settings.providerId == "openrouter", typhoon = settings.providerId == "typhoon",
-                    zaiModel = settings.model.takeIf { settings.providerId == "zai" }, claude = settings.providerId == "claude", selectedModel = settings.model,
+                    zaiModel = settings.model.takeIf { settings.providerId == "zai" }, claude = settings.providerId == "claude", gemini = settings.providerId == "gemini", selectedModel = settings.model,
                     onQuotaWait = { millis ->
                         AgentState.log("${settings.providerLabel} rate limit. Waiting "+((millis+999)/1000)+" seconds before one retry.")
                     }, beforeQuotaRetry = {
@@ -148,7 +148,7 @@ internal object LocalPlanRunner {
                     settings.requests++
                     val replacement = RemotePlan().groq(alternate.readKey(),command,groqFirst && !localSteps.isNullOrEmpty(),
                         openRouter = alternate.providerId == "openrouter", typhoon = alternate.providerId == "typhoon",
-                        zaiModel = chosenModel.takeIf { alternate.providerId == "zai" }, selectedModel = chosenModel) {
+                        zaiModel = chosenModel.takeIf { alternate.providerId == "zai" }, gemini = alternate.providerId == "gemini", selectedModel = chosenModel) {
                         active()
                         check(settings.providerId==initialId && settings.model==initialModel &&
                             alternate.eligibleQuotaBackup(appScope=false) && alternate.model==chosenModel)
@@ -195,7 +195,7 @@ internal object LocalPlanRunner {
                 settings.requests++
                 val candidate = try {
                     RemotePlan().groq(selectedTextProvider.readKey(), command, targetOnly = true, openRouter = selectedTextProvider.providerId == "openrouter", typhoon = selectedTextProvider.providerId == "typhoon",
-                    zaiModel = selectedTextProvider.model.takeIf { selectedTextProvider.providerId == "zai" }, claude = selectedTextProvider.providerId == "claude", selectedModel = selectedTextProvider.model)
+                    zaiModel = selectedTextProvider.model.takeIf { selectedTextProvider.providerId == "zai" }, claude = selectedTextProvider.providerId == "claude", gemini = selectedTextProvider.providerId == "gemini", selectedModel = selectedTextProvider.model)
                 } catch (e: RemotePlanUnavailable) {
                     if (e.quotaKind.isNotBlank()) run.event("groqQuotaLimit", SystemClock.elapsedRealtime(), e.quotaKind)
                     null
@@ -397,14 +397,28 @@ internal object LocalPlanRunner {
                     Triple(score, labelNorm.length, pkg)
                 }.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third.length }))?.third
             }
-            val preferred = preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
+            val preferredMatch = preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
                 (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
                     (appName.isNullOrBlank() || wf.appLabel.isBlank() || wf.appLabel.equals(appName, ignoreCase = true))
+            }?.let { wf ->
+                if (wf.templateGoal.isNotBlank() && wf.paramSpecs.isNotEmpty()) {
+                    val bindings = ParametricWorkflow.match(wf.templateGoal, wf.paramSpecs, stepGoal)
+                    if (bindings != null) com.universal.agent.storage.WorkflowMatch(wf, bindings) else null
+                } else {
+                    com.universal.agent.storage.WorkflowMatch(wf, emptyMap())
+                }
             }
-            val matched = preferred ?: workflowStore.findMatch(targetPkg, appName, stepGoal)
-            if (matched != null) {
-                AgentState.log("Step ${index + 1}/${plan.size} • Workflow replay [${matched.status}]: ${matched.name} (API requests: 0)")
-                if (replayLearnedWorkflow(matched)) {
+            val match = preferredMatch ?: workflowStore.findMatchWithParams(targetPkg, appName, stepGoal)
+            if (match != null) {
+                val matched = match.workflow
+                val runnable = if (match.bindings.isNotEmpty()) {
+                    ParametricWorkflow.instantiate(matched, match.bindings)
+                } else {
+                    matched
+                }
+                val replayKind = if (match.bindings.isNotEmpty()) "Parametric workflow replay" else "Workflow replay"
+                AgentState.log("Step ${index + 1}/${plan.size} • $replayKind [${matched.status}]: ${matched.name} (API requests: 0)")
+                if (replayLearnedWorkflow(runnable)) {
                     workflowStore.markReplaySuccess(matched.id)
                     run.event("workflow_replay", SystemClock.elapsedRealtime(), matched.id)
                     return "Workflow: ${matched.name}"
@@ -517,12 +531,29 @@ internal object LocalPlanRunner {
                     } else {
                         com.universal.agent.storage.LearnedWorkflow.STATUS_CANDIDATE
                     }
-                    val goalKey = workflowStore.canonicalGoal(stepGoal)
-                    if (goalKey in com.universal.agent.storage.LearnedWorkflowStore.TOO_GENERIC_KEYS) {
-                        AgentState.log("Skipping workflow save: goalKey '$goalKey' is too generic")
-                        return null
-                    }
-                    val saved = workflowStore.save(
+                    val template = if (verifiedByModel) {
+                        ParametricWorkflow.generalize(stepGoal, recordedActions)
+                    } else null
+                    val wfToSave = if (template != null) {
+                        com.universal.agent.storage.LearnedWorkflow(
+                            id = "",
+                            name = "${appName ?: wfPkg.ifBlank { "Device" }}: ${template.templateGoal.take(48)}",
+                            appPackage = wfPkg,
+                            appLabel = appName.orEmpty(),
+                            goalKey = template.templateGoalKey,
+                            screenWidth = recW,
+                            screenHeight = recH,
+                            actions = template.actions,
+                            status = status,
+                            templateGoal = template.templateGoal,
+                            paramSpecs = template.paramSpecs
+                        )
+                    } else {
+                        val goalKey = workflowStore.canonicalGoal(stepGoal)
+                        if (goalKey in com.universal.agent.storage.LearnedWorkflowStore.TOO_GENERIC_KEYS) {
+                            AgentState.log("Skipping workflow save: goalKey '$goalKey' is too generic")
+                            return null
+                        }
                         com.universal.agent.storage.LearnedWorkflow(
                             id = "",
                             name = "${appName ?: wfPkg.ifBlank { "Device" }}: ${stepGoal.take(48)}",
@@ -534,8 +565,10 @@ internal object LocalPlanRunner {
                             actions = recordedActions.toList(),
                             status = status
                         )
-                    )
-                    AgentState.log("Learned workflow saved [$status]: ${saved.name}")
+                    }
+                    val saved = workflowStore.save(wfToSave)
+                    val kindTag = if (template != null) "parametric/$status" else status
+                    AgentState.log("Learned workflow saved [$kindTag]: ${saved.name}")
                     return saved
                 }
                 try {

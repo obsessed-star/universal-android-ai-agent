@@ -44,6 +44,8 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         require(providerId != "zai" || value.isBlank() || com.universal.agent.grok.ZaiCloud.acceptsKey(value.trim())) { "Use a Z.ai API key." }
         require(providerId != "claude" || value.isBlank() || com.universal.agent.grok.ClaudeProvider.acceptsKey(value.trim())) { "Use a Claude API key." }
         require(value.isBlank() || providerId == "claude" || !value.trim().startsWith("sk-ant-")) { "Select Claude before saving a Claude key." }
+        require(providerId != "gemini" || value.isBlank() || com.universal.agent.grok.GeminiCloud.acceptsKey(value.trim())) { "Use a Gemini API key (starts with AIza)." }
+        require(value.isBlank() || providerId == "gemini" || !value.trim().startsWith("AIza")) { "Select Gemini before saving a Gemini key." }
         if (value.isBlank()) { prefs.edit().remove("secret_$providerId").remove("iv_$providerId").apply(); return }
         require(!(providerId == "groq" && value.trim().startsWith("xai-"))) { "You entered an xAI key while Groq is selected." }
         require(!(providerId == "xai" && value.trim().startsWith("gsk_"))) { "You entered a Groq key while xAI is selected." }
@@ -52,7 +54,7 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
-    val catalogProvider: Boolean get() = providerId in setOf("groq", "openrouter", "typhoon", "zai", "claude", "xai")
+    val catalogProvider: Boolean get() = providerId in setOf("gemini", "groq", "openrouter", "typhoon", "zai", "claude", "xai")
     val hasSavedProviderKey: Boolean get() = prefs.contains("secret_$providerId") ||
         (providerId in setOf("groq","xai") && prefs.contains("secret") && runCatching { readKey().isNotBlank() }.getOrDefault(false))
     val agentReady: Boolean get() = cloudConsent && billingConfirmed && hasSavedProviderKey
@@ -169,12 +171,12 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
             if(providerId == "groq" && !plaintext.startsWith("gsk_")) return ""
             if(providerId == "xai" && !plaintext.startsWith("xai-")) return ""
         }
-        return plaintext.takeIf { providerId != "openrouter" || it.startsWith("sk-or-v1-") }.orEmpty()
+        return plaintext.takeIf { (providerId != "openrouter" || it.startsWith("sk-or-v1-")) && (providerId != "gemini" || it.startsWith("AIza")) }.orEmpty()
     }
     var providerId: String
         get() = fixedProvider ?: prefs.getString("provider", "groq")!!
-        set(value) { check(fixedProvider == null); require(value in setOf("groq", "xai", "openrouter", "typhoon", "zai", "claude")); prefs.edit().putString("provider", value).apply() }
-    val providerLabel get() = when(providerId) { "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "claude" -> "Claude"; else -> "xAI Grok" }
+        set(value) { check(fixedProvider == null); require(value in setOf("gemini", "groq", "xai", "openrouter", "typhoon", "zai", "claude")); prefs.edit().putString("provider", value).apply() }
+    val providerLabel get() = when(providerId) { "gemini" -> "Gemini"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "claude" -> "Claude"; else -> "xAI Grok" }
     var acceptQuotaFallback: Boolean
         get() = prefs.getBoolean("quota_backup_$providerId",false)
         set(value) { prefs.edit().putBoolean("quota_backup_$providerId",value).apply() }
@@ -184,7 +186,7 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
     internal fun visionExecutionCandidates(): List<SecureSettings> {
         val ordered = mutableListOf<SecureSettings>()
         if (com.universal.agent.grok.ProviderFactory.visionSupported(this) && hasSavedProviderKey) ordered.add(this)
-        for (id in listOf("groq", "zai", "claude", "xai", "openrouter")) {
+        for (id in listOf("gemini", "groq", "zai", "claude", "xai", "openrouter")) {
             if (ordered.any { it.providerId == id }) continue
             val candidate = SecureSettings(context, id)
             if (candidate.hasSavedProviderKey && com.universal.agent.grok.ProviderFactory.visionSupported(candidate)) {

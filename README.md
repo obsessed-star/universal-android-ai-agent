@@ -56,9 +56,10 @@ User Command (single-step or multi-step)
 
 3. **Workflow-First, Text-First Execution (`LocalPlanRunner` & `ScreenAgent`)**
    - **`local` steps** run built-in Android actions directly—for example, `LocalScreenshot` captures the screen straight to `Pictures/Screenshots/Orbit-<timestamp>.png`, and `PHOTOS` opens the gallery—with **0 API calls**.
-   - **`workflow` steps** (and any step matching a stored workflow via canonical goal normalization preserving single digits or token Jaccard similarity `>= 0.65`) replay saved UI actions (`launch_app`, `swipe`, `tap`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using automatic screen-resolution scaling and live accessibility node lookup—with **0 API calls**.
+   - **`workflow` steps** (and any step matching a stored workflow via canonical goal normalization, **parametric template matching**, or token Jaccard similarity `>= 0.65`) replay saved UI actions (`launch_app`, `swipe`, `tap`, `tap_sequence`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using live semantic node lookup and screen-resolution scaling—with **0 API calls**.
+   - **Parametric Workflow Learning (`ParametricWorkflow`):** Verified workflows containing variable text inputs (`type_text`, e.g., URLs or search queries) or calculator keypad expressions (`tap_sequence`) are automatically generalized into reusable templates (such as `calculate {{expr_0}}` or `go to {{text_0}} in browser`). Future commands matching the template substitute the new value locally, chunk `tap_sequence` calls to at most 8 buttons per action, and replay with **0 API calls**.
    - **Text-First, Vision-on-Demand:** During `ai` phases, `WorkflowVerifier.hasRichUiTree()` checks whether the live accessibility tree exposes rich labeled/interactive controls. If so, Orbit runs **text-only turns** (saving ~2,048 image tokens/turn and allowing text-only providers such as Typhoon AI to assist). On sparse/visual-only apps (e.g., TikTok, games), retries, or no-change actions, Orbit automatically attaches a live screenshot (or escalates to the next vision-capable provider via `VisionEscalationRequired`).
-   - **Per-Provider Budgets, Working Memory & Resilience:** Each candidate provider receives its own fresh request budget (`10` / `14` for chunked phases) with a hard wall-clock `withTimeout` (`80s`/`115s`) and fast failover (**Groq → Z.ai → Claude → xAI → OpenRouter → Typhoon**). Phase summaries flow forward via cross-step working memory (`stepMemory`), a universal loop guard escalates to vision and breaks repeated control/cycle loops (with toggle-state guidance), and a single failed `Chrome`, `Workflow`, or `Ai` step logs as incomplete without aborting unrelated remaining phases.
+   - **Per-Provider Budgets, Working Memory & Resilience:** Each candidate provider receives its own fresh request budget (`10` / `14` for chunked phases) with a hard wall-clock `withTimeout` (`80s`/`115s`) and fast failover (**Gemini → Groq → Z.ai → Claude → xAI → OpenRouter → Typhoon**). Phase summaries flow forward via cross-step working memory (`stepMemory`), a universal loop guard escalates to vision and breaks repeated control/cycle loops (with toggle-state guidance), and a single failed `Chrome`, `Workflow`, or `Ai` step logs as incomplete without aborting unrelated remaining phases.
 
 4. **4-Layer Workflow Verification & Self-Learning Loop (`WorkflowVerifier` & `LearnedWorkflowStore`)**
    Every action executed by the AI passes through four local verification gates before being saved to `learned_workflows_v1`:
@@ -75,6 +76,7 @@ Configure only the providers you want to use in Orbit's Settings. Built-in local
 
 | Provider | Role | Notes |
 | --- | --- | --- |
+| **Google Gemini (AI Studio)** | Single-API planner & vision executor | Uses `gemini-2.5-flash` (plus `gemini-2.5-flash-lite` and `gemini-2.5-pro`) via Google's OpenAI-compatible endpoint with text + vision support and generous free-tier limits. |
 | **Typhoon AI** | Text-only multi-step planner | Splits multi-step prompts into ordered `local`, `workflow`, and `ai` steps using the learned workflow summary. |
 | **Groq** | Primary vision executor (+ text fallback) | Uses `qwen/qwen3.8-27b` as the first vision candidate for live UI control. |
 | **Z.ai** | Vision failover | Uses `glm-4.6v-flash` automatically if Groq is unavailable or rate-limited. |
@@ -133,6 +135,8 @@ For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](do
 
 | File | Responsibility |
 | --- | --- |
+| [`GeminiCloud.kt`](app/src/main/java/com/universal/agent/grok/GeminiCloud.kt) | Google AI Studio Gemini OpenAI-compatible request normalization, key validation, and error redaction. |
+| [`ParametricWorkflow.kt`](app/src/main/java/com/universal/agent/core/ParametricWorkflow.kt) | Generalizes verified workflows into reusable `{{text_N}}` / `{{expr_N}}` templates and instantiates them locally (with 8-item `tap_sequence` chunking). |
 | [`WorkflowVerifier.kt`](app/src/main/java/com/universal/agent/core/WorkflowVerifier.kt) | Rich UI tree check (`hasRichUiTree`), before/after UI + luma diff, and durability gates. |
 | [`RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Chunked hybrid multi-step planner (`planHybrid`), backup failover, sanity gate, and post-parse filters. |
 | [`LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local actions, workflow-first replay with scaling, per-provider budgets, failover, and multi-step resilience. |

@@ -24,7 +24,15 @@ object ProviderFactory {
                 settings.activateGroqKey(next)
                 com.universal.agent.core.AgentState.log("Groq switched to an available saved key and kept existing quota timers.")
             })
-        else if(settings.providerId == OpenRouterNemotron.ID) {
+        else if(settings.providerId == GeminiCloud.ID) {
+            require(model in OrbitModels.options(GeminiCloud.ID))
+            val key = settings.readKey()
+            require(GeminiCloud.acceptsKey(key)) { "Check your Gemini API key." }
+            GroqProvider(key, model, beforeRequest, baseUrl = GeminiCloud.BASE_URL,
+                onWait = { seconds -> com.universal.agent.core.AgentState.log("Gemini rate limit. Waiting ${seconds}s. Tap Stop to cancel.") },
+                visionModel = model.takeIf { OrbitModels.vision("gemini", it) },
+                maximumAdmissionWaitMillis = maximumAdmissionWaitMillis ?: 30_000, gemini = true)
+        } else if(settings.providerId == OpenRouterNemotron.ID) {
             require(model in OrbitModels.options(OpenRouterNemotron.ID))
             GroqProvider(settings.readKey(), model, beforeRequest, baseUrl = OpenRouterNemotron.BASE_URL,
                 visionModel = model.takeIf { OrbitModels.vision("openrouter", it) }, maximumAdmissionWaitMillis = 30_000, openRouter = true)

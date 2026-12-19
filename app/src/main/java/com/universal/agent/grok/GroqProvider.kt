@@ -29,6 +29,7 @@ class GroqProvider(
     private val openRouter: Boolean = false,
     private val typhoon: Boolean = false,
     private val zai: Boolean = false,
+    private val gemini: Boolean = false,
     private val zaiRetryDelaysMs: List<Long> = listOf(3_000L, 6_000L, 10_000L)
 ) : AiProvider {
     init {GroqRateBudget.restore(initialQuotaState)}
@@ -235,6 +236,7 @@ class GroqProvider(
         }
         rejectTruncated(response,outputKey)
         if(zai) ZaiCloud.normalizeToolArguments(response)
+        if(gemini) GeminiCloud.normalizeToolArguments(response)
         if(typhoon || zai) {
             val providerName = if(zai) "Z.ai" else "Typhoon"
             val choices = response.getJSONArray("choices")
@@ -457,7 +459,7 @@ class GroqProvider(
     }
     private suspend fun requestOnce(path: String, payload: JSONObject?,schemaHint:String=""): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
-        if(payload != null) builder.post((when { zai -> ZaiCloud.request(payload); typhoon -> TyphoonCloud.request(payload); openRouter -> OpenRouterNemotron.request(payload); else -> payload }).toString().toRequestBody("application/json".toMediaType()))
+        if(payload != null) builder.post((when { gemini -> GeminiCloud.request(payload); zai -> ZaiCloud.request(payload); typhoon -> TyphoonCloud.request(payload); openRouter -> OpenRouterNemotron.request(payload); else -> payload }).toString().toRequestBody("application/json".toMediaType()))
         val call = client.newCall(builder.build()); active = call; cont.invokeOnCancellation { call.cancel() }
         val startedAt=System.nanoTime()
         call.enqueue(object : Callback {
@@ -499,10 +501,15 @@ class GroqProvider(
                             val kind = if(zaiErr.code.isNotBlank()) "ZAI_${zaiErr.code}" else "ZAI_429"
                             throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers), formatted, quotaKind = kind)
                         }
-                        if((typhoon || openRouter) && response.code==429) {
-                            val label=when {typhoon -> "Typhoon AI"; else -> "OpenRouter"}
+                        if((typhoon || openRouter || gemini) && response.code==429) {
+                            val label=when {gemini -> "Gemini"; typhoon -> "Typhoon AI"; else -> "OpenRouter"}
                             throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers),
                                 "$label quota or rate limit reached.")
+                        }
+                        if(gemini && !response.isSuccessful) {
+                            val formatted = GeminiCloud.error(response.code, text)
+                            com.universal.agent.core.AgentState.debugProviderError.value = formatted.take(1600)
+                            error(formatted)
                         }
                         if(zai && !response.isSuccessful) {
                             val formatted = ZaiCloud.error(response.code, text)
@@ -515,7 +522,7 @@ class GroqProvider(
                             if(response.code==400 || response.code==413 || response.code==429) {
                                 val error=runCatching {JSONObject(text).optJSONObject("error")}.getOrNull()
                                 val detail=error?.optString("message").orEmpty()
-                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
+                                com.universal.agent.core.AgentState.debugProviderError.value=detail.replace(Regex("(?:gsk_|sk-proj-|AIza)[A-Za-z0-9_-]+"),"[redacted]").replace(Regex("org_[A-Za-z0-9_-]+"),"[org]").take(1600)
                                 if(error?.optString("code") in setOf("tool_use_failed","json_validate_failed","output_parse_failed")) {
                                     val schema=schemaHint.ifBlank {payload?.optJSONObject("response_format")?.optJSONObject("json_schema")?.optString("name").orEmpty()}
                                     val hint=GroqSchemaFailure.describe(error,schema)

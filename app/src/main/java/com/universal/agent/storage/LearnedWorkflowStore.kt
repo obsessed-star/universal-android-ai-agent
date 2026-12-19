@@ -55,7 +55,9 @@ data class LearnedWorkflow(
     val useCount: Int = 1,
     val updatedAt: Long = System.currentTimeMillis(),
     val status: String = STATUS_VERIFIED,
-    val failCount: Int = 0
+    val failCount: Int = 0,
+    val templateGoal: String = "",
+    val paramSpecs: List<String> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -70,6 +72,12 @@ data class LearnedWorkflow(
         .put("status", status)
         .put("failCount", failCount)
         .put("actions", JSONArray().apply { actions.forEach { put(it.toJson()) } })
+        .also { obj ->
+            if (templateGoal.isNotBlank()) obj.put("templateGoal", templateGoal)
+            if (paramSpecs.isNotEmpty()) {
+                obj.put("paramSpecs", JSONArray().apply { paramSpecs.forEach { put(it) } })
+            }
+        }
 
     companion object {
         const val STATUS_CANDIDATE = "candidate"
@@ -80,6 +88,12 @@ data class LearnedWorkflow(
             val arr = obj.optJSONArray("actions") ?: JSONArray()
             val list = (0 until arr.length()).mapNotNull { i ->
                 arr.optJSONObject(i)?.let(RecordedAction::fromJson)
+            }
+            val specsArr = obj.optJSONArray("paramSpecs")
+            val specs = if (specsArr != null) {
+                (0 until specsArr.length()).mapNotNull { i -> specsArr.optString(i).takeIf { it.isNotBlank() } }
+            } else {
+                emptyList()
             }
             return LearnedWorkflow(
                 id = obj.getString("id"),
@@ -93,11 +107,18 @@ data class LearnedWorkflow(
                 useCount = obj.optInt("useCount", 1),
                 updatedAt = obj.optLong("updatedAt", 0L),
                 status = obj.optString("status", STATUS_VERIFIED).ifBlank { STATUS_VERIFIED },
-                failCount = obj.optInt("failCount", 0)
+                failCount = obj.optInt("failCount", 0),
+                templateGoal = obj.optString("templateGoal", ""),
+                paramSpecs = specs
             )
         }
     }
 }
+
+data class WorkflowMatch(
+    val workflow: LearnedWorkflow,
+    val bindings: Map<String, String> = emptyMap()
+)
 
 /** App-private store for automatically learned, reusable multi-step action workflows. */
 class LearnedWorkflowStore(context: Context) {
@@ -190,7 +211,7 @@ class LearnedWorkflowStore(context: Context) {
 
     fun canonicalGoal(goal: String): String = Companion.canonicalGoal(goal)
 
-    fun findMatch(appPackage: String?, appLabel: String?, goal: String): LearnedWorkflow? {
+    fun findMatchWithParams(appPackage: String?, appLabel: String?, goal: String): WorkflowMatch? {
         val key = canonicalGoal(goal)
         val sameApp = list().filter { wf ->
             if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
@@ -201,25 +222,41 @@ class LearnedWorkflowStore(context: Context) {
             }
         }
         if (sameApp.isEmpty()) return null
-        sameApp.firstOrNull { it.goalKey == key }?.let { return it }
+        sameApp.firstOrNull { it.goalKey == key }?.let { return WorkflowMatch(it, emptyMap()) }
+        val parametricCandidates = sameApp
+            .filter { it.templateGoal.isNotBlank() && it.paramSpecs.isNotEmpty() }
+            .sortedWith(
+                compareByDescending<LearnedWorkflow> { it.status == LearnedWorkflow.STATUS_VERIFIED }
+                    .thenByDescending { it.useCount }
+            )
+        for (wf in parametricCandidates) {
+            val bindings = com.universal.agent.core.ParametricWorkflow.match(wf.templateGoal, wf.paramSpecs, goal)
+            if (bindings != null) return WorkflowMatch(wf, bindings)
+        }
         val targetTokens = key.split(" ").filter { it.isNotBlank() }.toSet()
         if (targetTokens.isEmpty()) return null
-        return sameApp.mapNotNull { wf ->
-            val wfTokens = wf.goalKey.split(" ").filter { it.isNotBlank() }.toSet()
-            if (wfTokens.isEmpty()) return@mapNotNull null
-            val intersection = targetTokens.intersect(wfTokens).size.toDouble()
-            val union = targetTokens.union(wfTokens).size.toDouble()
-            val score = if (union > 0) intersection / union else 0.0
-            if (score >= 0.65) wf to score else null
-        }.maxByOrNull { it.second }?.first
+        return sameApp
+            .filter { it.templateGoal.isBlank() }
+            .mapNotNull { wf ->
+                val wfTokens = wf.goalKey.split(" ").filter { it.isNotBlank() }.toSet()
+                if (wfTokens.isEmpty()) return@mapNotNull null
+                val intersection = targetTokens.intersect(wfTokens).size.toDouble()
+                val union = targetTokens.union(wfTokens).size.toDouble()
+                val score = if (union > 0) intersection / union else 0.0
+                if (score >= 0.65) wf to score else null
+            }.maxByOrNull { it.second }?.first?.let { WorkflowMatch(it, emptyMap()) }
     }
+
+    fun findMatch(appPackage: String?, appLabel: String?, goal: String): LearnedWorkflow? =
+        findMatchWithParams(appPackage, appLabel, goal)?.workflow
 
     fun plannerSummary(): String {
         val entries = list().take(25)
         if (entries.isEmpty()) return "(none yet)"
         return entries.joinToString("\n") { wf ->
             val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
-            "- id=${wf.id} | status=${wf.status} | app=$app | name=${wf.name}"
+            val templateSuffix = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
+            "- id=${wf.id} | status=${wf.status} | app=$app | name=${wf.name}$templateSuffix"
         }
     }
 

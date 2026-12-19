@@ -2233,14 +2233,14 @@ class MainActivity : ComponentActivity() {
         var providerId by remember(settings.providerId) { mutableStateOf(settings.providerId) }
         val running by AgentState.running.collectAsState()
         Text("AI provider", style=MaterialTheme.typography.titleMedium)
-        listOf("groq" to "Groq", "openrouter" to "OpenRouter", "typhoon" to "Typhoon AI", "zai" to "Z.ai", "claude" to "Claude", "xai" to "xAI Grok").chunked(2).forEach { providerRow ->
+        listOf("gemini" to "Gemini", "groq" to "Groq", "openrouter" to "OpenRouter", "typhoon" to "Typhoon AI", "zai" to "Z.ai", "claude" to "Claude", "xai" to "xAI Grok").chunked(2).forEach { providerRow ->
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 providerRow.forEach { (id,label) ->
                 FilterChip(selected=providerId==id, enabled=!running, onClick={settings.providerId=id;providerId=id;AgentState.api.value="Provider selected • Test your connection"}, label={Text(label)})
                 }
             }
         }
-        Text("Groq: console.groq.com; OpenRouter: openrouter.ai; Typhoon: opentyphoon.ai; Z.ai: z.ai; Claude: platform.claude.com  •  xAI Grok: console.x.ai\nEach provider requires its own keys and models.",style=MaterialTheme.typography.bodySmall)
+        Text("Gemini: aistudio.google.com; Groq: console.groq.com; OpenRouter: openrouter.ai; Typhoon: opentyphoon.ai; Z.ai: z.ai; Claude: platform.claude.com  •  xAI Grok: console.x.ai\nEach provider requires its own keys and models.",style=MaterialTheme.typography.bodySmall)
         key(providerId) { ApiProviderSettings() }
     }
     @Composable private fun ApiProviderSettings() {
@@ -2357,6 +2357,7 @@ class MainActivity : ComponentActivity() {
         }
         Row {Checkbox(checked=consent,onCheckedChange={consent=it;settings.cloudConsent=it;if(!it)AgentController.stop()});Text("I agree to send requests and on-screen text to ${settings.providerLabel} for cloud tasks.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         Text(when(settings.providerId) {
+            "gemini" -> "Use a Google AI Studio Gemini API key (starts with AIza). Supports text and vision with generous free-tier limits."
             "groq" -> "Check Groq Console for your limits. The local counter does not show remaining quota."
             "zai" -> "Use a Z.ai general API key. The paid model is opt-in; Orbit never switches models automatically."
             "claude" -> "Use an Anthropic Console API key. Claude API usage may be billed separately."
@@ -2370,7 +2371,7 @@ class MainActivity : ComponentActivity() {
         if(settings.providerId=="openrouter") Text("Orbit does not switch to a paid model.",style=MaterialTheme.typography.bodySmall)
         if(settings.providerId=="groq") Text("Orbit uses your selected Groq model and never switches models automatically.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(settings.providerId !in setOf("typhoon","zai","claude")) OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.catalogProvider) settings.modelOptions.filter { it in available }.also { check(it.isNotEmpty()) {"No compatible model is available on this account."} } else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
+            if(settings.providerId !in setOf("typhoon","zai","claude","gemini")) OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.catalogProvider) settings.modelOptions.filter { it in available }.also { check(it.isNotEmpty()) {"No compatible model is available on this account."} } else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={
                 busy=true;scope.launch {
                     try {

@@ -214,12 +214,14 @@ Rules:
                     .put("temperature", 0)
                     .put("max_completion_tokens", 2048)
                 val finalBody = when (providerId) {
+                    "gemini" -> com.universal.agent.grok.GeminiCloud.request(baseBody)
                     "zai" -> com.universal.agent.grok.ZaiCloud.request(baseBody)
                     "typhoon" -> com.universal.agent.grok.TyphoonCloud.request(baseBody)
                     "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.request(baseBody)
                     else -> baseBody
                 }
                 val endpoint = when (providerId) {
+                    "gemini" -> com.universal.agent.grok.GeminiCloud.BASE_URL + "/chat/completions"
                     "zai" -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
                     "typhoon" -> com.universal.agent.grok.TyphoonCloud.BASE_URL + "/chat/completions"
                     "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
@@ -288,9 +290,9 @@ Rules:
 
     suspend fun groq(key: String, command: String, localPlanAvailable: Boolean = false,
                      onQuotaWait: ((Long) -> Unit)? = null, beforeQuotaRetry: () -> Unit = {},
-                     targetOnly: Boolean = false, openRouter: Boolean = false, typhoon: Boolean = false, zaiModel: String? = null, claude: Boolean = false, selectedModel: String? = null, onFormatRetry: () -> Unit = {}): GroqIntent {
+                     targetOnly: Boolean = false, openRouter: Boolean = false, typhoon: Boolean = false, zaiModel: String? = null, claude: Boolean = false, gemini: Boolean = false, selectedModel: String? = null, onFormatRetry: () -> Unit = {}): GroqIntent {
         require(eligible(command))
-        require(if (claude) com.universal.agent.grok.ClaudeProvider.acceptsKey(key) else if(zaiModel != null) com.universal.agent.grok.ZaiCloud.acceptsKey(key) else if (typhoon) com.universal.agent.grok.TyphoonCloud.acceptsKey(key) else
+        require(if (claude) com.universal.agent.grok.ClaudeProvider.acceptsKey(key) else if (gemini) com.universal.agent.grok.GeminiCloud.acceptsKey(key) else if(zaiModel != null) com.universal.agent.grok.ZaiCloud.acceptsKey(key) else if (typhoon) com.universal.agent.grok.TyphoonCloud.acceptsKey(key) else
             key.startsWith(if (openRouter) "sk-or-v1-" else "gsk_") && key.none(Char::isWhitespace)) { "Check the API key for the selected provider." }
         val messages = JSONArray()
             .put(JSONObject().put("role","system").put("content",                 (if (targetOnly) "You are choosing a likely Android app category for the user's request, not executing it. Infer the category from what the user wants even if they did not name an app. Choose TRY_SETTINGS for phone preferences, TRY_CALCULATOR for math tools, TRY_CLOCK for time controls, TRY_FILES for files views, TRY_BROWSER for website menus, TRY_CALENDAR for calendar views, TRY_MAPS for map views or TRY_CAMERA for camera menus. If no category reasonably fits, choose CLARIFY. For private, consequential or blocked tasks choose BLOCKED. Do not emit package names, steps, or guesses about personal data."
@@ -311,8 +313,8 @@ Rules:
                 throw RemotePlanUnavailable("Couldn't verify the Claude response. No action taken.",unusableReply=e is GroqReplyFormat)
             }
         }
-        val model = zaiModel ?: selectedModel ?: when { zaiModel != null -> zaiModel; typhoon -> com.universal.agent.grok.TyphoonCloud.MODEL; openRouter -> com.universal.agent.grok.OpenRouterNemotron.MODEL; else -> GROQ_MODEL }
-        val chosenProvider = when { zaiModel != null -> "zai"; typhoon -> "typhoon"; openRouter -> "openrouter"; else -> "groq" }
+        val model = zaiModel ?: selectedModel ?: when { gemini -> com.universal.agent.grok.GeminiCloud.MODEL; zaiModel != null -> zaiModel; typhoon -> com.universal.agent.grok.TyphoonCloud.MODEL; openRouter -> com.universal.agent.grok.OpenRouterNemotron.MODEL; else -> GROQ_MODEL }
+        val chosenProvider = when { gemini -> "gemini"; zaiModel != null -> "zai"; typhoon -> "typhoon"; openRouter -> "openrouter"; else -> "groq" }
         require(model in com.universal.agent.grok.OrbitModels.options(chosenProvider))
         val body = JSONObject().put("model",model).put("messages",messages)
             .put("temperature",0).put("reasoning_effort",if(model=="openai/gpt-oss-120b") "low" else "none")
@@ -331,14 +333,14 @@ Rules:
                 JSONObject().put("name","select_intent").put("description","Return one allowed classification code")
                     .put("parameters",intentSchema))))
         }
-        fun request() = Request.Builder().url(when { zaiModel != null -> com.universal.agent.grok.ZaiCloud.BASE_URL+"/chat/completions"; typhoon -> com.universal.agent.grok.TyphoonCloud.BASE_URL+"/chat/completions"; openRouter -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL+"/chat/completions"; else -> GROQ_ENDPOINT }).header("Authorization","Bearer $key")
-            .post((when { zaiModel != null -> com.universal.agent.grok.ZaiCloud.request(body); typhoon -> com.universal.agent.grok.TyphoonCloud.request(body); openRouter -> com.universal.agent.grok.OpenRouterNemotron.request(body); else -> body }).toString().toRequestBody("application/json".toMediaType())).build()
+        fun request() = Request.Builder().url(when { gemini -> com.universal.agent.grok.GeminiCloud.BASE_URL+"/chat/completions"; zaiModel != null -> com.universal.agent.grok.ZaiCloud.BASE_URL+"/chat/completions"; typhoon -> com.universal.agent.grok.TyphoonCloud.BASE_URL+"/chat/completions"; openRouter -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL+"/chat/completions"; else -> GROQ_ENDPOINT }).header("Authorization","Bearer $key")
+            .post((when { gemini -> com.universal.agent.grok.GeminiCloud.request(body); zaiModel != null -> com.universal.agent.grok.ZaiCloud.request(body); typhoon -> com.universal.agent.grok.TyphoonCloud.request(body); openRouter -> com.universal.agent.grok.OpenRouterNemotron.request(body); else -> body }).toString().toRequestBody("application/json".toMediaType())).build()
         var formatRetried=false
         var quotaRetried=false
         while (true) {
             try {
-                return send(request(), 32769L, { response -> groqReply(response, typhoon, accepted) }, canRetrySchema = !typhoon && zaiModel == null && !targetOnly && !formatRetried, directGroq = chosenProvider == "groq", providerName = when(chosenProvider) {
-                        "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "openrouter" -> "OpenRouter"; else -> "Groq"
+                return send(request(), 32769L, { response -> groqReply(response, typhoon, accepted) }, canRetrySchema = !typhoon && !gemini && zaiModel == null && !targetOnly && !formatRetried, directGroq = chosenProvider == "groq", providerName = when(chosenProvider) {
+                        "gemini" -> "Gemini"; "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "openrouter" -> "OpenRouter"; else -> "Groq"
                     })
             } catch (error: RemotePlanUnavailable) {
                 // The full Typhoon catalog can elicit a made-up device function. It
