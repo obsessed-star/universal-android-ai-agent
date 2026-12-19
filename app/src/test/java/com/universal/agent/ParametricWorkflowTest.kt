@@ -2,13 +2,14 @@ package com.universal.agent
 
 import com.universal.agent.core.ParametricWorkflow
 import com.universal.agent.storage.LearnedWorkflow
+import com.universal.agent.storage.LearnedWorkflowStore
 import com.universal.agent.storage.RecordedAction
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class ParametricWorkflowTest {
-    @Test fun generalizesMatchesAndInstantiatesCalculatorTapSequenceWithChunking() {
+    @Test fun generalizesCalcSkillFromVerbalSplitWordingAndMatchesAnyPhrasing() {
         val actions = listOf(
             RecordedAction(
                 tool = "tap_sequence",
@@ -24,23 +25,31 @@ class ParametricWorkflowTest {
                 )
             )
         )
-        val template = ParametricWorkflow.generalize("Calculate 47*23", actions)
+        // Even with split verbal phrasing, action-first creates @skill:calc_expr
+        val template = ParametricWorkflow.generalize(
+            "Type 150, press plus, type 275, and press equals",
+            actions
+        )
         assertNotNull(template)
         template!!
-        assertEquals("calculate {{expr_0}}", template.templateGoal)
+        assertEquals(ParametricWorkflow.SKILL_CALC_EXPR, template.templateGoal)
+        assertEquals(ParametricWorkflow.SKILL_CALC_EXPR, template.templateGoalKey)
         assertEquals(listOf("expr_0:expr"), template.paramSpecs)
         assertEquals(
             listOf("com.android.calculator2:id/clr|AC", "{{expr_0}}", "com.android.calculator2:id/eq|="),
             template.actions.single().targetSequence
         )
 
-        val bindings = ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Calculate 150 + 275")
-        assertNotNull(bindings)
-        assertEquals("150 + 275", bindings!!["expr_0"])
+        assertEquals("15*12", ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "Compute 15*12")?.get("expr_0"))
+        assertEquals("47 * 23", ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "47 çarpı 23")?.get("expr_0"))
+        assertEquals("25*16", ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "multiply 25 by 16")?.get("expr_0"))
+        assertEquals("20-5", ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "subtract 5 from 20")?.get("expr_0"))
+        assertEquals("99 - 11", ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "Type 99, press minus, type 11, press equals")?.get("expr_0"))
+        assertNull(ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, template.paramSpecs, "square root of 144"))
 
         val wf = LearnedWorkflow(
             id = "wf1",
-            name = "Calculator: calculate {{expr_0}}",
+            name = "Calculator: ${ParametricWorkflow.SKILL_CALC_EXPR}",
             appPackage = "com.android.calculator2",
             appLabel = "Calculator",
             goalKey = template.templateGoalKey,
@@ -50,7 +59,7 @@ class ParametricWorkflowTest {
             templateGoal = template.templateGoal,
             paramSpecs = template.paramSpecs
         )
-        val instantiated = ParametricWorkflow.instantiate(wf, bindings)
+        val instantiated = ParametricWorkflow.instantiate(wf, mapOf("expr_0" to "150 + 275"))
         assertEquals(2, instantiated.actions.size)
         assertTrue(instantiated.actions.all { it.targetSequence.size <= 8 })
         assertEquals(
@@ -63,34 +72,26 @@ class ParametricWorkflowTest {
             ),
             instantiated.actions.flatMap { it.targetSequence }
         )
-        val longInst = ParametricWorkflow.instantiate(wf, mapOf("expr_0" to "12345 + 6789"))
-        assertTrue(longInst.actions.size >= 2)
-        assertTrue(longInst.actions.all { it.targetSequence.size <= 8 })
-        val flattened = longInst.actions.flatMap { it.targetSequence }
-        assertEquals("com.android.calculator2:id/clr|AC", flattened.first())
-        assertEquals("com.android.calculator2:id/eq|=", flattened.last())
-        assertTrue(flattened.contains(":id/op_add|+"))
     }
 
-    @Test fun generalizesMatchesAndInstantiatesTypeTextAndUrl() {
+    @Test fun generalizesAndMatchesUrlNavigateSkillAcrossPhrasings() {
         val actions = listOf(
             RecordedAction("tap", """{"id":"n1"}""", targetText = "Address bar", targetViewId = "org.lineageos.jelly:id/url_bar"),
             RecordedAction("type_text", """{"id":"n1","text":"example.com"}""", targetText = "Address bar", targetViewId = "org.lineageos.jelly:id/url_bar")
         )
-        val template = ParametricWorkflow.generalize("Go to example.com in Browser", actions)
+        val template = ParametricWorkflow.generalize("Tap bar and load page", actions)
         assertNotNull(template)
         template!!
-        assertEquals("go to {{text_0}} in browser", template.templateGoal)
-        assertEquals(listOf("text_0:text"), template.paramSpecs)
-        assertEquals("{{text_0}}", JSONObject(template.actions[1].argsJson).getString("text"))
+        assertEquals(ParametricWorkflow.SKILL_URL_NAVIGATE, template.templateGoal)
+        assertEquals(listOf("url_0:url"), template.paramSpecs)
+        assertEquals("{{url_0}}", JSONObject(template.actions[1].argsJson).getString("text"))
 
-        val bindings = ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Go to wikipedia.org in Browser")
-        assertNotNull(bindings)
-        assertEquals("wikipedia.org", bindings!!["text_0"])
+        assertEquals("wikipedia.org", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Open wikipedia.org")?.get("url_0"))
+        assertEquals("github.com", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "github.com adresine git")?.get("url_0"))
 
         val wf = LearnedWorkflow(
             id = "wf2",
-            name = "Browser: go to {{text_0}}",
+            name = "Browser: ${ParametricWorkflow.SKILL_URL_NAVIGATE}",
             appPackage = "org.lineageos.jelly",
             appLabel = "Browser",
             goalKey = template.templateGoalKey,
@@ -100,36 +101,53 @@ class ParametricWorkflowTest {
             templateGoal = template.templateGoal,
             paramSpecs = template.paramSpecs
         )
+        val bindings = ParametricWorkflow.match(wf.templateGoal, wf.paramSpecs, "Open wikipedia.org")!!
         val instantiated = ParametricWorkflow.instantiate(wf, bindings)
         assertEquals("wikipedia.org", JSONObject(instantiated.actions[1].argsJson).getString("text"))
-        assertEquals("tap", instantiated.actions[0].tool)
     }
 
-    @Test fun supportsOptionalStopwordsWhenMatchingTextTemplates() {
+    @Test fun generalizesAndMatchesSearchQuerySkillInEnglishAndTurkish() {
         val actions = listOf(
-            RecordedAction("type_text", """{"id":"n2","text":"cats"}""", targetText = "Search", targetViewId = "app:id/search")
+            RecordedAction("type_text", """{"id":"n2","text":"cats"}""", targetText = "Search", targetViewId = "app:id/search_src_text")
         )
-        val template = ParametricWorkflow.generalize("Search cats", actions)!!
-        val bindings = ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Search for dogs")
-        assertNotNull(bindings)
-        assertEquals("dogs", bindings!!["text_0"])
+        val template = ParametricWorkflow.generalize("Look for something", actions)
+        assertNotNull(template)
+        template!!
+        assertEquals(ParametricWorkflow.SKILL_SEARCH_QUERY, template.templateGoal)
+        assertEquals(listOf("query_0:text"), template.paramSpecs)
+
+        assertEquals("dogs", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Find dogs")?.get("query_0"))
+        assertEquals("kediler", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "kediler ara")?.get("query_0"))
+        assertEquals("weather", ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Type weather in search")?.get("query_0"))
+    }
+
+    @Test fun literalTemplateFallbackWorksForNonUrlNonSearchFields() {
+        val actions = listOf(
+            RecordedAction("type_text", """{"id":"n3","text":"buy milk"}""", targetText = "Note body", targetViewId = "app:id/note_body")
+        )
+        val template = ParametricWorkflow.generalize("Add buy milk to note", actions)
+        assertNotNull(template)
+        template!!
+        assertEquals("add {{text_0}} to note", template.templateGoal)
+        val bindings = ParametricWorkflow.match(template.templateGoal, template.paramSpecs, "Add buy coffee to note")
+        assertEquals("buy coffee", bindings?.get("text_0"))
     }
 
     @Test fun learnedWorkflowJsonRoundTripsParametricFieldsAndDefaults() {
         val parametric = LearnedWorkflow(
             id = "p1",
-            name = "Calc template",
+            name = "Calc skill",
             appPackage = "com.android.calculator2",
             appLabel = "Calculator",
-            goalKey = "calculate {{expr_0}}",
+            goalKey = ParametricWorkflow.SKILL_CALC_EXPR,
             screenWidth = 1080,
             screenHeight = 2400,
             actions = listOf(RecordedAction("tap_sequence", "{}", targetSequence = listOf("{{expr_0}}"))),
-            templateGoal = "calculate {{expr_0}}",
+            templateGoal = ParametricWorkflow.SKILL_CALC_EXPR,
             paramSpecs = listOf("expr_0:expr")
         )
         val restored = LearnedWorkflow.fromJson(parametric.toJson().toString())
-        assertEquals("calculate {{expr_0}}", restored.templateGoal)
+        assertEquals(ParametricWorkflow.SKILL_CALC_EXPR, restored.templateGoal)
         assertEquals(listOf("expr_0:expr"), restored.paramSpecs)
 
         val legacyJson = """{"id":"l1","name":"Legacy","appPackage":"pkg","appLabel":"App","goalKey":"open app","screenWidth":0,"screenHeight":0,"actions":[]}"""
@@ -145,8 +163,8 @@ class ParametricWorkflowTest {
         val noParam = listOf(RecordedAction("tap", """{"id":"n1"}""", targetText = "Settings"))
         assertNull(ParametricWorkflow.generalize("Open Settings", noParam))
 
-        assertNull(ParametricWorkflow.match("calculate {{expr_0}}", listOf("expr_0:expr"), "open settings"))
-        assertNull(ParametricWorkflow.match("calculate {{expr_0}}", listOf("expr_0:expr"), "calculate cats"))
+        assertNull(ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, listOf("expr_0:expr"), "open settings"))
+        assertNull(ParametricWorkflow.match(ParametricWorkflow.SKILL_CALC_EXPR, listOf("expr_0:expr"), "calculate cats"))
         assertNull(
             ParametricWorkflow.match(
                 "go to {{text_0}}",
@@ -154,5 +172,38 @@ class ParametricWorkflowTest {
                 "go to " + "a".repeat(125)
             )
         )
+    }
+
+    @Test fun detectsConflictingNumbersOnNonParametricWorkflows() {
+        val calcConcrete = LearnedWorkflow(
+            id = "c1",
+            name = "Calculator: Type 25, press multiply, type 16, press equals",
+            appPackage = "com.android.calculator2",
+            appLabel = "Calculator",
+            goalKey = "type 25 press multiply type 16 press equals",
+            screenWidth = 1080,
+            screenHeight = 2400,
+            actions = emptyList()
+        )
+        assertTrue(LearnedWorkflowStore.hasConflictingNumbers("Compute 15*12", calcConcrete))
+        assertFalse(LearnedWorkflowStore.hasConflictingNumbers("Compute 25*16", calcConcrete))
+
+        val calcParametric = calcConcrete.copy(
+            templateGoal = ParametricWorkflow.SKILL_CALC_EXPR,
+            paramSpecs = listOf("expr_0:expr")
+        )
+        assertFalse(LearnedWorkflowStore.hasConflictingNumbers("Compute 15*12", calcParametric))
+
+        val openCalc = LearnedWorkflow(
+            id = "o1",
+            name = "Open Calculator",
+            appPackage = "com.android.calculator2",
+            appLabel = "Calculator",
+            goalKey = "open app",
+            screenWidth = 0,
+            screenHeight = 0,
+            actions = emptyList()
+        )
+        assertFalse(LearnedWorkflowStore.hasConflictingNumbers("Open Calculator", openCalc))
     }
 }

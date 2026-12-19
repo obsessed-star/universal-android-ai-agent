@@ -13,14 +13,21 @@ data class ParameterizedTemplate(
 )
 
 /**
- * Generalizes verified workflows into reusable parametric templates (e.g., search queries,
- * URLs, and calculator expressions) and instantiates them for new inputs with 0 API calls.
+ * Generalizes verified workflows into action-first semantic skills (calculator expressions,
+ * URL navigation, and search queries) plus literal template fallbacks so replay works
+ * regardless of how the planner splits or phrases the step goal.
  */
 object ParametricWorkflow {
+    const val SKILL_CALC_EXPR = "@skill:calc_expr"
+    const val SKILL_URL_NAVIGATE = "@skill:url_navigate"
+    const val SKILL_SEARCH_QUERY = "@skill:search_query"
+
     private const val MAX_TAP_SEQUENCE = 8
     private val SPACES = Regex("\\s+")
     private val PLACEHOLDER_REGEX = Regex("""\{\{([a-z]+_\d+)\}\}""")
     private val MATH_EXPR_REGEX = Regex("""\d+(?:\.\d+)?(?:\s*[+\-*/×x÷−–]\s*\d+(?:\.\d+)?)+""")
+    private val URL_REGEX = Regex("""https?://[^\s,;]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z]{2,})+(?:/[^\s,;]*)?""")
+    private val UNSUPPORTED_MATH = Regex("""\b(?:sqrt|square\s+root|karekok|sin|cos|tan|log|ln|percent|power|factorial)\b|[%^!]""")
     private val OPTIONAL_STOPWORDS = setOf("for", "the", "to", "a", "an", "in", "on", "ile", "icin")
     private val KEY_STOPWORDS = setOf(
         "the", "and", "for", "that", "this", "with", "into", "from", "make", "sure",
@@ -42,6 +49,19 @@ object ParametricWorkflow {
         .replace('÷', '/')
         .replace('−', '-')
         .replace('–', '-')
+
+    private fun isClearTarget(entry: String): Boolean {
+        val viewId = entry.substringBefore('|').trim().lowercase(Locale.ROOT)
+        val label = entry.substringAfter('|', "").trim().lowercase(Locale.ROOT)
+        return viewId.endsWith(":id/clr") || viewId.endsWith(":id/clear") ||
+            label in setOf("c", "ac", "clr", "clear")
+    }
+
+    private fun isEqualsTarget(entry: String): Boolean {
+        val viewId = entry.substringBefore('|').trim().lowercase(Locale.ROOT)
+        val label = entry.substringAfter('|', "").trim().lowercase(Locale.ROOT)
+        return viewId.endsWith(":id/eq") || viewId.endsWith(":id/equals") || label == "="
+    }
 
     private fun mapCalcTarget(entry: String): Char? {
         val viewId = entry.substringBefore('|').trim().lowercase(Locale.ROOT)
@@ -94,15 +114,128 @@ object ParametricWorkflow {
         }
     }
 
+    private fun isUrlField(action: RecordedAction): Boolean {
+        val hay = "${action.targetViewId} ${action.targetText}".lowercase(Locale.ROOT)
+        return hay.contains("url") || hay.contains("address") || hay.contains("omnibox")
+    }
+
+    private fun isSearchField(action: RecordedAction): Boolean {
+        val hay = fold("${action.targetViewId} ${action.targetText}")
+        return hay.contains("search") || hay.contains("query") || hay.contains("ara") || hay.contains("find")
+    }
+
+    private fun generalizeCalcSkill(actions: List<RecordedAction>): ParameterizedTemplate? {
+        var digitCount = 0
+        var opCount = 0
+        var clearEntry: String? = null
+        var eqEntry: String? = null
+        for (action in actions) {
+            val entries = when (action.tool) {
+                "tap_sequence" -> action.targetSequence
+                "tap" -> listOfNotNull("${action.targetViewId}|${action.targetText}".takeIf { it != "|" })
+                else -> emptyList()
+            }
+            for (entry in entries) {
+                if (isClearTarget(entry)) {
+                    if (digitCount == 0 && clearEntry == null) clearEntry = entry
+                    continue
+                }
+                if (isEqualsTarget(entry)) {
+                    eqEntry = entry
+                    continue
+                }
+                val ch = mapCalcTarget(entry)
+                if (ch != null) {
+                    if (ch in '0'..'9') digitCount++
+                    else if (ch in setOf('+', '-', '*', '/')) opCount++
+                }
+            }
+        }
+        if (digitCount < 2 || opCount < 1) return null
+        val seq = buildList {
+            if (clearEntry != null) add(clearEntry)
+            add("{{expr_0}}")
+            if (eqEntry != null) add(eqEntry)
+        }
+        return ParameterizedTemplate(
+            templateGoal = SKILL_CALC_EXPR,
+            templateGoalKey = SKILL_CALC_EXPR,
+            paramSpecs = listOf("expr_0:expr"),
+            actions = listOf(
+                RecordedAction(
+                    tool = "tap_sequence",
+                    argsJson = "{}",
+                    targetSequence = seq
+                )
+            )
+        )
+    }
+
+    private fun generalizeUrlSkill(actions: List<RecordedAction>): ParameterizedTemplate? {
+        val updated = actions.toMutableList()
+        var found = false
+        for (i in updated.indices) {
+            val action = updated[i]
+            if (action.tool != "type_text") continue
+            val args = runCatching { JSONObject(action.argsJson) }.getOrNull() ?: continue
+            val rawText = args.optString("text", "").trim()
+            if (rawText.isBlank()) continue
+            if (isUrlField(action) || URL_REGEX.containsMatchIn(fold(rawText))) {
+                args.put("text", "{{url_0}}")
+                updated[i] = action.copy(argsJson = args.toString())
+                found = true
+                break
+            }
+        }
+        if (!found) return null
+        return ParameterizedTemplate(
+            templateGoal = SKILL_URL_NAVIGATE,
+            templateGoalKey = SKILL_URL_NAVIGATE,
+            paramSpecs = listOf("url_0:url"),
+            actions = updated
+        )
+    }
+
+    private fun generalizeSearchSkill(actions: List<RecordedAction>): ParameterizedTemplate? {
+        val updated = actions.toMutableList()
+        var found = false
+        for (i in updated.indices) {
+            val action = updated[i]
+            if (action.tool != "type_text") continue
+            val args = runCatching { JSONObject(action.argsJson) }.getOrNull() ?: continue
+            val rawText = args.optString("text", "").trim()
+            if (rawText.length < 2) continue
+            if (isSearchField(action)) {
+                args.put("text", "{{query_0}}")
+                updated[i] = action.copy(argsJson = args.toString())
+                found = true
+                break
+            }
+        }
+        if (!found) return null
+        return ParameterizedTemplate(
+            templateGoal = SKILL_SEARCH_QUERY,
+            templateGoalKey = SKILL_SEARCH_QUERY,
+            paramSpecs = listOf("query_0:text"),
+            actions = updated
+        )
+    }
+
     fun generalize(goal: String, actions: List<RecordedAction>): ParameterizedTemplate? {
-        if (goal.isBlank() || actions.isEmpty()) return null
+        if (actions.isEmpty()) return null
+        // Action-first semantic skills (independent of planner wording or splitting)
+        generalizeCalcSkill(actions)?.let { return it }
+        generalizeUrlSkill(actions)?.let { return it }
+        generalizeSearchSkill(actions)?.let { return it }
+
+        // Fallback: literal goal-text template generalization
+        if (goal.isBlank()) return null
         var workingGoal = fold(goal)
         val paramSpecs = mutableListOf<String>()
         val updatedActions = actions.toMutableList()
         var textIndex = 0
         var exprIndex = 0
 
-        // A. Generalize type_text values appearing in the goal.
         for (i in updatedActions.indices) {
             val action = updatedActions[i]
             if (action.tool != "type_text") continue
@@ -122,16 +255,13 @@ object ParametricWorkflow {
             paramSpecs.add("$paramName:text")
         }
 
-        // B. Generalize calculator/keypad tap_sequence expressions appearing in the goal.
         val exprMatches = MATH_EXPR_REGEX.findAll(workingGoal).toList()
         val matchedExprRanges = mutableListOf<String>()
         for (exprMatch in exprMatches) {
             val rawExpr = exprMatch.value
             val normalizedExpr = normalizeExpr(rawExpr)
-            if (normalizedExpr.length < 3) continue
-            if (rawExpr in matchedExprRanges) continue
+            if (normalizedExpr.length < 3 || rawExpr in matchedExprRanges) continue
 
-            var replaced = false
             for (i in updatedActions.indices) {
                 val action = updatedActions[i]
                 if (action.tool != "tap_sequence" || action.targetSequence.isEmpty()) continue
@@ -154,10 +284,8 @@ object ParametricWorkflow {
                 updatedActions[i] = action.copy(targetSequence = newSeq)
                 paramSpecs.add("$paramName:expr")
                 matchedExprRanges.add(rawExpr)
-                replaced = true
                 break
             }
-            if (!replaced) continue
         }
 
         if (paramSpecs.isEmpty() || !hasFixedLiteralToken(workingGoal)) return null
@@ -168,6 +296,51 @@ object ParametricWorkflow {
             paramSpecs = paramSpecs,
             actions = updatedActions
         )
+    }
+
+    internal fun extractMathExpression(goal: String): String? {
+        val folded = fold(goal)
+        if (UNSUPPORTED_MATH.containsMatchIn(folded)) return null
+
+        // 1. Symbolic form: 47*23, 150 + 275, 19×21
+        MATH_EXPR_REGEX.find(folded)?.value?.let { return it.trim() }
+
+        // 2. Prefix verbal forms (EN/TR)
+        Regex("""\bmultiply\s+(\d+(?:\.\d+)?)\s+(?:by|and)\s+(\d+(?:\.\d+)?)\b""")
+            .find(folded)?.let { return "${it.groupValues[1]}*${it.groupValues[2]}" }
+        Regex("""\badd\s+(\d+(?:\.\d+)?)\s+(?:and|to)\s+(\d+(?:\.\d+)?)\b""")
+            .find(folded)?.let { return "${it.groupValues[1]}+${it.groupValues[2]}" }
+        Regex("""\bdivide\s+(\d+(?:\.\d+)?)\s+by\s+(\d+(?:\.\d+)?)\b""")
+            .find(folded)?.let { return "${it.groupValues[1]}/${it.groupValues[2]}" }
+        Regex("""\bsubtract\s+(\d+(?:\.\d+)?)\s+from\s+(\d+(?:\.\d+)?)\b""")
+            .find(folded)?.let { return "${it.groupValues[2]}-${it.groupValues[1]}" }
+
+        // 3. Infix/step verbal forms: "Type 47, press multiply, type 23, press equals", "47 carpi 23"
+        val normalized = folded
+            .replace(Regex("""\b(?:press\s+multiply|multiplied\s+by|multiply|times|carpi|carp)\b"""), " * ")
+            .replace(Regex("""\b(?:press\s+plus|plus|arti|topla)\b"""), " + ")
+            .replace(Regex("""\b(?:press\s+minus|minus|eksi|cikar)\b"""), " - ")
+            .replace(Regex("""\b(?:press\s+divide|divided\s+by|divide|bolu|bol)\b"""), " / ")
+            .replace(Regex("""\b(?:type|press|tap|enter|click|equals|and|then|the|clear|display|compute|calculate|hesapla)\b"""), " ")
+            .replace(Regex("""[,;:]+"""), " ")
+            .replace(SPACES, " ")
+            .trim()
+        return MATH_EXPR_REGEX.find(normalized)?.value?.trim()
+    }
+
+    internal fun extractSearchQuery(goal: String): String? {
+        val folded = fold(goal).trimEnd('.', '!', '?')
+        val patterns = listOf(
+            Regex("""(?:search(?:\s+for)?|find|look\s+up)\s+(.+)"""),
+            Regex("""type\s+(.+?)\s+in(?:to)?\s+(?:the\s+)?search(?:\s+bar|\s+box)?"""),
+            Regex("""^(.+?)\s+(?:ara|arat|bul)$""")
+        )
+        for (p in patterns) {
+            val m = p.find(folded) ?: continue
+            val q = m.groupValues[1].trim().trim('"', '\'')
+            if (q.length in 1..100) return q
+        }
+        return null
     }
 
     private fun findOutsidePlaceholders(text: String, needle: String): Int {
@@ -204,6 +377,24 @@ object ParametricWorkflow {
 
     fun match(templateGoal: String, paramSpecs: List<String>, goal: String): Map<String, String>? {
         if (templateGoal.isBlank() || paramSpecs.isEmpty() || goal.isBlank()) return null
+
+        // Action-first skill matching
+        when (templateGoal) {
+            SKILL_CALC_EXPR -> {
+                val expr = extractMathExpression(goal) ?: return null
+                return mapOf("expr_0" to expr)
+            }
+            SKILL_URL_NAVIGATE -> {
+                val url = URL_REGEX.find(fold(goal))?.value?.trim()?.trimEnd('.', ',', ';') ?: return null
+                return mapOf("url_0" to url)
+            }
+            SKILL_SEARCH_QUERY -> {
+                val query = extractSearchQuery(goal) ?: return null
+                return mapOf("query_0" to query)
+            }
+        }
+
+        // Literal template fallback matching
         val specKinds = paramSpecs.mapNotNull { spec ->
             val name = spec.substringBefore(':').trim()
             val kind = spec.substringAfter(':', "").trim()
@@ -229,7 +420,7 @@ object ParametricWorkflow {
             capturedNames.add(name)
             when (kind) {
                 "expr" -> patternBuilder.append("""(\d+(?:\.\d+)?(?:\s*[+\-*/×x÷−–]\s*\d+(?:\.\d+)?)+)""")
-                "text" -> patternBuilder.append("(.+?)")
+                "text", "url" -> patternBuilder.append("(.+?)")
                 else -> return null
             }
             cursor = ph.range.last + 1
@@ -247,7 +438,7 @@ object ParametricWorkflow {
             val kind = specKinds[name] ?: return null
             val rawVal = m.groupValues[idx + 1].trim()
             if (rawVal.isBlank()) return null
-            if (kind == "text" && rawVal.length > 120) return null
+            if (kind in setOf("text", "url") && rawVal.length > 120) return null
             bindings[name] = rawVal
         }
         return bindings.takeIf { it.size == capturedNames.size }
@@ -275,13 +466,7 @@ object ParametricWorkflow {
         val words = trimmed.split(SPACES).filter { it.isNotBlank() }
         for (i in words.indices) {
             if (i > 0) sb.append(flexSep)
-            val word = words[i]
-            val trailingPunct = word.matches(Regex("""^[,;:]+$"""))
-            if (trailingPunct) {
-                sb.append(Regex.escape(word))
-            } else {
-                sb.append(Regex.escape(word))
-            }
+            sb.append(Regex.escape(words[i]))
         }
         if (hasNext && endsWithSpace) {
             sb.append(flexSep)
@@ -330,19 +515,11 @@ object ParametricWorkflow {
                             expanded.add(entry)
                         }
                     }
-                    if (!changed) {
-                        out.add(action)
-                    } else if (expanded.isEmpty()) {
+                    if (!changed || expanded.isEmpty()) {
                         out.add(action)
                     } else {
-                        val chunks = expanded.chunked(MAX_TAP_SEQUENCE)
-                        for (chunk in chunks) {
-                            out.add(
-                                action.copy(
-                                    argsJson = "{}",
-                                    targetSequence = chunk
-                                )
-                            )
+                        for (chunk in expanded.chunked(MAX_TAP_SEQUENCE)) {
+                            out.add(action.copy(argsJson = "{}", targetSequence = chunk))
                         }
                     }
                 }

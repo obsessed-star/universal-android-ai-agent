@@ -149,4 +149,37 @@ class GeminiCloudTest {
         assertEquals(GroqIntent.TRY_CLOCK, intent)
         assertTrue(observed)
     }
+
+    @Test fun remotePlanRetriesGeminiOnTransient503() = runBlocking {
+        var attempts = 0
+        val fakeKey = "AQ.DummyKeyForUnitTest1234567890"
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            attempts++
+            if (attempts == 1) {
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(503).message("Service Unavailable")
+                    .body("""{"error":{"message":"Temporarily overloaded"}}""".toResponseBody("application/json".toMediaType())).build()
+            } else {
+                val reply = JSONObject().put(
+                    "choices", JSONArray().put(
+                        JSONObject().put("finish_reason", "stop")
+                            .put(
+                                "message", JSONObject().put("role", "assistant")
+                                    .put("content", JSONObject().put("intent", "TRY_CLOCK").toString())
+                            )
+                    )
+                )
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(reply.toString().toResponseBody("application/json".toMediaType())).build()
+            }
+        }.build()
+
+        val intent = RemotePlan(client).groq(
+            fakeKey,
+            "Please find the stopwatch controls",
+            targetOnly = true,
+            gemini = true
+        )
+        assertEquals(GroqIntent.TRY_CLOCK, intent)
+        assertEquals(2, attempts)
+    }
 }

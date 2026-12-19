@@ -202,6 +202,7 @@ Rules:
 - NEVER invent SCREENSHOT, OPEN_SETTINGS, HOME, or MEDIA_DOWN steps unless the user explicitly asked for them.
 - Cover EVERY app and major action requested by the user. Never drop in-app phases.
 - Match the exact feature requested (e.g., Timer vs Alarm, Incognito vs normal tab).
+- Keep a single calculation (e.g. "Compute 47*23"), a single URL navigation (e.g. "Go to example.com"), or a single search (e.g. "Search for cats") as ONE atomic "ai" step; NEVER split a single calculation into separate digit/operator steps.
 - Keep each step concise."""
         val rawText = try {
             if (providerId == "claude") {
@@ -230,10 +231,27 @@ Rules:
                 }
                 val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")
                     .post(finalBody.toString().toRequestBody("application/json".toMediaType())).build()
-                send(req, 65536L, { response ->
-                    val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
-                    (msg.opt("content") as? String).orEmpty()
-                }, directGroq = providerId == "groq", providerName = settings.providerLabel)
+                var gemini503Retries = 0
+                var hybridReply = ""
+                while (true) {
+                    try {
+                        hybridReply = send(req, 65536L, { response ->
+                            val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                            (msg.opt("content") as? String).orEmpty()
+                        }, directGroq = providerId == "groq", providerName = settings.providerLabel)
+                        break
+                    } catch (e: RemotePlanUnavailable) {
+                        if (providerId == "gemini" && e.diagnostic == "http_503" && gemini503Retries < 2) {
+                            val waitMs = if (gemini503Retries == 0) 1_500L else 3_000L
+                            gemini503Retries++
+                            AgentState.log("Gemini planner temporarily unavailable (503). Retrying $gemini503Retries/2...")
+                            delay(waitMs)
+                            continue
+                        }
+                        throw e
+                    }
+                }
+                hybridReply
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -337,12 +355,19 @@ Rules:
             .post((when { gemini -> com.universal.agent.grok.GeminiCloud.request(body); zaiModel != null -> com.universal.agent.grok.ZaiCloud.request(body); typhoon -> com.universal.agent.grok.TyphoonCloud.request(body); openRouter -> com.universal.agent.grok.OpenRouterNemotron.request(body); else -> body }).toString().toRequestBody("application/json".toMediaType())).build()
         var formatRetried=false
         var quotaRetried=false
+        var gemini503Retries=0
         while (true) {
             try {
                 return send(request(), 32769L, { response -> groqReply(response, typhoon, accepted) }, canRetrySchema = !typhoon && !gemini && zaiModel == null && !targetOnly && !formatRetried, directGroq = chosenProvider == "groq", providerName = when(chosenProvider) {
                         "gemini" -> "Gemini"; "typhoon" -> "Typhoon AI"; "zai" -> "Z.ai"; "openrouter" -> "OpenRouter"; else -> "Groq"
                     })
             } catch (error: RemotePlanUnavailable) {
+                if (gemini && error.diagnostic == "http_503" && gemini503Retries < 2) {
+                    val waitMs = if (gemini503Retries == 0) 1_500L else 3_000L
+                    gemini503Retries++
+                    delay(waitMs)
+                    continue
+                }
                 // The full Typhoon catalog can elicit a made-up device function. It
                 // never runs. Retry as a narrow app-category lookup, not an action.
                 if(typhoon && !targetOnly && !localPlanAvailable && error.unusableReply &&

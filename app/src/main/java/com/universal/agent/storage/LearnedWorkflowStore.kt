@@ -222,7 +222,7 @@ class LearnedWorkflowStore(context: Context) {
             }
         }
         if (sameApp.isEmpty()) return null
-        sameApp.firstOrNull { it.goalKey == key }?.let { return WorkflowMatch(it, emptyMap()) }
+        sameApp.firstOrNull { it.goalKey == key && !hasConflictingNumbers(goal, it) }?.let { return WorkflowMatch(it, emptyMap()) }
         val parametricCandidates = sameApp
             .filter { it.templateGoal.isNotBlank() && it.paramSpecs.isNotEmpty() }
             .sortedWith(
@@ -236,7 +236,7 @@ class LearnedWorkflowStore(context: Context) {
         val targetTokens = key.split(" ").filter { it.isNotBlank() }.toSet()
         if (targetTokens.isEmpty()) return null
         return sameApp
-            .filter { it.templateGoal.isBlank() }
+            .filter { it.templateGoal.isBlank() && !hasConflictingNumbers(goal, it) }
             .mapNotNull { wf ->
                 val wfTokens = wf.goalKey.split(" ").filter { it.isNotBlank() }.toSet()
                 if (wfTokens.isEmpty()) return@mapNotNull null
@@ -274,6 +274,17 @@ class LearnedWorkflowStore(context: Context) {
             "only", "step", "more", "then", "bir", "ve", "ile", "icin", "olarak", "daha",
             "to", "on", "in", "at", "of", "is", "be", "it", "up", "a"
         )
+
+        private val NUMBER_TOKEN = Regex("""\d+(?:\.\d+)?""")
+
+        internal fun hasConflictingNumbers(goal: String, candidate: LearnedWorkflow): Boolean {
+            if (candidate.templateGoal.isNotBlank() && candidate.paramSpecs.isNotEmpty()) return false
+            val goalNums = NUMBER_TOKEN.findAll(goal).map { it.value }.toSet()
+            if (goalNums.isEmpty()) return false
+            val wfNums = NUMBER_TOKEN.findAll(candidate.goalKey).map { it.value }.toSet()
+                .ifEmpty { NUMBER_TOKEN.findAll(candidate.name).map { it.value }.toSet() }
+            return wfNums.isNotEmpty() && goalNums != wfNums
+        }
 
         internal fun shouldPreserveExisting(existing: LearnedWorkflow, incoming: LearnedWorkflow): Boolean {
             if (existing.status != LearnedWorkflow.STATUS_VERIFIED || existing.actions.isEmpty()) return false

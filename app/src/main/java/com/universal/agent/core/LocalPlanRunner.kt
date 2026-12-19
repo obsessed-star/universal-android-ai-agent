@@ -398,8 +398,14 @@ internal object LocalPlanRunner {
                 }.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third.length }))?.third
             }
             val preferredMatch = preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
-                (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
+                val appOk = (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
                     (appName.isNullOrBlank() || wf.appLabel.isBlank() || wf.appLabel.equals(appName, ignoreCase = true))
+                if (appOk && com.universal.agent.storage.LearnedWorkflowStore.hasConflictingNumbers(stepGoal, wf)) {
+                    AgentState.log("Skipping workflow '${wf.name}' due to conflicting numbers for '$stepGoal'")
+                    false
+                } else {
+                    appOk
+                }
             }?.let { wf ->
                 if (wf.templateGoal.isNotBlank() && wf.paramSpecs.isNotEmpty()) {
                     val bindings = ParametricWorkflow.match(wf.templateGoal, wf.paramSpecs, stepGoal)
@@ -584,7 +590,8 @@ internal object LocalPlanRunner {
                         continue
                     }
                     persistLearned(verifiedByModel = (res == TaskResult.MODEL_ASSESSED || res == TaskResult.SUCCESS))
-                    stepSummary = "AI (${aiSettings.providerLabel}): $stepGoal [$res]"
+                    stepSummary = capturedSummary?.takeIf { it.isNotBlank() }
+                        ?: "AI (${aiSettings.providerLabel}): $stepGoal [$res]"
                     break
                 } catch (e: TimeoutCancellationException) {
                     lastError = e
@@ -768,8 +775,8 @@ internal object LocalPlanRunner {
             }
             throw lastStepError ?: TaskFailure(TaskResult.FAILED, "No steps completed.")
         }
-        val label = if (workflow) "Workflow verified • ${plan.size}/${plan.size} steps" else results.joinToString(" • ")
-        AgentState.log("$label • API requests: ${run.requests}")
+        val label = if (workflow) "Workflow verified • ${plan.size}/${plan.size} steps" else results.joinToString("\n")
+        AgentState.log("$label\n(API: ${run.requests})")
     }
 
     internal suspend fun local(section: String, executor: AndroidToolExecutor, service: AgentAccessibilityService, allowReuse: Boolean) {

@@ -30,7 +30,8 @@ class GroqProvider(
     private val typhoon: Boolean = false,
     private val zai: Boolean = false,
     private val gemini: Boolean = false,
-    private val zaiRetryDelaysMs: List<Long> = listOf(3_000L, 6_000L, 10_000L)
+    private val zaiRetryDelaysMs: List<Long> = listOf(3_000L, 6_000L, 10_000L),
+    private val gemini503RetryDelaysMs: List<Long> = listOf(1_500L, 3_000L)
 ) : AiProvider {
     init {GroqRateBudget.restore(initialQuotaState)}
     private var quotaWaitObserver:suspend ()->Boolean = {false}
@@ -426,6 +427,7 @@ class GroqProvider(
     }
     private suspend fun request(path:String,payload:JSONObject?,schemaHint:String=""):JSONObject {
         var zaiRateRetries = 0
+        var gemini503Retries = 0
         while(true) {
             try {return requestOnce(path,payload,schemaHint)}
             catch(e:AuthenticationRejected) {
@@ -441,6 +443,13 @@ class GroqProvider(
                 }
             }
             catch(e:GroqRateLimitException) {
+                if(gemini && payload!=null && e.quotaKind == "GEMINI_503" && gemini503Retries < gemini503RetryDelaysMs.size) {
+                    val waitMs = gemini503RetryDelaysMs[gemini503Retries++]
+                    com.universal.agent.core.AgentState.log("Gemini temporarily unavailable (503). Retrying $gemini503Retries/${gemini503RetryDelaysMs.size}...")
+                    QuotaWait.await(waitMs, quotaWaitObserver)
+                    beforeRequest()
+                    continue
+                }
                 if(zai && payload!=null && zaiRateRetries < zaiRetryDelaysMs.size) {
                     val baseDelay = zaiRetryDelaysMs[zaiRateRetries]
                     val serverWait = if(e.retryAfterMillis > 1_000L) e.retryAfterMillis else 0L
@@ -505,6 +514,9 @@ class GroqProvider(
                             val label=when {gemini -> "Gemini"; typhoon -> "Typhoon AI"; else -> "OpenRouter"}
                             throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers),
                                 "$label quota or rate limit reached.")
+                        }
+                        if(gemini && response.code == 503) {
+                            throw GroqRateLimitException(1_500L, GeminiCloud.error(503, text), quotaKind = "GEMINI_503")
                         }
                         if(gemini && !response.isSuccessful) {
                             val formatted = GeminiCloud.error(response.code, text)

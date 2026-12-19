@@ -222,7 +222,12 @@ internal class ScreenAgent(
                 val parts=output.getJSONObject(i).optJSONArray("content") ?: JSONArray()
                 (0 until parts.length()).joinToString("\n") { parts.getJSONObject(it).optString("text") }
             }.trim().take(1600)
-            AgentState.log("Incomplete: " + visible.ifBlank { "No verifiable model action." })
+            if (visible.isNotBlank()) {
+                onTaskSummary?.invoke(visible)
+                AgentState.log(visible)
+            } else {
+                AgentState.log("Incomplete: No verifiable model action.")
+            }
             return null
         }
         return call
@@ -243,12 +248,17 @@ internal class ScreenAgent(
         check(result.optBoolean("ok")) { result.optString("error") }
         val outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
         // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
-        val combinedSummary = listOf(result.optString("summary"), result.optString("evidence"))
+        val aiSummary = result.optString("summary").trim()
+        val evidence = result.optString("evidence").trim()
+        val combinedSummary = listOf(aiSummary, evidence)
             .filter { it.isNotBlank() }
             .joinToString(" — ")
-            .take(240)
+            .take(600)
         if (combinedSummary.isNotBlank()) onTaskSummary?.invoke(combinedSummary)
-        AgentState.log((if (result.optBoolean("verified")) "Model assessment: " else "Incomplete: ") + result.optString("summary") + " • Evidence: " + result.optString("evidence"))
+        AgentState.log(
+            if (aiSummary.isNotBlank()) aiSummary + (if (evidence.isNotBlank()) "\n$evidence" else "")
+            else combinedSummary
+        )
         return outcome
     }
 
