@@ -4,11 +4,11 @@
 
 Orbit combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Orbit saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
 
-> **Latest Download (`v0.2.16`):**
-> - **Direct APK download:** [`orbit-v0.2.16.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.16/orbit-v0.2.16.apk)
-> - **Release notes:** [`v0.2.16`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.16) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
+> **Latest Download (`v0.2.17`):**
+> - **Direct APK download:** [`orbit-v0.2.17.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.17/orbit-v0.2.17.apk)
+> - **Release notes:** [`v0.2.17`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.17) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
 >
-> Includes the hybrid planner, verified-only workflows + AI workflow verification gate, built-in `/system/bin/sh` runner + Termux support, universal IME Enter, WebView gesture taps, async APK download completeness checks, and Google Gemini / multi-provider failover.
+> Includes provider-native web search (**Gemini**, **Claude**, **OpenRouter**, **xAI**, **Z.ai**) with automatic `LocalWebLookup` fallback, research-first environment-aware re-planning (OS/API, locale, launcher, live screen, Downloads), verified-only workflows + AI verification gate, built-in `/system/bin/sh` runner + Termux support, universal IME Enter, WebView gesture taps, and async APK download completeness checks.
 
 ---
 

@@ -80,4 +80,23 @@ class LocalWebLookupTest {
         assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Kurulum basarisiz oldu"))
         assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Step finished with PARTIAL_SUCCESS"))
     }
+
+    @Test
+    fun supportsNativeWebSearch_matchesFiveProviders() {
+        assertTrue(RemotePlan.supportsNativeWebSearch("gemini"))
+        assertTrue(RemotePlan.supportsNativeWebSearch("claude"))
+        assertTrue(RemotePlan.supportsNativeWebSearch("openrouter"))
+        assertTrue(RemotePlan.supportsNativeWebSearch("xai"))
+        assertTrue(RemotePlan.supportsNativeWebSearch("zai"))
+        assertEquals(false, RemotePlan.supportsNativeWebSearch("typhoon"))
+        assertEquals(false, RemotePlan.supportsNativeWebSearch("groq"))
+    }
+
+    @Test
+    fun parseGeminiNativeText_extractsCandidateParts() {
+        val raw = """{"candidates":[{"content":{"parts":[{"text":"Ankara is the capital."},{"text":"Population is ~85M."}]}}]}"""
+        assertEquals("Ankara is the capital.\nPopulation is ~85M.", RemotePlan.parseGeminiNativeText(raw))
+        assertNull(RemotePlan.parseGeminiNativeText("""{"candidates":[]}"""))
+        assertNull(RemotePlan.parseGeminiNativeText("invalid"))
+    }
 }

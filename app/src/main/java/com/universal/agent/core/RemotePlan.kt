@@ -89,6 +89,24 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             return true
         }
 
+        internal fun supportsNativeWebSearch(providerId: String): Boolean =
+            providerId in setOf("gemini", "claude", "openrouter", "xai", "zai")
+
+        internal fun parseGeminiNativeText(rawJson: String): String? = runCatching {
+            val parts = JSONObject(rawJson)
+                .optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?: return null
+            val out = mutableListOf<String>()
+            for (i in 0 until parts.length()) {
+                val t = parts.optJSONObject(i)?.optString("text").orEmpty().trim()
+                if (t.isNotBlank()) out.add(t)
+            }
+            out.joinToString("\n").trim().takeIf { it.isNotBlank() }
+        }.getOrNull()
+
         internal fun parseWorkflowVerificationDecisions(rawText: String): Map<Int, Pair<Boolean, String>> {
             return runCatching {
                 val cleaned = rawText.trim()
@@ -181,6 +199,104 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             }
         }
         return null
+    }
+
+    suspend fun researchWithNativeSearch(
+        settings: com.universal.agent.storage.SecureSettings,
+        prompt: String,
+        maxTokens: Int = 700
+    ): String? {
+        val providerId = settings.providerId
+        if (!supportsNativeWebSearch(providerId)) return null
+        val key = settings.readKey()
+        if (key.isBlank()) return null
+        val model = settings.model
+        return try {
+            when (providerId) {
+                "gemini" -> {
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+                    val body = JSONObject()
+                        .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+                        .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
+                        .put("generationConfig", JSONObject().put("temperature", 0).put("maxOutputTokens", maxTokens))
+                    val req = Request.Builder().url(url)
+                        .header("x-goog-api-key", key)
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    try {
+                        send(req, 131072L, { parseGeminiNativeText(it).orEmpty() }, directGroq = false, providerName = "Gemini Search")
+                    } catch (e: RemotePlanUnavailable) {
+                        if (e.diagnostic == "http_503") {
+                            delay(1_200L)
+                            send(req, 131072L, { parseGeminiNativeText(it).orEmpty() }, directGroq = false, providerName = "Gemini Search")
+                        } else ""
+                    }.takeIf { it.isNotBlank() }
+                }
+                "claude" -> {
+                    val body = JSONObject()
+                        .put("model", model)
+                        .put("max_tokens", maxTokens)
+                        .put("tools", JSONArray().put(
+                            JSONObject()
+                                .put("type", "web_search_20250305")
+                                .put("name", "web_search")
+                                .put("max_uses", 3)
+                        ))
+                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+                    val req = Request.Builder().url("https://api.anthropic.com/v1/messages")
+                        .header("x-api-key", key)
+                        .header("anthropic-version", "2023-06-01")
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    send(req, 131072L, { response ->
+                        val arr = JSONObject(response).optJSONArray("content") ?: return@send ""
+                        val texts = mutableListOf<String>()
+                        for (i in 0 until arr.length()) {
+                            val block = arr.optJSONObject(i) ?: continue
+                            if (block.optString("type") == "text") {
+                                val t = block.optString("text").trim()
+                                if (t.isNotBlank()) texts.add(t)
+                            }
+                        }
+                        texts.joinToString("\n").trim()
+                    }, directGroq = false, providerName = "Claude Search").takeIf { it.isNotBlank() }
+                }
+                "openrouter", "xai", "zai" -> {
+                    val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
+                    val body = JSONObject()
+                        .put("model", model)
+                        .put("messages", messages)
+                        .put("temperature", 0)
+                        .put("max_completion_tokens", maxTokens)
+                    when (providerId) {
+                        "openrouter" -> body.put("plugins", JSONArray().put(JSONObject().put("id", "web")))
+                        "xai" -> body.put("search_parameters", JSONObject().put("mode", "auto"))
+                        "zai" -> body.put("tools", JSONArray().put(
+                            JSONObject().put("type", "web_search").put("web_search", JSONObject().put("enable", true))
+                        ))
+                    }
+                    val endpoint = when (providerId) {
+                        "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
+                        "xai" -> "https://api.x.ai/v1/chat/completions"
+                        else -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
+                    }
+                    val req = Request.Builder().url(endpoint)
+                        .header("Authorization", "Bearer $key")
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    send(req, 131072L, { response ->
+                        val msg = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                        (msg.opt("content") as? String)?.trim().orEmpty()
+                    }, directGroq = false, providerName = "${settings.providerLabel} Search").takeIf { it.isNotBlank() }
+                }
+                else -> null
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { android.util.Log.w("Orbit", "researchWithNativeSearch ($providerId) failed: ${e.message}") }
+            null
+        }
     }
 
     private suspend fun completeTextJson(

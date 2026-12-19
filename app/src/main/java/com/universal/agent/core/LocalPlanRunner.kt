@@ -827,10 +827,27 @@ internal object LocalPlanRunner {
             )
             AgentState.log("Step failed/blocked; researching alternative approach ($researchQuery)...")
             runCatching { android.util.Log.i("Orbit", "Replan research query: $researchQuery") }
-            val research = withTimeoutOrNull(8_000L) {
-                runCatching { LocalWebLookup.lookup(researchQuery).content.take(900) }.getOrNull()
-            }.orEmpty()
-            run.event("replan_research", SystemClock.elapsedRealtime(), if (research.isNotBlank()) "ok" else "empty")
+            var researchSource = "empty"
+            var research = ""
+            if (RemotePlan.supportsNativeWebSearch(settings.providerId)) {
+                val nativePrompt = "Android $androidVer (launcher: $launcherLabel, locale: $localeTag). User goal: '$originalCommand'. Failed step: '$failedPreview'. Reason: '$reason'. Search the web if needed and give 2-4 concrete, exact UI steps to accomplish this on this Android version."
+                val nativeResult = withTimeoutOrNull(10_000L) {
+                    RemotePlan().researchWithNativeSearch(settings, nativePrompt)
+                }.orEmpty()
+                if (nativeResult.isNotBlank()) {
+                    run.requests++
+                    settings.requests++
+                    research = nativeResult.take(900)
+                    researchSource = "native:${settings.providerId}"
+                }
+            }
+            if (research.isBlank()) {
+                research = withTimeoutOrNull(8_000L) {
+                    runCatching { LocalWebLookup.lookup(researchQuery).content.take(900) }.getOrNull()
+                }.orEmpty()
+                researchSource = if (research.isNotBlank()) "fallback" else "empty"
+            }
+            run.event("replan_research", SystemClock.elapsedRealtime(), researchSource)
             val diagnostics = liveReplanDiagnostics(service)
             val replanCtx = buildString {
                 append("Failed/blocked step: ").append(failedPreview).append('\n')
@@ -971,11 +988,30 @@ internal object LocalPlanRunner {
                     }
                 }
                 is LightStep.Web -> try {
-                    val webRes = LocalWebLookup.lookup(step.query)
-                    run.event("web", SystemClock.elapsedRealtime(), step.query.take(40))
-                    lastWebResult = webRes.content
-                    val summary = "Web (${step.query}):\n${webRes.content}"
-                    stepMemory.add("- Web (${step.query}): ${webRes.content.take(300)}")
+                    val isDirectUrl = step.query.trim().let {
+                        it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                    }
+                    val nativeAnswer = if (!isDirectUrl && RemotePlan.supportsNativeWebSearch(settings.providerId)) {
+                        run.requests++
+                        settings.requests++
+                        RemotePlan().researchWithNativeSearch(
+                            settings,
+                            "Search the web and answer concisely with exact facts: ${step.query}"
+                        )
+                    } else null
+                    val summary = if (!nativeAnswer.isNullOrBlank()) {
+                        val content = nativeAnswer.take(2_000)
+                        run.event("web", SystemClock.elapsedRealtime(), "native:${settings.providerId}")
+                        lastWebResult = content
+                        stepMemory.add("- Web (${step.query}): ${content.take(300)}")
+                        "Web (${step.query}):\n$content"
+                    } else {
+                        val webRes = LocalWebLookup.lookup(step.query)
+                        run.event("web", SystemClock.elapsedRealtime(), step.query.take(40))
+                        lastWebResult = webRes.content
+                        stepMemory.add("- Web (${step.query}): ${webRes.content.take(300)}")
+                        "Web (${step.query}):\n${webRes.content}"
+                    }
                     AgentState.log(summary)
                     summary
                 } catch (e: CancellationException) {
