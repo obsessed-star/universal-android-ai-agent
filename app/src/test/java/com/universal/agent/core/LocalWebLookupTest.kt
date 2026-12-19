@@ -79,6 +79,8 @@ class LocalWebLookupTest {
         assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Widget eklenemedi"))
         assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Kurulum basarisiz oldu"))
         assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Step finished with PARTIAL_SUCCESS"))
+        assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Loop guard stopped repeated cycle (tap|OK). Recent actions: tap|OK"))
+        assertTrue(LocalPlanRunner.looksLikeBlockerSummary("Task ended without a verified result after 8 actions."))
     }
 
     @Test

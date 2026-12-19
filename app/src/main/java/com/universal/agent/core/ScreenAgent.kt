@@ -521,9 +521,13 @@ internal class ScreenAgent(
                     }
                     val sig = WorkflowVerifier.actionSignature(name, args, targetViewId, targetText)
                     actionHistory.add(sig)
+                    fun recentActionsSummary() =
+                        if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
                     val loopStatus = WorkflowVerifier.detectLoop(actionHistory)
                     if (loopStatus == WorkflowVerifier.LoopStatus.BREAK) {
-                        AgentState.log("Loop guard stopped repeated cycle ($sig)")
+                        val loopMsg = "Loop guard stopped repeated cycle ($sig). Recent actions: ${recentActionsSummary()}"
+                        onTaskSummary?.invoke(loopMsg)
+                        AgentState.log(loopMsg)
                         return if (run.verifiedSteps > 0 || actionHistory.size > 3) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
                     }
                     scope.observe(name,args,args,observed,fresh,current,result.optBoolean("reviewedTextVerified"))
@@ -539,14 +543,19 @@ internal class ScreenAgent(
                 } else {
                     needVisionForTurn = true
                     if (++failed>=2) {
+                        val recent = if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
+                        val errBase = result.optString("error", "The reviewed action could not be executed.")
                         throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                            result.optString("error","The reviewed action could not be executed."))
+                            "$errBase (failed tool: $name; recent actions: $recent)")
                     }
                 }
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",AppTaskPayload.forProvider(scope.providerResult(result),true).toString()))
             }
-            AgentState.log("The task ended without a verified result.")
+            val recent = if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
+            val endMsg = "Task ended without a verified result after ${actionHistory.size} actions. Recent actions: $recent"
+            onTaskSummary?.invoke(endMsg)
+            AgentState.log(endMsg)
             return if (run.verifiedSteps>0) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
         } finally {
             imageGrants.clear()

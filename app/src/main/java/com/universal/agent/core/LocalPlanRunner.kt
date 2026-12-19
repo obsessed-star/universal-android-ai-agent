@@ -200,7 +200,9 @@ internal object LocalPlanRunner {
             "basarisiz",
             "olmadı",
             "olmadi",
-            "partial_success"
+            "partial_success",
+            "loop guard",
+            "without a verified result"
         ).any { lower.contains(it) }
     }
 
