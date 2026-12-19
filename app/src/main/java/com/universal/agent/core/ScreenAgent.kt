@@ -42,6 +42,7 @@ internal class ScreenAgent(
     private val onActionRecorded: ((com.universal.agent.storage.RecordedAction, Int, Int) -> Unit)? = null,
     private val maxAdmissionWaitMillis: Long = 45_000L,
     private val onTaskSummary: ((String) -> Unit)? = null,
+    private val canFailoverToVision: Boolean = true,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
@@ -298,8 +299,11 @@ internal class ScreenAgent(
                         }
                         pendingImage=reviewScopedImage(observed,input,model,imageGrants,authorization)
                         needVisionForTurn=false
-                    } else {
+                    } else if (canFailoverToVision) {
                         throw VisionEscalationRequired("Screen requires visual context; switching to a vision-capable provider.")
+                    } else {
+                        AgentState.log("Single text-only provider; continuing with accessibility tree")
+                        needVisionForTurn=false
                     }
                 }
                 input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n"+

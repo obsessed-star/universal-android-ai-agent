@@ -122,10 +122,11 @@ object AgentController {
         }
         val (steps,localRewardRun,askPlanner,usesCloud,rejectList) = TaskRouter.resolve(
             command, targetPackage, workflow, allowLocalRewards, allowTextPlan, cloud,
-            settings.cloudConsent && settings.billingConfirmed, settings.plannerReady
+            settings.cloudConsent && settings.billingConfirmed, settings.plannerReady,
+            groqFirst = groqFirst
         )
         if (rejectList) { AgentState.log(LightPlan.rejectedListMessage); return }
-        if (groqFirst && (!settings.groqTextReady || !RemotePlan.eligible(command) ||
+        if (groqFirst && (!settings.groqTextReady ||
                 cloud || targetPackage != null || workflow != null || allowLocalRewards)) {
             AgentState.log("Groq text interpretation is unavailable. The task did not start.")
             return

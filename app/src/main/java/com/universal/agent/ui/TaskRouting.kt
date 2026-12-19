@@ -29,6 +29,8 @@ internal object TaskRouting {
                groqFirst: Boolean = false): Route {
         val normalized=com.universal.agent.core.EverydayWording.rewrite(command)
         if(normalized!=command)return choose(normalized,plannerReady,agentReady,directGroq,groqFirst)
+        if (groqFirst) return Route.GROQ_FIRST
+        if (plannerReady) return Route.TEXT_PLAN
         if (com.universal.agent.core.TextQr.isRequest(command)) return Route.TEXT_QR
         if (com.universal.agent.core.PhotoPair.parse(command)!=null) return Route.PHOTO_PAIR
         if (com.universal.agent.core.ShiftLedger.isRequest(command)) return Route.SHIFT_LEDGER

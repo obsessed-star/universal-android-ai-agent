@@ -68,6 +68,15 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
 
         internal fun isPlausibleHybridPlan(command: String, steps: List<LightStep>): Boolean {
             if (steps.isEmpty()) return false
+            if (steps.size == 1) {
+                val only = steps[0] as? LightStep.Ai
+                if (only != null &&
+                    Regex("""(?i)^(open|launch|start|aç|ac)\s+\S+(?:\s+\S+)?$""").matches(only.goal.trim()) &&
+                    command.trim().length > only.goal.trim().length + 18
+                ) {
+                    return false
+                }
+            }
             val clauses = CLAUSE_SPLIT.findAll(command).count() + 1
             val mentionedApps = NON_SETTINGS_APPS.findAll(command)
                 .map { it.value.lowercase(java.util.Locale.ROOT) }
@@ -214,6 +223,7 @@ Rules:
                     "zai" -> com.universal.agent.grok.ZaiCloud.BASE_URL + "/chat/completions"
                     "typhoon" -> com.universal.agent.grok.TyphoonCloud.BASE_URL + "/chat/completions"
                     "openrouter" -> com.universal.agent.grok.OpenRouterNemotron.BASE_URL + "/chat/completions"
+                    "xai" -> "https://api.x.ai/v1/chat/completions"
                     else -> GROQ_ENDPOINT
                 }
                 val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $key")

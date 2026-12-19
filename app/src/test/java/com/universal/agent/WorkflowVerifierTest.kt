@@ -291,4 +291,53 @@ class WorkflowVerifierTest {
         )
         assertEquals(listOf("groq", "zai"), allHard)
     }
+
+    @Test fun plannerSanityGateRejectsOpenOnlyCollapseOnMultiActionCommand() {
+        val calcCmd = "Open Calculator, calculate 47 times 23, clear the display, then calculate 150 plus 275"
+        val collapsed = listOf(com.universal.agent.core.LightStep.Ai("Open Calculator", "Calculator"))
+        assertFalse(com.universal.agent.core.RemotePlan.isPlausibleHybridPlan(calcCmd, collapsed))
+        val simpleOpen = "Open Calculator"
+        assertTrue(com.universal.agent.core.RemotePlan.isPlausibleHybridPlan(simpleOpen, collapsed))
+    }
+
+    @Test fun alwaysRoutesToAiPlannerWhenConfigured() {
+        val multiAppWithSettings = "Open Calculator and calculate 12 times 8, then open Browser, then open Settings and check Display settings"
+        val uiRoute = com.universal.agent.ui.TaskRouting.choose(
+            multiAppWithSettings,
+            plannerReady = true,
+            agentReady = true,
+            directGroq = true,
+            groqFirst = true
+        )
+        assertEquals(com.universal.agent.ui.TaskRouting.Route.GROQ_FIRST, uiRoute)
+
+        val coreRoute = com.universal.agent.core.TaskRouter.resolve(
+            multiAppWithSettings,
+            targetPackage = null,
+            workflow = null,
+            allowLocalRewards = false,
+            allowTextPlan = true,
+            cloud = false,
+            cloudReady = true,
+            plannerReady = true
+        )
+        assertTrue(coreRoute.askPlanner)
+        assertFalse(coreRoute.rejectList)
+        assertNull(coreRoute.steps)
+
+        val groqFirstRoute = com.universal.agent.core.TaskRouter.resolve(
+            multiAppWithSettings,
+            targetPackage = null,
+            workflow = null,
+            allowLocalRewards = false,
+            allowTextPlan = false,
+            cloud = false,
+            cloudReady = true,
+            plannerReady = true,
+            groqFirst = true
+        )
+        assertTrue(groqFirstRoute.askPlanner)
+        assertFalse(groqFirstRoute.rejectList)
+        assertNull(groqFirstRoute.steps)
+    }
 }

@@ -52,7 +52,7 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
             .putString("iv_$providerId", Base64.encodeToString(cipher.iv, Base64.NO_WRAP)).apply()
     }
     val plannerSite: String get() = prefs.getString("planner_site", "").orEmpty()
-    val catalogProvider: Boolean get() = providerId in setOf("groq", "openrouter", "typhoon", "zai", "claude")
+    val catalogProvider: Boolean get() = providerId in setOf("groq", "openrouter", "typhoon", "zai", "claude", "xai")
     val hasSavedProviderKey: Boolean get() = prefs.contains("secret_$providerId") ||
         (providerId in setOf("groq","xai") && prefs.contains("secret") && runCatching { readKey().isNotBlank() }.getOrDefault(false))
     val agentReady: Boolean get() = cloudConsent && billingConfirmed && hasSavedProviderKey

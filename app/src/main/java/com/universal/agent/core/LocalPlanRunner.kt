@@ -460,7 +460,8 @@ internal object LocalPlanRunner {
                         if (h > 0) recH = h
                     },
                     maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L,
-                    onTaskSummary = { capturedSummary = it }
+                    onTaskSummary = { capturedSummary = it },
+                    canFailoverToVision = hasBackup
                 ) {}
                 fun persistLearned(verifiedByModel: Boolean): com.universal.agent.storage.LearnedWorkflow? {
                     if (recordedActions.isEmpty()) return null

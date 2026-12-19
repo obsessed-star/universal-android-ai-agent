@@ -12,10 +12,11 @@ internal object OpenRouterNemotron {
         val result = JSONObject(body.toString())
         if (result.has("max_completion_tokens")) result.put("max_tokens", result.remove("max_completion_tokens"))
         result.remove("reasoning_effort")
+        result.remove("parallel_tool_calls")
         result.put("reasoning", JSONObject().put("exclude", true).also {
             if(model==MODEL) it.put("enabled",false) else it.put("effort","low")
         })
-        result.put("provider", JSONObject().put("require_parameters", true).put("allow_fallbacks", false))
+        result.put("provider", JSONObject().put("require_parameters", false).put("allow_fallbacks", false))
         return result
     }
 }
