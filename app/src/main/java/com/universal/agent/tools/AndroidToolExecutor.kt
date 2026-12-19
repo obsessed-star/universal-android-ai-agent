@@ -443,8 +443,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val window = field.windowId
                     val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
                         com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
+                    val isTerminal = com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget(pkg, viewId, className)
+                    val (_, explicitEnter) = com.universal.agent.control.AgentAccessibilityService.stripEnterMarker(text)
                     var entered = service.setText(id, text)
-                    if (!entered && com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget(pkg, viewId, className)) {
+                    if (!entered && isTerminal) {
                         val b = android.graphics.Rect().also { field.getBoundsInScreen(it) }
                         val cx = if (!b.isEmpty) b.exactCenterX() else service.resources.displayMetrics.widthPixels * 0.4f
                         val cy = if (!b.isEmpty) b.exactCenterY() else service.resources.displayMetrics.heightPixels * 0.3f
@@ -457,6 +459,13 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         }
                     }
                     check(entered) { "Couldn't enter text" }
+                    if (isTerminal) {
+                        kotlinx.coroutines.delay(250)
+                        service.pressImeEnter(field, preferKeyboardKey = true)
+                    } else if (explicitEnter) {
+                        kotlinx.coroutines.delay(150)
+                        service.pressImeEnter(field, preferKeyboardKey = false)
+                    }
                     result.put("verified", false)
                     if (scoped) {
                         var verified = false

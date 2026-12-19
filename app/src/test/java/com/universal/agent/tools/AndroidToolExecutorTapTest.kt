@@ -1,5 +1,6 @@
 package com.universal.agent.tools
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,5 +97,29 @@ class AndroidToolExecutorTapTest {
         assertTrue(com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget("org.app", "org.app:id/terminal_view", ""))
         assertTrue(com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget("org.app", "", "com.termux.view.TerminalView"))
         assertFalse(com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget("org.lineageos.jelly", "org.lineageos.jelly:id/url", "android.widget.EditText"))
+    }
+
+    @Test
+    fun stripEnterMarker_detectsAndStripsTrailingEnter() {
+        assertEquals(
+            "echo ORBIT_TERMUX_OK" to true,
+            com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("echo ORBIT_TERMUX_OK\n")
+        )
+        assertEquals(
+            "hello" to true,
+            com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("hello [ENTER]")
+        )
+        assertEquals(
+            "search query" to true,
+            com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("search query <enter>")
+        )
+        assertEquals(
+            "" to true,
+            com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("[enter]")
+        )
+        assertEquals(
+            "plain text" to false,
+            com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("plain text")
+        )
     }
 }

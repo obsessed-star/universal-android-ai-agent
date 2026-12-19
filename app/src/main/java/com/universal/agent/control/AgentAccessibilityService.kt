@@ -34,6 +34,13 @@ class AgentAccessibilityService : AccessibilityService() {
             pkg.equals("com.termux", ignoreCase = true) ||
                 viewId.contains("terminal", ignoreCase = true) ||
                 className.contains("TerminalView", ignoreCase = true)
+
+        private val ENTER_MARKER = Regex("""(?i)(?:\r?\n|\s*(?:\[enter\]|<enter>))\s*$""")
+
+        internal fun stripEnterMarker(raw: String): Pair<String, Boolean> {
+            if (!ENTER_MARKER.containsMatchIn(raw)) return raw to false
+            return ENTER_MARKER.replace(raw, "") to true
+        }
     }
     val approval by lazy { ApprovalGate(this) }
     private var stopView: android.widget.Button? = null
@@ -293,6 +300,7 @@ class AgentAccessibilityService : AccessibilityService() {
 
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
+        val (cleanText, explicitEnter) = stripEnterMarker(text)
         if (!node.isEditable) {
             val isTerminal = isTerminalInputTarget(
                 node.packageName?.toString().orEmpty(),
@@ -300,19 +308,22 @@ class AgentAccessibilityService : AccessibilityService() {
                 node.className?.toString().orEmpty()
             )
             check(isTerminal) { "This element is not a text field." }
-            val payload = if (text.endsWith("\n")) text else "$text\n"
-            val clip = android.content.ClipData.newPlainText("orbit", payload)
+            val clip = android.content.ClipData.newPlainText("orbit", cleanText)
             getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
             runCatching { node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
             return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         }
-        val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        val ok = if (cleanText.isNotEmpty() || !explicitEnter) {
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, cleanText) })
+        } else {
+            true
+        }
         if (ok && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             val vid = node.viewIdResourceName.orEmpty().lowercase(java.util.Locale.ROOT)
-            val trimmed = text.trim()
+            val trimmed = cleanText.trim()
             val looksLikeUrl = Regex("""(?i)^(?:https?://\S+|[a-z0-9-]+(?:\.[a-z]{2,})+(?:/\S*)?)$""").matches(trimmed)
             val submitField = listOf("url", "address", "omnibox", "search", "query", "autocomplete").any { vid.contains(it) }
-            if (submitField || looksLikeUrl) {
+            if (explicitEnter || submitField || looksLikeUrl) {
                 runCatching {
                     node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                     node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
@@ -320,6 +331,63 @@ class AgentAccessibilityService : AccessibilityService() {
             }
         }
         return ok
+    }
+
+    suspend fun pressImeEnter(node: AccessibilityNodeInfo? = null, preferKeyboardKey: Boolean = false): Boolean {
+        if (!preferKeyboardKey && node != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val sent = runCatching {
+                node.refresh()
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }.getOrDefault(false)
+            if (sent) return true
+        }
+        val enterLabelRegex = Regex("""(?i)\b(enter|done|go|search|send|return|submit|tamam|ara|g[öo]nder|git)\b""")
+        val enterIdRegex = Regex("""(?i)(enter|done|go|search)""")
+        val imeWindows = runCatching {
+            windows.filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }.getOrDefault(emptyList())
+        for (win in imeWindows) {
+            val root = runCatching { win.root }.getOrNull() ?: continue
+            fun findEnterKey(n: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+                if (depth > 20 || !n.refresh() || !n.isVisibleToUser) return null
+                val t = n.text?.toString().orEmpty().trim()
+                val d = n.contentDescription?.toString().orEmpty().trim()
+                val v = n.viewIdResourceName.orEmpty()
+                if (enterLabelRegex.containsMatchIn(t) || enterLabelRegex.containsMatchIn(d) || enterIdRegex.containsMatchIn(v)) {
+                    if (n.isClickable || !Rect().also { n.getBoundsInScreen(it) }.isEmpty) return n
+                }
+                for (i in 0 until n.childCount) {
+                    val child = n.getChild(i) ?: continue
+                    val hit = findEnterKey(child, depth + 1)
+                    if (hit != null) return hit
+                }
+                return null
+            }
+            val key = findEnterKey(root, 0)
+            if (key != null) {
+                val kb = Rect().also { key.getBoundsInScreen(it) }
+                if (key.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                if (!kb.isEmpty && gesture(kb.exactCenterX(), kb.exactCenterY())) return true
+            }
+        }
+        for (win in imeWindows) {
+            val kbBounds = Rect().also { win.getBoundsInScreen(it) }
+            if (kbBounds.width() > 100 && kbBounds.height() > 100) {
+                val tapX = kbBounds.left + kbBounds.width() * 0.93f
+                val tapY = kbBounds.top + kbBounds.height() * 0.45f
+                runCatching { android.util.Log.i("Orbit", "pressImeEnter tapping IME Enter region ($tapX,$tapY) for kbBounds=$kbBounds") }
+                if (gesture(tapX, tapY)) return true
+            }
+        }
+        if (preferKeyboardKey && node != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            return runCatching {
+                node.refresh()
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }.getOrDefault(false)
+        }
+        return false
     }
     suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80, beforeDispatch: (() -> Unit)? = null): Boolean {
         // A fresh app screenshot contains no agent control. Relocate our own window
