@@ -52,6 +52,21 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
     private val automaticAppSteps: Boolean = false
 ) {
     private val settings = SecureSettings(service)
+
+    companion object {
+        internal fun shouldPreferGestureTap(
+            inWebView: Boolean,
+            jumpedToAncestor: Boolean,
+            origWidth: Int,
+            origHeight: Int,
+            ancestorWidth: Int,
+            ancestorHeight: Int
+        ): Boolean {
+            if (origWidth <= 0 || origHeight <= 0) return false
+            if (inWebView) return true
+            return jumpedToAncestor && (ancestorWidth > origWidth * 2 || ancestorHeight > origHeight * 2)
+        }
+    }
     private var lastImageHash = ""
     private var inspectionAnchor:com.universal.agent.control.InspectionAnchor?=null
     fun bindInspection(screen:JSONObject,id:String) {inspectionAnchor=com.universal.agent.control.InspectionAnchor.bind(screen,id)}
@@ -330,13 +345,39 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         } else {
                             val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
                             result.put("actionId",actualId)
-                            var n = service.resolve(actualId)
-                            val bounds=android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                            val originalNode = service.resolve(actualId)
+                            val bounds=android.graphics.Rect().also { originalNode.getBoundsInScreen(it) }
+                            var inWebView = false
+                            var probe: android.view.accessibility.AccessibilityNodeInfo? = originalNode
+                            var depth = 0
+                            while (probe != null && depth < 16) {
+                                if (probe.className?.toString()?.contains("WebView", ignoreCase = true) == true) {
+                                    inWebView = true
+                                    break
+                                }
+                                probe = probe.parent
+                                depth++
+                            }
+                            var n = originalNode
                             while (!n.isClickable && n.parent != null) n = n.parent
+                            val clickableBounds = android.graphics.Rect().also { n.getBoundsInScreen(it) }
                             check(n.isEnabled && n.windowId == checked.optInt("windowId") &&
                                 n.packageName?.toString() == checked.optString("package")) { "Target changed or disabled." }
-                            n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
-                                (!bounds.isEmpty && service.gesture(bounds.exactCenterX(),bounds.exactCenterY()))
+                            val preferGesture = shouldPreferGestureTap(
+                                inWebView = inWebView,
+                                jumpedToAncestor = n !== originalNode,
+                                origWidth = bounds.width(),
+                                origHeight = bounds.height(),
+                                ancestorWidth = clickableBounds.width(),
+                                ancestorHeight = clickableBounds.height()
+                            )
+                            if (preferGesture) {
+                                (!bounds.isEmpty && service.gesture(bounds.exactCenterX(), bounds.exactCenterY())) ||
+                                    n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+                            } else {
+                                n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
+                                    (!bounds.isEmpty && service.gesture(bounds.exactCenterX(), bounds.exactCenterY()))
+                            }
                         }
                     } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
                     check(accepted) { "Android rejected the tap." }; result.put("accepted", true).put("verified", false)
@@ -398,10 +439,24 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val field = service.resolve(id)
                     val pkg = field.packageName?.toString().orEmpty()
                     val viewId = field.viewIdResourceName.orEmpty()
+                    val className = field.className?.toString().orEmpty()
                     val window = field.windowId
                     val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
                         com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
-                    check(service.setText(id, text)) { "Couldn't enter text" }
+                    var entered = service.setText(id, text)
+                    if (!entered && com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget(pkg, viewId, className)) {
+                        val b = android.graphics.Rect().also { field.getBoundsInScreen(it) }
+                        val cx = if (!b.isEmpty) b.exactCenterX() else service.resources.displayMetrics.widthPixels * 0.4f
+                        val cy = if (!b.isEmpty) b.exactCenterY() else service.resources.displayMetrics.heightPixels * 0.3f
+                        if (service.gesture(cx, cy, duration = 700)) {
+                            kotlinx.coroutines.delay(550)
+                            entered = service.clickTextInAnyWindow("Paste")
+                            if (!entered) {
+                                runCatching { android.util.Log.w("Orbit", "Terminal Paste popup not found across ${service.windows.size} windows (pkg=$pkg viewId=$viewId class=$className bounds=$b)") }
+                            }
+                        }
+                    }
+                    check(entered) { "Couldn't enter text" }
                     result.put("verified", false)
                     if (scoped) {
                         var verified = false

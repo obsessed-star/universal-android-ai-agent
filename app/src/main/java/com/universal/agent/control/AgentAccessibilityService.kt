@@ -29,6 +29,11 @@ class AgentAccessibilityService : AccessibilityService() {
         var instance: AgentAccessibilityService?
             get() = reference.get()
             private set(value) { reference = java.lang.ref.WeakReference(value) }
+
+        internal fun isTerminalInputTarget(pkg: String, viewId: String, className: String): Boolean =
+            pkg.equals("com.termux", ignoreCase = true) ||
+                viewId.contains("terminal", ignoreCase = true) ||
+                className.contains("TerminalView", ignoreCase = true)
     }
     val approval by lazy { ApprovalGate(this) }
     private var stopView: android.widget.Button? = null
@@ -118,6 +123,38 @@ class AgentAccessibilityService : AccessibilityService() {
     }
     fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
     fun agentInForeground():Boolean = foregroundPackage()==packageName
+
+    suspend fun clickTextInAnyWindow(label: String): Boolean {
+        val target = label.trim()
+        if (target.isEmpty()) return false
+        for (win in windows.reversed()) {
+            val root = runCatching { win.root }.getOrNull() ?: continue
+            val winPkg = root.packageName?.toString().orEmpty()
+            if (winPkg == packageName) continue
+            fun findMatching(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+                if (depth > 20 || !node.refresh() || !node.isVisibleToUser) return null
+                val t = node.text?.toString().orEmpty().trim()
+                val d = node.contentDescription?.toString().orEmpty().trim()
+                if (t.equals(target, ignoreCase = true) || d.equals(target, ignoreCase = true)) {
+                    return node
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i) ?: continue
+                    val hit = findMatching(child, depth + 1)
+                    if (hit != null) return hit
+                }
+                return null
+            }
+            val hit = findMatching(root, 0) ?: continue
+            val b = Rect().also { hit.getBoundsInScreen(it) }
+            if (hit.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            if (!b.isEmpty && gesture(b.exactCenterX(), b.exactCenterY())) return true
+            var p = hit.parent
+            while (p != null && !p.isClickable) p = p.parent
+            if (p != null && p.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        }
+        return false
+    }
 
     private fun screenBounds(): Rect {
         val bounds = runCatching { getSystemService(android.view.WindowManager::class.java).currentWindowMetrics.bounds }.getOrNull()
@@ -256,7 +293,19 @@ class AgentAccessibilityService : AccessibilityService() {
 
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
-        check(node.isEditable) { "This element is not a text field." }
+        if (!node.isEditable) {
+            val isTerminal = isTerminalInputTarget(
+                node.packageName?.toString().orEmpty(),
+                node.viewIdResourceName.orEmpty(),
+                node.className?.toString().orEmpty()
+            )
+            check(isTerminal) { "This element is not a text field." }
+            val payload = if (text.endsWith("\n")) text else "$text\n"
+            val clip = android.content.ClipData.newPlainText("orbit", payload)
+            getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+            runCatching { node.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+            return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        }
         val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
         if (ok && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             val vid = node.viewIdResourceName.orEmpty().lowercase(java.util.Locale.ROOT)

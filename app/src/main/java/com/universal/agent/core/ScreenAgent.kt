@@ -48,6 +48,13 @@ internal class ScreenAgent(
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
+
+    companion object {
+        internal fun isLaunchSystemOverlay(pkg: String): Boolean {
+            val lower = pkg.lowercase(java.util.Locale.ROOT)
+            return lower.contains("permissioncontroller") || lower.contains("packageinstaller")
+        }
+    }
     private val settingsNavigation = groqAppFallback && targetPackage == "com.android.settings"
     private val scopeExternalTools = setOf("launch_app", "open_settings", "press_home", "open_file", "save_file", "create_document", "rename_file", "list_files", "list_installed_apps")
 
@@ -377,7 +384,7 @@ internal class ScreenAgent(
                     actions.execute(name, args, fresh)
                 }
                 if (name=="finish_task") {
-                    if (result.optBoolean("verified") && prematureFinishRejects < 3) {
+                    if (result.optBoolean("verified")) {
                         val requestedApp = expectedInstallApp ?: WorkflowVerifier.extractRequestedInstallApp(command)
                         if (requestedApp != null) {
                             val isInstalled = runCatching {
@@ -404,20 +411,27 @@ internal class ScreenAgent(
                             val wantsInstall = expectedInstallRequired ||
                                 Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(firstLine)
                             if ((wantsInstall && !isInstalled) || (!wantsInstall && !isInstalled && downloadedApk == null)) {
-                                prematureFinishRejects++
-                                val feedback = if (downloadedApk != null) {
-                                    "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open the downloaded APK (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task."
-                                } else {
-                                    "PREMATURE FINISH REJECTED: '$requestedApp' is NOT installed and no matching APK is in Downloads yet. Do NOT call finish_task yet — complete the search, open the '$requestedApp' page, scroll to the APK download link (prefer x86_64 or universal), download it, and install it."
+                                if (prematureFinishRejects < 5) {
+                                    prematureFinishRejects++
+                                    val feedback = if (downloadedApk != null) {
+                                        "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open the downloaded APK (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task. If Android asks 'Allow from this source', tap Settings, enable the toggle, go back, and tap Install."
+                                    } else {
+                                        "PREMATURE FINISH REJECTED: '$requestedApp' is NOT installed and no matching APK is in Downloads yet. Scroll to the matching APK link (on GitHub Releases expand 'Assets' and tap the x86_64 or universal .apk; on F-Droid scroll to 'Versions' and tap 'Download APK'), confirm any 'Download file' dialog by tapping 'Download', then wait a few seconds for the APK to finish downloading."
+                                    }
+                                    runCatching { android.util.Log.i("Orbit", "Finish rejected ($prematureFinishRejects/5): $requestedApp installed=$isInstalled apk=$downloadedApk") }
+                                    AgentState.log("Finish rejected ($prematureFinishRejects/5): $requestedApp not verified yet")
+                                    input.put(
+                                        JSONObject().put("type", "function_call_output")
+                                            .put("call_id", action.getString("call_id"))
+                                            .put("output", JSONObject().put("ok", false).put("error", feedback).toString())
+                                    )
+                                    continue
                                 }
-                                runCatching { android.util.Log.i("Orbit", "Finish rejected ($prematureFinishRejects/3): $requestedApp installed=$isInstalled apk=$downloadedApk") }
-                                AgentState.log("Finish rejected ($prematureFinishRejects/3): $requestedApp not verified yet")
-                                input.put(
-                                    JSONObject().put("type", "function_call_output")
-                                        .put("call_id", action.getString("call_id"))
-                                        .put("output", JSONObject().put("ok", false).put("error", feedback).toString())
-                                )
-                                continue
+                                val failMsg = "Install verification failed after 5 retries: $requestedApp"
+                                runCatching { android.util.Log.w("Orbit", failMsg) }
+                                onTaskSummary?.invoke(failMsg)
+                                AgentState.log(failMsg)
+                                return TaskResult.FAILED
                             }
                         }
                     }
@@ -536,7 +550,7 @@ internal class ScreenAgent(
                 check(launch.optBoolean("ok")) { launch.optString("error") }
             }
             val entered=withTimeoutOrNull(15_000) {
-                while(service.foregroundPackage()!=targetPackage) delay(200)
+                while(service.foregroundPackage().orEmpty().let { it != targetPackage && !isLaunchSystemOverlay(it) }) delay(200)
                 true
             }
             check(entered==true) {"Couldn't confirm that the target app opened."}

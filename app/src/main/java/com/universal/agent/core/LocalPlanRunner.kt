@@ -129,7 +129,7 @@ internal object LocalPlanRunner {
             val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
             val deviceCtx = deviceEnvironmentSummary(service)
             val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary, deviceContext = deviceCtx) }.getOrNull()
-            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow })) {
+            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell })) {
                 val store = com.universal.agent.storage.LearnedWorkflowStore(service)
                 val coalesced = RemotePlan.coalesceConsecutiveAiSteps(
                     hybrid,
@@ -479,7 +479,7 @@ internal object LocalPlanRunner {
             if (needLaunch) {
                 executor.execute("launch_app", JSONObject().put("package", targetPkg))
                 withTimeoutOrNull(6000) {
-                    while (service.foregroundPackage() != targetPkg) delay(200)
+                    while (service.foregroundPackage().orEmpty().let { it != targetPkg && !ScreenAgent.isLaunchSystemOverlay(it) }) delay(200)
                     true
                 }
                 delay(800)
@@ -540,10 +540,14 @@ internal object LocalPlanRunner {
                     ?: WorkflowVerifier.extractRequestedInstallApp(stepGoal)
                 val installRequired = installApp != null &&
                     Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn("$originalCommand $stepGoal")
+                val stepWantsDownload = installApp != null &&
+                    Regex("""(?i)\b(download|indir|apk|f-droid|github)\b""").containsMatchIn(stepGoal)
+                val stepWantsInstall = installRequired &&
+                    (index == activePlan.lastIndex || Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(stepGoal))
                 val isInstallTask = installApp != null
-                val perProviderBudget = if (isInstallTask) 20 else if (chunked) 14 else 10
-                val candidateTimeoutMs = if (isInstallTask) 150_000L else if (hasBackup) 80_000L else 115_000L
-                val taskDurationMs = if (isInstallTask) 145_000L else if (hasBackup) 75_000L else 110_000L
+                val perProviderBudget = if (isInstallTask) 30 else if (chunked) 14 else 10
+                val candidateTimeoutMs = if (isInstallTask) 180_000L else if (hasBackup) 80_000L else 115_000L
+                val taskDurationMs = if (isInstallTask) 175_000L else if (hasBackup) 75_000L else 110_000L
                 var capturedSummary: String? = null
                 val agent = ScreenAgent(
                     context, service, aiExecutor, aiSettings, run, promptGoal,
@@ -561,8 +565,8 @@ internal object LocalPlanRunner {
                     maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L,
                     onTaskSummary = { capturedSummary = it },
                     canFailoverToVision = hasBackup,
-                    expectedInstallApp = installApp.takeIf { index == activePlan.lastIndex },
-                    expectedInstallRequired = installRequired && index == activePlan.lastIndex
+                    expectedInstallApp = installApp.takeIf { stepWantsDownload || stepWantsInstall },
+                    expectedInstallRequired = stepWantsInstall
                 ) {}
                 fun persistLearned(verifiedByModel: Boolean): com.universal.agent.storage.LearnedWorkflow? {
                     if (recordedActions.isEmpty()) return null
@@ -631,10 +635,13 @@ internal object LocalPlanRunner {
                     if (!capturedSummary.isNullOrBlank()) {
                         stepMemory.add("- ${appName ?: "Device"}: ${capturedSummary!!.take(200)}")
                     }
-                    if (res == TaskResult.FAILED && hasBackup) {
-                        persistLearned(verifiedByModel = false)
-                        AgentState.log("${aiSettings.providerLabel} failed without progress, failing over to ${candidates[idx + 1].providerLabel}...")
-                        continue
+                    if (res == TaskResult.FAILED) {
+                        if (hasBackup) {
+                            persistLearned(verifiedByModel = false)
+                            AgentState.log("${aiSettings.providerLabel} failed without progress, failing over to ${candidates[idx + 1].providerLabel}...")
+                            continue
+                        }
+                        throw TaskFailure(TaskResult.FAILED, capturedSummary ?: "Step failed: $stepGoal")
                     }
                     persistLearned(verifiedByModel = (res == TaskResult.MODEL_ASSESSED || res == TaskResult.SUCCESS))
                     stepSummary = capturedSummary?.takeIf { it.isNotBlank() }
@@ -815,6 +822,37 @@ internal object LocalPlanRunner {
                         }
                     }
                 }
+                is LightStep.Shell -> try {
+                    val autoApprove = authorization.mode == com.universal.agent.security.AgentAccessMode.FULL
+                    if (!autoApprove && !service.approval.confirmInOrbit("Run shell command?", step.command)) {
+                        throw ActionDeclined()
+                    }
+                    validateSession()
+                    val res = LocalShellRunner.run(step.command)
+                    run.event("shell", SystemClock.elapsedRealtime(), if (res.timedOut) "timeout" else "exit=${res.exitCode}")
+                    val formatted = LocalShellRunner.formatSummary(step.command, res)
+                    stepMemory.add("- Shell (${step.command}): ${res.output.trim().take(200)}")
+                    if (res.timedOut || (res.exitCode != 0 && res.output.isBlank())) {
+                        val reason = if (res.timedOut) "Shell command timed out: ${step.command}" else "Shell command failed with exit code ${res.exitCode}: ${step.command}"
+                        if (tryReplan(step, reason)) continue
+                        throw TaskFailure(if (res.timedOut) TaskResult.TIMEOUT else TaskResult.FAILED, reason)
+                    }
+                    AgentState.log(formatted)
+                    formatted
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ActionDeclined) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "Shell step failed")) continue
+                    if (activePlan.size <= 1) throw e
+                    stepFailed = true
+                    failedSteps++
+                    lastStepError = e
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
+                    "Incomplete: ${LightPlan.preview(step)}"
+                }
                 is LightStep.Workflow -> try {
                     runAiOrWorkflowStep(step.fallbackGoal ?: step.workflowId, step.app, step.workflowId, index)
                 } catch (e: CancellationException) {
@@ -877,6 +915,25 @@ internal object LocalPlanRunner {
                 throw TaskFailure(TaskResult.PARTIAL_SUCCESS, "Completed ${run.verifiedSteps}/${activePlan.size} steps ($failedSteps incomplete). API requests: ${run.requests}")
             }
             throw lastStepError ?: TaskFailure(TaskResult.FAILED, "No steps completed.")
+        }
+        val finalInstallApp = WorkflowVerifier.extractRequestedInstallApp(originalCommand)
+        val finalInstallRequired = finalInstallApp != null &&
+            Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(originalCommand)
+        if (finalInstallRequired) {
+            val requiredApp = checkNotNull(finalInstallApp)
+            val installedNow = runCatching {
+                val pm = service.packageManager
+                val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(intent, 0).any { info ->
+                    val label = info.loadLabel(pm).toString()
+                    val appPkg = info.activityInfo.packageName
+                    com.universal.agent.tools.AppNameMatcher.matches(requiredApp, label, appPkg)
+                }
+            }.getOrDefault(false)
+            if (!installedNow) {
+                throw TaskFailure(TaskResult.FAILED, "'$requiredApp' was not installed on this device.")
+            }
         }
         val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
         AgentState.log("$label\n(API: ${run.requests})")
