@@ -74,7 +74,7 @@ object AgentController {
         AgentState.complete(result, summary)
         job?.cancel(); job = null; provider?.cancel(); provider = null
         AgentAccessibilityService.instance?.approval?.cancel()
-        if (com.universal.agent.mcp.LocalMcpServer.active == null) AgentAccessibilityService.instance?.hideStop()
+        AgentAccessibilityService.instance?.hideStop()
         AgentState.running.value = false
         TaskExecutionService.stopWhenIdle()
         AgentAccessibilityService.instance?.getSystemService(NotificationManager::class.java)?.cancel(42)
@@ -268,7 +268,7 @@ object AgentController {
                     provider?.cancel()
                     provider = null
                     service.approval.cancel()
-                    if (com.universal.agent.mcp.LocalMcpServer.active == null) service.hideStop()
+                    service.hideStop()
                     AgentState.running.value = false
                     TaskExecutionService.stopWhenIdle()
                     AgentState.persist()

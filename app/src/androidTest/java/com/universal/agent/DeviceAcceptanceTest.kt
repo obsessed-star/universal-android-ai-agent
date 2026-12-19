@@ -11,7 +11,6 @@ import androidx.test.uiautomator.Until
 import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
-import com.universal.agent.mcp.LocalMcpServer
 import com.universal.agent.storage.SecureSettings
 import com.universal.agent.tools.AndroidToolExecutor
 import kotlinx.coroutines.*
@@ -42,7 +41,7 @@ class DeviceAcceptanceTest {
         val deadline=System.currentTimeMillis()+10000
         while(AgentAccessibilityService.instance==null && System.currentTimeMillis()<deadline) Thread.sleep(100)
         assertNotNull("Accessibility service must be connected", AgentAccessibilityService.instance)
-        instrumentation.runOnMainSync { AgentController.stop(); LocalMcpServer.active?.stop() }
+        instrumentation.runOnMainSync { AgentController.stop() }
         device.pressHome()
         device.wait(Until.gone(By.pkg("com.universal.agent").depth(0)),5000)
     }
@@ -362,28 +361,5 @@ class DeviceAcceptanceTest {
         withTimeout(8000) { while(AgentState.running.value) delay(100) }
         assertFalse(AgentState.running.value)
         assertTrue(AgentState.status.value,AgentState.status.value.startsWith("Verified:"))
-    }
-    @Test fun mcpHttpAuthOriginAndRealDeviceTool()=runBlocking {
-        val server=LocalMcpServer();server.start()
-        fun request(token:String,body:String,origin:String?=null):Pair<Int,String> {
-            val conn=URL("http://127.0.0.1:8766/mcp").openConnection() as HttpURLConnection
-            conn.requestMethod="POST";conn.setRequestProperty("Authorization","Bearer $token");conn.setRequestProperty("Content-Type","application/json")
-            if(origin!=null)conn.setRequestProperty("Origin",origin)
-            conn.doOutput=true;conn.outputStream.use{it.write(body.toByteArray())}
-            val code=conn.responseCode;val text=(if(code<400)conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty();conn.disconnect();return code to text
-        }
-        try {
-            val init="""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""
-            assertEquals(401,request("bad",init).first)
-            assertEquals(403,request(server.token,init,"https://evil.example").first)
-            val initialized=request(server.token,init);assertEquals(200,initialized.first);assertEquals("2025-11-25",JSONObject(initialized.second).getJSONObject("result").getString("protocolVersion"))
-            val listed=request(server.token,"""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")
-            assertTrue(JSONObject(listed.second).getJSONObject("result").getJSONArray("tools").length()>=19)
-            val called=withContext(Dispatchers.IO){request(server.token,"""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_device_info","arguments":{}}}""")}
-            val result=JSONObject(JSONObject(called.second).getJSONObject("result").getJSONArray("content").getJSONObject(0).getString("text"))
-            assertTrue(result.getBoolean("ok"));assertEquals(36,result.getInt("api"))
-            val bad=request(server.token,"""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"shell","arguments":{}}}""")
-            assertTrue(JSONObject(bad.second).getJSONObject("result").getBoolean("isError"))
-        } finally {server.stop()}
     }
 }

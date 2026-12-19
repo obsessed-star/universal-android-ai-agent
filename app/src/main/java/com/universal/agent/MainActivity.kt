@@ -34,7 +34,6 @@ import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.core.AgentController
 import com.universal.agent.core.AgentState
 import com.universal.agent.grok.ProviderFactory
-import com.universal.agent.mcp.LocalMcpServer
 import com.universal.agent.routine.RoutineControls
 import com.universal.agent.routine.RoutineFiles
 import com.universal.agent.ui.TaskRouting
@@ -2140,7 +2139,7 @@ class MainActivity : ComponentActivity() {
         com.universal.agent.ui.OrbitTaskScreen(settings,
             onStart = { submitOrbitCommand(it) }, onLocalLaunch = { launchNamedApp(it) },
             onCollectDailyRewards={useModel->AgentController.startDailyRewards(this@MainActivity,useModel)},
-            onStop={AgentController.stop();LocalMcpServer.active?.stop()},onReturn={moveTaskToBack(true)},
+            onStop={AgentController.stop()},onReturn={moveTaskToBack(true)},
             onSettings={page=1},onTools={page=2},onAccessibility={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
     }
     @Composable private fun LegacyHome(reopenSetup: () -> Unit,initialTab:Int,onBack:()->Unit) {
@@ -2178,7 +2177,6 @@ class MainActivity : ComponentActivity() {
                                 TextButton(enabled = !clearing, onClick = {
                                     clearing = true
                                     AgentController.stop()
-                                    LocalMcpServer.active?.stop()
                                     AgentController.endAccessSession()
                                     scope.launch {
                                         val removed = withContext(Dispatchers.IO) {
@@ -2207,18 +2205,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 } else {
-                    Text("Local MCP", style=MaterialTheme.typography.titleLarge)
-                    Text("Authorize clients on this phone only. The service is not exposed to the internet. While the session is open, clients can read screen data, tap and swipe without approval. Typing and image sharing require approval. Grok does not connect directly to this address.")
-                    var token by remember { mutableStateOf(LocalMcpServer.active?.token.orEmpty()) }
-                    var mcpConsent by remember {mutableStateOf(false)}
-                    Button(onClick={if(LocalMcpServer.active==null) mcpConsent=true else {LocalMcpServer.active?.stop();token=""}}) {Text(if(LocalMcpServer.active==null) "Start MCP session" else "End MCP session")}
-                    if(mcpConsent) AlertDialog(onDismissRequest={mcpConsent=false}, title={Text("Local client access")}, text={Text("Any app with the MCP key can read screen text and list the contents of the authorized folder. Share it only with trusted clients. Closing Orbit may leave the session running in memory. End the session when you’re done.")}, confirmButton={TextButton(onClick={mcpConsent=false;runCatching{ LocalMcpServer().also{it.start();token=it.token} }.onFailure{AgentState.log(it.message ?: "Could not start MCP")}}){Text("Enable local access")}}, dismissButton={TextButton(onClick={mcpConsent=false}){Text("Cancel")}})
-                    if(token.isNotBlank()) {
-                        Text("http://127.0.0.1:8766/mcp")
-                        OutlinedTextField(value=token, onValueChange={}, readOnly=true, label={Text("Session bearer token")}, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
-                        OutlinedButton(onClick={getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("MCP session token", token))}) {Text("Copy key for local client")}
-                    }
-                    HorizontalDivider()
                     RoutineControls()
                     HorizontalDivider()
                     Text("${ToolCatalog.all.size} available tools", style=MaterialTheme.typography.titleMedium)

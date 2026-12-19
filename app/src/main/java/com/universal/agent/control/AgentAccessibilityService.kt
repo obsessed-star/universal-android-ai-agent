@@ -74,16 +74,13 @@ class AgentAccessibilityService : AccessibilityService() {
     fun showStop(): Boolean {
         if (instance !== this) return false
         if (stopView != null) return true
-        val button = android.widget.Button(this).apply { text = "■ Stop"; textSize = 12f; setOnClickListener { AgentController.stop(); com.universal.agent.mcp.LocalMcpServer.active?.stop(); hideStop() } }
+        val button = android.widget.Button(this).apply { text = "■ Stop"; textSize = 12f; setOnClickListener { AgentController.stop(); hideStop() } }
         try {
             getSystemService(android.view.WindowManager::class.java).addView(button, android.view.WindowManager.LayoutParams(
                 android.view.WindowManager.LayoutParams.WRAP_CONTENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT,
                 android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, android.graphics.PixelFormat.TRANSLUCENT
             ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END; y = 40 })
         } catch (_: RuntimeException) {
-            // MCP also posts this callback directly on the main executor. Close it if there
-            // would be no emergency stop button instead of crashing the main thread.
-            runCatching { com.universal.agent.mcp.LocalMcpServer.active?.stop() }
             return false
         }
         stopView = button
@@ -108,7 +105,7 @@ class AgentAccessibilityService : AccessibilityService() {
     private fun detach() {
         // A late callback from an older binding must not clear a newer connection.
         if(instance === this) {
-            AgentController.endAccessSession(); com.universal.agent.mcp.LocalMcpServer.active?.stop()
+            AgentController.endAccessSession()
             instance = null; AgentState.connected.value = false
         }
         approval.cancel(); hideStop()
