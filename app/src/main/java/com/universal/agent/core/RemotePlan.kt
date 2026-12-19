@@ -198,6 +198,7 @@ Rules:
 - If a saved workflow above matches BOTH the requested app AND the exact action, emit {"type":"workflow","id":"...","app":"...","goal":"..."} instead of "ai".
 - Each "ai" step should be a coherent app/goal phase (group consecutive UI interactions inside the same app into 1 to 3 phase chunks, up to ~5 UI actions per chunk). Split ONLY when switching apps, when a "local" step (SCREENSHOT, PHOTOS, WIFI_SETTINGS, etc.) is explicitly requested between actions, or when a saved workflow matches an exact sub-action.
 - Always prefer "local" for SCREENSHOT, PHOTOS (gallery/screenshots folder), and supported Settings pages instead of "ai".
+- Only use CHROME_OPEN or CHROME_NEW_TAB when the user explicitly says "Chrome". If the user says "Browser", use an "ai" step with app="Browser".
 - Only use BRIGHTNESS_UP, MEDIA_UP, or MEDIA_DOWN when the user explicitly requests brightness or volume changes.
 - NEVER invent SCREENSHOT, OPEN_SETTINGS, HOME, or MEDIA_DOWN steps unless the user explicitly asked for them.
 - Cover EVERY app and major action requested by the user. Never drop in-app phases.

@@ -260,8 +260,12 @@ class AgentAccessibilityService : AccessibilityService() {
         val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
         if (ok && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             val vid = node.viewIdResourceName.orEmpty().lowercase(java.util.Locale.ROOT)
-            if (listOf("url_bar", "search_box", "search_src_text", "search_edit_text").any { vid.contains(it) }) {
+            val trimmed = text.trim()
+            val looksLikeUrl = Regex("""(?i)^(?:https?://\S+|[a-z0-9-]+(?:\.[a-z]{2,})+(?:/\S*)?)$""").matches(trimmed)
+            val submitField = listOf("url", "address", "omnibox", "search", "query", "autocomplete").any { vid.contains(it) }
+            if (submitField || looksLikeUrl) {
                 runCatching {
+                    node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                     node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
                 }
             }
