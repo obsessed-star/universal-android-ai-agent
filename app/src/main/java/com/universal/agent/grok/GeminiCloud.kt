@@ -9,7 +9,10 @@ internal object GeminiCloud {
     const val LITE_MODEL = "gemini-3.5-flash-lite"
     const val LEGACY_MODEL = "gemini-2.5-flash"
     const val PRO_MODEL = "gemini-2.5-pro"
-    val MODELS = listOf(MODEL, LITE_MODEL, LEGACY_MODEL, PRO_MODEL)
+    const val GEMMA_4_31B = "gemma-4-31b-it"
+    const val GEMMA_4_26B = "gemma-4-26b-a4b-it"
+    const val GEMMA_3_27B = "gemma-3-27b-it"
+    val MODELS = listOf(GEMMA_4_31B, LITE_MODEL, GEMMA_4_26B, GEMMA_3_27B, MODEL, LEGACY_MODEL, PRO_MODEL)
 
     fun acceptsKey(value: String): Boolean =
         value.startsWith("AIza") && value.length >= 20 && value.none(Char::isWhitespace)
