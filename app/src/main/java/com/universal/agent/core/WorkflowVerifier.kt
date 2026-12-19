@@ -296,7 +296,9 @@ object WorkflowVerifier {
     )
     private val NON_APP_NOUNS = setOf(
         "app", "apk", "file", "image", "photo", "video", "page", "link",
-        "it", "this", "that", "the", "an", "and", "from", "to", "for", "new"
+        "it", "this", "that", "the", "an", "and", "from", "to", "for", "new",
+        "uygulama", "uygulamasi", "uygulaması", "program", "programi", "programı",
+        "bi", "bir", "bitane", "tane", "sey", "şey", "dosya", "dosyasi"
     )
 
     fun extractRequestedInstallApp(goal: String): String? {

@@ -82,7 +82,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
                 .map { it.value.lowercase(java.util.Locale.ROOT) }
                 .toSet()
             if (mentionedApps.isNotEmpty()) {
-                if (steps.none { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell }) return false
+                if (steps.none { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell || it is LightStep.Web }) return false
                 if (mentionedApps.size >= 2 && steps.size < mentionedApps.size) return false
             }
             if (clauses >= 6 && mentionedApps.size <= 1 && steps.size < 2) return false
@@ -317,11 +317,11 @@ Rules:
             "\nDevice environment (ground truth):\n$deviceContext\n"
         } else ""
         val replanSection = if (replanContext.isNotBlank()) {
-            "\nREPLANNING CONTEXT (previous attempt failed/blocked — devise a genuinely different alternative approach using installed apps):\n$replanContext\n"
+            "\nREPLANNING CONTEXT (previous attempt failed/blocked — carefully use the device OS, UI language, launcher, live visible screen, Downloads folder, and web research findings below to devise a genuinely better alternative plan):\n$replanContext\n"
         } else ""
         val systemPrompt = """You are Orbit's multi-step task planner for Android. Decompose the user's request into an ordered JSON plan where built-in phone actions use "local" steps, previously learned workflows use "workflow" steps, and new in-app UI interactions use "ai" steps.
 Respond ONLY with valid JSON (no markdown, no explanation):
-{"steps":[{"type":"local","intent":"<CODE>"},{"type":"shell","command":"<safe /system/bin/sh command>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>"}]}
+{"steps":[{"type":"local","intent":"<CODE>"},{"type":"web","query":"<search query or https://url>"},{"type":"shell","command":"<safe /system/bin/sh command>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>"}]}
 $deviceSection$replanSection
 Saved reusable workflows on this device (ONLY emit {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} if BOTH the app AND action strictly match the user's requested app — NEVER reuse a workflow from a different app):
 $workflowSection
@@ -347,6 +347,9 @@ Rules:
 - When the user asks to run a shell/terminal command (e.g. uname -a, df -h, ls, getprop, date, uptime, echo, cat /proc/..., ping -c 1 ...) WITHOUT specifically requiring Termux (or when Termux is not installed), emit {"type":"shell","command":"..."} to run directly in Android's built-in /system/bin/sh.
 - When the user explicitly asks to use Termux AND Termux is listed in "Installed apps", emit {"type":"ai","app":"Termux","goal":"..."}.
 - When the user asks to download/install an app (such as Termux) that is not in "Installed apps", use "Browser" (f-droid.org or github.com matching the device ABI) to download the APK and install it.
+- Decide autonomously between {"type":"web","query":"..."} and {"type":"ai","app":"Browser","goal":"..."}: use "web" for background research, fact-finding, or reading web pages without opening the phone's Browser UI; use app="Browser" when visual interaction, downloading an APK/file, filling forms, or logging in is needed.
+- When saving fetched web research to a file on the device, prefer {"type":"shell","command":"printf '%s\\n' {{WEB_RESULT}} > /sdcard/Download/<filename>.txt"} because Android's Files app can only create folders, not text files.
+- When asked to add a widget or shortcut to the home screen, emit {"type":"local","intent":"HOME"} followed by {"type":"ai","app":"Launcher","goal":"Long press empty area on the home screen, tap Widgets, find the requested widget, and add or drag it to the home screen"} — NEVER search Google for how to add a widget.
 - Generic example format (use the user's requested app and steps, not these placeholders):
   {"steps":[
     {"type":"ai","app":"<App>","goal":"Open <App>"},
@@ -400,6 +403,10 @@ Rules:
                         if (code == "PHOTOS" && !allowPhotos) continue
                         val mapped = GroqIntent.entries.firstOrNull { it.name == code }?.step
                         if (mapped != null) out.add(mapped)
+                    }
+                    "web" -> {
+                        val query = item.optString("query").trim()
+                        if (query.isNotBlank()) out.add(LightStep.Web(query))
                     }
                     "shell" -> {
                         val cmd = item.optString("command").trim()

@@ -55,11 +55,28 @@ internal object LocalPlanRunner {
         PhoneTask.Action.WIFI_LINK, PhoneTask.Action.ACTIVE_CONNECTION, PhoneTask.Action.DND_STATUS, PhoneTask.Action.STORAGE_FREE_PERCENT,
         PhoneTask.Action.DEVICE_MODEL, PhoneTask.Action.DEVICE_BRAND, PhoneTask.Action.ANDROID_RELEASE,
         PhoneTask.Action.ANDROID_PATCH_LEVEL)
+    internal fun resolveDefaultLauncher(service: AgentAccessibilityService): Pair<String, String>? = runCatching {
+        val pm = service.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_HOME)
+        val info = pm.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            ?: return@runCatching null
+        val pkg = info.activityInfo?.packageName.orEmpty()
+        if (pkg.isBlank() || pkg == "android") return@runCatching null
+        val label = info.loadLabel(pm).toString().trim().ifBlank { pkg }
+        label to pkg
+    }.getOrNull()
+
     internal fun deviceEnvironmentSummary(service: AgentAccessibilityService): String {
         val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
+        val sdk = android.os.Build.VERSION.SDK_INT
+        val brandModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
         val dm = service.resources.displayMetrics
         val orientation = if (dm.widthPixels >= dm.heightPixels) "landscape" else "portrait"
+        val localeTag = java.util.Locale.getDefault().toLanguageTag()
+        val launcher = resolveDefaultLauncher(service)
+        val launcherLine = launcher?.let { "${it.first} (${it.second})" } ?: "(unknown)"
         val installedLabels = runCatching {
             val pm = service.packageManager
             val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
@@ -72,7 +89,71 @@ internal object LocalPlanRunner {
                 .take(45)
         }.getOrDefault(emptyList())
         val appsLine = if (installedLabels.isNotEmpty()) installedLabels.joinToString(", ") else "(unavailable)"
-        return "Android $androidVer | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation)\nInstalled apps: $appsLine"
+        return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine"
+    }
+
+    internal fun buildReplanResearchQuery(
+        originalCommand: String,
+        failedPreview: String,
+        reason: String,
+        androidVersion: String,
+        launcherLabel: String,
+        localeTag: String
+    ): String {
+        val combined = "$originalCommand $failedPreview $reason".lowercase(java.util.Locale.ROOT)
+        val parts = mutableListOf<String>()
+        if (androidVersion.isNotBlank()) parts.add("Android $androidVersion")
+        if (launcherLabel.isNotBlank() && Regex("""(?i)\b(widget|launcher|home|ana ekran|k[iı]sayol)\b""").containsMatchIn(combined)) {
+            parts.add(launcherLabel)
+        }
+        val cleanGoal = originalCommand.replace(Regex("""\s+"""), " ").trim().take(65)
+        if (cleanGoal.isNotBlank()) parts.add(cleanGoal)
+        val cleanReason = reason.replace(Regex("""\s+"""), " ").trim().take(45)
+        if (cleanReason.isNotBlank() && !cleanReason.equals(cleanGoal, ignoreCase = true)) {
+            parts.add(cleanReason)
+        }
+        return parts.joinToString(" ").replace(Regex("""\s+"""), " ").trim().take(140)
+    }
+
+    private fun liveReplanDiagnostics(service: AgentAccessibilityService): String {
+        val fgPkg = service.foregroundPackage().orEmpty()
+        val uiLabels = runCatching {
+            val nodes = service.snapshot(includeRecentOcr = false).optJSONArray("nodes") ?: return@runCatching emptyList()
+            val out = mutableListOf<String>()
+            for (i in 0 until nodes.length()) {
+                val n = nodes.optJSONObject(i) ?: continue
+                if (n.optBoolean("password")) continue
+                val label = n.optString("text").ifBlank { n.optString("description") }.trim()
+                if (label.isNotBlank() && label != "[gizli alan]" && label !in out) {
+                    out.add(label.take(36))
+                    if (out.size >= 18) break
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+        val downloads = runCatching {
+            val dlDir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS
+            ) ?: return@runCatching emptyList()
+            dlDir.listFiles()
+                ?.filter { it.isFile }
+                ?.sortedByDescending { it.lastModified() }
+                ?.take(5)
+                ?.map { f ->
+                    val size = if (f.length() >= 1024L * 1024L) {
+                        "${f.length() / (1024L * 1024L)} MB"
+                    } else {
+                        "${maxOf(1L, f.length() / 1024L)} KB"
+                    }
+                    "${f.name} ($size)"
+                }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        return buildString {
+            if (fgPkg.isNotBlank()) append("Foreground package: ").append(fgPkg).append('\n')
+            if (uiLabels.isNotEmpty()) append("Visible UI labels: ").append(uiLabels.joinToString(", ")).append('\n')
+            if (downloads.isNotEmpty()) append("Recent Downloads: ").append(downloads.joinToString(", "))
+        }.trim()
     }
 
     internal fun looksLikeBlockerSummary(summary: String): Boolean {
@@ -87,7 +168,19 @@ internal object LocalPlanRunner {
             "cannot open",
             "unable to",
             "does not exist",
-            "doesn't exist"
+            "doesn't exist",
+            "yapamadım",
+            "yapamadim",
+            "bulamadım",
+            "bulamadim",
+            "kurulamadı",
+            "kurulamadi",
+            "eklenemedi",
+            "başarısız",
+            "basarisiz",
+            "olmadı",
+            "olmadi",
+            "partial_success"
         ).any { lower.contains(it) }
     }
 
@@ -129,7 +222,7 @@ internal object LocalPlanRunner {
             val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
             val deviceCtx = deviceEnvironmentSummary(service)
             val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary, deviceContext = deviceCtx) }.getOrNull()
-            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell })) {
+            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell || it is LightStep.Web })) {
                 val store = com.universal.agent.storage.LearnedWorkflowStore(service)
                 val verifiedHybrid = if (hybrid.any { it is LightStep.Workflow }) {
                     RemotePlan().verifyWorkflowSelections(
@@ -308,6 +401,7 @@ internal object LocalPlanRunner {
         val activePlan = plan.toMutableList()
         val results = mutableListOf<String>()
         val stepMemory = mutableListOf<String>()
+        var lastWebResult = ""
         val replayedWorkflowIds = mutableListOf<String>()
         val runDeprioritized = mutableSetOf<String>()
         val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
@@ -719,14 +813,37 @@ internal object LocalPlanRunner {
             if (lowerReason.contains("quota") || lowerReason.contains("rate limit") || lowerReason.contains("429")) return false
             replanCount++
             val doneText = if (results.isEmpty()) "(none)" else results.joinToString("; ")
-            val fgPkg = service.foregroundPackage().orEmpty()
+            val failedPreview = LightPlan.preview(failedStep)
+            val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
+            val launcherLabel = resolveDefaultLauncher(service)?.first.orEmpty()
+            val localeTag = java.util.Locale.getDefault().toLanguageTag()
+            val researchQuery = buildReplanResearchQuery(
+                originalCommand = originalCommand,
+                failedPreview = failedPreview,
+                reason = reason,
+                androidVersion = androidVer,
+                launcherLabel = launcherLabel,
+                localeTag = localeTag
+            )
+            AgentState.log("Step failed/blocked; researching alternative approach ($researchQuery)...")
+            runCatching { android.util.Log.i("Orbit", "Replan research query: $researchQuery") }
+            val research = withTimeoutOrNull(8_000L) {
+                runCatching { LocalWebLookup.lookup(researchQuery).content.take(900) }.getOrNull()
+            }.orEmpty()
+            run.event("replan_research", SystemClock.elapsedRealtime(), if (research.isNotBlank()) "ok" else "empty")
+            val diagnostics = liveReplanDiagnostics(service)
             val replanCtx = buildString {
-                append("Failed/blocked step: ").append(LightPlan.preview(failedStep)).append('\n')
+                append("Failed/blocked step: ").append(failedPreview).append('\n')
                 append("Reason: ").append(reason.take(300)).append('\n')
                 append("Completed so far: ").append(doneText.take(300)).append('\n')
-                if (fgPkg.isNotBlank()) append("Current foreground package: ").append(fgPkg)
+                if (diagnostics.isNotBlank()) {
+                    append("Live device diagnostics:\n").append(diagnostics).append('\n')
+                }
+                if (research.isNotBlank()) {
+                    append("Web research findings for this device/issue:\n").append(research)
+                }
             }
-            AgentState.log("Step blocked (${reason.take(100)}); asking planner for an alternative plan...")
+            AgentState.log("Asking planner for an alternative plan using live context and research...")
             run.requests++
             settings.requests++
             val replanned = runCatching {
@@ -791,8 +908,23 @@ internal object LocalPlanRunner {
                     AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
-                is LightStep.Phone -> PhoneTask.run(step.action, executor, service).also {
-                    run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
+                is LightStep.Phone -> try {
+                    PhoneTask.run(step.action, executor, service).also {
+                        run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ActionDeclined) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "Phone step failed")) continue
+                    if (activePlan.size <= 1) throw e
+                    stepFailed = true
+                    failedSteps++
+                    lastStepError = e
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
+                    "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Chrome -> try {
                     val scoped = AndroidToolExecutor(service, sessionId = authorization.sessionId, targetPackage = ChromeTask.PACKAGE)
@@ -838,13 +970,37 @@ internal object LocalPlanRunner {
                         }
                     }
                 }
+                is LightStep.Web -> try {
+                    val webRes = LocalWebLookup.lookup(step.query)
+                    run.event("web", SystemClock.elapsedRealtime(), step.query.take(40))
+                    lastWebResult = webRes.content
+                    val summary = "Web (${step.query}):\n${webRes.content}"
+                    stepMemory.add("- Web (${step.query}): ${webRes.content.take(300)}")
+                    AgentState.log(summary)
+                    summary
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (tryReplan(step, e.message ?: "Web lookup failed")) continue
+                    if (activePlan.size <= 1) throw e
+                    stepFailed = true
+                    failedSteps++
+                    lastStepError = e
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
+                    "Incomplete: ${LightPlan.preview(step)}"
+                }
                 is LightStep.Shell -> try {
+                    val resolvedCmd = if (step.command.contains("{{WEB_RESULT}}")) {
+                        step.command.replace("{{WEB_RESULT}}", LocalWebLookup.shellSingleQuote(lastWebResult))
+                    } else {
+                        step.command
+                    }
                     val autoApprove = authorization.mode == com.universal.agent.security.AgentAccessMode.FULL
-                    if (!autoApprove && !service.approval.confirmInOrbit("Run shell command?", step.command)) {
+                    if (!autoApprove && !service.approval.confirmInOrbit("Run shell command?", resolvedCmd)) {
                         throw ActionDeclined()
                     }
                     validateSession()
-                    val res = LocalShellRunner.run(step.command)
+                    val res = LocalShellRunner.run(resolvedCmd)
                     run.event("shell", SystemClock.elapsedRealtime(), if (res.timedOut) "timeout" else "exit=${res.exitCode}")
                     val formatted = LocalShellRunner.formatSummary(step.command, res)
                     stepMemory.add("- Shell (${step.command}): ${res.output.trim().take(200)}")

@@ -10,6 +10,7 @@ internal sealed interface LightStep {
     data class Ai(val goal: String, val app: String? = null, val skipWorkflowReplay: Boolean = false) : LightStep
     data class Workflow(val workflowId: String, val fallbackGoal: String? = null, val app: String? = null) : LightStep
     data class Shell(val command: String) : LightStep
+    data class Web(val query: String) : LightStep
 }
 
 internal object LightPlan {
@@ -104,6 +105,7 @@ internal object LightPlan {
         is LightStep.Ai -> step.app?.takeIf { it.isNotBlank() }?.let { "AI ($it): ${step.goal}" } ?: "AI: ${step.goal}"
         is LightStep.Workflow -> "Workflow: ${step.fallbackGoal ?: step.workflowId}"
         is LightStep.Shell -> "Shell: ${step.command}"
+        is LightStep.Web -> "Web lookup: ${step.query}"
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Increase screen brightness slightly"
             LocalAction.BRIGHTNESS_MAX -> "Set screen brightness to maximum"
