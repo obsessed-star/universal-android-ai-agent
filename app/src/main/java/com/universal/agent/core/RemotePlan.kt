@@ -135,8 +135,14 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         return send(request, 2049L, ::decode)
     }
 
-    suspend fun planHybrid(settings: com.universal.agent.storage.SecureSettings, command: String, learnedWorkflows: String = ""): List<LightStep>? {
-        val primary = planHybridOnce(settings, command, learnedWorkflows)
+    suspend fun planHybrid(
+        settings: com.universal.agent.storage.SecureSettings,
+        command: String,
+        learnedWorkflows: String = "",
+        deviceContext: String = "",
+        replanContext: String = ""
+    ): List<LightStep>? {
+        val primary = planHybridOnce(settings, command, learnedWorkflows, deviceContext, replanContext)
         if (primary != null && isPlausibleHybridPlan(command, primary)) return primary
         if (primary != null) {
             runCatching { android.util.Log.w("Orbit", "planHybrid rejected implausible plan from ${settings.providerId} (steps=${primary.size})") }
@@ -146,7 +152,7 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             .filter { it.providerId != settings.providerId }
         for (candidate in backupCandidates.take(2)) {
             runCatching { android.util.Log.i("Orbit", "planHybrid falling back to ${candidate.providerId} (${candidate.model})") }
-            val fallback = planHybridOnce(candidate, command, learnedWorkflows)
+            val fallback = planHybridOnce(candidate, command, learnedWorkflows, deviceContext, replanContext)
             if (fallback != null && isPlausibleHybridPlan(command, fallback)) return fallback
             if (fallback != null) {
                 runCatching { android.util.Log.w("Orbit", "planHybrid backup ${candidate.providerId} also implausible (steps=${fallback.size})") }
@@ -155,16 +161,28 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         return null
     }
 
-    private suspend fun planHybridOnce(settings: com.universal.agent.storage.SecureSettings, command: String, learnedWorkflows: String = ""): List<LightStep>? {
+    private suspend fun planHybridOnce(
+        settings: com.universal.agent.storage.SecureSettings,
+        command: String,
+        learnedWorkflows: String = "",
+        deviceContext: String = "",
+        replanContext: String = ""
+    ): List<LightStep>? {
         val key = settings.readKey()
         if (key.isBlank()) return null
         val model = settings.model
         val providerId = settings.providerId
         val workflowSection = if (learnedWorkflows.isNotBlank()) learnedWorkflows else "(none yet)"
+        val deviceSection = if (deviceContext.isNotBlank()) {
+            "\nDevice environment (ground truth):\n$deviceContext\n"
+        } else ""
+        val replanSection = if (replanContext.isNotBlank()) {
+            "\nREPLANNING CONTEXT (previous attempt failed/blocked — devise a genuinely different alternative approach using installed apps):\n$replanContext\n"
+        } else ""
         val systemPrompt = """You are Orbit's multi-step task planner for Android. Decompose the user's request into an ordered JSON plan where built-in phone actions use "local" steps, previously learned workflows use "workflow" steps, and new in-app UI interactions use "ai" steps.
 Respond ONLY with valid JSON (no markdown, no explanation):
 {"steps":[{"type":"local","intent":"<CODE>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>"}]}
-
+$deviceSection$replanSection
 Saved reusable workflows on this device (ONLY emit {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} if BOTH the app AND action strictly match the user's requested app — NEVER reuse a workflow from a different app):
 $workflowSection
 
@@ -184,7 +202,8 @@ Allowed "local" intent codes:
 Rules:
 - Use 1 to 32 steps in exact execution order.
 - When the user asks to repeat an action N times (e.g. "2 times" / "2 kez") and take a screenshot each time, emit N separate alternating action + SCREENSHOT steps instead of merging them.
-- Always use the EXACT app name the user asked for in every "ai" step's "app" field. NEVER substitute another app.
+- Always use the EXACT app name the user asked for in every "ai" step's "app" field when that app is installed. NEVER substitute another installed app unless the requested app is missing.
+- ONLY target apps listed in "Installed apps" above (when provided). NEVER emit Play Store, Chrome, or any app that is not installed on this device; instead use an installed alternative (for example, use "Browser" to download APKs from f-droid.org or github.com matching the device ABI when no app store is installed).
 - Generic example format (use the user's requested app and steps, not these placeholders):
   {"steps":[
     {"type":"ai","app":"<App>","goal":"Open <App>"},

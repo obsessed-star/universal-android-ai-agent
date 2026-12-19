@@ -55,6 +55,42 @@ internal object LocalPlanRunner {
         PhoneTask.Action.WIFI_LINK, PhoneTask.Action.ACTIVE_CONNECTION, PhoneTask.Action.DND_STATUS, PhoneTask.Action.STORAGE_FREE_PERCENT,
         PhoneTask.Action.DEVICE_MODEL, PhoneTask.Action.DEVICE_BRAND, PhoneTask.Action.ANDROID_RELEASE,
         PhoneTask.Action.ANDROID_PATCH_LEVEL)
+    internal fun deviceEnvironmentSummary(service: AgentAccessibilityService): String {
+        val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val dm = service.resources.displayMetrics
+        val orientation = if (dm.widthPixels >= dm.heightPixels) "landscape" else "portrait"
+        val installedLabels = runCatching {
+            val pm = service.packageManager
+            val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(intent, 0)
+                .map { it.loadLabel(pm).toString().trim() }
+                .filter { it.isNotBlank() && !it.equals("Orbit", ignoreCase = true) }
+                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                .sortedBy { it.lowercase(java.util.Locale.ROOT) }
+                .take(45)
+        }.getOrDefault(emptyList())
+        val appsLine = if (installedLabels.isNotEmpty()) installedLabels.joinToString(", ") else "(unavailable)"
+        return "Android $androidVer | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation)\nInstalled apps: $appsLine"
+    }
+
+    internal fun looksLikeBlockerSummary(summary: String): Boolean {
+        val lower = summary.lowercase(java.util.Locale.ROOT)
+        return listOf(
+            "not installed",
+            "no app store",
+            "no calendars",
+            "could not find",
+            "couldn't find",
+            "not available on this device",
+            "cannot open",
+            "unable to",
+            "does not exist",
+            "doesn't exist"
+        ).any { lower.contains(it) }
+    }
+
     suspend fun remoteSuggestion(
         command: String, settings: SecureSettings, service: AgentAccessibilityService,
         authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun,
@@ -91,7 +127,8 @@ internal object LocalPlanRunner {
         var binding = CloudTaskBinding(initialId, initialModel)
         val plan = if (link == null) {
             val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
-            val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary) }.getOrNull()
+            val deviceCtx = deviceEnvironmentSummary(service)
+            val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary, deviceContext = deviceCtx) }.getOrNull()
             if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow })) {
                 val store = com.universal.agent.storage.LearnedWorkflowStore(service)
                 val coalesced = RemotePlan.coalesceConsecutiveAiSteps(
@@ -251,13 +288,15 @@ internal object LocalPlanRunner {
     suspend fun runLightPlan(
         plan: List<LightStep>, service: AgentAccessibilityService, executor: AndroidToolExecutor,
         authorization: com.universal.agent.security.ActionAuthorization, run: TaskRun, workflow: Boolean,
-        context: android.content.Context = service, settings: SecureSettings = SecureSettings(service)
+        context: android.content.Context = service, settings: SecureSettings = SecureSettings(service),
+        originalCommand: String = ""
     ) {
+        val activePlan = plan.toMutableList()
         val results = mutableListOf<String>()
         val stepMemory = mutableListOf<String>()
         val runDeprioritized = mutableSetOf<String>()
         val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
-        val progress = if (plan.size > 1) LocalRunProgress(plan.size) else null
+        val progress = if (activePlan.size > 1) LocalRunProgress(activePlan.size) else null
         run.localProgress = progress
 
         suspend fun replayLearnedWorkflow(wf: com.universal.agent.storage.LearnedWorkflow): Boolean {
@@ -446,7 +485,7 @@ internal object LocalPlanRunner {
                 delay(800)
             }
             val openOnly = needLaunch && Regex("""(?i)\b(open|launch|start|aç|ac)\b""").containsMatchIn(stepGoal) &&
-                !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla|shorts|tab|sekme|calculate|create|add|set|enable|switch|verify|save|delete|alarm|timer|note|deg|sin|scientific|menu|settings|history|bookmark|folder|file)\b""").containsMatchIn(stepGoal)
+                !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla|shorts|tab|sekme|calculate|create|add|set|enable|switch|verify|save|delete|alarm|timer|note|deg|sin|scientific|menu|settings|history|bookmark|folder|file|run|execute|command|output|read|tell|download|install|check|show|find|list|go to)\b""").containsMatchIn(stepGoal)
             if (openOnly && service.foregroundPackage() == targetPkg) {
                 workflowStore.save(
                     com.universal.agent.storage.LearnedWorkflow(
@@ -640,14 +679,59 @@ internal object LocalPlanRunner {
         }
         var failedSteps = 0
         var lastStepError: Exception? = null
-        for ((index, step) in plan.withIndex()) {
+        var stepIdx = 0
+        var replanCount = 0
+
+        suspend fun tryReplan(failedStep: LightStep, reason: String): Boolean {
+            if (workflow || replanCount >= 1 || originalCommand.isBlank() || !settings.hasSavedProviderKey) return false
+            val lowerReason = reason.lowercase(java.util.Locale.ROOT)
+            if (lowerReason.contains("quota") || lowerReason.contains("rate limit") || lowerReason.contains("429")) return false
+            replanCount++
+            val doneText = if (results.isEmpty()) "(none)" else results.joinToString("; ")
+            val fgPkg = service.foregroundPackage().orEmpty()
+            val replanCtx = buildString {
+                append("Failed/blocked step: ").append(LightPlan.preview(failedStep)).append('\n')
+                append("Reason: ").append(reason.take(300)).append('\n')
+                append("Completed so far: ").append(doneText.take(300)).append('\n')
+                if (fgPkg.isNotBlank()) append("Current foreground package: ").append(fgPkg)
+            }
+            AgentState.log("Step blocked (${reason.take(100)}); asking planner for an alternative plan...")
+            run.requests++
+            settings.requests++
+            val replanned = runCatching {
+                RemotePlan().planHybrid(
+                    settings,
+                    originalCommand,
+                    workflowStore.plannerSummary(),
+                    deviceContext = deviceEnvironmentSummary(service),
+                    replanContext = replanCtx
+                )
+            }.getOrNull() ?: return false
+            val coalesced = RemotePlan.coalesceConsecutiveAiSteps(
+                replanned,
+                hasStoredMatch = { app, goal -> workflowStore.findMatch(null, app, goal) != null }
+            )
+            if (coalesced.isEmpty()) return false
+            val msg = "Re-planning (${coalesced.size} steps via ${settings.providerLabel}): " +
+                coalesced.joinToString(" -> ") { LightPlan.preview(it) }
+            runCatching { android.util.Log.i("Orbit", msg) }
+            AgentState.log(msg)
+            run.event("replan", SystemClock.elapsedRealtime(), "${coalesced.size}")
+            while (activePlan.size > stepIdx) activePlan.removeAt(activePlan.lastIndex)
+            activePlan.addAll(coalesced)
+            return true
+        }
+
+        while (stepIdx < activePlan.size) {
+            val index = stepIdx
+            val step = activePlan[stepIdx]
             currentCoroutineContext().ensureActive()
             if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                 AgentAccessibilityService.instance !== service) {
                 throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Your session or permissions changed. Remaining steps stopped.")
             }
             progress?.begin()
-            if (plan.size > 1) AgentState.log("${index + 1}/${plan.size} • Running step")
+            if (activePlan.size > 1) AgentState.log("${index + 1}/${activePlan.size} • Running step")
             fun validateSession() {
                 if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                     AgentAccessibilityService.instance !== service) {
@@ -666,12 +750,14 @@ internal object LocalPlanRunner {
                 } catch (e: ActionDeclined) {
                     throw e
                 } catch (e: Exception) {
-                    if (plan.size <= 1 || (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED)) throw e
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "Settings step failed")) continue
+                    if (activePlan.size <= 1) throw e
                     stepFailed = true
                     failedSteps++
                     lastStepError = e
-                    runCatching { android.util.Log.w("Orbit", "Step ${index + 1}/${plan.size} Settings incomplete: ${e.message}") }
-                    AgentState.log("Step ${index + 1}/${plan.size} incomplete (${e.message}); continuing remaining steps...")
+                    runCatching { android.util.Log.w("Orbit", "Step ${index + 1}/${activePlan.size} Settings incomplete: ${e.message}") }
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Phone -> PhoneTask.run(step.action, executor, service).also {
@@ -687,16 +773,18 @@ internal object LocalPlanRunner {
                 } catch (e: ActionDeclined) {
                     throw e
                 } catch (e: Exception) {
-                    if (plan.size <= 1 || (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED)) throw e
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "Chrome unavailable")) continue
+                    if (activePlan.size <= 1) throw e
                     stepFailed = true
                     failedSteps++
                     lastStepError = e
-                    runCatching { android.util.Log.w("Orbit", "Step ${index + 1}/${plan.size} Chrome incomplete: ${e.message}") }
-                    AgentState.log("Step ${index + 1}/${plan.size} incomplete (${e.message}); continuing remaining steps...")
+                    runCatching { android.util.Log.w("Orbit", "Step ${index + 1}/${activePlan.size} Chrome incomplete: ${e.message}") }
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Utility -> {
-                    check(!workflow && (plan.size == 1 || (index == plan.lastIndex && LightPlan.readThenVerifiedPage(plan))))
+                    check(!workflow && (activePlan.size == 1 || (index == activePlan.lastIndex && LightPlan.readThenVerifiedPage(activePlan))))
                     run.event("device", SystemClock.elapsedRealtime(), "everyday")
                     EverydayTaskRunner.run(step.task, service, executor, ::validateSession, priorReadings = results.toList())
                 }
@@ -726,30 +814,36 @@ internal object LocalPlanRunner {
                 } catch (e: ActionDeclined) {
                     throw e
                 } catch (e: Exception) {
-                    if (plan.size <= 1 || (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED)) throw e
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "Workflow step failed")) continue
+                    if (activePlan.size <= 1) throw e
                     stepFailed = true
                     failedSteps++
                     lastStepError = e
-                    AgentState.log("Step ${index + 1}/${plan.size} incomplete (${e.message}); continuing remaining steps...")
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
                 is LightStep.Ai -> try {
-                    runAiOrWorkflowStep(step.goal, step.app, null, index)
+                    val aiOut = runAiOrWorkflowStep(step.goal, step.app, null, index)
+                    if (looksLikeBlockerSummary(aiOut) && tryReplan(step, aiOut)) continue
+                    aiOut
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ActionDeclined) {
                     throw e
                 } catch (e: Exception) {
-                    if (plan.size <= 1 || (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED)) throw e
+                    if (e is TaskFailure && e.result == TaskResult.PERMISSION_REVOKED) throw e
+                    if (tryReplan(step, e.message ?: "AI step failed")) continue
+                    if (activePlan.size <= 1) throw e
                     stepFailed = true
                     failedSteps++
                     lastStepError = e
-                    AgentState.log("Step ${index + 1}/${plan.size} incomplete (${e.message}); continuing remaining steps...")
+                    AgentState.log("Step ${index + 1}/${activePlan.size} incomplete (${e.message}); continuing remaining steps...")
                     "Incomplete: ${LightPlan.preview(step)}"
                 }
             } } catch (missing: MenuUnavailable) {
                 // Research can recover missing menus, never a rejected or already attempted change.
-                if (workflow || plan.size != 1 || run.requests > 0) throw missing
+                if (workflow || activePlan.size != 1 || run.requests > 0) throw missing
                 val localAction = (step as? LightStep.Local)?.action
                 val target = if (localAction in setOf(LocalAction.BRIGHTNESS_UP, LocalAction.BRIGHTNESS_MAX, LocalAction.BRIGHTNESS_MIN)) "brightness" else missing.target
                 if (!DeviceMenuPlan.supported(target)) throw missing
@@ -768,14 +862,15 @@ internal object LocalPlanRunner {
             if (!stepFailed) run.verifiedSteps++
             results.add(summary)
             progress?.complete(summary)
+            stepIdx++
         }
         if (failedSteps > 0) {
             if (run.verifiedSteps > 0) {
-                throw TaskFailure(TaskResult.PARTIAL_SUCCESS, "Completed ${run.verifiedSteps}/${plan.size} steps ($failedSteps incomplete). API requests: ${run.requests}")
+                throw TaskFailure(TaskResult.PARTIAL_SUCCESS, "Completed ${run.verifiedSteps}/${activePlan.size} steps ($failedSteps incomplete). API requests: ${run.requests}")
             }
             throw lastStepError ?: TaskFailure(TaskResult.FAILED, "No steps completed.")
         }
-        val label = if (workflow) "Workflow verified • ${plan.size}/${plan.size} steps" else results.joinToString("\n")
+        val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
         AgentState.log("$label\n(API: ${run.requests})")
     }
 

@@ -206,4 +206,13 @@ class ParametricWorkflowTest {
         )
         assertFalse(LearnedWorkflowStore.hasConflictingNumbers("Open Calculator", openCalc))
     }
+
+    @Test fun detectsBlockerSummariesForAdaptiveReplanning() {
+        assertTrue(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("Play Store is not installed on this device."))
+        assertTrue(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("No calendars found on device."))
+        assertTrue(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("Could not find an app store."))
+        assertTrue(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("Unable to open Chrome."))
+        assertFalse(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("Alarm created for 7:30 AM and turned on."))
+        assertFalse(com.universal.agent.core.LocalPlanRunner.looksLikeBlockerSummary("Opened Wikipedia and read the featured article."))
+    }
 }

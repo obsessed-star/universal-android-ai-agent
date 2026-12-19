@@ -218,7 +218,7 @@ object AgentController {
                                 "Couldn't return to the previous screen. No screenshot was saved."
                             }
                         }
-                        LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null, context, settings)
+                        LocalPlanRunner.runLightPlan(plan, service, executor, authorization, run, workflow != null, context, settings, originalCommand = command)
                         outcome = TaskResult.SUCCESS
                         return@withTimeout
                     }
