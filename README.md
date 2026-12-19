@@ -76,7 +76,7 @@ Configure only the providers you want to use in Orbit's Settings. Built-in local
 
 | Provider | Role | Notes |
 | --- | --- | --- |
-| **Google Gemini (AI Studio)** | Single-API planner & vision executor | Uses `gemini-2.5-flash` (plus `gemini-2.5-flash-lite` and `gemini-2.5-pro`) via Google's OpenAI-compatible endpoint with text + vision support and generous free-tier limits. |
+| **Google Gemini (AI Studio)** | Single-API planner & vision executor | Uses `gemini-3.8-flash` (plus `gemini-3.5-flash-lite`, legacy `gemini-2.5-flash` fallback, and `gemini-2.5-pro`) via Google's OpenAI-compatible endpoint with text + vision support and generous free-tier limits. |
 | **Typhoon AI** | Text-only multi-step planner | Splits multi-step prompts into ordered `local`, `workflow`, and `ai` steps using the learned workflow summary. |
 | **Groq** | Primary vision executor (+ text fallback) | Uses `qwen/qwen3.8-27b` as the first vision candidate for live UI control. |
 | **Z.ai** | Vision failover | Uses `glm-4.6v-flash` automatically if Groq is unavailable or rate-limited. |

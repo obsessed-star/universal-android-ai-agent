@@ -5,10 +5,11 @@ import org.json.JSONObject
 internal object GeminiCloud {
     const val ID = "gemini"
     const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
-    const val MODEL = "gemini-2.5-flash"
-    const val LITE_MODEL = "gemini-2.5-flash-lite"
+    const val MODEL = "gemini-3.8-flash"
+    const val LITE_MODEL = "gemini-3.5-flash-lite"
+    const val LEGACY_MODEL = "gemini-2.5-flash"
     const val PRO_MODEL = "gemini-2.5-pro"
-    val MODELS = listOf(MODEL, LITE_MODEL, PRO_MODEL)
+    val MODELS = listOf(MODEL, LITE_MODEL, LEGACY_MODEL, PRO_MODEL)
 
     fun acceptsKey(value: String): Boolean =
         value.startsWith("AIza") && value.length >= 20 && value.none(Char::isWhitespace)
