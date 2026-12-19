@@ -282,6 +282,8 @@ internal class ScreenAgent(
         val input=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: $command"))
         var pendingImage:PendingScopedImage?=null
         var prematureFinishRejects = 0
+        var downloadWaits = 0
+        var lastDownloadHintMb = -1L
         fun requireCurrent():JSONObject {
             check(service.unlocked() && AgentAccessibilityService.instance===service) {
                 "The session or provider changed. Nothing was sent or executed."
@@ -328,6 +330,26 @@ internal class ScreenAgent(
                 }
                 input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n"+
                     AppTaskPayload.forProvider(scope.providerScreen(observed),true)))
+                if (expectedInstallApp != null) {
+                    val activeDl = DownloadStatusProbe.inspectApkDownload(
+                        expectedInstallApp,
+                        android.os.Environment.getExternalStoragePublicDirectory(
+                            android.os.Environment.DIRECTORY_DOWNLOADS
+                        )
+                    )
+                    if (activeDl != null && !activeDl.complete) {
+                        val mb = activeDl.bytes / (1024L * 1024L)
+                        if (mb != lastDownloadHintMb) {
+                            lastDownloadHintMb = mb
+                            input.put(
+                                JSONObject().put("role", "user").put(
+                                    "content",
+                                    "ACTIVE DOWNLOAD: '${activeDl.fileName}' ($mb MB) is currently downloading — wait instead of tapping Download again."
+                                )
+                            )
+                        }
+                    }
+                }
                 val driver=model.providerForDecision() ?: break
                 AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${model.providerLabel} is choosing the next step")
                 val response=driver.respond(input,functions,ScopedNavigationRun.reviewedInstructions,"required")
@@ -397,16 +419,22 @@ internal class ScreenAgent(
                                     com.universal.agent.tools.AppNameMatcher.matches(requestedApp, label, appPkg)
                                 }
                             }.getOrDefault(false)
-                            val downloadedApk = runCatching {
-                                val dlDir = android.os.Environment.getExternalStoragePublicDirectory(
-                                    android.os.Environment.DIRECTORY_DOWNLOADS
+                            val apkState = DownloadStatusProbe.inspectApkDownloadLive(requestedApp)
+                            if (apkState != null && !apkState.complete && downloadWaits < 6) {
+                                downloadWaits++
+                                val mb = apkState.bytes / (1024L * 1024L)
+                                val waitMsg = "DOWNLOAD IN PROGRESS: '${apkState.fileName}' ($mb MB) is still downloading and incomplete. Do NOT tap Download again and do NOT open the APK yet — call wait(milliseconds=5000) until the download finishes."
+                                runCatching { android.util.Log.i("Orbit", "Download wait ($downloadWaits/6): ${apkState.fileName} ($mb MB)") }
+                                AgentState.log("Waiting for download ($downloadWaits/6): ${apkState.fileName} ($mb MB)")
+                                delay(3_000L)
+                                input.put(
+                                    JSONObject().put("type", "function_call_output")
+                                        .put("call_id", action.getString("call_id"))
+                                        .put("output", JSONObject().put("ok", false).put("error", waitMsg).toString())
                                 )
-                                dlDir?.listFiles()?.firstOrNull { f ->
-                                    f.isFile && f.length() > 0L &&
-                                        f.name.endsWith(".apk", ignoreCase = true) &&
-                                        f.name.contains(requestedApp, ignoreCase = true)
-                                }?.name
-                            }.getOrNull()
+                                continue
+                            }
+                            val downloadedApk = apkState?.takeIf { it.complete }?.fileName
                             val firstLine = command.lineSequence().firstOrNull().orEmpty()
                             val wantsInstall = expectedInstallRequired ||
                                 Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(firstLine)
@@ -414,7 +442,7 @@ internal class ScreenAgent(
                                 if (prematureFinishRejects < 5) {
                                     prematureFinishRejects++
                                     val feedback = if (downloadedApk != null) {
-                                        "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open the downloaded APK (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task. If Android asks 'Allow from this source', tap Settings, enable the toggle, go back, and tap Install."
+                                        "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open '$downloadedApk' (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task. If Android asks 'Allow from this source', tap Settings, enable the toggle, go back, and tap Install."
                                     } else {
                                         "PREMATURE FINISH REJECTED: '$requestedApp' is NOT installed and no matching APK is in Downloads yet. Scroll to the matching APK link (on GitHub Releases expand 'Assets' and tap the x86_64 or universal .apk; on F-Droid scroll to 'Versions' and tap 'Download APK'), confirm any 'Download file' dialog by tapping 'Download', then wait a few seconds for the APK to finish downloading."
                                     }
