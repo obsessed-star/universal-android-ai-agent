@@ -156,6 +156,7 @@ Rules:
 - Only use BRIGHTNESS_UP, MEDIA_UP, or MEDIA_DOWN when the user explicitly requests brightness or volume changes.
 - NEVER invent SCREENSHOT, OPEN_SETTINGS, HOME, or MEDIA_DOWN steps unless the user explicitly asked for them.
 - Cover EVERY app and major action requested by the user. Never drop in-app phases.
+- Match the exact feature requested (e.g., Timer vs Alarm, Incognito vs normal tab).
 - Keep each step concise."""
         val rawText = try {
             if (providerId == "claude") {
@@ -209,8 +210,12 @@ Rules:
                         val code = item.optString("intent").trim().uppercase(java.util.Locale.ROOT)
                         val allowVolume = Regex("""(?i)\b(volume|ses|mute|loud|quiet)\b""").containsMatchIn(command)
                         val allowBrightness = Regex("""(?i)\b(brightness|parlakl)\b""").containsMatchIn(command)
+                        val allowScreenshot = Regex("""(?i)(screenshot|screen shot|ekran g[öo]r[üu]nt[üu]|\bss\b|ss'?ler|capture screen)""").containsMatchIn(command)
+                        val allowPhotos = Regex("""(?i)(gallery|galeri|photos|foto[ğg]raf|screenshots? folder|ss'?lerin oldu)""").containsMatchIn(command)
                         if (code in setOf("MEDIA_DOWN", "MEDIA_UP") && !allowVolume) continue
                         if (code == "BRIGHTNESS_UP" && !allowBrightness) continue
+                        if (code == "SCREENSHOT" && !allowScreenshot) continue
+                        if (code == "PHOTOS" && !allowPhotos) continue
                         val mapped = GroqIntent.entries.firstOrNull { it.name == code }?.step
                         if (mapped != null) out.add(mapped)
                     }

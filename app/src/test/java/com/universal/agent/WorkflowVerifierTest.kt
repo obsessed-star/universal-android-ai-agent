@@ -164,4 +164,51 @@ class WorkflowVerifierTest {
         )
         assertFalse(com.universal.agent.core.RemotePlan.isPlausibleHybridPlan(multiAppCmd, collapsedBad))
     }
+
+    @Test fun detectLoopWarnsAndBreaksOnRepeatedControlAndPeriodicCycles() {
+        val tapToggle = WorkflowVerifier.actionSignature(
+            "tap",
+            JSONObject().put("id", "0.10"),
+            targetViewId = "com.google.android.calculator:id/toggle_mode",
+            targetText = "switch to radians"
+        )
+        assertEquals(WorkflowVerifier.LoopStatus.NONE, WorkflowVerifier.detectLoop(listOf(tapToggle)))
+        assertEquals(WorkflowVerifier.LoopStatus.WARN_ESCALATE, WorkflowVerifier.detectLoop(listOf(tapToggle, tapToggle)))
+        assertEquals(WorkflowVerifier.LoopStatus.BREAK, WorkflowVerifier.detectLoop(listOf(tapToggle, tapToggle, tapToggle)))
+
+        val swipeUp = WorkflowVerifier.actionSignature(
+            "swipe",
+            JSONObject().put("x", 600).put("y", 1800).put("endX", 600).put("endY", 600)
+        )
+        assertEquals(WorkflowVerifier.LoopStatus.NONE, WorkflowVerifier.detectLoop(List(3) { swipeUp }))
+        assertEquals(WorkflowVerifier.LoopStatus.WARN_ESCALATE, WorkflowVerifier.detectLoop(List(4) { swipeUp }))
+        assertEquals(WorkflowVerifier.LoopStatus.BREAK, WorkflowVerifier.detectLoop(List(6) { swipeUp }))
+
+        val cycle3 = listOf("tap|add", "type_text|num|1", "tap|save")
+        assertEquals(WorkflowVerifier.LoopStatus.WARN_ESCALATE, WorkflowVerifier.detectLoop(cycle3 + cycle3))
+        assertEquals(WorkflowVerifier.LoopStatus.BREAK, WorkflowVerifier.detectLoop(cycle3 + cycle3 + listOf("tap|add")))
+    }
+
+    @Test fun checkSequenceDurabilityRejectsLoopingActionSequences() {
+        val loopActions = List(6) {
+            RecordedAction("swipe", """{"x":600,"y":1800,"endX":600,"endY":600}""")
+        }
+        val loopCheck = WorkflowVerifier.checkSequenceDurability(loopActions)
+        assertFalse(loopCheck.durable)
+        assertEquals("repetitive_loop_sequence", loopCheck.reason)
+
+        val tooLongActions = List(13) { i ->
+            RecordedAction("tap", """{"id":"btn_$i"}""", targetText = "Btn $i", targetViewId = "id/btn_$i")
+        }
+        val lenCheck = WorkflowVerifier.checkSequenceDurability(tooLongActions)
+        assertFalse(lenCheck.durable)
+        assertEquals("sequence_too_long", lenCheck.reason)
+
+        val cleanActions = listOf(
+            RecordedAction("tap", """{"id":"a"}""", targetText = "Search", targetViewId = "id/search"),
+            RecordedAction("type_text", """{"id":"b","text":"Everest"}""", targetText = "Input", targetViewId = "id/input"),
+            RecordedAction("tap", """{"id":"c"}""", targetText = "Go", targetViewId = "id/go")
+        )
+        assertTrue(WorkflowVerifier.checkSequenceDurability(cleanActions).durable)
+    }
 }

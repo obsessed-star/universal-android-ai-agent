@@ -41,6 +41,7 @@ internal class ScreenAgent(
     private val shareLiveLayout: Boolean = false,
     private val onActionRecorded: ((com.universal.agent.storage.RecordedAction, Int, Int) -> Unit)? = null,
     private val maxAdmissionWaitMillis: Long = 45_000L,
+    private val onTaskSummary: ((String) -> Unit)? = null,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
@@ -241,6 +242,11 @@ internal class ScreenAgent(
         check(result.optBoolean("ok")) { result.optString("error") }
         val outcome = if (result.optBoolean("verified")) TaskResult.MODEL_ASSESSED else TaskResult.PARTIAL_SUCCESS
         // Model assessment is labelled explicitly; local system only verifies action receipts/screens.
+        val combinedSummary = listOf(result.optString("summary"), result.optString("evidence"))
+            .filter { it.isNotBlank() }
+            .joinToString(" — ")
+            .take(240)
+        if (combinedSummary.isNotBlank()) onTaskSummary?.invoke(combinedSummary)
         AgentState.log((if (result.optBoolean("verified")) "Model assessment: " else "Incomplete: ") + result.optString("summary") + " • Evidence: " + result.optString("evidence"))
         return outcome
     }
@@ -274,6 +280,7 @@ internal class ScreenAgent(
         val names=tools.map { it.name }.toSet()
         var failed=0
         var needVisionForTurn=false
+        val actionHistory=mutableListOf<String>()
         try {
             for (step in 0 until AgentLimits.MAX_STEPS) {
                 currentCoroutineContext().ensureActive()
@@ -336,6 +343,17 @@ internal class ScreenAgent(
                     val after=observation.await(fresh)
                     actions.requireTargetPackage(after)
                     val current=requireCurrent()
+                    val targetId = args.optString("id")
+                    var targetText = ""
+                    var targetViewId = ""
+                    if (targetId.isNotBlank()) {
+                        val nodes = fresh.optJSONArray("nodes")
+                        val matched = nodes?.let { com.universal.agent.control.UiElements.find(it, targetId) }
+                        if (matched != null) {
+                            targetText = matched.optString("text").ifBlank { matched.optString("description") }
+                            targetViewId = matched.optString("viewId")
+                        }
+                    }
                     if (recordable && onActionRecorded != null) {
                         val afterLuma = runCatching {
                             service.screenshot()?.let { bmp ->
@@ -344,17 +362,6 @@ internal class ScreenAgent(
                         }.getOrNull()
                         val changed = WorkflowVerifier.screenChanged(fresh, current, beforeLuma, afterLuma)
                         if (!changed) needVisionForTurn = true
-                        val targetId = args.optString("id")
-                        var targetText = ""
-                        var targetViewId = ""
-                        if (targetId.isNotBlank()) {
-                            val nodes = fresh.optJSONArray("nodes")
-                            val matched = nodes?.let { com.universal.agent.control.UiElements.find(it, targetId) }
-                            if (matched != null) {
-                                targetText = matched.optString("text").ifBlank { matched.optString("description") }
-                                targetViewId = matched.optString("viewId")
-                            }
-                        }
                         val recorded = com.universal.agent.storage.RecordedAction(name, args.toString(), targetText, targetViewId)
                         val durability = WorkflowVerifier.checkDurability(recorded, command)
                         if (changed && durability.durable) {
@@ -363,7 +370,23 @@ internal class ScreenAgent(
                             AgentState.log("Workflow gate skipped '$name': ${if (!changed) "no_screen_change" else durability.reason}")
                         }
                     }
+                    val sig = WorkflowVerifier.actionSignature(name, args, targetViewId, targetText)
+                    actionHistory.add(sig)
+                    val loopStatus = WorkflowVerifier.detectLoop(actionHistory)
+                    if (loopStatus == WorkflowVerifier.LoopStatus.BREAK) {
+                        AgentState.log("Loop guard stopped repeated cycle ($sig)")
+                        return if (run.verifiedSteps > 0 || actionHistory.size > 3) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED
+                    }
                     scope.observe(name,args,args,observed,fresh,current,result.optBoolean("reviewedTextVerified"))
+                    input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                        .put("output",AppTaskPayload.forProvider(scope.providerResult(result),true).toString()))
+                    if (loopStatus == WorkflowVerifier.LoopStatus.WARN_ESCALATE) {
+                        needVisionForTurn = true
+                        AgentState.log("Loop guard: escalating to vision after repeated action ($sig)")
+                        input.put(JSONObject().put("role","user").put("content",
+                            "LOOP GUARD: You repeated the same control or cycle ($sig). Stop repeating it. Remember that Android toggle button descriptions often describe the NEXT action rather than the current state. Check the live screenshot/state and either advance to the next required action or call finish_task."))
+                    }
+                    continue
                 } else {
                     needVisionForTurn = true
                     if (++failed>=2) {

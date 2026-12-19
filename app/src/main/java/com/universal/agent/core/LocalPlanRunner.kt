@@ -214,6 +214,7 @@ internal object LocalPlanRunner {
         context: android.content.Context = service, settings: SecureSettings = SecureSettings(service)
     ) {
         val results = mutableListOf<String>()
+        val stepMemory = mutableListOf<String>()
         val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
         val progress = if (plan.size > 1) LocalRunProgress(plan.size) else null
         run.localProgress = progress
@@ -391,9 +392,15 @@ internal object LocalPlanRunner {
                     sessionId = authorization.sessionId,
                     targetPackage = targetPkg
                 )
-                val promptGoal = "$stepGoal\nThis is phase ${index + 1} of ${plan.size} in a multi-phase plan. Complete all UI actions described in this phase inside this app, then immediately call finish_task(verified=true, summary=..., evidence=...). Do NOT take screenshots yourself unless explicitly asked in this phase."
+                val memoryBlock = if (stepMemory.isNotEmpty()) {
+                    "\nPREVIOUS PHASE RESULTS (use these values if this phase references an earlier result):\n" +
+                        stepMemory.takeLast(6).joinToString("\n")
+                } else ""
+                val promptGoal = "$stepGoal\nThis is phase ${index + 1} of ${plan.size} in a multi-phase plan. Complete all UI actions described in this phase inside this app, then immediately call finish_task(verified=true, summary=..., evidence=...). Do NOT take screenshots yourself unless explicitly asked in this phase.$memoryBlock"
                 val hasBackup = idx < candidates.lastIndex
                 val perProviderBudget = if (chunked) 14 else 10
+                val candidateTimeoutMs = if (hasBackup) 80_000L else 115_000L
+                var capturedSummary: String? = null
                 val agent = ScreenAgent(
                     context, service, aiExecutor, aiSettings, run, promptGoal,
                     targetPkg ?: service.foregroundPackage(),
@@ -407,10 +414,16 @@ internal object LocalPlanRunner {
                         if (w > 0) recW = w
                         if (h > 0) recH = h
                     },
-                    maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L
+                    maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L,
+                    onTaskSummary = { capturedSummary = it }
                 ) {}
                 fun persistLearned(verifiedByModel: Boolean): com.universal.agent.storage.LearnedWorkflow? {
                     if (recordedActions.isEmpty()) return null
+                    val seqCheck = WorkflowVerifier.checkSequenceDurability(recordedActions)
+                    if (!seqCheck.durable) {
+                        AgentState.log("Skipping workflow save: ${seqCheck.reason}")
+                        return null
+                    }
                     val fg = service.foregroundPackage().orEmpty()
                     if (targetPkg != null && fg.isNotBlank() &&
                         (!fg.equals(targetPkg, ignoreCase = true) || fg.contains("launcher", ignoreCase = true))
@@ -446,7 +459,12 @@ internal object LocalPlanRunner {
                     return saved
                 }
                 try {
-                    val res = agent.execute(null)
+                    val res = withTimeout(candidateTimeoutMs) {
+                        agent.execute(null)
+                    }
+                    if (!capturedSummary.isNullOrBlank()) {
+                        stepMemory.add("- ${appName ?: "Device"}: ${capturedSummary!!.take(200)}")
+                    }
                     if (res == TaskResult.FAILED && hasBackup) {
                         persistLearned(verifiedByModel = false)
                         AgentState.log("${aiSettings.providerLabel} failed without progress, failing over to ${candidates[idx + 1].providerLabel}...")
@@ -455,6 +473,13 @@ internal object LocalPlanRunner {
                     persistLearned(verifiedByModel = (res == TaskResult.MODEL_ASSESSED || res == TaskResult.SUCCESS))
                     stepSummary = "AI (${aiSettings.providerLabel}): $stepGoal [$res]"
                     break
+                } catch (e: TimeoutCancellationException) {
+                    lastError = e
+                    persistLearned(verifiedByModel = false)
+                    runCatching { android.util.Log.w("Orbit", "${aiSettings.providerLabel} timed out after ${candidateTimeoutMs / 1000}s") }
+                    AgentState.log("${aiSettings.providerLabel} timed out after ${candidateTimeoutMs / 1000}s")
+                    if (hasBackup) continue
+                    throw TaskFailure(TaskResult.TIMEOUT, "${aiSettings.providerLabel} timed out on this phase.")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

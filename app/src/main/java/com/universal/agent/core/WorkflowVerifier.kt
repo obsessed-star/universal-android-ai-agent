@@ -68,6 +68,86 @@ object WorkflowVerifier {
     }
 
     data class DurabilityCheck(val durable: Boolean, val reason: String)
+    enum class LoopStatus { NONE, WARN_ESCALATE, BREAK }
+
+    fun actionSignature(
+        tool: String,
+        args: JSONObject,
+        targetViewId: String = "",
+        targetText: String = ""
+    ): String {
+        if (tool == "swipe") {
+            val dx = args.optInt("endX") - args.optInt("x")
+            val dy = args.optInt("endY") - args.optInt("y")
+            val dir = if (abs(dy) >= abs(dx)) {
+                if (dy < 0) "up" else "down"
+            } else {
+                if (dx < 0) "left" else "right"
+            }
+            return "swipe:$dir"
+        }
+        if (tool in setOf("tap", "long_press", "hold_control")) {
+            val key = targetViewId.trim()
+                .ifBlank { targetText.trim().lowercase(java.util.Locale.ROOT).take(32) }
+                .ifBlank { "${args.optInt("x") / 40},${args.optInt("y") / 40}" }
+            return "$tool|$key"
+        }
+        if (tool == "type_text") {
+            val field = targetViewId.trim().ifBlank { args.optString("id").trim() }
+            val text = args.optString("text").trim().lowercase(java.util.Locale.ROOT).take(24)
+            return "type_text|$field|$text"
+        }
+        return "$tool|${args.toString().take(48)}"
+    }
+
+    fun detectLoop(history: List<String>): LoopStatus {
+        if (history.size < 2) return LoopStatus.NONE
+        val last = history.last()
+        var runLen = 1
+        var i = history.size - 2
+        while (i >= 0 && history[i] == last) {
+            runLen++
+            i--
+        }
+        if (last.startsWith("swipe:")) {
+            if (runLen >= 6) return LoopStatus.BREAK
+            if (runLen == 4) return LoopStatus.WARN_ESCALATE
+        } else {
+            if (runLen >= 3) return LoopStatus.BREAK
+            if (runLen == 2) return LoopStatus.WARN_ESCALATE
+        }
+        for (p in 2..4) {
+            if (history.size >= 2 * p + 1) {
+                val tail = history.subList(history.size - (2 * p + 1), history.size)
+                var periodic = true
+                for (j in p until tail.size) {
+                    if (tail[j] != tail[j - p]) {
+                        periodic = false
+                        break
+                    }
+                }
+                if (periodic) return LoopStatus.BREAK
+            }
+            if (history.size >= 2 * p) {
+                val prev = history.subList(history.size - 2 * p, history.size - p)
+                val curr = history.subList(history.size - p, history.size)
+                if (prev == curr) return LoopStatus.WARN_ESCALATE
+            }
+        }
+        return LoopStatus.NONE
+    }
+
+    fun checkSequenceDurability(actions: List<RecordedAction>): DurabilityCheck {
+        if (actions.size > 12) return DurabilityCheck(false, "sequence_too_long")
+        val sigs = actions.map { action ->
+            val args = runCatching { JSONObject(action.argsJson) }.getOrElse { JSONObject() }
+            actionSignature(action.tool, args, action.targetViewId, action.targetText)
+        }
+        if (detectLoop(sigs) == LoopStatus.BREAK) {
+            return DurabilityCheck(false, "repetitive_loop_sequence")
+        }
+        return DurabilityCheck(true, "clean_sequence")
+    }
 
     fun sampleLuma(bitmap: Bitmap): ByteArray? {
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
