@@ -25,6 +25,25 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
     }
 
     companion object {
+        private val CLAUSE_SPLIT = Regex("""(?i)\b(?:then|sonra|ardindan|ardından)\b""")
+        private val NON_SETTINGS_APPS = Regex(
+            """(?i)\b(?:chrome|calculator|maps|youtube|play store|clock|notepad|photos|files|reddit|booking|tiktok|instagram|whatsapp)\b"""
+        )
+
+        internal fun isPlausibleHybridPlan(command: String, steps: List<LightStep>): Boolean {
+            if (steps.isEmpty()) return false
+            val clauses = CLAUSE_SPLIT.findAll(command).count() + 1
+            val mentionedApps = NON_SETTINGS_APPS.findAll(command)
+                .map { it.value.lowercase(java.util.Locale.ROOT) }
+                .toSet()
+            if (mentionedApps.isNotEmpty()) {
+                if (steps.none { it is LightStep.Ai || it is LightStep.Workflow }) return false
+                if (mentionedApps.size >= 2 && steps.size < mentionedApps.size) return false
+            }
+            if (clauses >= 6 && mentionedApps.size <= 1 && steps.size < 2) return false
+            return true
+        }
+
         internal fun shortGroqQuotaRetry(kind:String, retryAfter:String?):Long? {
             if(kind !in setOf("RPM","TPM","ITPM","OTPM"))return null
             val seconds=retryAfter?.toDoubleOrNull()?.takeIf{it.isFinite() && it in 0.01..45.0} ?: return null
@@ -33,7 +52,10 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
         const val GROQ_MODEL = com.universal.agent.grok.GroqModels.QWEN
         private const val GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
         private val transport by lazy {
-            OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
+                .callTimeout(55, TimeUnit.SECONDS)
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
         }
         fun link(site: String, token: String): Link {
@@ -69,6 +91,26 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
     }
 
     suspend fun planHybrid(settings: com.universal.agent.storage.SecureSettings, command: String, learnedWorkflows: String = ""): List<LightStep>? {
+        val primary = planHybridOnce(settings, command, learnedWorkflows)
+        if (primary != null && isPlausibleHybridPlan(command, primary)) return primary
+        if (primary != null) {
+            runCatching { android.util.Log.w("Orbit", "planHybrid rejected implausible plan from ${settings.providerId} (steps=${primary.size})") }
+            AgentState.log("Planner (${settings.providerLabel}) returned incomplete plan (${primary.size} steps); trying backup planner...")
+        }
+        val backupCandidates = runCatching { settings.visionExecutionCandidates() }.getOrDefault(emptyList())
+            .filter { it.providerId != settings.providerId }
+        for (candidate in backupCandidates.take(2)) {
+            runCatching { android.util.Log.i("Orbit", "planHybrid falling back to ${candidate.providerId} (${candidate.model})") }
+            val fallback = planHybridOnce(candidate, command, learnedWorkflows)
+            if (fallback != null && isPlausibleHybridPlan(command, fallback)) return fallback
+            if (fallback != null) {
+                runCatching { android.util.Log.w("Orbit", "planHybrid backup ${candidate.providerId} also implausible (steps=${fallback.size})") }
+            }
+        }
+        return null
+    }
+
+    private suspend fun planHybridOnce(settings: com.universal.agent.storage.SecureSettings, command: String, learnedWorkflows: String = ""): List<LightStep>? {
         val key = settings.readKey()
         if (key.isBlank()) return null
         val model = settings.model
@@ -109,8 +151,11 @@ Rules:
     {"type":"local","intent":"PHOTOS"}
   ]}
 - If a saved workflow above matches BOTH the requested app AND the exact action, emit {"type":"workflow","id":"...","app":"...","goal":"..."} instead of "ai".
-- Each "ai" step should be ONE clear screen action so a vision model can execute it quickly.
+- Each "ai" step should be a coherent app/goal phase (group consecutive UI interactions inside the same app into 1 to 3 phase chunks, up to ~5 UI actions per chunk). Split ONLY when switching apps, when a "local" step (SCREENSHOT, PHOTOS, WIFI_SETTINGS, etc.) is explicitly requested between actions, or when a saved workflow matches an exact sub-action.
 - Always prefer "local" for SCREENSHOT, PHOTOS (gallery/screenshots folder), and supported Settings pages instead of "ai".
+- Only use BRIGHTNESS_UP, MEDIA_UP, or MEDIA_DOWN when the user explicitly requests brightness or volume changes.
+- NEVER invent SCREENSHOT, OPEN_SETTINGS, HOME, or MEDIA_DOWN steps unless the user explicitly asked for them.
+- Cover EVERY app and major action requested by the user. Never drop in-app phases.
 - Keep each step concise."""
         val rawText = try {
             if (providerId == "claude") {
@@ -144,7 +189,8 @@ Rules:
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            AgentState.log("Hybrid planner skipped: ${e.message ?: "error"}")
+            runCatching { android.util.Log.w("Orbit", "planHybrid failed for ${settings.providerId}: ${e.message}") }
+            AgentState.log("Hybrid planner skipped (${settings.providerLabel}): ${e.message ?: "error"}")
             return null
         }
         return runCatching {
@@ -161,6 +207,10 @@ Rules:
                 when (item.optString("type").lowercase(java.util.Locale.ROOT)) {
                     "local" -> {
                         val code = item.optString("intent").trim().uppercase(java.util.Locale.ROOT)
+                        val allowVolume = Regex("""(?i)\b(volume|ses|mute|loud|quiet)\b""").containsMatchIn(command)
+                        val allowBrightness = Regex("""(?i)\b(brightness|parlakl)\b""").containsMatchIn(command)
+                        if (code in setOf("MEDIA_DOWN", "MEDIA_UP") && !allowVolume) continue
+                        if (code == "BRIGHTNESS_UP" && !allowBrightness) continue
                         val mapped = GroqIntent.entries.firstOrNull { it.name == code }?.step
                         if (mapped != null) out.add(mapped)
                     }
@@ -179,7 +229,8 @@ Rules:
             }
             out.takeIf { it.isNotEmpty() }
         }.getOrElse {
-            AgentState.log("Hybrid planner parse failed")
+            runCatching { android.util.Log.w("Orbit", "planHybrid parse failed for ${settings.providerId}: ${rawText.take(250)}") }
+            AgentState.log("Hybrid planner parse failed (${settings.providerLabel})")
             null
         }
     }

@@ -257,7 +257,16 @@ class AgentAccessibilityService : AccessibilityService() {
     fun setText(id: String, text: String): Boolean {
         val node = resolve(id)
         check(node.isEditable) { "This element is not a text field." }
-        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        val ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) })
+        if (ok && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val vid = node.viewIdResourceName.orEmpty().lowercase(java.util.Locale.ROOT)
+            if (listOf("url_bar", "search_box", "search_src_text", "search_edit_text").any { vid.contains(it) }) {
+                runCatching {
+                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                }
+            }
+        }
+        return ok
     }
     suspend fun gesture(x: Float, y: Float, endX: Float = x, endY: Float = y, duration: Long = 80, beforeDispatch: (() -> Unit)? = null): Boolean {
         // A fresh app screenshot contains no agent control. Relocate our own window

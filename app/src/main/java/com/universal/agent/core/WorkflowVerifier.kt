@@ -28,12 +28,44 @@ object WorkflowVerifier {
     private val DYNAMIC_PATTERNS = Regex(
         """(?i)(play short|views\b|\bago\b|\bdakika\b|saat önce|saat once|gün önce|gun once|hafta önce|hafta once|beğeni|begeni|\byorum\b)"""
     )
+    private val DYNAMIC_COUNT = Regex("""\b\d{2,}\b""")
 
     private val REPEATABLE_PRIMITIVES = setOf(
         "swipe", "press_back", "press_home", "launch_app", "open_settings", "local_screenshot"
     )
 
+    private val VISUAL_FIRST_PACKAGES = setOf(
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill",
+        "com.mobile.legends",
+        "com.instagram.android",
+        "com.snapchat.android"
+    )
+
     private val SPACES = Regex("\\s+")
+
+    fun hasRichUiTree(screen: JSONObject?): Boolean {
+        if (screen == null) return false
+        if (screen.optString("package") in VISUAL_FIRST_PACKAGES) return false
+        val nodes = screen.optJSONArray("nodes") ?: return false
+        var count = 0
+        for (i in 0 until nodes.length()) {
+            val n = nodes.optJSONObject(i) ?: continue
+            val text = n.optString("text").trim()
+            val desc = n.optString("description").trim()
+            val viewId = n.optString("viewId").trim()
+            val clickable = n.optBoolean("clickable")
+            val editable = n.optBoolean("editable")
+            val scrollable = n.optBoolean("scrollable")
+            if ((text.isNotBlank() || desc.isNotBlank() || viewId.isNotBlank()) &&
+                (clickable || editable || scrollable || viewId.isNotBlank())
+            ) {
+                count++
+                if (count >= 4) return true
+            }
+        }
+        return false
+    }
 
     data class DurabilityCheck(val durable: Boolean, val reason: String)
 
@@ -124,6 +156,9 @@ object WorkflowVerifier {
                 DYNAMIC_PATTERNS.containsMatchIn(text)
             if (text.isNotBlank() && isDynamicText && !hasStableViewId) {
                 return DurabilityCheck(false, "dynamic_content_target")
+            }
+            if (text.isNotBlank() && DYNAMIC_COUNT.containsMatchIn(text) && !hasStableViewId) {
+                return DurabilityCheck(false, "dynamic_count_target")
             }
             if (text.isBlank() && !hasStableViewId) {
                 return DurabilityCheck(false, "unlabeled_coordinate_tap")

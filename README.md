@@ -52,15 +52,20 @@ User Command (single-step or multi-step)
    Recognized deterministic commands—settings navigation, device status checks, unit/date/shift calculations, photo & PDF tools, drafts, and local screenshots—run directly on-device with no model call.
 
 2. **Hybrid Text Planner (`RemotePlan.planHybrid`)**
-   For complex or multi-step requests, a fast text-only planner (such as Typhoon AI) receives the command alongside a compact summary of already-learned workflows from `LearnedWorkflowStore.plannerSummary()`. The planner splits the task into an ordered sequence of `local`, `workflow`, and `ai` steps.
+   For complex or multi-step requests, a fast text-only planner (such as Typhoon AI, with backup planner failover) receives the command alongside a compact summary of already-learned workflows from `LearnedWorkflowStore.plannerSummary()`. It splits the task into coherent **chunked app-level phases** mixing `local`, `workflow`, and `ai` steps. A plausibility gate (`isPlausibleHybridPlan`) rejects local-only false positives or collapsed multi-app plans, and a post-parse filter blocks unrequested volume/brightness actions.
 
-3. **Workflow-First Execution (`LocalPlanRunner`)**
+3. **Workflow-First, Text-First Execution (`LocalPlanRunner` & `ScreenAgent`)**
    - **`local` steps** run built-in Android actions directly—for example, `LocalScreenshot` captures the screen straight to `Pictures/Screenshots/Orbit-<timestamp>.png`, and `PHOTOS` opens the gallery—with **0 API calls**.
-   - **`workflow` steps** (and any step matching a stored workflow via canonical goal normalization or token Jaccard similarity `>= 0.65`) replay saved UI actions (`launch_app`, `swipe`, `tap`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using automatic screen-resolution scaling and live accessibility node lookup—with **0 API calls**.
-   - **`ai` steps** (or any workflow replay that fails) fall back to vision-guided execution (`ScreenAgent` + `AndroidToolExecutor`) with direct screenshots and automatic provider failover: **Groq → Z.ai → Claude → xAI → OpenRouter**.
+   - **`workflow` steps** (and any step matching a stored workflow via canonical goal normalization preserving single digits or token Jaccard similarity `>= 0.65`) replay saved UI actions (`launch_app`, `swipe`, `tap`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using automatic screen-resolution scaling and live accessibility node lookup—with **0 API calls**.
+   - **Text-First, Vision-on-Demand:** During `ai` phases, `WorkflowVerifier.hasRichUiTree()` checks whether the live accessibility tree exposes rich labeled/interactive controls. If so, Orbit runs **text-only turns** (saving ~2,048 image tokens/turn and allowing text-only providers such as Typhoon AI to assist). On sparse/visual-only apps (e.g., TikTok, games), retries, or no-change actions, Orbit automatically attaches a live screenshot (or escalates to the next vision-capable provider via `VisionEscalationRequired`).
+   - **Per-Provider Budgets & Multi-Step Resilience:** Each candidate provider receives its own fresh request budget (`10` / `14` for chunked phases) with fast failover (**Groq → Z.ai → Claude → xAI → OpenRouter → Typhoon**), and a single failed `Chrome`, `Workflow`, or `Ai` step logs as incomplete without aborting unrelated remaining phases.
 
-4. **Self-Learning Loop (`LearnedWorkflowStore`)**
-   Every verified action performed by the vision AI is recorded and persisted to `learned_workflows_v1`—even if a follow-up completion turn hits a provider rate limit. Later steps in the same run and future runs immediately reuse that learned workflow locally with 0 API calls. You can inspect usage counts or delete saved entries inside the in-app **Workflow Library** (`WorkflowLibrary.kt`).
+4. **4-Layer Workflow Verification & Self-Learning Loop (`WorkflowVerifier` & `LearnedWorkflowStore`)**
+   Every action executed by the AI passes through four local verification gates before being saved to `learned_workflows_v1`:
+   1. Before/after UI tree diff + `24×48` luma pixel diff (`>= 3%`).
+   2. Durability filter rejecting dynamic video titles, unlabeled coordinate taps, and dynamic multi-digit counts without stable view IDs.
+   3. Wrong-package/launcher drift guard and `TOO_GENERIC_KEYS` filter (while preserving single-digit tokens in `canonicalGoal`).
+   4. `candidate → verified` promotion on successful replay and 2-strike auto-deletion after failed replays.
 
 ---
 
@@ -109,19 +114,15 @@ Orbit defaults to **`Full Access`** mode with automatic execution—no per-step 
 
 ---
 
-## Verified End-to-End Hardware Run
+## Verified End-to-End Hardware Runs
 
-Tested live on a **RedMagic `NX799J` (Android 16)** with a 12-step TikTok prompt:
+Tested live on a **RedMagic `NX799J` (Android 16)**:
 
-> *"Take screenshots of the first 3 videos on TikTok, swipe past 2 videos, take 2 more screenshots, and then open the screenshots folder."*
-
-- **Result:** **12/12 steps completed in 35 seconds**
-- **Total API calls:** **4** (Typhoon planned the hybrid sequence; Groq learned the TikTok swipe gesture once; the remaining 4 swipes replayed locally with **0 API calls**)
-- **Artifacts verified:** 5 distinct PNGs saved to `Pictures/Screenshots/Orbit-*.png`, and Google Photos opened automatically at the end
-- **Workflows persisted (`learned_workflows_v1`):**
-  - `Open TikTok`
-  - `TikTok: Swipe up to the next video`
-  - `Save screenshot`
+- **12-step TikTok workflow:** **12/12 steps in 35s**, **4 total API calls** (Typhoon planned; Groq learned the swipe once; remaining 4 swipes replayed at **0 API calls**; 5 PNGs saved to `Pictures/Screenshots/Orbit-*.png` and Google Photos opened).
+- **Complex multi-step & cross-app stress tests (after Text-First + Per-Provider Budget + Chunked Planning):**
+  - **Chrome (`V01b`):** Recovered from a Step 1 menu failure, ran **51 API calls** continuously, opened `en.wikipedia.org/wiki/Mount_Everest`, and scrolled down the article.
+  - **Scientific Calculator (`V02`):** **20 verified steps / 84 API calls**, executing and saving scientific workflows (`sin(30)`, `√144`, `5!`, `π×3`, `History`, `Advanced` replay) with both Groq keys staying well above quota (`5383/8000` and `5986/8000`).
+  - **6-App Cross-App (`V20`):** **19 verified steps / 90 API calls** (`521s`, no timeout) chaining **Calculator → Notepad → Chrome → Google Maps (`Kadikoy ferry terminal` verified) → Clock → Settings** with Groq keys remaining at `5467/8000` and `8000/8000`.
 
 For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](docs/PROGRESS.md), [TEST_RESULTS.md](TEST_RESULTS.md), and [GitHub Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases).
 
@@ -131,8 +132,9 @@ For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](do
 
 | File | Responsibility |
 | --- | --- |
-| [`RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Hybrid multi-step planner (`planHybrid`) combining local, workflow, and AI steps. |
-| [`LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local actions, workflow-first replay with resolution scaling, vision failover, and saving learned actions. |
+| [`WorkflowVerifier.kt`](app/src/main/java/com/universal/agent/core/WorkflowVerifier.kt) | Rich UI tree check (`hasRichUiTree`), before/after UI + luma diff, and durability gates. |
+| [`RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Chunked hybrid multi-step planner (`planHybrid`), backup failover, sanity gate, and post-parse filters. |
+| [`LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local actions, workflow-first replay with scaling, per-provider budgets, failover, and multi-step resilience. |
 | [`LearnedWorkflowStore.kt`](app/src/main/java/com/universal/agent/storage/LearnedWorkflowStore.kt) | Persists recorded AI actions (`learned_workflows_v1`), canonical/Jaccard matching, and planner summaries. |
 | [`ScreenAgent.kt`](app/src/main/java/com/universal/agent/core/ScreenAgent.kt) | Runs vision-guided UI turns and emits executed actions for automatic workflow learning. |
 | [`LocalScreenshot.kt`](app/src/main/java/com/universal/agent/core/LocalScreenshot.kt) | Captures and saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png`. |

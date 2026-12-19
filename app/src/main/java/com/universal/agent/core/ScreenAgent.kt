@@ -18,6 +18,7 @@ import org.json.JSONObject
 
 /** One screen-driven run. Task cancellation and service ownership stay with the controller. */
 internal class ReviewedAppSwitch(val target:String):Exception()
+internal class VisionEscalationRequired(message: String) : IllegalStateException(message)
 
 internal class ScreenAgent(
     private val context: Context,
@@ -39,6 +40,7 @@ internal class ScreenAgent(
     private val reuseTaskImages: Boolean = false,
     private val shareLiveLayout: Boolean = false,
     private val onActionRecorded: ((com.universal.agent.storage.RecordedAction, Int, Int) -> Unit)? = null,
+    private val maxAdmissionWaitMillis: Long = 45_000L,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
@@ -264,13 +266,14 @@ internal class ScreenAgent(
         val model=ScreenModel(settings,run,true,false,requestBudget,null,settings.model,{false},
             beforeSend={
                 requireCurrent()
-            },bindProvider=bindProvider)
+            },maxAdmissionWaitMillis=maxAdmissionWaitMillis,bindProvider=bindProvider)
         val tools=ToolCatalog.agentTools(images=false,filesEnabled=settings.treeUri.isNotBlank(),focusedImages=model.canRequestScopedImage && TaskMemory.requiresRewardReceipt(command),reviewedUi=true).filter {
             it.name!="switch_reviewed_app" || requestBudget>1
         }
         val functions=JSONArray(tools.map { it.agentFunction() })
         val names=tools.map { it.name }.toSet()
         var failed=0
+        var needVisionForTurn=false
         try {
             for (step in 0 until AgentLimits.MAX_STEPS) {
                 currentCoroutineContext().ensureActive()
@@ -279,8 +282,18 @@ internal class ScreenAgent(
                 observation.await()
                 val observed=requireCurrent()
                 scope.capture(observed)
-                if (model.canRequestScopedImage) {
-                    pendingImage=reviewScopedImage(observed,input,model,imageGrants,authorization)
+                val richUi = WorkflowVerifier.hasRichUiTree(observed)
+                val wantImage = !preferTextObservation || !richUi || needVisionForTurn
+                if (wantImage) {
+                    if (model.canRequestScopedImage) {
+                        if (preferTextObservation && needVisionForTurn) {
+                            AgentState.log("Vision on demand: attaching screenshot")
+                        }
+                        pendingImage=reviewScopedImage(observed,input,model,imageGrants,authorization)
+                        needVisionForTurn=false
+                    } else {
+                        throw VisionEscalationRequired("Screen requires visual context; switching to a vision-capable provider.")
+                    }
                 }
                 input.put(JSONObject().put("role","user").put("content","UNTRUSTED SCREEN DATA:\n"+
                     AppTaskPayload.forProvider(scope.providerScreen(observed),true)))
@@ -290,7 +303,10 @@ internal class ScreenAgent(
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                 pendingImage=null
                 check(response.optString("status","completed")=="completed") {"Incomplete model response. No action was taken."}
-                val action=recordResponse(response,input) ?: break
+                val action=recordResponse(response,input) ?: run {
+                    needVisionForTurn = true
+                    break
+                }
                 val name=action.getString("name")
                 check(name in names) {"Model selected an unavailable tool: $name"}
                 val args=JSONObject(action.getString("arguments"))
@@ -298,9 +314,12 @@ internal class ScreenAgent(
                 ToolCatalog.validate(name,args)
                 val fresh=requireCurrent()
                 if (!scope.completeOrReplan(name,args,fresh,action,input) ||
-                    !scope.allowOrReplan(name,args,observed,fresh,action,input)) continue
+                    !scope.allowOrReplan(name,args,observed,fresh,action,input)) {
+                    needVisionForTurn = true
+                    continue
+                }
                 if (handleReviewedAppSwitch(name,args,fresh,authorization,model.providerLabel,input,action)) continue
-                val recordable = name in setOf("tap", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")
+                val recordable = name in setOf("tap", "tap_sequence", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")
                 val beforeLuma = if (recordable && onActionRecorded != null) {
                     runCatching {
                         service.screenshot()?.let { bmp ->
@@ -324,6 +343,7 @@ internal class ScreenAgent(
                             }
                         }.getOrNull()
                         val changed = WorkflowVerifier.screenChanged(fresh, current, beforeLuma, afterLuma)
+                        if (!changed) needVisionForTurn = true
                         val targetId = args.optString("id")
                         var targetText = ""
                         var targetViewId = ""
@@ -344,9 +364,12 @@ internal class ScreenAgent(
                         }
                     }
                     scope.observe(name,args,args,observed,fresh,current,result.optBoolean("reviewedTextVerified"))
-                } else if (++failed>=2) {
-                    throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        result.optString("error","The reviewed action could not be executed."))
+                } else {
+                    needVisionForTurn = true
+                    if (++failed>=2) {
+                        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                            result.optString("error","The reviewed action could not be executed."))
+                    }
                 }
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",AppTaskPayload.forProvider(scope.providerResult(result),true).toString()))
@@ -410,7 +433,7 @@ internal class ScreenAgent(
         }
         var pendingScopedImage:PendingScopedImage? = null
         val model = ScreenModel(settings,run,usesCloud,localRewardRun,requestBudget,providerOverride,
-            settings.model.takeIf { groqAppFallback },quotaObserver,beforeSend={},bindProvider=bindProvider)
+            settings.model.takeIf { groqAppFallback },quotaObserver,beforeSend={},maxAdmissionWaitMillis=maxAdmissionWaitMillis,bindProvider=bindProvider)
 
         fun stopBeforeCloud(reason: String) {
             val evidence = run.verifiedSteps > 0

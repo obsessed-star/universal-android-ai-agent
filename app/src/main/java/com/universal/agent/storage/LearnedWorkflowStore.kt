@@ -96,6 +96,10 @@ class LearnedWorkflowStore(context: Context) {
         prefs.getString(id, null)?.let { runCatching { LearnedWorkflow.fromJson(it) }.getOrNull() }
 
     fun save(workflow: LearnedWorkflow): LearnedWorkflow {
+        val normalizedKey = workflow.goalKey.trim().lowercase(Locale.ROOT)
+        if (normalizedKey in TOO_GENERIC_KEYS) {
+            return workflow
+        }
         val existing = list().firstOrNull {
             it.appPackage.equals(workflow.appPackage, ignoreCase = true) && it.goalKey == workflow.goalKey
         }
@@ -166,19 +170,7 @@ class LearnedWorkflowStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
-    fun canonicalGoal(goal: String): String {
-        val folded = goal.lowercase(Locale.ROOT)
-            .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u')
-            .replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
-            .replace(NON_ALNUM, " ")
-            .replace(SPACES, " ")
-            .trim()
-        val multiVideo = MULTI_VIDEO.containsMatchIn(folded)
-        if (!multiVideo && NEXT_VIDEO.containsMatchIn(folded)) return "swipe up next"
-        if (!multiVideo && SCROLL_DOWN.containsMatchIn(folded)) return "scroll down"
-        if (OPEN_ONLY.matches(folded)) return "open app"
-        return folded.split(" ").filter { it.length > 1 && it !in STOPWORDS }.joinToString(" ").ifBlank { folded }
-    }
+    fun canonicalGoal(goal: String): String = Companion.canonicalGoal(goal)
 
     fun findMatch(appPackage: String?, appLabel: String?, goal: String): LearnedWorkflow? {
         val key = canonicalGoal(goal)
@@ -215,6 +207,7 @@ class LearnedWorkflowStore(context: Context) {
 
     companion object {
         private const val MAX_WORKFLOWS = 100
+        internal val TOO_GENERIC_KEYS = setOf("tap", "swipe", "click", "type", "open", "back", "")
         private val NON_ALNUM = Regex("[^a-z0-9 ]+")
         private val SPACES = Regex("\\s+")
         private val MULTI_VIDEO = Regex("""\b(?:[2-9]|1[0-9]|two|three|four|five|twice|iki|uc|dort|bes)\s+(?:more\s+)?videos?\b|\b(?:[2-9]|two|three|iki|uc)\s+videoyu\b|\b(?:twice|iki kez|[2-9]\s*kez|[2-9]\s*times)\b""")
@@ -226,5 +219,22 @@ class LearnedWorkflowStore(context: Context) {
             "only", "step", "more", "then", "bir", "ve", "ile", "icin", "olarak", "daha",
             "to", "on", "in", "at", "of", "is", "be", "it", "up", "a"
         )
+
+        fun canonicalGoal(goal: String): String {
+            val folded = goal.lowercase(Locale.ROOT)
+                .replace('ı', 'i').replace('ğ', 'g').replace('ü', 'u')
+                .replace('ş', 's').replace('ö', 'o').replace('ç', 'c')
+                .replace(NON_ALNUM, " ")
+                .replace(SPACES, " ")
+                .trim()
+            val multiVideo = MULTI_VIDEO.containsMatchIn(folded)
+            if (!multiVideo && NEXT_VIDEO.containsMatchIn(folded)) return "swipe up next"
+            if (!multiVideo && SCROLL_DOWN.containsMatchIn(folded)) return "scroll down"
+            if (OPEN_ONLY.matches(folded)) return "open app"
+            return folded.split(" ")
+                .filter { (it.length > 1 || it.all(Char::isDigit)) && it !in STOPWORDS }
+                .joinToString(" ")
+                .ifBlank { folded }
+        }
     }
 }

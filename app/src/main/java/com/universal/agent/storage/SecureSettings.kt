@@ -194,6 +194,15 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
         return ordered.ifEmpty { listOf(this) }
     }
 
+    internal fun executionCandidates(richUiTree: Boolean): List<SecureSettings> {
+        val ordered = visionExecutionCandidates().toMutableList()
+        if (richUiTree && ordered.none { it.providerId == "typhoon" }) {
+            val candidate = SecureSettings(context, "typhoon")
+            if (candidate.hasSavedProviderKey) ordered.add(candidate)
+        }
+        return ordered
+    }
+
     internal fun visionExecutionSettings(): SecureSettings = visionExecutionCandidates().first()
 
     internal fun quotaFallback(excluded: Set<String>, appScope: Boolean): SecureSettings? =

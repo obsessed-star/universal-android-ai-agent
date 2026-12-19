@@ -11,6 +11,7 @@ internal class ScreenModel(
     private val usesCloud: Boolean, private val localRewardRun: Boolean, private val requestBudget: Int,
     providerOverride: AiProvider?, private val modelOverride: String?, private val quotaObserver: suspend () -> Boolean,
     private val beforeSend: () -> Unit = {},
+    private val maxAdmissionWaitMillis: Long = 45_000L,
     private val bindProvider: (AiProvider?) -> Unit
 ) {
     private var taskProvider = providerOverride
@@ -52,8 +53,8 @@ internal class ScreenModel(
                 run.requests++
                 billingSettings.requests += 1
             }
-            if (quotaSwitched || modelOverride == null) ProviderFactory.prepare(billingSettings, beforeRequest = countRequest)
-            else ProviderFactory.createForModel(billingSettings,modelOverride,countRequest,maximumAdmissionWaitMillis=45_000L)
+            if (quotaSwitched || modelOverride == null) ProviderFactory.createForModel(billingSettings, billingSettings.model, countRequest, maximumAdmissionWaitMillis = maxAdmissionWaitMillis)
+            else ProviderFactory.createForModel(billingSettings, modelOverride, countRequest, maximumAdmissionWaitMillis = maxAdmissionWaitMillis)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -255,6 +255,7 @@ object AgentController {
                 if (explicit == TaskResult.HUMAN_INTERVENTION_REQUIRED && outcome == TaskResult.PARTIAL_SUCCESS) {
                     run.event("localStepBlocked", SystemClock.elapsedRealtime(), explicit.name)
                 }
+                runCatching { android.util.Log.w("Orbit", "Task error ($outcome): ${e.message}") }
                 if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Task error"))
             } finally {
                 screenAgent?.close(outcome)
