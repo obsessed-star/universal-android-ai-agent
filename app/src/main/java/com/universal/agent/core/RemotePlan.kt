@@ -30,6 +30,42 @@ internal class RemotePlan(private val client: OkHttpClient = transport) {
             """(?i)\b(?:chrome|calculator|maps|youtube|play store|clock|notepad|photos|files|reddit|booking|tiktok|instagram|whatsapp)\b"""
         )
 
+        internal fun coalesceConsecutiveAiSteps(
+            steps: List<LightStep>,
+            hasStoredMatch: (app: String?, goal: String) -> Boolean,
+            maxGroupSize: Int = 4
+        ): List<LightStep> {
+            val out = mutableListOf<LightStep>()
+            val buffer = mutableListOf<LightStep.Ai>()
+            fun flush() {
+                if (buffer.isEmpty()) return
+                if (buffer.size == 1) {
+                    out.add(buffer[0])
+                } else {
+                    out.add(LightStep.Ai(buffer.joinToString("; then ") { it.goal }, buffer[0].app))
+                }
+                buffer.clear()
+            }
+            for (step in steps) {
+                val mergeable = step is LightStep.Ai &&
+                    !step.app.isNullOrBlank() &&
+                    !hasStoredMatch(step.app, step.goal)
+                if (mergeable) {
+                    val ai = step as LightStep.Ai
+                    val sameApp = buffer.isNotEmpty() && buffer[0].app.equals(ai.app, ignoreCase = true)
+                    if (!sameApp || buffer.size >= maxGroupSize) {
+                        flush()
+                    }
+                    buffer.add(ai)
+                } else {
+                    flush()
+                    out.add(step)
+                }
+            }
+            flush()
+            return out
+        }
+
         internal fun isPlausibleHybridPlan(command: String, steps: List<LightStep>): Boolean {
             if (steps.isEmpty()) return false
             val clauses = CLAUSE_SPLIT.findAll(command).count() + 1

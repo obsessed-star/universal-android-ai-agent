@@ -211,4 +211,84 @@ class WorkflowVerifierTest {
         )
         assertTrue(WorkflowVerifier.checkSequenceDurability(cleanActions).durable)
     }
+
+    @Test fun shouldPreserveExistingProtectsVerifiedWorkflowFromCandidateOrBackRecovery() {
+        val verifiedPlus = LearnedWorkflow(
+            id = "3ed03e7f",
+            name = "Notepad: Tap '+'",
+            appPackage = "cn.nubia.notepad.preset",
+            appLabel = "Notepad",
+            goalKey = "tap button create new note",
+            screenWidth = 1216,
+            screenHeight = 2688,
+            actions = listOf(RecordedAction("tap", """{"id":"0.0.7"}""", targetViewId = "id/fab_main_add_new_btn")),
+            useCount = 3,
+            status = LearnedWorkflow.STATUS_VERIFIED,
+            failCount = 0
+        )
+        val candidateOther = verifiedPlus.copy(
+            actions = listOf(RecordedAction("tap", """{"id":"0.1"}""", targetViewId = "id/other")),
+            status = LearnedWorkflow.STATUS_CANDIDATE
+        )
+        assertTrue(com.universal.agent.storage.LearnedWorkflowStore.shouldPreserveExisting(verifiedPlus, candidateOther))
+
+        val backRecovery = verifiedPlus.copy(
+            actions = listOf(
+                RecordedAction("press_back", "{}"),
+                RecordedAction("tap", """{"id":"0.3"}""", targetViewId = "id/save")
+            ),
+            status = LearnedWorkflow.STATUS_VERIFIED
+        )
+        assertTrue(com.universal.agent.storage.LearnedWorkflowStore.shouldPreserveExisting(verifiedPlus, backRecovery))
+
+        val cleanUpgrade = verifiedPlus.copy(
+            actions = listOf(RecordedAction("tap", """{"id":"0.0.7"}""", targetViewId = "id/fab_main_add_new_btn")),
+            status = LearnedWorkflow.STATUS_VERIFIED
+        )
+        assertFalse(com.universal.agent.storage.LearnedWorkflowStore.shouldPreserveExisting(verifiedPlus, cleanUpgrade))
+    }
+
+    @Test fun coalesceConsecutiveAiStepsMergesUnmatchedSameAppAndKeepsWorkflowMatches() {
+        val steps = listOf(
+            com.universal.agent.core.LightStep.Ai("Open Notepad", "Notepad"),
+            com.universal.agent.core.LightStep.Ai("Create note", "Notepad"),
+            com.universal.agent.core.LightStep.Ai("Type title", "Notepad"),
+            com.universal.agent.core.LightStep.Ai("Save note", "Notepad"),
+            com.universal.agent.core.LightStep.Ai("Open Chrome", "Chrome")
+        )
+        val coalesced = com.universal.agent.core.RemotePlan.coalesceConsecutiveAiSteps(
+            steps,
+            hasStoredMatch = { app, goal -> app == "Notepad" && goal == "Open Notepad" }
+        )
+        assertEquals(3, coalesced.size)
+        assertEquals("Open Notepad", (coalesced[0] as com.universal.agent.core.LightStep.Ai).goal)
+        assertEquals(
+            "Create note; then Type title; then Save note",
+            (coalesced[1] as com.universal.agent.core.LightStep.Ai).goal
+        )
+        assertEquals("Chrome", (coalesced[2] as com.universal.agent.core.LightStep.Ai).app)
+    }
+
+    @Test fun orderCandidatesByHealthDeprioritizesCooledDownAndSkipsTpdProviders() {
+        val now = 1_000_000L
+        val cooldowns = mapOf(
+            "groq" to now + 30 * 60_000L, // hard TPD cooldown
+            "typhoon" to now + 60_000L // soft cooldown
+        )
+        val ordered = com.universal.agent.core.LocalPlanRunner.orderCandidateIdsByHealth(
+            ids = listOf("groq", "zai", "typhoon"),
+            runDeprioritized = setOf("typhoon"),
+            nowMs = now,
+            cooldowns = cooldowns
+        )
+        assertEquals(listOf("zai", "typhoon"), ordered)
+
+        val allHard = com.universal.agent.core.LocalPlanRunner.orderCandidateIdsByHealth(
+            ids = listOf("groq", "zai"),
+            runDeprioritized = emptySet(),
+            nowMs = now,
+            cooldowns = mapOf("groq" to now + 30 * 60_000L, "zai" to now + 30 * 60_000L)
+        )
+        assertEquals(listOf("groq", "zai"), allHard)
+    }
 }

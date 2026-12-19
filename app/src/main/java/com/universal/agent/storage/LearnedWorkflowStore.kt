@@ -104,6 +104,9 @@ class LearnedWorkflowStore(context: Context) {
             it.appPackage.equals(workflow.appPackage, ignoreCase = true) && it.goalKey == workflow.goalKey
         }
         val toSave = if (existing != null) {
+            if (shouldPreserveExisting(existing, workflow)) {
+                return existing
+            }
             val promotedStatus = if (existing.status == LearnedWorkflow.STATUS_VERIFIED) {
                 LearnedWorkflow.STATUS_VERIFIED
             } else {
@@ -219,6 +222,14 @@ class LearnedWorkflowStore(context: Context) {
             "only", "step", "more", "then", "bir", "ve", "ile", "icin", "olarak", "daha",
             "to", "on", "in", "at", "of", "is", "be", "it", "up", "a"
         )
+
+        internal fun shouldPreserveExisting(existing: LearnedWorkflow, incoming: LearnedWorkflow): Boolean {
+            if (existing.status != LearnedWorkflow.STATUS_VERIFIED || existing.actions.isEmpty()) return false
+            if (incoming.status != LearnedWorkflow.STATUS_VERIFIED) return true
+            val incomingStartsWithBack = incoming.actions.firstOrNull()?.tool == "press_back"
+            val existingStartsWithBack = existing.actions.firstOrNull()?.tool == "press_back"
+            return existing.failCount == 0 && existing.useCount >= 2 && incomingStartsWithBack && !existingStartsWithBack
+        }
 
         fun canonicalGoal(goal: String): String {
             val folded = goal.lowercase(Locale.ROOT)

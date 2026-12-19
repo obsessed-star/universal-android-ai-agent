@@ -13,6 +13,40 @@ internal class LocalPreviewHandoff(val example: String) : Exception()
 internal class ScopedGroqHandoff(val appHint: GroqAppHint?, val binding: CloudTaskBinding) : Exception()
 
 internal object LocalPlanRunner {
+    private val providerCooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    internal fun orderCandidateIdsByHealth(
+        ids: List<String>,
+        runDeprioritized: Set<String>,
+        nowMs: Long,
+        cooldowns: Map<String, Long> = providerCooldownUntil
+    ): List<String> {
+        val healthy = mutableListOf<String>()
+        val soft = mutableListOf<String>()
+        val hard = mutableListOf<String>()
+        for (id in ids) {
+            val until = cooldowns[id] ?: 0L
+            val remaining = until - nowMs
+            when {
+                id !in runDeprioritized && remaining <= 0L -> healthy.add(id)
+                remaining < 5 * 60_000L -> soft.add(id)
+                else -> hard.add(id)
+            }
+        }
+        return (healthy + soft).ifEmpty { hard }
+    }
+
+    internal fun orderCandidatesByHealth(
+        candidates: List<SecureSettings>,
+        runDeprioritized: Set<String>,
+        nowMs: Long,
+        cooldowns: Map<String, Long> = providerCooldownUntil
+    ): List<SecureSettings> {
+        val byId = candidates.associateBy { it.providerId }
+        val orderedIds = orderCandidateIdsByHealth(candidates.map { it.providerId }, runDeprioritized, nowMs, cooldowns)
+        return orderedIds.mapNotNull { byId[it] }.ifEmpty { candidates }
+    }
+
     // Only these deterministic facts may fall back after a transport/response failure.
     // A model's decision to clarify or stop never triggers fallback.
     private val readOnlyFallback = setOf(PhoneTask.Action.AUTO_ROTATE_STATUS,
@@ -59,11 +93,17 @@ internal object LocalPlanRunner {
             val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
             val hybrid = runCatching { RemotePlan().planHybrid(settings, command, learnedSummary) }.getOrNull()
             if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow })) {
-                val planMsg = "Plan (${hybrid.size} steps via ${settings.providerLabel}): " +
-                    hybrid.joinToString(" -> ") { LightPlan.preview(it) }
+                val store = com.universal.agent.storage.LearnedWorkflowStore(service)
+                val coalesced = RemotePlan.coalesceConsecutiveAiSteps(
+                    hybrid,
+                    hasStoredMatch = { app, goal -> store.findMatch(null, app, goal) != null }
+                )
+                val sizeInfo = if (coalesced.size < hybrid.size) "${hybrid.size}->${coalesced.size}" else "${coalesced.size}"
+                val planMsg = "Plan ($sizeInfo steps via ${settings.providerLabel}): " +
+                    coalesced.joinToString(" -> ") { LightPlan.preview(it) }
                 runCatching { android.util.Log.i("Orbit", planMsg) }
                 AgentState.log(planMsg)
-                return hybrid
+                return coalesced
             }
             run.event("hybridPlanFallback", SystemClock.elapsedRealtime(), settings.providerId)
             if (autoApprove) {
@@ -215,6 +255,7 @@ internal object LocalPlanRunner {
     ) {
         val results = mutableListOf<String>()
         val stepMemory = mutableListOf<String>()
+        val runDeprioritized = mutableSetOf<String>()
         val workflowStore = com.universal.agent.storage.LearnedWorkflowStore(context)
         val progress = if (plan.size > 1) LocalRunProgress(plan.size) else null
         run.localProgress = progress
@@ -374,7 +415,11 @@ internal object LocalPlanRunner {
             }
             val initialScreen = runCatching { service.snapshot(includeRecentOcr = false) }.getOrNull()
             val richUi = WorkflowVerifier.hasRichUiTree(initialScreen)
-            val candidates = settings.executionCandidates(richUi)
+            val candidates = orderCandidatesByHealth(
+                settings.executionCandidates(richUi),
+                runDeprioritized,
+                SystemClock.elapsedRealtime()
+            )
             val chunked = stepGoal.length > 55 || Regex("""(?i)\b(and|then|ve|sonra)\b""").containsMatchIn(stepGoal)
             var lastError: Exception? = null
             var stepSummary: String? = null
@@ -475,6 +520,8 @@ internal object LocalPlanRunner {
                     break
                 } catch (e: TimeoutCancellationException) {
                     lastError = e
+                    runDeprioritized.add(aiSettings.providerId)
+                    providerCooldownUntil[aiSettings.providerId] = SystemClock.elapsedRealtime() + 60_000L
                     persistLearned(verifiedByModel = false)
                     runCatching { android.util.Log.w("Orbit", "${aiSettings.providerLabel} timed out after ${candidateTimeoutMs / 1000}s") }
                     AgentState.log("${aiSettings.providerLabel} timed out after ${candidateTimeoutMs / 1000}s")
@@ -492,6 +539,15 @@ internal object LocalPlanRunner {
                         msg.contains("quota wait exceeds") || msg.contains("exceeds the time remaining") ||
                         msg.contains("request limit reached") || msg.contains("too many requests") ||
                         msg.contains("timeout") || msg.contains("timed out")
+                    if (rateLimited) {
+                        runDeprioritized.add(aiSettings.providerId)
+                        val cooldownMs = if (msg.contains("tpd") || msg.contains("daily limit") || msg.contains("rpd")) {
+                            30 * 60_000L
+                        } else {
+                            60_000L
+                        }
+                        providerCooldownUntil[aiSettings.providerId] = SystemClock.elapsedRealtime() + cooldownMs
+                    }
                     if (rateLimited && saved != null && (!chunked || !hasBackup)) {
                         AgentState.log("${aiSettings.providerLabel} limit reached after action executed; saved workflow '${saved.name}' and continuing.")
                         delay(850)
