@@ -4,9 +4,9 @@
 
 Orbit combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Orbit saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
 
-> **Latest Download (`v0.2.18`):**
-> - **Direct APK download:** [`orbit-v0.2.18.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.18/orbit-v0.2.18.apk)
-> - **Release notes:** [`v0.2.18`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.18) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
+> **Latest Download (`v0.2.19`):**
+> - **Direct APK download:** [`orbit-v0.2.19.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.19/orbit-v0.2.19.apk)
+> - **Release notes:** [`v0.2.19`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.19) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
 >
 > Includes provider-native web search (**Gemini**, **Claude**, **OpenRouter**, **xAI**, **Z.ai**) with automatic `LocalWebLookup` fallback, research-first environment-aware re-planning (OS/API, locale, launcher, live screen, Downloads), verified-only workflows + AI verification gate, built-in `/system/bin/sh` runner + Termux support, universal IME Enter, WebView gesture taps, and async APK download completeness checks.
 

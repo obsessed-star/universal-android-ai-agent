@@ -23,7 +23,7 @@ internal object LocalShellRunner {
         Regex("""(?i)(?:^|[;&|]\s*)su\b"""),
         Regex(""":\(\)\s*\{"""),
         Regex("""(?i)\bchmod\s+777\s+/"""),
-        Regex(""">\s*/dev/""")
+        Regex(""">\s*/dev/(?!null\b)""")
     )
 
     fun isBlocked(command: String): Boolean {

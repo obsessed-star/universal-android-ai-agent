@@ -298,7 +298,11 @@ object WorkflowVerifier {
         "app", "apk", "file", "image", "photo", "video", "page", "link",
         "it", "this", "that", "the", "an", "and", "from", "to", "for", "new",
         "uygulama", "uygulamasi", "uygulaması", "program", "programi", "programı",
-        "bi", "bir", "bitane", "tane", "sey", "şey", "dosya", "dosyasi"
+        "bi", "bir", "bitane", "tane", "sey", "şey", "dosya", "dosyasi",
+        "alarm", "alarmi", "alarmı", "zamanlayici", "zamanlayıcı", "sayac", "sayaç",
+        "kronometre", "hatirlatici", "hatırlatıcı", "saat", "timer", "reminder",
+        "clock", "widget", "baglanti", "bağlantı", "wifi", "hotspot", "vpn",
+        "sistem", "ayar", "duzen", "düzen", "plan"
     )
 
     fun extractRequestedInstallApp(goal: String): String? {

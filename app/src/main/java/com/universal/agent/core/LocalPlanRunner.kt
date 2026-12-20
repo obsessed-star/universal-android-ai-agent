@@ -36,6 +36,19 @@ internal object LocalPlanRunner {
         return (healthy + soft).ifEmpty { hard }
     }
 
+    internal fun shouldEnforceInstallCheckOnStep(stepGoal: String, isLastStep: Boolean): Pair<Boolean, Boolean> {
+        val trimmed = stepGoal.trim()
+        val isNavOrSearch = Regex(
+            """(?i)^\s*(?:open|launch|go\s+to|navigate\s+to|search\s+for|type\s+.+\s+in\s+address|scroll|find)\b"""
+        ).containsMatchIn(trimmed)
+        val mentionsInstall = Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(trimmed)
+        val mentionsDownload = Regex("""(?i)\b(download|indir)\b""").containsMatchIn(trimmed)
+        val isFilesOpenStep = Regex("""(?i)\b(open\s+files|navigate\s+to\s+downloads)\b""").containsMatchIn(trimmed)
+        val enforceInstall = isLastStep || (mentionsInstall && !isNavOrSearch)
+        val enforceDownload = !isNavOrSearch && mentionsDownload && !isFilesOpenStep
+        return enforceDownload to enforceInstall
+    }
+
     internal fun orderCandidatesByHealth(
         candidates: List<SecureSettings>,
         runDeprioritized: Set<String>,
@@ -759,6 +772,9 @@ internal object LocalPlanRunner {
             val chunked = stepGoal.length > 55 || Regex("""(?i)\b(and|then|ve|sonra)\b""").containsMatchIn(stepGoal)
             var lastError: Exception? = null
             var stepSummary: String? = null
+            var primaryRpmRetries = 0
+            while (stepSummary == null) {
+            var retryAfterShortRpm = false
             run.incompleteRecording = false
             for ((idx, aiSettings) in candidates.withIndex()) {
                 if (idx > 0) run.incompleteRecording = true
@@ -790,10 +806,11 @@ internal object LocalPlanRunner {
                     ?: WorkflowVerifier.extractRequestedInstallApp(stepGoal)
                 val installRequired = installApp != null &&
                     Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn("$originalCommand $stepGoal")
-                val stepWantsDownload = installApp != null &&
-                    Regex("""(?i)\b(download|indir|apk|f-droid|github)\b""").containsMatchIn(stepGoal)
-                val stepWantsInstall = installRequired &&
-                    (index == activePlan.lastIndex || Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(stepGoal))
+                val (stepWantsDownload, stepWantsInstall) = if (installApp != null) {
+                    shouldEnforceInstallCheckOnStep(stepGoal, index == activePlan.lastIndex)
+                } else {
+                    false to false
+                }
                 val isInstallTask = installApp != null
                 val perProviderBudget = if (isInstallTask) 30 else if (chunked) 14 else 10
                 val candidateTimeoutMs = if (isInstallTask) 180_000L else if (hasBackup) 80_000L else 115_000L
@@ -816,7 +833,7 @@ internal object LocalPlanRunner {
                     onTaskSummary = { capturedSummary = it },
                     canFailoverToVision = hasBackup,
                     expectedInstallApp = installApp.takeIf { stepWantsDownload || stepWantsInstall },
-                    expectedInstallRequired = stepWantsInstall,
+                    expectedInstallRequired = stepWantsInstall && installRequired,
                     originalGoalForReview = originalCommand,
                     priorResultsForReview = verified.completed,
                     finalStepForReview = index == activePlan.lastIndex
@@ -895,24 +912,42 @@ internal object LocalPlanRunner {
                     val msg = e.message.orEmpty().lowercase(java.util.Locale.ROOT)
                     val rateLimited = e is com.universal.agent.grok.GroqRateLimitException ||
                         msg.contains("quota") || msg.contains("rate limit") || msg.contains("429") ||
+                        msg.contains("503") || msg.contains("temporarily unavailable") ||
+                        msg.contains("overloaded") || msg.contains("service unavailable") ||
                         msg.contains("quota wait exceeds") || msg.contains("exceeds the time remaining") ||
                         msg.contains("request limit reached") || msg.contains("too many requests") ||
                         msg.contains("timeout") || msg.contains("timed out")
                     if (rateLimited) {
                         runDeprioritized.add(aiSettings.providerId)
-                        val cooldownMs = if (msg.contains("tpd") || msg.contains("daily limit") || msg.contains("rpd")) {
-                            30 * 60_000L
-                        } else {
-                            60_000L
-                        }
+                        val isDailyLimit = msg.contains("tpd") || msg.contains("daily limit") || msg.contains("rpd")
+                        val cooldownMs = if (isDailyLimit) 30 * 60_000L else 60_000L
                         providerCooldownUntil[aiSettings.providerId] = SystemClock.elapsedRealtime() + cooldownMs
-                    }
-                    if ((rateLimited || visionEscalation) && hasBackup) {
-                        AgentState.log("${aiSettings.providerLabel} ${if (visionEscalation) "needs vision" else "limit reached"}, failing over to ${candidates[idx + 1].providerLabel}...")
+                        if ((rateLimited || visionEscalation) && hasBackup) {
+                            AgentState.log("${aiSettings.providerLabel} ${if (visionEscalation) "needs vision" else "limit reached"}, failing over to ${candidates[idx + 1].providerLabel}...")
+                            continue
+                        }
+                        if (!isDailyLimit && primaryRpmRetries < 2) {
+                            retryAfterShortRpm = true
+                            break
+                        }
+                    } else if (visionEscalation && hasBackup) {
+                        AgentState.log("${aiSettings.providerLabel} needs vision, failing over to ${candidates[idx + 1].providerLabel}...")
                         continue
                     }
                     throw e
                 }
+            }
+            if (retryAfterShortRpm) {
+                primaryRpmRetries++
+                runDeprioritized.remove(settings.providerId)
+                providerCooldownUntil.remove(settings.providerId)
+                val msg = "Short rate limit (RPM); waiting 10s before retry $primaryRpmRetries/2..."
+                runCatching { android.util.Log.i("Orbit", msg) }
+                AgentState.log(msg)
+                delay(10_000L)
+                continue
+            }
+            break
             }
             return stepSummary ?: throw (lastError ?: IllegalStateException("No vision provider succeeded."))
         }
@@ -993,10 +1028,15 @@ internal object LocalPlanRunner {
             }
             run.event("replan_research", SystemClock.elapsedRealtime(), researchSource)
             runCatching { android.util.Log.i("Orbit", "Replan research ($researchSource): ${research.replace('\n', ' ').take(240)}") }
+            val remainingSteps = activePlan.drop(stepIdx + 1).map { LightPlan.preview(it).take(140) }
             val replanCtx = buildString {
                 append("Failed/blocked step: ").append(failedPreview).append('\n')
                 append("Reason: ").append(reason.take(300)).append('\n')
                 append("Completed so far: ").append(doneText.take(300)).append('\n')
+                if (remainingSteps.isNotEmpty()) {
+                    append("REMAINING SUBSEQUENT STEPS FROM ORIGINAL PLAN (preserve or adapt all remaining goals so the replan completes the full task, not just this single step):\n")
+                    append(remainingSteps.joinToString("\n") { "- $it" }).append('\n')
+                }
                 append("PREVIOUSLY FAILED ATTEMPTS (DO NOT repeat these identical steps; try a genuinely different app/method or report the OS/launcher limitation):\n")
                 append(replanHistory.joinToString("\n")).append('\n')
                 if (reason.contains("ERR_ACCESS_DENIED", ignoreCase = true) ||

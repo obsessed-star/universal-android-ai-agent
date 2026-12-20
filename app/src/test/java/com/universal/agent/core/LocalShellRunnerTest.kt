@@ -22,7 +22,7 @@ class LocalShellRunnerTest {
         assertTrue(LocalShellRunner.isBlocked("echo hi; su"))
         assertTrue(LocalShellRunner.isBlocked(":(){ :|:& };:"))
         assertTrue(LocalShellRunner.isBlocked("chmod 777 /system"))
-        assertTrue(LocalShellRunner.isBlocked("echo x > /dev/null"))
+        assertTrue(LocalShellRunner.isBlocked("echo x > /dev/block/sda"))
     }
 
     @Test
@@ -35,6 +35,7 @@ class LocalShellRunnerTest {
         assertFalse(LocalShellRunner.isBlocked("cat /proc/version"))
         assertFalse(LocalShellRunner.isBlocked("uptime"))
         assertFalse(LocalShellRunner.isBlocked("date"))
+        assertFalse(LocalShellRunner.isBlocked("echo ok 2>/dev/null"))
     }
 
     @Test

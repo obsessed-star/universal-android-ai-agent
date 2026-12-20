@@ -539,7 +539,8 @@ internal class ScreenAgent(
                 }
                 if (name=="finish_task") {
                     if (result.optBoolean("verified")) {
-                        val requestedApp = expectedInstallApp ?: WorkflowVerifier.extractRequestedInstallApp(command)
+                        val requestedApp = if (originalGoalForReview != null) expectedInstallApp
+                            else (expectedInstallApp ?: WorkflowVerifier.extractRequestedInstallApp(command))
                         if (requestedApp != null) {
                             val isInstalled = runCatching {
                                 val pm = service.packageManager
@@ -689,12 +690,14 @@ internal class ScreenAgent(
                     continue
                 } else {
                     needVisionForTurn = true
-                    if (++failed>=2) {
+                    if (++failed>=4) {
                         val recent = if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
                         val errBase = result.optString("error", "The reviewed action could not be executed.")
-                        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
+                        throw TaskFailure(TaskResult.FAILED,
                             "$errBase (failed tool: $name; recent actions: $recent)")
                     }
+                    val errBase = result.optString("error", "Action did not execute.")
+                    result.put("error", "$errBase Tool '$name' failed ($failed/4). Inspect the fresh screenshot/elements and try tapping by coordinates, scrolling, or choosing a different visible control.")
                 }
                 input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
                     .put("output",AppTaskPayload.forProvider(scope.providerResult(result),true).toString()))
