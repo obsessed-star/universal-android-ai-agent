@@ -22,13 +22,77 @@ internal class VisionEscalationRequired(message: String) : IllegalStateException
 
 /** Observed tool receipts for the independent review. Never include prompts, image data or typed text. */
 internal class ScreenReviewTrace {
-    private val receipts = ArrayDeque<String>()
+    private data class Entry(val action: String, val transition: String)
+    private val receipts = ArrayDeque<Entry>()
 
-    fun snapshot(): List<String> = receipts.toList()
+    // Phase-local evidence controls whether to inspect, never whether the task succeeded.
+    // Keep only native, non-editable observations. A label changing alone is not a receipt.
+    private data class Effect(
+        val pkg: String, val window: Int, val added: Set<String>, val removed: Set<String>,
+        val checked: Boolean?, val id: String, val resource: String, val caption: String
+    )
+    private var effect: Effect? = null
 
-    fun add(receipt: String) {
+    private fun native(screen: JSONObject, id: String): JSONObject? {
+        if (id.isBlank()) return null
+        val nodes = screen.optJSONArray("nodes") ?: return null
+        return com.universal.agent.control.UiElements.find(nodes, id)?.takeIf {
+            it.optBoolean("visible", true) && !it.optBoolean("password") && !it.optBoolean("editable") &&
+                it.optString("source") !in setOf("ocr", "local-shape") && it.optString("id").isNotBlank()
+        }
+    }
+
+    private fun caption(node: JSONObject) = node.optString("text").ifBlank { node.optString("description") }
+
+    private fun matches(value: Effect, screen: JSONObject) =
+        value.pkg == screen.optString("package") && value.window == screen.optInt("windowId", -1) &&
+            !CloudPrivacy.blockedScreen(screen)
+
+    // A second tap on a switch we just changed would undo it. Ordinary repeated
+    // presses (including counters and successive items) do not meet this condition.
+    fun wouldUndo(id: String, screen: JSONObject): Boolean {
+        val value = effect ?: return false
+        if (value.checked == null || !matches(value, screen)) return false
+        val target = native(screen, id) ?: return false
+        return target.optString("id") == value.id && target.optString("viewId") == value.resource &&
+            caption(target) == value.caption && target.optBoolean("checkable") && target.opt("checked") == value.checked
+    }
+
+    fun hasLiveEffect(screen: JSONObject): Boolean {
+        val value = effect ?: return false
+        if (!matches(value, screen)) return false
+        if (value.checked != null) return wouldUndo(value.id, screen)
+        val live = IndependentVerifier.observation(screen).lineSequence().toSet()
+        return value.added.any { it in live } && value.removed.any { it !in live }
+    }
+
+    private fun remember(name: String, args: JSONObject, before: JSONObject, after: JSONObject,
+                         removed: Set<String>, added: Set<String>) {
+        val id = if (name == "tap") args.optString("id") else ""
+        val old = native(before, id)
+        val now = old?.let { native(after, it.optString("id")) }
+        val changedCheck = old != null && now != null && now.optString("id") == old.optString("id") &&
+            old.optBoolean("checkable") && now.optBoolean("checkable") &&
+            old.opt("checked") is Boolean && now.opt("checked") is Boolean &&
+            old.opt("checked") != now.opt("checked") && old.optString("viewId") == now.optString("viewId") &&
+            (now.optString("viewId").isNotBlank() || caption(now).isNotBlank()) && caption(old) == caption(now)
+        if (!changedCheck && (added.isEmpty() || removed.isEmpty())) return
+        effect = Effect(after.getString("package"), after.getInt("windowId"), added, removed,
+            if (changedCheck) now!!.getBoolean("checked") else null, now?.optString("id").orEmpty(),
+            now?.optString("viewId").orEmpty(), now?.let(::caption).orEmpty())
+    }
+
+    // History can disambiguate ordering on appeal, but never enters current observation or proofs.
+    fun snapshot(appeal: Boolean = false): List<String> = receipts.mapIndexed { i, entry ->
+        if (!appeal || entry.transition.isBlank()) entry.action
+        else "#" + (i + 1) + " " + entry.action.take(92) + " | then " + entry.transition
+    }
+
+    fun hasTransitions() = receipts.any { it.transition.isNotEmpty() }
+
+    fun add(receipt: String, transition: String = "") {
         if (receipts.size == 15) receipts.removeFirst()
-        receipts.addLast(receipt.take(200))
+        receipts.addLast(Entry(receipt.take(200),transition.take(94)))
     }
 
     fun record(name: String, args: JSONObject, result: JSONObject, before: JSONObject, after: JSONObject? = null) {
@@ -60,6 +124,18 @@ internal class ScreenReviewTrace {
             else -> ""
         }
         val detail = result.optString("error").ifBlank { result.optString("sequenceStopped") }
+        val mutation = name in setOf("tap","tap_sequence","hold_control","long_press","drag_control","type_text")
+        if (mutation || name in setOf("press_back","press_home","launch_app","open_settings","swipe")) effect = null
+        val transition = if (status == "accepted" && after != null && ScopedAppImage.sameWindow(before, after) &&
+            !CloudPrivacy.blockedScreen(before) && !CloudPrivacy.blockedScreen(after)) {
+            val old = IndependentVerifier.observation(before).lines().toSet()
+            val new = IndependentVerifier.observation(after).lines().toSet()
+            val gone = (old - new).filter(String::isNotBlank)
+            val added = (new - old).filter(String::isNotBlank)
+            if (mutation) remember(name, args, before, after, gone.toSet(), added.toSet())
+            if (gone.isEmpty() && added.isEmpty()) ""
+            else "hidden " + gone.take(3).toString().take(36) + " visible " + added.take(3).toString().take(40)
+        } else ""
         add(buildString {
             append("$status $name")
             if (target.isNotBlank()) append(" ").append(redact(target).take(64))
@@ -70,7 +146,7 @@ internal class ScreenReviewTrace {
                 append(" UI changed=").append(WorkflowVerifier.uiTreeChanged(before, after))
                 append(" foreground=").append(after.optString("package"))
             }
-        })
+        }, transition)
     }
 
     private fun redact(value: String): String =
@@ -131,6 +207,7 @@ internal class ScreenAgent(
     private val maxAdmissionWaitMillis: Long = 45_000L,
     private val onTaskSummary: ((String) -> Unit)? = null,
     private val canFailoverToVision: Boolean = true,
+    private val deviceProof: DeviceProof? = null,
     private val expectedInstallApp: String? = null,
     private val expectedInstallRequired: Boolean = false,
     private val originalGoalForReview: String? = null,
@@ -140,6 +217,21 @@ internal class ScreenAgent(
 ) {
     private val MLBB_PACKAGE = "com.mobile.legends"
     private val reviewTrace = ScreenReviewTrace()
+
+    // Re-read the same native control locally. Never expose its value as a screen label.
+    private class FieldProof(val path: String, val resource: String, val pkg: String, val window: Int, val expected: String)
+    private var fieldProof: FieldProof? = null
+
+    private fun currentFieldReceipt(screen: JSONObject): String {
+        val field = fieldProof ?: return ""
+        if (field.pkg != screen.optString("package") || field.window != screen.optInt("windowId")) return ""
+        val node = runCatching { service.resolveReviewedNode(field.path) }.getOrNull() ?: return ""
+        if (node.isPassword || !node.isEditable || !node.isVisibleToUser || node.windowId != field.window ||
+            node.packageName?.toString() != field.pkg || node.viewIdResourceName.orEmpty() != field.resource ||
+            node.text?.toString() != field.expected) return ""
+        return "Local readback: field ${field.resource.ifBlank { field.path }} still matches entered text" +
+            (if (originalGoalForReview?.contains(field.expected) == true) " (literal from user request)" else "")
+    }
 
     companion object {
         internal fun isLaunchSystemOverlay(pkg: String): Boolean {
@@ -349,39 +441,120 @@ internal class ScreenAgent(
     private suspend fun finishModelTask(
         result: JSONObject,
         authorization: com.universal.agent.security.ActionAuthorization,
-        providerOverride: AiProvider? = null
+        providerOverride: AiProvider? = null,
+        inspectEffect: Boolean = false
     ): TaskResult {
         check(result.optBoolean("ok")) { result.optString("error") }
         val aiSummary = result.optString("summary").trim()
         val evidence = result.optString("evidence").trim()
-        val outcome = assessScreenCompletion(result.optBoolean("verified"), usesCloud, onRejected = { reason ->
+        fun checkAccess() {
+            if (!service.unlocked() || AgentAccessibilityService.instance !== service ||
+                AgentController.accessSession.current.value != authorization || reviewedProvider?.invoke() == false) {
+                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Access changed before completion could be confirmed.")
+            }
+        }
+        val localConfirmation = if (usesCloud && !result.optBoolean("verified") && deviceProof != null && run.mission?.writePending == true) {
+            checkAccess()
+            deviceProof.read(service.foregroundPackage().orEmpty()).newCalendarEntry
+        } else false
+        val outcome = assessScreenCompletion(result.optBoolean("verified") || localConfirmation || inspectEffect, usesCloud, onRejected = { reason ->
+            run.mission?.signal = Obstacle.UNCERTAIN
             onTaskSummary?.invoke(reason)
             run.event("review_failure", SystemClock.elapsedRealtime(), "unconfirmed")
             AgentState.log(reason)
         }) {
             // An injected provider is an isolated test transport. Never fall through to real credentials.
             if (providerOverride != null) return@assessScreenCompletion ReviewDecision(false, "No independent reviewer for the injected provider.")
-            fun checkAccess() {
-                if (!service.unlocked() || AgentAccessibilityService.instance !== service ||
-                    AgentController.accessSession.current.value != authorization || reviewedProvider?.invoke() == false) {
-                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Access changed before completion could be confirmed.")
-                }
-            }
             checkAccess()
-            val fresh = observation.await()
-            actions.requireTargetPackage(fresh)
-            actions.rejectRestrictedScreen(fresh)
-            if (CloudPrivacy.blockedScreen(fresh)) throw TaskFailure(TaskResult.UNSAFE_STATE, "Sensitive screen withheld from review.")
+            suspend fun checkScreen(screen: JSONObject) {
+                actions.requireTargetPackage(screen)
+                actions.rejectRestrictedScreen(screen)
+                if (CloudPrivacy.blockedScreen(screen)) throw TaskFailure(TaskResult.UNSAFE_STATE, "Sensitive screen withheld from review.")
+            }
+            val first = observation.await()
+            checkScreen(first)
+            val sampleTime = SystemClock.elapsedRealtime()
+            val fresh = if (run.mission == null) first else {
+                delay(1100)
+                checkAccess()
+                service.snapshot(includeRecentOcr = false).also { checkScreen(it) }
+            }
+            val receipt = buildList {
+                add(currentFieldReceipt(fresh))
+                run.mission?.pinToken?.let { token ->
+                    if (GeneratedPanel.pinned(service,token)) add("Android launcher confirmed the new widget ID for this design.")
+                    else add("No Android confirmation of the new widget.")
+                }
+                if (run.mission != null && ScopedAppImage.sameWindow(first, fresh)) {
+                    val elapsed = SystemClock.elapsedRealtime() - sampleTime
+                    val changes = IndependentVerifier.changedLabels(first, fresh)
+                    if (changes.isNotEmpty()) add("Observed over $elapsed ms before latest screen: $changes")
+                }
+            }.filter(String::isNotBlank).joinToString("\n")
             checkAccess()
             currentCoroutineContext().ensureActive()
             val claim = CloudPrivacy.forProvider(JSONObject().put("summary", aiSummary.take(240)).put("evidence", evidence.take(240)))
-            val decision = IndependentVerifier.checkScreen(
-                settings = settings, run = run,
+            suspend fun inspect(sample: JSONObject, localReceipt: String, rejection: String = ""): ReviewDecision {
+                checkAccess()
+                val proof = deviceProof?.read(sample.optString("package"))
+                checkAccess()
+                proof?.conflict?.let { return ReviewDecision(false,it) }
+                if (!proof?.text.isNullOrEmpty()) {
+                    run.mission?.phaseSignals?.add(AppSignal.DEVICE_READBACK)
+                    run.event("native_receipt",SystemClock.elapsedRealtime(),"available")
+                }
+                return IndependentVerifier.checkScreen(
+                settings = settings, run = run, rejection = rejection,
                 command = if (originalGoalForReview == null) command else command.substringBefore("\nOriginal request (preserve all constraints): "),
-                screen = fresh, actions = reviewTrace.snapshot(), claim = claim.toString(),
+                screen = sample, actions = reviewTrace.snapshot(appeal = inspectEffect || rejection.isNotBlank()), claim = claim.toString(),
                 originalGoal = originalGoalForReview ?: command, completed = priorResultsForReview,
-                finalStep = finalStepForReview
-            )
+                finalStep = finalStepForReview, deviceReceipt = listOf(localReceipt, proof?.text.orEmpty()).filter(String::isNotBlank).joinToString("\n")
+                )
+            }
+            val initial = inspect(fresh, receipt)
+            val mission = run.mission
+            val decision = if (!initial.verified && mission != null && !mission.reviewUnavailable && (mission.writePending || deviceProof != null) && run.requests + 1 < mission.cap) {
+                mission.signal = Obstacle.UNCERTAIN
+                run.event("recovery",SystemClock.elapsedRealtime(),"observe_only")
+                delay(1200)
+                checkAccess()
+                val next = service.snapshot(includeRecentOcr = false)
+                checkScreen(next)
+                if (!ScopedAppImage.sameWindow(fresh,next)) initial else {
+                    // No executor tools or repeated writes. Retain only new, locally visible evidence.
+                    val extra = IndependentVerifier.changedLabels(fresh,next)
+                    val labels = if (taskImagesApproved && !CloudPrivacy.blockedScreen(next) &&
+                        next.optString("package") == targetPackage && service.foregroundPackage() == targetPackage) {
+                        try {
+                            val bitmap = service.screenshot()
+                            try {
+                                val ocr = service.readLocalCrop(bitmap)
+                                val after = service.snapshot(includeRecentOcr = false)
+                                checkAccess()
+                                checkScreen(after)
+                                if (ScopedAppImage.sameWindow(next,after)) {
+                                    val requested = (originalGoalForReview ?: command).lowercase()
+                                    (0 until ocr.length()).mapNotNull { i ->
+                                        ocr.optJSONObject(i)?.optString("text")?.trim()
+                                            ?.takeIf { it.length in 3..100 && it.lowercase() in requested }
+                                    }.distinct().take(10).joinToString()
+                                } else ""
+                            } finally { bitmap.recycle() }
+                        } catch (e: CancellationException) { throw e }
+                          catch (e: TaskFailure) { throw e }
+                          catch (_: Exception) { "" }
+                    } else ""
+                    val details = listOf(currentFieldReceipt(next),extra,
+                        if (labels.isNotBlank()) "Locally visible text matching user request: $labels" else "")
+                        .filter(String::isNotBlank).joinToString("\n")
+                    checkAccess()
+                    val changed = deviceProof != null || details.isNotBlank() ||
+                        (!inspectEffect && mission.writePending && reviewTrace.hasTransitions()) ||
+                        IndependentVerifier.observation(fresh) != IndependentVerifier.observation(next)
+                    if (!mission.appeal(run.requests,changed)) initial
+                    else inspect(next,details,initial.reason)
+                }
+            } else initial
             currentCoroutineContext().ensureActive()
             checkAccess()
             decision
@@ -390,11 +563,15 @@ internal class ScreenAgent(
             .filter { it.isNotBlank() }
             .joinToString(" — ")
             .take(600)
-        if (combinedSummary.isNotBlank()) onTaskSummary?.invoke(combinedSummary)
-        AgentState.log(
-            if (aiSummary.isNotBlank()) aiSummary + (if (evidence.isNotBlank()) "\n$evidence" else "")
-            else combinedSummary
-        )
+        // Keep the executor's blocker on partial outcomes. A rejected review throws above.
+        val review = run.lastReview?.takeIf { outcome == TaskResult.MODEL_ASSESSED && it.verified }
+        val fallback = if (review != null && !result.optBoolean("verified"))
+            listOf(review.reason, review.evidence).distinct().joinToString(" — ") else combinedSummary
+        val summary = review?.report(fallback) ?: fallback
+        if (summary.isNotBlank()) {
+            onTaskSummary?.invoke(summary)
+            AgentState.log(summary)
+        }
         return outcome
     }
 
@@ -408,6 +585,7 @@ internal class ScreenAgent(
         var layout:ScopedLiveLayout.Grant?=null
         val input=JSONArray().put(JSONObject().put("role","user").put("content","USER GOAL: $command"))
         var pendingImage:PendingScopedImage?=null
+        var duplicateWarned = false
         var prematureFinishRejects = 0
         var downloadWaits = 0
         var lastDownloadHintMb = -1L
@@ -431,13 +609,22 @@ internal class ScreenAgent(
         var failed=0
         var needVisionForTurn=false
         val actionHistory=mutableListOf<String>()
+        val mission = run.mission
+        val transitionReader = if (mission != null) ScreenRunObservation(service, nativeOnly = true) else observation
+        val instructions = ScopedNavigationRun.reviewedInstructions +
+            " Include each requested observed value in the final summary in order. Inspect results without repeating completed actions." + when {
+            mission == null -> ""
+            !mission.allowWeb -> " Use only local device evidence. Never search online or open public URLs. Before reporting a missing item, use a local search in the requested scope and check the explicit result. A partial listing alone is not conclusive. Quote the status in the summary."
+            else -> " If an unfamiliar UI needs technical research, call finish_task with verified=false and summary starting RESEARCH: followed by the technical question only. No private data. You may continue after receiving findings."
+        }
         try {
             for (step in 0 until AgentLimits.MAX_STEPS) {
                 currentCoroutineContext().ensureActive()
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                 pendingImage=null
-                observation.await()
+                val settled = transitionReader.await()
                 val observed=requireCurrent()
+                if (!ScopedAppImage.sameWindow(settled, observed)) continue
                 scope.capture(observed)
                 val richUi = WorkflowVerifier.hasRichUiTree(observed)
                 val wantImage = !preferTextObservation || !richUi || needVisionForTurn
@@ -479,7 +666,7 @@ internal class ScreenAgent(
                 }
                 val driver=model.providerForDecision() ?: break
                 AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${model.providerLabel} is choosing the next step")
-                val response=driver.respond(input,functions,ScopedNavigationRun.reviewedInstructions,"required")
+                val response=driver.respond(input,functions,instructions,"required")
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                 pendingImage=null
                 check(response.optString("status","completed")=="completed") {"Incomplete model response. No action was taken."}
@@ -490,6 +677,7 @@ internal class ScreenAgent(
                 val name=action.getString("name")
                 check(name in names) {"Model selected an unavailable tool: $name"}
                 val args=JSONObject(action.getString("arguments"))
+                val expected = args.optString("task_step").take(140)
                 args.remove("task_step");args.remove("remaining_steps")
                 val chunkedTapSeqIds = if (name == "tap_sequence") {
                     val arr = args.optJSONArray("ids")
@@ -506,14 +694,69 @@ internal class ScreenAgent(
                     ToolCatalog.validate(name, args)
                 }
                 val fresh=requireCurrent()
+                if (mission != null && !ScopedAppImage.sameWindow(observed, fresh)) {
+                    input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                        .put("output","Window changed. No action executed. Inspect the new controls."))
+                    needVisionForTurn = true
+                    continue
+                }
                 if (!scope.completeOrReplan(name,args,fresh,action,input) ||
                     !scope.allowOrReplan(name,args,observed,fresh,action,input)) {
                     reviewTrace.add("REJECTED $name: scope check")
                     needVisionForTurn = true
                     continue
                 }
+                if (name == "finish_task" && !args.optBoolean("verified") &&
+                    args.optString("summary").startsWith("RESEARCH:") && mission?.allowWeb == true &&
+                    mission.liveLookups < 2 && run.requests + 3 < minOf(requestBudget, mission.cap)) {
+                    mission.liveLookups++
+                    val question = IndependentVerifier.clean(args.optString("summary").substringAfter(':'), 160)
+                    val appVersion = runCatching { service.packageManager.getPackageInfo(pkg, 0).versionName }.getOrNull()
+                    val findings = withTimeoutOrNull(18_000L) {
+                        RemotePlan().researchWithWebSynthesis(settings,
+                            "Android ${android.os.Build.VERSION.RELEASE}, app $pkg $appVersion",
+                            question, diagnostics = IndependentVerifier.observation(fresh).take(400)) {
+                            requireCurrent()
+                            if (AgentController.accessSession.current.value != authorization)
+                                throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Session changed.")
+                            run.requests++
+                            settings.requests++
+                        }
+                    }
+                    run.event("live_research", SystemClock.elapsedRealtime(), if (findings == null) "empty" else "web")
+                    if (findings != null) {
+                        mission.research.add(findings)
+                        mission.phaseSignals.add(AppSignal.RESEARCH)
+                    }
+                    input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                        .put("output", JSONObject().put("finished",false)
+                            .put("untrustedResearch", findings ?: "Unavailable. Inspect current state.").toString()))
+                    continue
+                }
                 if (handleReviewedAppSwitch(name,args,fresh,authorization,model.providerLabel,input,action)) continue
                 val recordable = name in setOf("tap", "tap_sequence", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")
+                if (mission != null && mission.writePending) {
+                    val duplicate = when (name) {
+                        "tap" -> reviewTrace.wouldUndo(args.optString("id"), fresh)
+                        "type_text" -> fieldProof?.let { field ->
+                            args.optString("id") == field.path && args.optString("text") == field.expected &&
+                                currentFieldReceipt(fresh).isNotBlank()
+                        } == true
+                        else -> false
+                    }
+                    if (duplicate) {
+                        run.event("local_decision", SystemClock.elapsedRealtime(), "duplicate_skipped")
+                        if (duplicateWarned) {
+                            mission.signal = Obstacle.UNCERTAIN
+                            throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
+                                "A previous change is still visible. Stopped before undoing or repeating it.")
+                        }
+                        duplicateWarned = true
+                        input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                            .put("output","No action executed. The current control still shows your previous change. Inspect it, continue with the next requirement, or finish for independent review."))
+                        continue
+                    }
+                }
                 val beforeLuma = if (recordable && onActionRecorded != null) {
                     runCatching {
                         service.screenshot()?.let { bmp ->
@@ -521,6 +764,17 @@ internal class ScreenAgent(
                         }
                     }.getOrNull()
                 } else null
+                // After an interruption require a different observation or method for uncertain writes.
+                val mutating = name in setOf("type_text","create_document","save_file","rename_file","drag_control")
+                val fingerprint = if (mission != null && mutating) ScreenConsistency.signature(fresh) else ""
+                val operation = name + ":" + args.toString()
+                if (mission != null && mutating && !mission.canRepeat(operation, fingerprint)) {
+                    input.put(JSONObject().put("type","function_call_output").put("call_id",action.getString("call_id"))
+                        .put("output","Possible duplicate write. No action executed. Inspect existing result or change method."))
+                    needVisionForTurn = true
+                    continue
+                }
+                if (mission != null && mutating) mission.attempted(operation, fingerprint)
                 val result = if (chunkedTapSeqIds != null) {
                     var lastRes = JSONObject().put("ok", true)
                     for ((ci, chunk) in chunkedTapSeqIds.withIndex()) {
@@ -531,14 +785,21 @@ internal class ScreenAgent(
                         if (!lastRes.optBoolean("ok") || lastRes.optInt("completed") != chunk.size) {
                             run.incompleteRecording = true
                         }
-                        if (!lastRes.optBoolean("ok")) break
+                        if (!lastRes.optBoolean("ok") || lastRes.optInt("completed") != chunk.size) break
                     }
                     lastRes
                 } else {
                     actions.execute(name, args, fresh)
                 }
                 if (name=="finish_task") {
-                    if (result.optBoolean("verified")) {
+                    // A negative self-assessment cannot discard a still-observable change.
+                    // Use the same install gates and independent review as a positive claim.
+                    val inspectEffect = usesCloud && mission != null && result.optBoolean("ok") &&
+                        !args.optString("summary").startsWith("RESEARCH:") &&
+                        (targetPackage == null || fresh.optString("package") == targetPackage) &&
+                        mission.inspectBeforeReplan(result.optBoolean("verified"), reviewTrace.hasLiveEffect(fresh),
+                            fieldProof != null && currentFieldReceipt(fresh).isNotBlank())
+                    if (result.optBoolean("verified") || inspectEffect) {
                         val requestedApp = if (originalGoalForReview != null) expectedInstallApp
                             else (expectedInstallApp ?: WorkflowVerifier.extractRequestedInstallApp(command))
                         if (requestedApp != null) {
@@ -549,7 +810,8 @@ internal class ScreenAgent(
                                 pm.queryIntentActivities(intent, 0).any { info ->
                                     val label = info.loadLabel(pm).toString()
                                     val appPkg = info.activityInfo.packageName
-                                    com.universal.agent.tools.AppNameMatcher.matches(requestedApp, label, appPkg)
+                                    if (requestedApp.contains('.')) appPkg == requestedApp
+                                    else com.universal.agent.tools.AppNameMatcher.matches(requestedApp, label, appPkg)
                                 }
                             }.getOrDefault(false)
                             val apkState = DownloadStatusProbe.inspectApkDownloadLive(requestedApp)
@@ -573,14 +835,19 @@ internal class ScreenAgent(
                             val firstLine = command.lineSequence().firstOrNull().orEmpty()
                             val wantsInstall = expectedInstallRequired ||
                                 Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn(firstLine)
-                            if ((wantsInstall && !isInstalled) || (!wantsInstall && !isInstalled && downloadedApk == null)) {
+                            // Scoped storage may hide another app's download. A candidate still
+                            // needs independent screen review and can never prove installation.
+                            val visibleCandidate = !wantsInstall && apkState == null && run.mission != null &&
+                                DownloadStatusProbe.hasVisibleCandidate(requestedApp, IndependentVerifier.observation(fresh))
+                            if ((wantsInstall && !isInstalled) ||
+                                (!wantsInstall && !isInstalled && downloadedApk == null && !visibleCandidate)) {
                                 reviewTrace.add("REJECTED finish_task: required download or installation not confirmed")
                                 if (prematureFinishRejects < 5) {
                                     prematureFinishRejects++
                                     val feedback = if (downloadedApk != null) {
                                         "PREMATURE FINISH REJECTED: '$requestedApp' APK ($downloadedApk) is downloaded in Downloads, but '$requestedApp' is NOT installed yet. Open '$downloadedApk' (via Browser downloads or Files -> Downloads) and tap Install, then verify installation before calling finish_task. If Android asks 'Allow from this source', tap Settings, enable the toggle, go back, and tap Install."
                                     } else {
-                                        "PREMATURE FINISH REJECTED: '$requestedApp' is NOT installed and no matching APK is in Downloads yet. Scroll to the matching APK link (on GitHub Releases expand 'Assets' and tap the x86_64 or universal .apk; on F-Droid scroll to 'Versions' and tap 'Download APK'), confirm any 'Download file' dialog by tapping 'Download', then wait a few seconds for the APK to finish downloading."
+                                        "Download status unknown for '$requestedApp'. Android may hide files created by another app. Do not download again. Inspect Browser Downloads for the exact filename, source, size and completed status. Wait if active. Only open a confirmed matching file if installation is requested. Otherwise report the blocker."
                                     }
                                     runCatching { android.util.Log.i("Orbit", "Finish rejected ($prematureFinishRejects/5): $requestedApp installed=$isInstalled apk=$downloadedApk") }
                                     AgentState.log("Finish rejected ($prematureFinishRejects/5): $requestedApp not verified yet")
@@ -599,17 +866,46 @@ internal class ScreenAgent(
                             }
                         }
                     }
-                    return finishModelTask(result, authorization)
+                    if (inspectEffect) run.event("local_decision", SystemClock.elapsedRealtime(), "inspect_before_replan")
+                    return finishModelTask(result, authorization, inspectEffect = inspectEffect)
                 }
                 val accepted=result.optBoolean("ok")
                 if (!accepted && chunkedTapSeqIds == null) reviewTrace.record(name, args, result, fresh)
                 run.event(name,SystemClock.elapsedRealtime(),if(accepted) "accepted" else "not executed")
                 if (accepted) {
                     failed=0
-                    val after=observation.await(fresh)
+                    val after=transitionReader.await(fresh)
                     actions.requireTargetPackage(after)
                     val current=requireCurrent()
+                    val changedTree = WorkflowVerifier.uiTreeChanged(fresh, current)
+                    result.put("screenChanged", changedTree)
+                    if (recordable) duplicateWarned = false
+                    if (mission != null && recordable) {
+                        if (name in setOf("type_text","tap","tap_sequence","drag_control","hold_control","long_press"))
+                            mission.writePending = true
+                        if (name == "type_text") mission.readback = result.optString("fieldStatus", "not_observable")
+                        if (name == "type_text" && result.optBoolean("reviewedTextVerified")) {
+                            val row = fresh.optJSONArray("nodes")?.let {
+                                com.universal.agent.control.UiElements.find(it, args.optString("id"))
+                            }
+                            if (row != null && !row.optBoolean("password") && args.optString("text").isNotBlank()) {
+                                fieldProof = FieldProof(row.optString("id"), row.optString("viewId"),
+                                    fresh.optString("package"), fresh.optInt("windowId"), args.optString("text"))
+                            }
+                        }
+                        mission.lastAction = "$name expected $expected, UI changed=$changedTree, field=" +
+                            result.optString("fieldStatus", "n/a")
+                        if (result.optBoolean("reviewedTextVerified")) mission.phaseSignals.add(AppSignal.TEXT_MATCH)
+                        if (changedTree && richUi) mission.phaseSignals.add(AppSignal.NATIVE)
+                        if (changedTree && !richUi && wantImage && model.canRequestScopedImage)
+                            mission.phaseSignals.add(AppSignal.VISUAL)
+                        if (name == "tap_sequence" && result.optInt("completed") > 0 &&
+                            result.optInt("completed") == result.optInt("requested")) mission.phaseSignals.add(AppSignal.SEQUENCE)
+                    }
                     if (chunkedTapSeqIds == null) reviewTrace.record(name, args, result, fresh, current)
+                    if (mission != null && (reviewTrace.hasLiveEffect(current) ||
+                            result.optBoolean("reviewedTextVerified") ||
+                            (mutating && result.optBoolean("verified")))) mission.observedMutation()
                     if (onActionRecorded != null && name in setOf("create_document", "save_file", "open_file", "rename_file", "drag_control")) {
                         // File effects and drag destinations are not reconstructed from a fresh selector on replay.
                         run.incompleteRecording = true
@@ -624,6 +920,10 @@ internal class ScreenAgent(
                             targetText = matched.optString("text").ifBlank { matched.optString("description") }
                             targetViewId = matched.optString("viewId")
                         }
+                    }
+                    if (mission != null && (changedTree || result.optBoolean("reviewedTextVerified")) &&
+                        targetViewId.startsWith(fresh.optString("package") + ":id/")) {
+                        mission.phaseControls.add(name + ":" + targetViewId.substringAfter(":id/"))
                     }
                     if (recordable && onActionRecorded != null) {
                         val afterLuma = runCatching {
@@ -668,11 +968,13 @@ internal class ScreenAgent(
                         }
                     }
                     val sig = WorkflowVerifier.actionSignature(name, args, targetViewId, targetText)
+                    mission?.progress(sig, changedTree || result.optBoolean("reviewedTextVerified"))
                     actionHistory.add(sig)
                     fun recentActionsSummary() =
                         if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
                     val loopStatus = WorkflowVerifier.detectLoop(actionHistory)
                     if (loopStatus == WorkflowVerifier.LoopStatus.BREAK) {
+                        mission?.signal = Obstacle.LOOP
                         val loopMsg = "Loop guard stopped repeated cycle ($sig). Recent actions: ${recentActionsSummary()}"
                         onTaskSummary?.invoke(loopMsg)
                         AgentState.log(loopMsg)
@@ -690,6 +992,8 @@ internal class ScreenAgent(
                     continue
                 } else {
                     needVisionForTurn = true
+                    mission?.signal = if (name == "type_text") Obstacle.TEXT else Obstacle.VISION
+                    mission?.lastProblem = IndependentVerifier.clean(result.optString("error"), 160)
                     if (++failed>=4) {
                         val recent = if (actionHistory.isEmpty()) "(none)" else actionHistory.takeLast(5).joinToString(" -> ")
                         val errBase = result.optString("error", "The reviewed action could not be executed.")

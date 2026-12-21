@@ -467,6 +467,23 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         service.pressImeEnter(field, preferKeyboardKey = false)
                     }
                     result.put("verified", false)
+                    if (!isTerminal && !explicitEnter && !field.isPassword && field.isEditable) {
+                        var status = "not_observable"
+                        for (attempt in 0..4) {
+                            delay(80)
+                            checkBoundary(granted, name, args)
+                            val same = field.refresh() && field.isVisibleToUser && field.isEditable &&
+                                !field.isPassword && field.windowId == window && service.foregroundPackage() == pkg &&
+                                field.packageName?.toString() == pkg && field.viewIdResourceName.orEmpty() == viewId
+                            status = com.universal.agent.core.ActionFeedback.fieldStatus(same, text,
+                                if (same) field.text?.toString().orEmpty() else null)
+                            if (status == "matched" || !same) break
+                        }
+                        result.put("fieldStatus", status).put("reviewedTextVerified", status == "matched")
+                        if (status == "empty" || status == "mismatch") {
+                            result.put("ok", false).put("error", "Text readback $status. Inspect the field before submitting.")
+                        }
+                    }
                     if (scoped) {
                         var verified = false
                         for (attempt in 0..7) {
@@ -576,6 +593,35 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 source.native.performAction(cancel)
         }
     }
+
+    /** No arbitrary model-supplied URI or file grant. Resolve only an in-run verified loopback preview. */
+    internal suspend fun preview(pkg: String, saved: com.universal.agent.core.GeneratedDocument.Saved) =
+        withContext(Dispatchers.Main.immediate) {
+            val granted = authorization()
+            val args = JSONObject().put("package", pkg)
+            checkBoundary(granted, "launch_app", args)
+            if (AgentActionPolicy.requiresApproval(granted?.mode, "launch_app"))
+                approve(granted, "launch_app", args, "Open ${saved.name} in $pkg?")
+            val uri = android.net.Uri.parse(checkNotNull(saved.checkCurrent(service).url))
+            require(uri.scheme == "http" && uri.host == "127.0.0.1" && uri.lastPathSegment == saved.name)
+            checkBoundary(granted, "launch_app", args)
+            launch(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg))
+        }
+
+    internal suspend fun openDraft(pkg: String, draft: com.universal.agent.core.CalendarDraftCommand.Draft) =
+        withContext(Dispatchers.Main.immediate) {
+            val granted = authorization()
+            val args = JSONObject().put("package",pkg)
+            checkBoundary(granted,"launch_app",args)
+            val intent = com.universal.agent.core.CalendarDraftLauncher.createIntent(draft)
+                .setDataAndType(android.provider.CalendarContract.Events.CONTENT_URI, android.content.ContentResolver.CURSOR_DIR_BASE_TYPE + "/event").setPackage(pkg)
+            val target = service.packageManager.resolveActivity(intent,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            check(target?.activityInfo?.packageName == pkg && target.activityInfo.exported) { "No calendar editor in selected app." }
+            if (AgentActionPolicy.requiresApproval(granted?.mode,"launch_app"))
+                approve(granted,"launch_app",args,"Open event editor in $pkg?\n${draft.title}\n${draft.preview()}")
+            checkBoundary(granted,"launch_app",args)
+            launch(intent)
+        }
 
     /** Open the alarm list without reading alarms or changing any of them. */
     internal suspend fun showAlarms(pkg: String) = withContext(Dispatchers.Main.immediate) {

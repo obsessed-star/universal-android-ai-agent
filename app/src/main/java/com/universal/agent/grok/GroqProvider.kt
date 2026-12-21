@@ -469,6 +469,7 @@ class GroqProvider(
     private suspend fun requestOnce(path: String, payload: JSONObject?,schemaHint:String=""): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
         if(payload != null) builder.post((when { gemini -> GeminiCloud.request(payload); zai -> ZaiCloud.request(payload); typhoon -> TyphoonCloud.request(payload); openRouter -> OpenRouterNemotron.request(payload); else -> payload }).toString().toRequestBody("application/json".toMediaType()))
+        cont.context[com.universal.agent.core.ProviderCallCounter]?.record()
         val call = client.newCall(builder.build()); active = call; cont.invokeOnCancellation { call.cancel() }
         val startedAt=System.nanoTime()
         call.enqueue(object : Callback {

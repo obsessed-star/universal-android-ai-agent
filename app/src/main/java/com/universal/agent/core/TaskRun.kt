@@ -75,7 +75,22 @@ internal class TaskRun(
 ) {
     internal val runId = UUID.randomUUID()
     private val events = JSONArray()
+    private var retries = 0
+    private var rejectedActions = 0
+    private var checks = 0
+    private var failedChecks = 0
+    private var corrections = 0
+    private var appealOpen = false
+    var mission: Mission? = null
+    var workflowsEnabled = true
+    val network = ProviderCallCounter()
     var requests = 0
+        set(value) {
+            if (value > (mission?.cap ?: Int.MAX_VALUE)) throw TaskFailure(
+                if (verifiedSteps > 0) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED,
+                "Task request budget exhausted. Check existing results before retrying.")
+            field = value
+        }
     var verifiedSteps = 0
     // In-memory, scoped to one attempt. Never persist raw review evidence in the metrics.
     var lastReview: ReviewDecision? = null
@@ -85,6 +100,15 @@ internal class TaskRun(
     fun interrupted(reason: String): String = localProgress?.interrupted(reason) ?: reason
 
     fun event(name: String, elapsed: Long, state: String) {
+        if (name == "replan") retries++
+        if (state == "not executed") rejectedActions++
+        if (name == "review_appeal") appealOpen = true
+        if (name == "independent_review") {
+            checks++
+            if (state == "rejected") failedChecks++
+            if (state == "approved" && appealOpen) corrections++
+            appealOpen = false
+        }
         if (events.length() < 120) events.put(JSONObject().put("event", name).put("elapsedMs", elapsed - startedAt).put("state", state))
     }
 
@@ -93,6 +117,9 @@ internal class TaskRun(
             .put("workflowId", workflowId?.toString() ?: JSONObject.NULL)
             .put("timestampMs", timestamp).put("durationMs", elapsed - startedAt)
             .put("model", model ?: JSONObject.NULL).put("apiRequests", requests).put("verifiedSteps", verifiedSteps)
+            .put("checks",checks).put("rejectedChecks",failedChecks).put("resolvedAppeals",corrections)
+            .put("replans",retries).put("unexecutedActions",rejectedActions)
+            .put("providerCalls",network.used)
             .put("result", result.name).put("events", events)
             .apply { if (model == null) put("tokens", 0).put("apiCost", 0) }
 }

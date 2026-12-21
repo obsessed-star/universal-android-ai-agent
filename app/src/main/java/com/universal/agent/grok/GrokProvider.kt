@@ -38,6 +38,7 @@ class GrokProvider(
     private suspend fun request(path: String, payload: JSONObject?): JSONObject = suspendCancellableCoroutine { cont ->
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $key").header("Content-Type", "application/json")
         if (payload != null) builder.post(payload.toString().toRequestBody("application/json".toMediaType()))
+        cont.context[com.universal.agent.core.ProviderCallCounter]?.record()
         val call = client.newCall(builder.build()); active = call
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {

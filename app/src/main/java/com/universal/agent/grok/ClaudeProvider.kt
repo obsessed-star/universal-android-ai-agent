@@ -164,6 +164,7 @@ class ClaudeProvider(
         val request = Request.Builder().url(baseUrl + path).header("x-api-key", apiKey)
             .header("anthropic-version", "2023-06-01")
         if (data != null) request.post(data.toString().toRequestBody("application/json".toMediaType()))
+        cont.context[com.universal.agent.core.ProviderCallCounter]?.record()
         val call = client.newCall(request.build())
         active = call
         cont.invokeOnCancellation { call.cancel() }

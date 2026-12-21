@@ -7,10 +7,14 @@ internal sealed interface LightStep {
     data class Chrome(val request: ChromeTask.Request) : LightStep
     data class Local(val action: LocalAction) : LightStep
     data class Utility(val task: EverydayTask) : LightStep
-    data class Ai(val goal: String, val app: String? = null, val skipWorkflowReplay: Boolean = false) : LightStep
+    data class Ai(val goal: String, val app: String? = null, val skipWorkflowReplay: Boolean = false, val inputFile: String? = null,
+                  val eventDraft: CalendarDraftCommand.Draft? = null, val checks: Set<Probe> = emptySet(),
+                  val verifyPackage: String? = null) : LightStep
     data class Workflow(val workflowId: String, val fallbackGoal: String? = null, val app: String? = null) : LightStep
     data class Shell(val command: String) : LightStep
-    data class Web(val query: String) : LightStep
+    data class Document(val filename: String, val goal: String) : LightStep
+    data class Widget(val design: PanelDesign) : LightStep
+    data class Web(val query: String, val live: Boolean = false) : LightStep
 }
 
 internal object LightPlan {
@@ -39,6 +43,7 @@ internal object LightPlan {
     fun preview(step: LightStep): String = when (step) {
         is LightStep.Settings -> "Open ${LocalTaskPlanner.label(step.section)} settings"
         is LightStep.Phone -> when (step.action) {
+            PhoneTask.Action.APP_INVENTORY -> "Count launchable apps and visible packages with coverage limits"
             PhoneTask.Action.HOME -> "Go to the home screen"
             PhoneTask.Action.WIFI_STATUS -> "Check whether Wi-Fi is on"
             PhoneTask.Action.WIFI_LINK -> "Check whether you are connected to Wi-Fi"
@@ -102,9 +107,13 @@ internal object LightPlan {
             else -> error("This browser action cannot be suggested.")
         }
         is LightStep.Utility -> EverydayTaskRunner.preview(step.task)
-        is LightStep.Ai -> step.app?.takeIf { it.isNotBlank() }?.let { "AI ($it): ${step.goal}" } ?: "AI: ${step.goal}"
+        is LightStep.Ai -> (step.app?.takeIf { it.isNotBlank() }?.let { "AI ($it): ${step.goal}" } ?: "AI: ${step.goal}") +
+            (step.inputFile?.let { " (open verified preview: $it)" } ?: "") +
+            (step.eventDraft?.let { " (eventDraft: ${it.title}, ${it.preview()})" } ?: "")
         is LightStep.Workflow -> "Workflow: ${step.fallbackGoal ?: step.workflowId}"
         is LightStep.Shell -> "Shell: ${step.command}"
+        is LightStep.Document -> "Create and check Downloads/${step.filename}: ${step.goal}"
+        is LightStep.Widget -> "Create and pin Android widget through launcher: ${step.design.encode()}"
         is LightStep.Web -> "Web lookup: ${step.query}"
         is LightStep.Local -> when (step.action) {
             LocalAction.BRIGHTNESS_UP -> "Increase screen brightness slightly"

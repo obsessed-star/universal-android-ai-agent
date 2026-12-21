@@ -167,7 +167,7 @@ object AgentController {
         run.event("accessMode", SystemClock.elapsedRealtime(), authorization.mode.name)
         activeRun = run to TaskRunStore(context.applicationContext)
         val requestBudget = requestLimit.coerceIn(0, AgentLimits.MAX_STEPS * 2)
-        job = scope.launch {
+        job = scope.launch(run.network) {
             val taskDuration=minOf(maxOf(timeoutMillis, 300_000L).coerceIn(1,AgentLimits.TIMEOUT_MS),
                 deadline?.let { (it-SystemClock.elapsedRealtime()).coerceAtLeast(1) } ?: Long.MAX_VALUE)
             val startedAt=SystemClock.elapsedRealtime()

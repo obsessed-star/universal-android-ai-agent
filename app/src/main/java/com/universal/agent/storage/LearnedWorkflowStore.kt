@@ -211,10 +211,16 @@ class LearnedWorkflowStore(context: Context) {
 
     fun canonicalGoal(goal: String): String = Companion.canonicalGoal(goal)
 
+    fun eligible(wf: LearnedWorkflow): Boolean {
+        val age = System.currentTimeMillis() - wf.updatedAt
+        return wf.status == LearnedWorkflow.STATUS_VERIFIED && wf.failCount == 0 &&
+            age in 0..(90L * 86_400_000L)
+    }
+
     fun findMatchWithParams(appPackage: String?, appLabel: String?, goal: String): WorkflowMatch? {
         val key = canonicalGoal(goal)
         val sameApp = list().filter { wf ->
-            wf.status == LearnedWorkflow.STATUS_VERIFIED && if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
+            eligible(wf) && if (!appPackage.isNullOrBlank() && wf.appPackage.isNotBlank()) {
                 wf.appPackage.equals(appPackage, ignoreCase = true)
             } else {
                 (!appPackage.isNullOrBlank() && wf.appPackage.equals(appPackage, ignoreCase = true)) ||
@@ -254,7 +260,8 @@ class LearnedWorkflowStore(context: Context) {
 
     fun plannerSummary(): String {
         val entries = list()
-            .filter { it.status == LearnedWorkflow.STATUS_VERIFIED }
+            .filter(::eligible)
+            .sortedByDescending { it.updatedAt }
             .take(25)
         if (entries.isEmpty()) return "(none yet)"
         return entries.joinToString("\n") { wf ->

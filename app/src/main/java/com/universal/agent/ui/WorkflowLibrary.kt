@@ -112,6 +112,23 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
         title = { Text("Local workflows") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = remember { context.getSharedPreferences("orbit_execution", 0) }
+                var aiOnly by remember { mutableStateOf(options.getBoolean("ai_only", false)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Switch(checked = aiOnly, enabled = !busy && !running, onCheckedChange = {
+                        aiOnly = it
+                        options.edit().putBoolean("ai_only", it).apply()
+                    })
+                    Text("AI only • Skip learned workflows and saved app observations")
+                }
+                Text("AI only also pauses automatic learning. Existing workflows are kept.")
+                var allowed by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+                val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+                Text("Optional calendar verification • Checks only the exact title and times of an Orbit draft. Android grants calendar read access. No calendar write permission.")
+                OutlinedButton(enabled = !busy && !running, onClick = {
+                    if (!allowed) permission.launch(android.Manifest.permission.READ_CALENDAR)
+                    else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
+                }) { Text(if (allowed) "Manage calendar access" else "Allow calendar verification") }
                 val steps = draft
                 if (steps == null) {
                     Button(enabled = !busy && !running, onClick = { WorkflowRecording.start(); dismiss() }) { Text("Start recording") }
@@ -167,7 +184,11 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                     Text("Recent runs", style = MaterialTheme.typography.titleSmall)
                     recent.forEach { run ->
                         val result = TaskResult.entries.firstOrNull { it.name == run.optString("result") }?.label.orEmpty()
-                        Text("$result • ${run.optLong("durationMs")} ms • API requests: ${run.optInt("apiRequests")}")
+                        val calls = run.optInt("providerCalls",run.optInt("apiRequests"))
+                        Text("$result • " + run.optLong("durationMs") + " ms • Model calls $calls")
+                        if (run.has("checks")) Text("Reviews " + run.optInt("checks") +
+                            " • Appeals resolved " + run.optInt("resolvedAppeals") +
+                            " • Replans " + run.optInt("replans"), style=MaterialTheme.typography.bodySmall)
                     }
                 }
                 HorizontalDivider()

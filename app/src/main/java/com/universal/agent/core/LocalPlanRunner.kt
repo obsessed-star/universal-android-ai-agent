@@ -158,14 +158,14 @@ internal object LocalPlanRunner {
         return parts.joinToString(" ").replace(Regex("""\s+"""), " ").trim().take(140)
     }
 
-    private fun liveReplanDiagnostics(service: AgentAccessibilityService): String {
+    private fun liveReplanDiagnostics(service: AgentAccessibilityService, fileTask: Boolean): String {
         val fgPkg = service.foregroundPackage().orEmpty()
         val uiLabels = runCatching {
             val nodes = service.snapshot(includeRecentOcr = false).optJSONArray("nodes") ?: return@runCatching emptyList()
             val out = mutableListOf<String>()
             for (i in 0 until nodes.length()) {
                 val n = nodes.optJSONObject(i) ?: continue
-                if (n.optBoolean("password")) continue
+                if (n.optBoolean("password") || n.optBoolean("editable")) continue
                 val label = n.optString("text").ifBlank { n.optString("description") }.trim()
                 if (label.isNotBlank() && label != "[gizli alan]" && label !in out) {
                     out.add(label.take(36))
@@ -175,6 +175,7 @@ internal object LocalPlanRunner {
             out
         }.getOrDefault(emptyList())
         val downloads = runCatching {
+            if (!fileTask) return@runCatching emptyList<String>()
             val dlDir = android.os.Environment.getExternalStoragePublicDirectory(
                 android.os.Environment.DIRECTORY_DOWNLOADS
             ) ?: return@runCatching emptyList()
@@ -258,128 +259,80 @@ internal object LocalPlanRunner {
         }
         else check(!settings.directGroqPlanner && settings.plannerLink() == link)
         AgentState.log("Requesting a plan for this command")
-        run.requests++
-        settings.requests++
+        if (link != null) {
+            run.requests++
+            settings.requests++
+        }
         var exactLocal = false
         var selectedTextProvider = settings
         var binding = CloudTaskBinding(initialId, initialModel)
         val plan = if (link == null) {
-            val learnedSummary = com.universal.agent.storage.LearnedWorkflowStore(service).plannerSummary()
+            val started = java.time.ZonedDateTime.now().toString()
+            run.workflowsEnabled = !service.getSharedPreferences("orbit_execution", 0).getBoolean("ai_only", false)
+            val planner = MissionPlanner(settings, run, com.universal.agent.storage.LearnedWorkflowStore(service)) {
+                active()
+                check(settings.providerId == initialId && settings.model == initialModel) { "Planner changed." }
+            }
             val deviceCtx = deviceEnvironmentSummary(service)
+            val task = planner.begin(command, deviceCtx, "", started)
             var initialResearch = ""
-            var initialResearchSource = "empty"
-            if (RemotePlan.supportsNativeWebSearch(settings.providerId)) {
-                val initialPrompt = buildInitialPlanResearchPrompt(deviceCtx, command)
-                AgentState.log("Researching device capabilities and best approach before planning...")
-                val nativeResult = withTimeoutOrNull(15_000L) {
-                    RemotePlan().researchWithNativeSearch(settings, initialPrompt)
-                }.orEmpty()
-                if (nativeResult.isNotBlank()) {
-                    run.requests++
-                    settings.requests++
-                    initialResearch = nativeResult.take(1_100)
-                    initialResearchSource = "native:${settings.providerId}"
+            var initialResearchSource = if (task.allowWeb) "on_demand" else "prohibited"
+            if (task.researchFirst) {
+                if (RemotePlan.supportsNativeWebSearch(settings.providerId)) {
+                    val initialPrompt = buildInitialPlanResearchPrompt(deviceCtx, command)
+                    AgentState.log("Researching device capabilities and best approach before planning...")
+                    val nativeResult = withTimeoutOrNull(15_000L) {
+                        RemotePlan().researchWithNativeSearch(settings, initialPrompt)
+                    }.orEmpty()
+                    if (nativeResult.isNotBlank()) {
+                        run.requests++
+                        settings.requests++
+                        initialResearch = nativeResult.take(1_100)
+                        initialResearchSource = "native:${settings.providerId}"
+                    }
                 }
-            }
-            if (initialResearch.isBlank()) {
-                val synthResult = withTimeoutOrNull(18_000L) {
-                    RemotePlan().researchWithWebSynthesis(
-                        settings = settings,
-                        deviceSummary = deviceCtx,
-                        command = command,
-                        onApiRequest = {
-                            run.requests++
-                            settings.requests++
-                        }
-                    )
-                }.orEmpty()
-                if (synthResult.isNotBlank()) {
-                    initialResearch = synthResult.take(1_100)
-                    initialResearchSource = "web_synth:${settings.providerId}"
+                if (initialResearch.isBlank()) {
+                    val synthResult = withTimeoutOrNull(18_000L) {
+                        RemotePlan().researchWithWebSynthesis(
+                            settings = settings,
+                            deviceSummary = deviceCtx,
+                            command = command,
+                            onApiRequest = {
+                                run.requests++
+                                settings.requests++
+                            }
+                        )
+                    }.orEmpty()
+                    if (synthResult.isNotBlank()) {
+                        initialResearch = synthResult.take(1_500)
+                        initialResearchSource = "web_synth:${settings.providerId}"
+                    }
                 }
-            }
-            if (initialResearch.isBlank()) {
-                val query = "Android ${android.os.Build.VERSION.RELEASE.orEmpty()} ${resolveDefaultLauncher(service)?.first.orEmpty()} $command".trim().take(160)
-                initialResearch = withTimeoutOrNull(8_000L) {
-                    runCatching { LocalWebLookup.lookup(query).content.take(900) }.getOrNull()
-                }.orEmpty()
-                initialResearchSource = if (initialResearch.isNotBlank()) "fallback" else "empty"
+                if (initialResearch.isBlank()) {
+                    val query = "Android ${android.os.Build.VERSION.RELEASE.orEmpty()} ${resolveDefaultLauncher(service)?.first.orEmpty()} supported Android automation capabilities"
+                    initialResearch = withTimeoutOrNull(8_000L) {
+                        runCatching { LocalWebLookup.lookup(query).let { it.content.take(700) + "\nSource: " + it.sourceUrl } }.getOrNull()
+                    }.orEmpty()
+                    initialResearchSource = if (initialResearch.isNotBlank()) "fallback" else "empty"
+                }
             }
             run.event("plan_research", SystemClock.elapsedRealtime(), initialResearchSource)
-            runCatching { android.util.Log.i("Orbit", "Initial plan research ($initialResearchSource): ${initialResearch.replace('\n', ' ').take(240)}") }
-            var hybrid = runCatching {
-                RemotePlan().planHybrid(
-                    settings,
-                    command,
-                    learnedSummary,
-                    deviceContext = deviceCtx,
-                    prePlanResearch = initialResearch
-                )
-            }.getOrNull()
-            if (!hybrid.isNullOrEmpty() && (hybrid.size > 1 || hybrid.any { it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell || it is LightStep.Web })) {
-                val initialPlan = hybrid
-                val planReview = withTimeoutOrNull(10_000L) {
-                    RemotePlan().reviewPlanBeforeExecution(
-                        settings = settings,
-                        command = command,
-                        deviceSummary = deviceCtx,
-                        researchFindings = initialResearch,
-                        plan = initialPlan,
-                        onApiRequest = {
-                            run.requests++
-                            settings.requests++
-                        }
-                    )
-                }
-                if (planReview != null && !planReview.approved && planReview.critique.isNotBlank()) {
-                    run.event("plan_critic", SystemClock.elapsedRealtime(), "revised")
-                    runCatching { android.util.Log.i("Orbit", "Plan critic rejected initial plan: ${planReview.critique}") }
-                    AgentState.log("Plan critic caught flaw before execution; revising plan into micro-steps...")
-                    run.requests++
-                    settings.requests++
-                    val revised = runCatching {
-                        RemotePlan().planHybrid(
-                            settings,
-                            command,
-                            learnedSummary,
-                            deviceContext = deviceCtx,
-                            replanContext = "PRE-EXECUTION PLAN CRITIQUE (fix every flaw below and decompose into clear granular micro-steps):\n${planReview.critique}",
-                            prePlanResearch = initialResearch
-                        )
-                    }.getOrNull()
-                    if (!revised.isNullOrEmpty()) {
-                        hybrid = revised
-                    }
-                } else if (planReview?.approved == true) {
-                    run.event("plan_critic", SystemClock.elapsedRealtime(), "approved")
-                }
-                val finalPlan = hybrid!!
-                val store = com.universal.agent.storage.LearnedWorkflowStore(service)
-                val verifiedHybrid = if (finalPlan.any { it is LightStep.Workflow }) {
-                    RemotePlan().verifyWorkflowSelections(
-                        settings,
-                        command,
-                        finalPlan,
-                        store,
-                        onApiRequest = {
-                            run.requests++
-                            settings.requests++
-                        }
-                    )
-                } else {
-                    finalPlan
-                }
-                val planMsg = "Plan (${verifiedHybrid.size} micro-steps via ${settings.providerLabel}): " +
-                    verifiedHybrid.joinToString(" -> ") { LightPlan.preview(it) }
-                runCatching { android.util.Log.i("Orbit", planMsg) }
-                AgentState.log(planMsg)
-                return verifiedHybrid
+            if (initialResearch.isNotBlank()) task.research.add(initialResearch)
+            val selected = planner.select(deviceCtx)
+            if (selected != null) {
+                AgentState.log("Reviewed plan (${selected.size} steps): " + selected.joinToString(" → ") { LightPlan.preview(it) })
+                if (!autoApprove && !service.approval.confirmInOrbit("Run these steps?",
+                        selected.joinToString("\n") { LightPlan.preview(it) })) throw ActionDeclined()
+                active()
+                return selected
             }
-            run.event("hybridPlanFallback", SystemClock.elapsedRealtime(), settings.providerId)
-            if (autoApprove) {
-                AgentState.log("Hybrid planner returned empty; executing directly in Full Access mode")
-                return listOf(LightStep.Ai(command, null))
-            }
+            if (planner.unavailable) throw TaskFailure(TaskResult.FAILED, task.lastProblem)
+            if (!task.allowWeb || autoApprove || planner.submittedForReview) throw TaskFailure(TaskResult.FAILED,
+                "No complete plan passed review. No actions were performed. " + run.mission?.lastProblem.orEmpty())
+            // Retain the restricted, user-confirmed legacy intent fallback only for unavailable planning.
+            run.mission = null
+            run.requests++
+            settings.requests++
             val modelIntent = try {
                 RemotePlan().groq(settings.readKey(), command, groqFirst && !localSteps.isNullOrEmpty(),
                     openRouter = settings.providerId == "openrouter", typhoon = settings.providerId == "typhoon",
@@ -477,7 +430,6 @@ internal object LocalPlanRunner {
             run.event("groqIntent",SystemClock.elapsedRealtime(),intent.name)
             when (val decision = intent.resolve(localSteps, groqFirst, command)) {
                 is GroqDecision.Stop -> {
-                    if (autoApprove) return listOf(LightStep.Ai(command, null))
                     if (binding.appSettings(settings) != null) throw ScopedGroqHandoff(null, binding)
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                         "${decision.message} No action was taken on your phone.")
@@ -491,14 +443,12 @@ internal object LocalPlanRunner {
                 }
                 is GroqDecision.ScopeHint -> {
                     run.event("groqAppHint",SystemClock.elapsedRealtime(),decision.app.name)
-                    if (autoApprove) return listOf(LightStep.Ai(command, decision.app.name))
                     if (binding.appSettings(settings) != null) throw ScopedGroqHandoff(decision.app, binding)
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                         "Groq suggested an app. Enable app access for the provider to continue. No screen was shared.")
                 }
                 GroqDecision.Scope -> {
                     run.event("route", SystemClock.elapsedRealtime(), "no-built-in-match")
-                    if (autoApprove) return listOf(LightStep.Ai(command, null))
                     if (binding.appSettings(settings) != null) throw ScopedGroqHandoff(null, binding)
                     throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                         "No built-in task matched. To continue in an app, enable app access for the provider in Settings. No screen was shared.")
@@ -526,10 +476,13 @@ internal object LocalPlanRunner {
         plannedByModel: Boolean = false
     ): TaskResult {
         val activePlan = plan.toMutableList()
+        val mission = run.mission
+        val insights = AppInsights(context)
+        val providerAtStart = settings.providerId to settings.model
         val verified = VerifiedProgress()
         val pendingLearning = mutableListOf<com.universal.agent.storage.LearnedWorkflow>()
         val cloudPlan = plannedByModel || plan.any {
-            it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell || it is LightStep.Web
+            it is LightStep.Ai || it is LightStep.Workflow || it is LightStep.Shell || it is LightStep.Web || it is LightStep.Document || it is LightStep.Widget
         }
         suspend fun reviewDeviceStep(index: Int, goal: String, trace: List<String>, receipt: String = ""): ReviewDecision {
             val screen = if (receipt.isNotBlank()) JSONObject() else service.snapshot(includeRecentOcr = false)
@@ -540,6 +493,9 @@ internal object LocalPlanRunner {
         }
         val results = mutableListOf<String>()
         val stepMemory = mutableListOf<String>()
+        val material = mutableListOf<String>()
+        val openedDrafts = mutableSetOf<CalendarDraftCommand.Draft>()
+        val created = mutableMapOf<String,GeneratedDocument.Saved>()
         var lastWebResult = ""
         val replayedWorkflowIds = mutableListOf<String>()
         val runDeprioritized = mutableSetOf<String>()
@@ -663,7 +619,9 @@ internal object LocalPlanRunner {
 
         suspend fun runAiOrWorkflowStep(stepGoal: String, appName: String?, preferredWorkflowId: String?, index: Int, skipWorkflowReplay: Boolean = false): String {
             run.event("ai_step", SystemClock.elapsedRealtime(), appName.orEmpty())
-            val targetPkg = appName?.takeIf { it.isNotBlank() }?.let { name ->
+            val panel = activePlan[index] is LightStep.Widget
+            val targetPkg = if (panel) checkNotNull(resolveDefaultLauncher(service)?.second)
+                else appName?.takeIf { it.isNotBlank() }?.let { name ->
                 val pm = service.packageManager
                 val targetNorm = name.trim().lowercase(java.util.Locale.ROOT)
                 val apps = pm.queryIntentActivities(
@@ -684,8 +642,23 @@ internal object LocalPlanRunner {
                     Triple(score, labelNorm.length, pkg)
                 }.minWithOrNull(compareBy({ it.first }, { it.second }, { it.third.length }))?.third
             }
-            val preferredMatch = if (skipWorkflowReplay) null else preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
-                val statusOk = wf.status == com.universal.agent.storage.LearnedWorkflow.STATUS_VERIFIED
+            val hints = if (mission != null && targetPkg != null && run.workflowsEnabled) insights.hints(targetPkg) else ""
+            val draft = (activePlan[index] as? LightStep.Ai)?.eventDraft
+            val probe = (activePlan[index] as? LightStep.Ai)?.takeIf {
+                it.checks.isNotEmpty() || it.verifyPackage != null || it.eventDraft != null
+            }?.let { DeviceProof(context,it,targetPkg) }
+            probe?.before()
+            val inputFile = (activePlan[index] as? LightStep.Ai)?.inputFile
+            val input = inputFile?.let { file ->
+                created[file] ?: created.values.firstOrNull { it.name == file }
+                    ?: throw TaskFailure(TaskResult.FAILED,"No verified preview named $file was produced in this task.")
+            }
+            val skipReplay = mission?.allowWeb == false || probe != null || draft != null || input != null || skipWorkflowReplay || !run.workflowsEnabled || mission?.writePending == true
+            if (targetPkg == null && !appName.isNullOrBlank() && mission != null) {
+                throw TaskFailure(TaskResult.FAILED, "No installed app matches $appName. Verify the installed app list and do not substitute an explicitly requested app.")
+            }
+            val preferredMatch = if (skipReplay) null else preferredWorkflowId?.let { workflowStore.get(it) }?.takeIf { wf ->
+                val statusOk = workflowStore.eligible(wf)
                 val appOk = statusOk && (targetPkg == null || wf.appPackage.isBlank() || wf.appPackage.equals(targetPkg, ignoreCase = true)) &&
                     (appName.isNullOrBlank() || wf.appLabel.isBlank() || wf.appLabel.equals(appName, ignoreCase = true))
                 if (appOk && com.universal.agent.storage.LearnedWorkflowStore.hasConflictingNumbers(stepGoal, wf)) {
@@ -702,7 +675,7 @@ internal object LocalPlanRunner {
                     com.universal.agent.storage.WorkflowMatch(wf, emptyMap())
                 }
             }
-            val match = if (skipWorkflowReplay) null else (preferredMatch ?: workflowStore.findMatchWithParams(targetPkg, appName, stepGoal))
+            val match = if (skipReplay) null else (preferredMatch ?: workflowStore.findMatchWithParams(targetPkg, appName, stepGoal))
             if (match != null) {
                 val matched = match.workflow
                 val runnable = if (match.bindings.isNotEmpty()) {
@@ -722,6 +695,7 @@ internal object LocalPlanRunner {
                     run.event("workflow_replay", SystemClock.elapsedRealtime(), matched.id)
                     return "Workflow: ${matched.name}"
                 }
+                if (mission != null) mission.writePending = true
                 val deleted = workflowStore.markReplayFailure(matched.id)
                 if (deleted) {
                     AgentState.log("Workflow '${matched.name}' removed after 2 failed replays; re-learning with Vision AI...")
@@ -729,16 +703,26 @@ internal object LocalPlanRunner {
                     AgentState.log("Workflow '${matched.name}' failed, falling back to Vision AI...")
                 }
             }
-            val needLaunch = targetPkg != null && service.foregroundPackage() != targetPkg
+            val needLaunch = !panel && targetPkg != null && (draft != null || input != null || service.foregroundPackage() != targetPkg)
             if (needLaunch) {
-                executor.execute("launch_app", JSONObject().put("package", targetPkg))
+                if (draft != null) {
+                    check(mission?.writePending != true && openedDrafts.add(draft)) {
+                        "A change may already exist. Inspect the destination without a new insert."
+                    }
+                    executor.openDraft(checkNotNull(targetPkg),draft)
+                    mission?.writePending = true
+                    run.event("editor",SystemClock.elapsedRealtime(),"opened_draft")
+                } else if (input != null) {
+                    executor.preview(checkNotNull(targetPkg),input)
+                    run.event("local_preview", SystemClock.elapsedRealtime(), "opened_intent")
+                } else executor.execute("launch_app", JSONObject().put("package", targetPkg))
                 withTimeoutOrNull(6000) {
                     while (service.foregroundPackage().orEmpty().let { it != targetPkg && !ScreenAgent.isLaunchSystemOverlay(it) }) delay(200)
                     true
                 }
                 delay(800)
             }
-            val openOnly = needLaunch && Regex("""(?i)\b(open|launch|start|aç|ac)\b""").containsMatchIn(stepGoal) &&
+            val openOnly = !panel && draft == null && input == null && needLaunch && Regex("""(?i)\b(open|launch|start|aç|ac)\b""").containsMatchIn(stepGoal) &&
                 !Regex("""(?i)\b(swipe|scroll|tap|click|search|type|write|kaydir|kaydır|tikla|tıkla|ara|yaz|gec|geç|skip|next|atla|shorts|tab|sekme|calculate|create|add|set|enable|switch|verify|save|delete|alarm|timer|note|deg|sin|scientific|menu|settings|history|bookmark|folder|file|run|execute|command|output|read|tell|download|install|check|show|find|list|go to)\b""").containsMatchIn(stepGoal)
             if (openOnly && service.foregroundPackage() == targetPkg) {
                 val review = reviewDeviceStep(index, stepGoal, listOf("launch_app " + targetPkg))
@@ -792,17 +776,22 @@ internal object LocalPlanRunner {
                     sessionId = authorization.sessionId,
                     targetPackage = targetPkg
                 )
+                val missionBlock = mission?.let { "\n" + it.state() + "\nVersion-specific hints (verify live): " + hints }.orEmpty()
                 val memoryBlock = if (stepMemory.isNotEmpty()) {
                     "\nPREVIOUS PHASE RESULTS (use these values if this phase references an earlier result):\n" +
                         stepMemory.takeLast(6).joinToString("\n")
                 } else ""
-                val promptGoal = "$stepGoal\nOriginal request (preserve all constraints): $originalCommand" +
+                val handoff = draft?.let {
+                    "The native editor was opened with draft ${it.title} ${it.preview()}. Inspect actual fields before saving. Do not create another. "
+                } ?: input?.let { "The generated preview ${it.url} was just opened. Inspect it now. Never use a file path or another item. " }.orEmpty()
+                val promptGoal = "$handoff$stepGoal\nOriginal request (preserve all constraints): $originalCommand" +
                     "\nPhase ${index + 1} of ${activePlan.size}. Perform just this phase. Check the actual " +
                     "result. Call finish_task with verified=false if incomplete and explain the blocker. " +
                     "Only report verified=true with observable evidence of the requested outcome. " +
-                    "Do not substitute a similar pre-existing item or a search result for a requested creation.$memoryBlock"
+                    "Do not substitute a similar pre-existing item or a search result for a requested creation.$memoryBlock$missionBlock"
                 val hasBackup = idx < candidates.lastIndex
-                val installApp = WorkflowVerifier.extractRequestedInstallApp(originalCommand)
+                val installApp = (activePlan[index] as? LightStep.Ai)?.verifyPackage
+                    ?: WorkflowVerifier.extractRequestedInstallApp(originalCommand)
                     ?: WorkflowVerifier.extractRequestedInstallApp(stepGoal)
                 val installRequired = installApp != null &&
                     Regex("""(?i)\b(install|kur|yukle|y[uü]kle)\b""").containsMatchIn("$originalCommand $stepGoal")
@@ -812,7 +801,12 @@ internal object LocalPlanRunner {
                     false to false
                 }
                 val isInstallTask = installApp != null
-                val perProviderBudget = if (isInstallTask) 30 else if (chunked) 14 else 10
+                val perProviderBudget = when {
+                    isInstallTask || mission?.effort == Effort.COMPLEX -> 30
+                    mission?.effort == Effort.HARD -> 24
+                    chunked || mission?.effort == Effort.MEDIUM -> 16
+                    else -> 10
+                }
                 val candidateTimeoutMs = if (isInstallTask) 180_000L else if (hasBackup) 80_000L else 115_000L
                 val taskDurationMs = if (isInstallTask) 175_000L else if (hasBackup) 75_000L else 110_000L
                 var capturedSummary: String? = null
@@ -832,6 +826,7 @@ internal object LocalPlanRunner {
                     maxAdmissionWaitMillis = if (hasBackup) 10_000L else 45_000L,
                     onTaskSummary = { capturedSummary = it },
                     canFailoverToVision = hasBackup,
+                    deviceProof = probe,
                     expectedInstallApp = installApp.takeIf { stepWantsDownload || stepWantsInstall },
                     expectedInstallRequired = stepWantsInstall && installRequired,
                     originalGoalForReview = originalCommand,
@@ -839,6 +834,7 @@ internal object LocalPlanRunner {
                     finalStepForReview = index == activePlan.lastIndex
                 ) {}
                 fun stageLearning() {
+                    if (!run.workflowsEnabled) return
                     if (!IndependentVerifier.canLearn(recordedActions, !run.incompleteRecording)) return
                     val fg = service.foregroundPackage().orEmpty()
                     if (targetPkg != null && fg.isNotBlank() &&
@@ -892,12 +888,15 @@ internal object LocalPlanRunner {
                         run.lastReview?.verified != true) {
                         throw TaskFailure(TaskResult.FAILED, capturedSummary ?: "Unverified phase: $stepGoal")
                     }
-                    stageLearning()
+                    if (!panel && input == null && draft == null) stageLearning()
                     stepSummary = capturedSummary?.takeIf { it.isNotBlank() } ?: run.lastReview!!.reason
                     stepMemory.add("- " + stepGoal.take(120) + ": " + run.lastReview!!.evidence)
                     break
                 } catch (e: TimeoutCancellationException) {
+                    mission?.executionInterrupted()
                     lastError = e
+                    if (mission?.needsReadOnlyCheck == true || (draft != null && mission?.writePending == true))
+                        throw TaskFailure(TaskResult.PARTIAL_SUCCESS,"The editor may already have saved a change. Inspect the destination.")
                     runDeprioritized.add(aiSettings.providerId)
                     providerCooldownUntil[aiSettings.providerId] = SystemClock.elapsedRealtime() + 60_000L
                     runCatching { android.util.Log.w("Orbit", "${aiSettings.providerLabel} timed out after ${candidateTimeoutMs / 1000}s") }
@@ -907,7 +906,9 @@ internal object LocalPlanRunner {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    if (e is TaskFailure) mission?.interrupted() else mission?.executionInterrupted()
                     lastError = e
+                    if (mission?.needsReadOnlyCheck == true || (draft != null && mission?.writePending == true)) throw e
                     val visionEscalation = e is VisionEscalationRequired
                     val msg = e.message.orEmpty().lowercase(java.util.Locale.ROOT)
                     val rateLimited = e is com.universal.agent.grok.GroqRateLimitException ||
@@ -956,10 +957,48 @@ internal object LocalPlanRunner {
         val replanHistory = mutableListOf<String>()
 
         suspend fun tryReplan(failedStep: LightStep, reason: String): Boolean {
-            if (!cloudPlan || workflow || replanCount >= 3 || originalCommand.isBlank() || !settings.agentReady) return false
+            if (mission?.reviewUnavailable == true) {
+                run.event("recovery", SystemClock.elapsedRealtime(), "review_unavailable")
+                return false
+            }
+            if (mission?.needsReadOnlyCheck == true ||
+                failedStep is LightStep.Document && failedStep.filename in created ||
+                failedStep is LightStep.Widget && mission?.pinToken != null ||
+                failedStep is LightStep.Ai && failedStep.eventDraft != null && mission?.writePending == true) {
+                run.event("recovery",SystemClock.elapsedRealtime(),"unconfirmed_write_blocked")
+                return false
+            }
+            mission?.allowRecovery()
+            if (!cloudPlan || workflow || mission == null || replanCount >= mission.effort.retries || run.requests + 3 >= mission.cap || originalCommand.isBlank() || !settings.agentReady) return false
             val lowerReason = reason.lowercase(java.util.Locale.ROOT)
-            if (lowerReason.contains("quota") || lowerReason.contains("rate limit") || lowerReason.contains("429")) return false
+            if (lowerReason.contains("quota") || lowerReason.contains("rate limit") || lowerReason.contains("429") ||
+                lowerReason.contains("503") || lowerReason.contains("provider unavailable") ||
+                lowerReason.contains("temporarily unavailable") || lowerReason.contains("service unavailable")) return false
             replanCount++
+            val currentPkg = service.foregroundPackage().orEmpty()
+            val diagnostics = IndependentVerifier.clean(liveReplanDiagnostics(service, failedStep is LightStep.Shell) + "\n" + mission.lastAction, 1400)
+            val diagnostic = try {
+                run.requests++
+                settings.requests++
+                withTimeoutOrNull(12_000L) {
+                    RemotePlan().diagnose(settings, mission, LightPlan.preview(failedStep).take(360), reason, diagnostics)
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (e: TaskFailure) { throw e }
+              catch (_: Exception) { null }
+            val diagnosis = mission.failed(activePlan.drop(stepIdx), reason, diagnostic?.kind ?: mission.signal)
+            run.event("diagnosis", SystemClock.elapsedRealtime(), diagnosis.name)
+            if (diagnostic?.terminal == true) {
+                run.event("recovery", SystemClock.elapsedRealtime(), "absent_prerequisite")
+                return false
+            }
+            if (mission.needsReadOnlyCheck) {
+                run.event("recovery",SystemClock.elapsedRealtime(),"unconfirmed_write_blocked")
+                return false
+            }
+            if (run.workflowsEnabled && failedStep is LightStep.Ai) insights.failure(currentPkg, diagnosis)
+            val advice = "$diagnosis. ${diagnosis.remedy} ${diagnostic?.check.orEmpty()} " +
+                "Recheck necessity and previously applied changes. $reason"
             val doneText = if (verified.completed.isEmpty()) "(none)" else verified.completed.joinToString("; ")
             val failedPreview = LightPlan.preview(failedStep).take(360)
             replanHistory.add("Attempt #$replanCount: $failedPreview — ${reason.take(200)}")
@@ -968,98 +1007,93 @@ internal object LocalPlanRunner {
             val launcherLabel = resolveDefaultLauncher(service)?.first.orEmpty()
             val localeTag = java.util.Locale.getDefault().toLanguageTag()
             val deviceCtx = deviceEnvironmentSummary(service)
-            val diagnostics = liveReplanDiagnostics(service)
-            val researchQuery = buildReplanResearchQuery(
-                originalCommand = originalCommand,
-                failedPreview = failedPreview,
-                reason = reason,
-                androidVersion = androidVer,
-                launcherLabel = launcherLabel,
-                localeTag = localeTag,
-                deviceModel = deviceModel
-            )
-            AgentState.log("Step failed/blocked; researching alternative approach ($researchQuery)...")
-            runCatching { android.util.Log.i("Orbit", "Replan research query: $researchQuery") }
-            var researchSource = "empty"
-            var research = ""
-            if (RemotePlan.supportsNativeWebSearch(settings.providerId)) {
-                val nativePrompt = buildNativeReplanResearchPrompt(
-                    deviceSummary = deviceCtx,
-                    originalCommand = originalCommand,
-                    failedPreview = failedPreview,
-                    reason = reason,
-                    diagnostics = diagnostics
+            val cacheKey = failedStep to diagnosis
+            var research = mission.technicalCache[cacheKey].orEmpty()
+            var researchSource = when {
+                !mission.allowWeb -> "prohibited"
+                research.isNotBlank() -> "task_cache"
+                else -> "not_needed"
+            }
+            if (research.isBlank() && mission.researchOnFailure(diagnostic)) {
+                val researchQuery = buildReplanResearchQuery(
+                    originalCommand = currentPkg,
+                    failedPreview = "",
+                    reason = "Android UI ${diagnosis.name.lowercase()} troubleshooting",
+                    androidVersion = androidVer,
+                    launcherLabel = launcherLabel,
+                    localeTag = localeTag,
+                    deviceModel = deviceModel
                 )
-                val nativeResult = withTimeoutOrNull(15_000L) {
-                    RemotePlan().researchWithNativeSearch(settings, nativePrompt)
-                }.orEmpty()
-                if (nativeResult.isNotBlank()) {
-                    run.requests++
-                    settings.requests++
-                    research = nativeResult.take(900)
-                    researchSource = "native:${settings.providerId}"
-                }
-            }
-            if (research.isBlank()) {
-                val synthResult = withTimeoutOrNull(18_000L) {
-                    RemotePlan().researchWithWebSynthesis(
-                        settings = settings,
+                AgentState.log("Step failed/blocked; researching alternative approach ($researchQuery)...")
+                runCatching { android.util.Log.i("Orbit", "Replan research query: $researchQuery") }
+                if (research.isBlank() && RemotePlan.supportsNativeWebSearch(settings.providerId)) {
+                    val nativePrompt = buildNativeReplanResearchPrompt(
                         deviceSummary = deviceCtx,
-                        command = originalCommand,
+                        originalCommand = originalCommand,
                         failedPreview = failedPreview,
-                        failureReason = reason,
-                        diagnostics = diagnostics,
-                        onApiRequest = {
-                            run.requests++
-                            settings.requests++
-                        }
+                        reason = advice,
+                        diagnostics = diagnostics
                     )
-                }.orEmpty()
-                if (synthResult.isNotBlank()) {
-                    research = synthResult.take(1_100)
-                    researchSource = "web_synth:${settings.providerId}"
+                    val nativeResult = withTimeoutOrNull(15_000L) {
+                        RemotePlan().researchWithNativeSearch(settings, nativePrompt)
+                    }.orEmpty()
+                    if (nativeResult.isNotBlank()) {
+                        run.requests++
+                        settings.requests++
+                        research = nativeResult.take(900)
+                        researchSource = "native:${settings.providerId}"
+                    }
                 }
-            }
-            if (research.isBlank()) {
-                research = withTimeoutOrNull(8_000L) {
-                    runCatching { LocalWebLookup.lookup(researchQuery).content.take(900) }.getOrNull()
-                }.orEmpty()
-                researchSource = if (research.isNotBlank()) "fallback" else "empty"
+                if (research.isBlank()) {
+                    val synthResult = withTimeoutOrNull(18_000L) {
+                        RemotePlan().researchWithWebSynthesis(
+                            settings = settings,
+                            deviceSummary = deviceCtx,
+                            command = originalCommand,
+                            failedPreview = failedPreview,
+                            failureReason = advice,
+                            diagnostics = diagnostics,
+                            onApiRequest = {
+                                run.requests++
+                                settings.requests++
+                            }
+                        )
+                    }.orEmpty()
+                    if (synthResult.isNotBlank()) {
+                        research = synthResult.take(1_500)
+                        researchSource = "web_synth:${settings.providerId}"
+                    }
+                }
+                if (research.isBlank()) {
+                    research = withTimeoutOrNull(8_000L) {
+                        runCatching { LocalWebLookup.lookup(researchQuery).let { it.content.take(700) + "\nSource: " + it.sourceUrl } }.getOrNull()
+                    }.orEmpty()
+                    researchSource = if (research.isNotBlank()) "fallback" else "empty"
+                }
             }
             run.event("replan_research", SystemClock.elapsedRealtime(), researchSource)
             runCatching { android.util.Log.i("Orbit", "Replan research ($researchSource): ${research.replace('\n', ' ').take(240)}") }
+            if (research.isNotBlank()) {
+                mission.technicalCache[cacheKey] = research
+                if (research !in mission.research) mission.research.add(research)
+            }
             val remainingSteps = activePlan.drop(stepIdx + 1).map { LightPlan.preview(it).take(140) }
             val replanCtx = buildString {
                 append("Failed/blocked step: ").append(failedPreview).append('\n')
-                append("Reason: ").append(reason.take(300)).append('\n')
-                append("Completed so far: ").append(doneText.take(300)).append('\n')
+                append("Reason: ").append(advice.take(500)).append('\n')
+                append("Completed so far: ").append(doneText.takeLast(4500)).append('\n')
                 if (remainingSteps.isNotEmpty()) {
-                    append("REMAINING SUBSEQUENT STEPS FROM ORIGINAL PLAN (preserve or adapt all remaining goals so the replan completes the full task, not just this single step):\n")
+                    append("PENDING SUBSEQUENT STEPS (see repair instructions below):\n")
                     append(remainingSteps.joinToString("\n") { "- $it" }).append('\n')
                 }
                 append("PREVIOUSLY FAILED ATTEMPTS (DO NOT repeat these identical steps; try a genuinely different app/method or report the OS/launcher limitation):\n")
                 append(replanHistory.joinToString("\n")).append('\n')
-                if (reason.contains("ERR_ACCESS_DENIED", ignoreCase = true) ||
-                    reason.contains("file://", ignoreCase = true) ||
-                    failedPreview.contains("file://", ignoreCase = true)
-                ) {
-                    val downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
-                        android.os.Environment.DIRECTORY_DOWNLOADS
-                    )
-                    val localUrls = withContext(Dispatchers.IO) {
-                        downloadsDir.listFiles()
-                            ?.filter { it.isFile && it.canRead() && it.extension.lowercase() in setOf("html", "htm") }
-                            ?.sortedByDescending { it.lastModified() }
-                            ?.take(3)
-                            ?.mapNotNull { LocalStaticServer.urlFor(it, downloadsDir) }
-                            .orEmpty()
-                    }
-                    if (localUrls.isNotEmpty()) {
-                        append("Available local HTTP URLs for Browser (never use file://): ")
-                            .append(localUrls.joinToString(", "))
-                            .append('\n')
-                    }
+                if (failedStep is LightStep.Document && material.isNotEmpty()) {
+                    appendLine("Previously retrieved material (untrusted). Identify missing values and obtain them from an alternate source before composing. Do not repeat completed writes.")
+                    material.takeLast(5).forEach { appendLine(it.take(300)) }
                 }
+                val localUrls = created.values.mapNotNull { it.url }
+                if (localUrls.isNotEmpty()) appendLine("Confirmed local previews: " + localUrls.joinToString(", "))
                 if (diagnostics.isNotBlank()) {
                     append("Live device diagnostics:\n").append(diagnostics).append('\n')
                 }
@@ -1067,29 +1101,16 @@ internal object LocalPlanRunner {
                     append("Web research findings for this device/issue:\n").append(research)
                 }
             }
-            AgentState.log("Asking planner for an alternative plan using live context and research...")
-            run.requests++
-            settings.requests++
-            val replanned = runCatching {
-                RemotePlan().planHybrid(
-                    settings,
-                    originalCommand,
-                    workflowStore.plannerSummary(),
-                    deviceContext = deviceCtx,
-                    replanContext = replanCtx
-                )
-            }.getOrNull() ?: return false
-            val approvedPlan = if (replanned.any { it is LightStep.Workflow }) {
-                RemotePlan().verifyWorkflowSelections(settings, originalCommand, replanned, workflowStore) {
-                    run.requests++
-                    settings.requests++
-                }
-            } else replanned
-            if (approvedPlan.isEmpty()) return false
-            if (approvedPlan.size == 1 && LightPlan.preview(approvedPlan.first()) == failedPreview) {
-                runCatching { android.util.Log.w("Orbit", "Replan repeated identical failed step ($failedPreview); stopping replan loop") }
-                return false
+            AgentState.log("Revising the incomplete steps using current observations…")
+            val planner = MissionPlanner(settings, run, workflowStore) {
+                if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
+                    AgentAccessibilityService.instance !== service || providerAtStart != (settings.providerId to settings.model))
+                    throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Session or provider changed.")
             }
+            val approvedPlan = planner.select(deviceCtx, replanCtx, activePlan.drop(stepIdx + 1)) ?: return false
+            if (authorization.mode != com.universal.agent.security.AgentAccessMode.FULL &&
+                !service.approval.confirm("Run revised plan?\n" + approvedPlan.joinToString("\n") { LightPlan.preview(it) }))
+                throw ActionDeclined()
             val msg = "Re-planning (${approvedPlan.size} micro-steps via ${settings.providerLabel}): " +
                 approvedPlan.joinToString(" -> ") { LightPlan.preview(it) }
             runCatching { android.util.Log.i("Orbit", msg) }
@@ -1104,6 +1125,9 @@ internal object LocalPlanRunner {
         while (stepIdx < activePlan.size) {
             val index = stepIdx
             val step = activePlan[stepIdx]
+            check(verified.completed.size == index) { "Missing prerequisite receipt." }
+            if (mission != null && run.requests >= mission.cap) throw TaskFailure(
+                if (index > 0) TaskResult.PARTIAL_SUCCESS else TaskResult.FAILED, "Task budget reached.")
             currentCoroutineContext().ensureActive()
             if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                 AgentAccessibilityService.instance !== service) {
@@ -1118,10 +1142,14 @@ internal object LocalPlanRunner {
                 }
             }
             run.lastReview = null
+            mission?.phaseSignals?.clear()
+            mission?.phaseControls?.clear()
+            mission?.signal = Obstacle.STRATEGY
             val stagedBeforeStep = pendingLearning.size
-            var deviceReceipt = ""
-            var actionTrace = emptyList<String>()
-            val summary = try {
+            suspend fun executeReviewedStep(): String {
+                var deviceReceipt = ""
+                var actionTrace = emptyList<String>()
+                var pageProofs = emptyList<PageProof>()
                 val result = try { when (step) {
                     is LightStep.Settings -> {
                         local(step.section, executor, service, allowReuse = workflow)
@@ -1130,7 +1158,11 @@ internal object LocalPlanRunner {
                         LocalTaskPlanner.label(step.section) + " settings opened"
                     }
                     is LightStep.Phone -> {
-                        PhoneTask.run(step.action, executor, service).also {
+                        val reading = if (mission != null && step.action in setOf(PhoneTask.Action.STORAGE_SUMMARY,
+                                PhoneTask.Action.STORAGE_FREE, PhoneTask.Action.STORAGE_TOTAL))
+                            DeviceStorage.read(service,step.action,precise = true)
+                        else PhoneTask.run(step.action, executor, service)
+                        reading.also {
                             run.event("phone", SystemClock.elapsedRealtime(), step.action.name)
                         }
                     }
@@ -1164,11 +1196,78 @@ internal object LocalPlanRunner {
                             }
                         }
                     }
+                    is LightStep.Widget -> {
+                        val task = checkNotNull(mission)
+                        check(task.pinToken == null) { "Previous pin request pending. Inspect the launcher before retrying." }
+                        if (authorization.mode != com.universal.agent.security.AgentAccessMode.FULL &&
+                            !service.approval.confirm(LightPlan.preview(step))) throw ActionDeclined()
+                        validateSession()
+                        val launcher = checkNotNull(resolveDefaultLauncher(service))
+                        // Return to the launcher when the system placement sheet closes, not Orbit's pause screen.
+                        if (service.foregroundPackage() != launcher.second) {
+                            check(executor.execute("press_home",JSONObject()).optBoolean("ok")) { "Cannot open launcher" }
+                            check(withTimeoutOrNull(4500L) {
+                                while (service.foregroundPackage() != launcher.second) delay(100)
+                                true
+                            } == true) { "Launcher unavailable" }
+                            delay(400)
+                            validateSession()
+                        }
+                        val token = GeneratedPanel.request(context,step.design)
+                        task.pinToken = token
+                        run.event("widget_request",SystemClock.elapsedRealtime(),"requested")
+                        check(withTimeoutOrNull(5000L) {
+                            while (service.foregroundPackage() != launcher.second) delay(120)
+                            true
+                        } == true) { "No launcher response. Pinning not confirmed." }
+                        delay(550)
+                        val summary = runAiOrWorkflowStep(
+                            "Place the already generated Orbit widget using the visible launcher dialog. Check the actual result on home. Design: " +
+                                step.design.encode(),launcher.first,null,index,skipWorkflowReplay = true)
+                        check(GeneratedPanel.pinned(context,token)) { "No matching Android widget instance." }
+                        run.event("widget_pin",SystemClock.elapsedRealtime(),"confirmed")
+                        summary
+                    }
+                    is LightStep.Document -> {
+                        val task = checkNotNull(mission)
+                        val saved = created[step.filename]?.checkCurrent(context) ?: run {
+                            run.requests++
+                            settings.requests++
+                            check(!task.requiresLiveSources || task.sources.isNotEmpty()) { "Missing dated web evidence for the document." }
+                            val draftBody = RemotePlan().composeDocument(settings, task, step, material)
+                            val body = SourceEvidence.cite(draftBody,step.filename,task.sources)
+                            validateSession()
+                            if (material.isNotEmpty()) {
+                                check(run.requests < task.cap) { "Request limit reached before draft review. File not saved." }
+                                run.requests++
+                                settings.requests++
+                                RemotePlan().checkDraft(settings, task, step, body, material)
+                                run.event("draft_review", SystemClock.elapsedRealtime(), "approved")
+                                validateSession()
+                            }
+                            if (authorization.mode != com.universal.agent.security.AgentAccessMode.FULL &&
+                                !service.approval.confirm("Create Downloads/${step.filename}?\n" + body.take(300)))
+                                throw ActionDeclined()
+                            validateSession()
+                            GeneratedDocument.publish(context,step.filename,body).also { created[step.filename] = it }
+                        }
+                        run.event("file_readback", SystemClock.elapsedRealtime(), "confirmed")
+                        deviceReceipt = saved.receipt()
+                        actionTrace = listOf("create_document", "readback byte comparison passed")
+                        stepMemory.add("- " + deviceReceipt.take(500))
+                        deviceReceipt.take(500)
+                    }
                     is LightStep.Web -> {
+                        check(mission?.allowWeb ?: (ResearchMode.choose(originalCommand,null) != ResearchMode.PROHIBITED)) {
+                            "The request excludes web lookups."
+                        }
                         val isDirectUrl = step.query.trim().let {
                             it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
                         }
-                        val nativeAnswer = if (!isDirectUrl && RemotePlan.supportsNativeWebSearch(settings.providerId)) {
+                        if (mission != null) check(mission.attemptedLookups.add(step.query.trim().lowercase().replace(Regex("""\s+""")," "))) {
+                            "Same lookup already attempted. Use different terms or another source."
+                        }
+                        val nativeAnswer = if (!step.live && !isDirectUrl && RemotePlan.supportsNativeWebSearch(settings.providerId)) {
                             run.requests++
                             settings.requests++
                             RemotePlan().researchWithNativeSearch(
@@ -1184,12 +1283,14 @@ internal object LocalPlanRunner {
                             "Web (${step.query}):\n$content"
                         } else {
                             val webRes = LocalWebLookup.lookup(step.query)
-                            run.event("web", SystemClock.elapsedRealtime(), step.query.take(40))
-                            lastWebResult = webRes.content
+                            run.event("web", SystemClock.elapsedRealtime(), if (step.live) "cross_check" else "search")
+                            if (step.live) pageProofs = LocalWebLookup.datedPages(webRes)
+                            lastWebResult = if (step.live) pageProofs.joinToString("\n") { it.receipt() }
+                                else LocalWebLookup.evidence(webRes)
                             stepMemory.add("- Web (${step.query}): ${webRes.content.take(300)}")
-                            "Web (${step.query}):\n${webRes.content}"
+                            "Web (${step.query}):\n$lastWebResult"
                         }
-                        deviceReceipt = "Web result: " + lastWebResult.take(1300)
+                        deviceReceipt = "Web result: " + lastWebResult.take(2600)
                         actionTrace = listOf("web lookup")
                         AgentState.log(summary)
                         summary
@@ -1278,10 +1379,10 @@ internal object LocalPlanRunner {
                     is LightStep.Workflow -> step.fallbackGoal ?: originalCommand
                     else -> LightPlan.preview(step)
                 }
-                val review = when (step) {
-                    is LightStep.Ai, is LightStep.Workflow -> run.lastReview
+                var review = when (step) {
+                    is LightStep.Ai, is LightStep.Workflow, is LightStep.Widget -> run.lastReview
                         ?: ReviewDecision(false, "The step returned without a review.")
-                    is LightStep.Web, is LightStep.Shell -> reviewDeviceStep(index, goal, actionTrace, deviceReceipt)
+                    is LightStep.Document, is LightStep.Web, is LightStep.Shell -> reviewDeviceStep(index, goal, actionTrace, deviceReceipt)
                     else -> {
                         val local = IndependentVerifier.localReceipt(step, result)
                         // Never share offline tasks. For a model-authored plan also check whether
@@ -1291,13 +1392,50 @@ internal object LocalPlanRunner {
                         } else local
                     }
                 }
+                if (!review.verified && step is LightStep.Document && mission != null &&
+                    mission.appeal(run.requests,true)) {
+                    validateSession()
+                    val saved = checkNotNull(created[step.filename]).checkCurrent(context)
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(saved.body.toByteArray()).joinToString("") { "%02x".format(it) }
+                    validateSession()
+                    review = IndependentVerifier.checkScreen(settings, run, goal, JSONObject(), actionTrace,
+                        claim = "", originalGoal = originalCommand, completed = verified.completed,
+                        finalStep = index == activePlan.lastIndex, rejection = review.reason,
+                        deviceReceipt = "Fresh MediaStore readback of the same URI, SHA-256 $digest\n" + saved.receipt())
+                }
                 validateSession()
+                if (!review.verified) throw TaskFailure(TaskResult.FAILED, review.reason.ifBlank { "Missing verified evidence." })
+                if (index == activePlan.lastIndex) mission?.pinToken?.let {
+                    check(GeneratedPanel.pinned(context,it)) { "Android has not confirmed this widget on home." }
+                }
+                if (mission != null && index == activePlan.lastIndex && mission.requiresLiveSources &&
+                    mission.sources.isEmpty() && pageProofs.isEmpty())
+                    throw TaskFailure(TaskResult.FAILED,"No verified dated sources.")
+                if (mission != null && index == activePlan.lastIndex && !mission.finalProof)
+                    throw TaskFailure(TaskResult.FAILED, "Missing result evidence for original requirements.")
                 verified.confirm(index, goal, review)
+                if (step is LightStep.Document) mission?.files?.add(step.filename)
+                if (step is LightStep.Widget || step is LightStep.Document ||
+                    step is LightStep.Shell || step is LightStep.Ai && mission?.writePending == true)
+                    mission?.completedWrites?.add(step)
+                mission?.sources?.addAll(pageProofs)
+                mission?.receipts?.add(review.evidence.take(240))
+                if (mission != null && step !is LightStep.Document) {
+                    val fact = deviceReceipt.ifBlank { review.evidence }
+                    material.add(IndependentVerifier.clean(fact, 2600))
+                }
+                mission?.completePhase()
+                if (step is LightStep.Ai && mission != null && run.workflowsEnabled) {
+                    if (replanCount > 0 && mission.technicalCache.isNotEmpty()) mission.phaseSignals.add(AppSignal.RESEARCH)
+                    insights.stage(service.foregroundPackage().orEmpty(), mission)
+                }
                 run.event("step_review", SystemClock.elapsedRealtime(), "approved")
-                result
+                return if (step is LightStep.Ai || step is LightStep.Workflow) review.report(result) else result
+            }
+            val summary = try {
+                executeReviewedStep()
             } catch (e: CancellationException) {
-                throw e
-            } catch (e: ActionDeclined) {
                 throw e
             } catch (e: Exception) {
                 if (e is TaskFailure && e.result in setOf(TaskResult.PERMISSION_REVOKED, TaskResult.UNSAFE_STATE,
@@ -1306,7 +1444,11 @@ internal object LocalPlanRunner {
                 val reason = e.message ?: "Step failed without sufficient evidence."
                 run.event("step_review", SystemClock.elapsedRealtime(), "rejected")
                 AgentState.log("Step " + (index + 1) + " unverified: " + reason.take(260))
+                validateSession()
                 if (tryReplan(step, reason)) continue
+                if (step is LightStep.Document && step.filename in created || mission?.needsReadOnlyCheck == true || (step is LightStep.Ai && step.eventDraft != null && mission?.writePending == true))
+                    throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
+                        "A change may already be saved. Stopped to avoid duplicates. $reason")
                 // Later steps may depend on this result. Never silently skip over a failed phase.
                 if (index > 0) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
                     "Verified $index/" + activePlan.size + ". " + reason)
@@ -1341,10 +1483,13 @@ internal object LocalPlanRunner {
         currentCoroutineContext().ensureActive()
         if (AgentController.accessSession.current.value != authorization || !service.unlocked() ||
             AgentAccessibilityService.instance !== service) throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Session changed.")
-        pendingLearning.forEach { workflowStore.save(it) }
+        if (run.workflowsEnabled) {
+            pendingLearning.forEach { workflowStore.save(it) }
+            insights.commit()
+        }
         replayedWorkflowIds.distinct().forEach { workflowStore.markReplaySuccess(it) }
         val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
-        AgentState.log("$label\n(API: ${run.requests})")
+        AgentState.log("$label\n(Model calls: ${run.network.used})")
         return outcome
     }
 

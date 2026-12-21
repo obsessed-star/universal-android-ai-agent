@@ -44,6 +44,7 @@ internal class GroqDeviceSearch(private val client: OkHttpClient = transport) {
         }
         val request = Request.Builder().url(ENDPOINT).header("Authorization", "Bearer $key").post(body).build()
         return suspendCancellableCoroutine { continuation ->
+            continuation.context[com.universal.agent.core.ProviderCallCounter]?.record()
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {

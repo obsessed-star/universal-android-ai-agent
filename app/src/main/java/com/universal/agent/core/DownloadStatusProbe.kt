@@ -16,6 +16,16 @@ internal object DownloadStatusProbe {
     private const val MIN_ZIP_EOCD_SIZE = 22L
     private const val MAX_EOCD_SCAN_BYTES = 65_557
 
+    private fun matches(app: String, name: String): Boolean {
+        val key = app.filter { it.isLetterOrDigit() }
+        return key.length >= 3 && name.filter { it.isLetterOrDigit() }.contains(key, ignoreCase = true)
+    }
+
+    fun hasVisibleCandidate(app: String, observation: String) = observation.lineSequence().any { row ->
+        val name = row.substringBefore(" | ").trim()
+        name.endsWith(".apk", ignoreCase = true) && '/' !in name && ':' !in name && matches(app,name.dropLast(4))
+    }
+
     fun isCompleteApkZip(file: File): Boolean {
         if (!file.isFile) return false
         val len = file.length()
@@ -50,7 +60,7 @@ internal object DownloadStatusProbe {
         val files = runCatching { downloadsDir.listFiles() }.getOrNull() ?: return null
         val tempInProgress = files.filter { f ->
             f.isFile &&
-                f.name.contains(requestedApp, ignoreCase = true) &&
+                (f.name.contains(requestedApp, ignoreCase = true) || matches(requestedApp, f.nameWithoutExtension)) &&
                 (f.name.endsWith(".crdownload", ignoreCase = true) ||
                     f.name.endsWith(".part", ignoreCase = true) ||
                     f.name.endsWith(".tmp", ignoreCase = true))
@@ -59,7 +69,7 @@ internal object DownloadStatusProbe {
         val apks = files.filter { f ->
             f.isFile && f.length() > 0L &&
                 f.name.endsWith(".apk", ignoreCase = true) &&
-                f.name.contains(requestedApp, ignoreCase = true)
+                (f.name.contains(requestedApp, ignoreCase = true) || matches(requestedApp, f.nameWithoutExtension))
         }.sortedByDescending { it.lastModified() }
 
         val completeApk = apks.firstOrNull { isCompleteApkZip(it) }

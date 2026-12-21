@@ -8,10 +8,17 @@ import org.json.JSONObject
 
 internal data class ReviewRequest(
     val originalGoal: String, val stepGoal: String, val observation: String,
-    val actions: List<String>, val claim: String, val completed: List<String>, val finalStep: Boolean
+    val actions: List<String>, val claim: String, val completed: List<String>, val finalStep: Boolean,
+    val criteria: List<String> = emptyList(), val priorEvidence: List<String> = emptyList(), val started: String = "", val rejection: String = ""
 )
 
-internal data class ReviewDecision(val verified: Boolean, val reason: String, val evidence: String = "")
+internal data class ReviewDecision(val verified: Boolean, val reason: String, val evidence: String = "", val proofs: Map<Int, String> = emptyMap(),
+                                   val readings: List<String> = emptyList()) {
+    fun report(fallback: String): String {
+        if (!verified) return reason
+        return if (readings.isEmpty()) fallback else readings.joinToString(" · ")
+    }
+}
 
 /** A step may advance only after its own review. Replanning never credits the failed attempt. */
 internal class VerifiedProgress {
@@ -38,7 +45,7 @@ internal class VerifiedProgress {
 /** Local receipts stay on-device. AI work needs a fresh, separately grounded judgment. */
 internal object IndependentVerifier {
     private val secrets = Regex("""(?i)(?:bearer\s+|sk-|AIza|gsk_|ghp_|AQ\.)[\w./+=-]{8,}|(?:password|api[_ -]?key|token|secret)\s*[:=]\s*\S+""")
-    private fun clean(value: String, limit: Int) = CloudPrivacy.forProvider(
+    fun clean(value: String, limit: Int) = CloudPrivacy.forProvider(
         JSONObject().put("label", value.take(limit * 2))
     ).optString("label").replace(secrets, "[redacted]").take(limit)
 
@@ -58,6 +65,16 @@ internal object IndependentVerifier {
             if (facts.size >= 50) break
         }
         return facts.joinToString("\n").take(4000)
+    }
+
+    fun changedLabels(before: JSONObject, after: JSONObject): String {
+        if (!ScopedAppImage.sameWindow(before, after)) return ""
+        val old = observation(before).lines().toSet()
+        val current = observation(after).lines().toSet()
+        val previous = (old - current).take(6)
+        val latest = (current - old).take(6)
+        if (previous.isEmpty() || latest.isEmpty()) return ""
+        return "Earlier: $previous. Latest: $latest".take(1000)
     }
 
     fun localReceipt(step: LightStep, result: String): ReviewDecision {
@@ -81,15 +98,19 @@ internal object IndependentVerifier {
     suspend fun checkScreen(
         settings: SecureSettings, run: TaskRun, command: String, screen: JSONObject, actions: List<String>,
         claim: String, originalGoal: String = command, completed: List<String> = emptyList(),
-        finalStep: Boolean = true, deviceReceipt: String = ""
+        finalStep: Boolean = true, deviceReceipt: String = "", rejection: String = ""
     ): ReviewDecision {
-        val facts = listOf(clean(deviceReceipt, 1400), observation(screen)).filter { it.isNotBlank() }
+        val facts = listOf(clean(deviceReceipt, 3000), observation(screen)).filter { it.isNotBlank() }
             .joinToString("\n")
         val review = ReviewRequest(
             clean(originalGoal, 3000), clean(command, 1000), facts, actions.takeLast(15).map { clean(it, 200) },
-            clean(claim, 560), completed.map { clean(it, 300) }, finalStep
+            clean(claim, 560), completed.map { clean(it, 400) }, finalStep,
+            run.mission?.criteria.orEmpty().map { clean(it, 1000) },
+            run.mission?.evidence().orEmpty().map { clean(it, 240) }.filter { it.isNotBlank() },
+            run.mission?.started.orEmpty(), clean(rejection,300)
         )
         if (!settings.agentReady || !settings.catalogProvider || facts.isBlank()) {
+            if (!settings.agentReady || !settings.catalogProvider) run.mission?.missingReview()
             return ReviewDecision(false, "Independent review unavailable or no observable result. Completion unconfirmed.")
         }
         val selected = settings.forProvider(settings.providerId)
@@ -97,12 +118,26 @@ internal object IndependentVerifier {
         AgentState.log("Checking the result against the original request…")
         run.requests++
         settings.requests++
-        val response = withTimeoutOrNull(25_000L) { RemotePlan().independentlyReview(selected, review) }
+        if (rejection.isNotBlank()) run.event("review_appeal",SystemClock.elapsedRealtime(),"fresh_evidence")
+        val response = withTimeoutOrNull(25_000L) {
+            RemotePlan().independentlyReview(selected, review) {
+                run.requests++
+                settings.requests++
+                run.event("review_retry", SystemClock.elapsedRealtime(), "read_only")
+            }
+        }
         val decision = if (selected.agentReady && selected.model == model && response != null) response
-            else ReviewDecision(false, "Independent review unavailable. Completion unconfirmed.")
+            else {
+                run.mission?.missingReview()
+                ReviewDecision(false, "Independent review unavailable. Completion unconfirmed.")
+            }
         run.event("independent_review", SystemClock.elapsedRealtime(),
-            if (decision.verified) "approved" else "rejected")
-        if (decision.verified) run.lastReview = decision
+            if (decision.verified) "approved" else if (run.mission?.reviewUnavailable == true) "unavailable" else "rejected")
+        if (decision.verified) {
+            if (rejection.isNotBlank()) run.mission?.phaseSignals?.add(AppSignal.RECHECK)
+            run.lastReview = decision
+            run.mission?.accept(decision, finalStep)
+        }
         return decision
     }
 }

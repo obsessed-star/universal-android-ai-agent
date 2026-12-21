@@ -305,9 +305,18 @@ object WorkflowVerifier {
         "sistem", "ayar", "duzen", "düzen", "plan"
     )
 
+    private val namedInstall = Regex(
+        """(?i:\b(?:download\s+and\s+install|install|download)\s+(?:the\s+)?)(?:["“]([\p{L}\p{N} ._-]{2,60})["”]|([A-Z][a-zA-Z0-9_-]+(?:\s+(?!(?:APK|App|From|And|Using)\b)[A-Z][a-zA-Z0-9_-]+){1,4})\b)"""
+    )
+
     fun extractRequestedInstallApp(goal: String): String? {
         val firstLine = goal.lineSequence().firstOrNull().orEmpty().trim()
         if (firstLine.isBlank()) return null
+        val named = namedInstall.find(firstLine)
+        if (named != null && named.range.first <= (INSTALL_EN_REGEX.find(firstLine)?.range?.first ?: Int.MAX_VALUE)) {
+            val label = named.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim()?.lowercase(java.util.Locale.ROOT)
+            if (label != null && label.substringBefore(' ') !in NON_APP_NOUNS) return label
+        }
         val en = INSTALL_EN_REGEX.find(firstLine)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)
         if (en != null && en !in NON_APP_NOUNS) return en
         val tr = INSTALL_TR_REGEX.find(firstLine)?.groupValues?.get(1)?.lowercase(java.util.Locale.ROOT)

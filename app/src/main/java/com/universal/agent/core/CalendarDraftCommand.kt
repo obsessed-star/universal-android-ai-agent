@@ -16,6 +16,17 @@ internal object CalendarDraftCommand {
             return start.format(fmt)+" → "+end.format(fmt)+"\nTime zone: "+start.zone.id
         }
     }
+    /** Structured draft for a system editor. Reject nonexistent or ambiguous local times. */
+    fun fromFields(title: String, start: String, durationMinutes: Int, zone: ZoneId): Draft? = runCatching {
+        require(title.isNotBlank() && title.length <= 160 && title.none(Char::isISOControl))
+        require(durationMinutes in 1..10080)
+        val local = java.time.LocalDateTime.parse(start)
+        require(local.second == 0 && local.nano == 0)
+        val offset = zone.rules.getValidOffsets(local).single()
+        val time = ZonedDateTime.ofStrict(local,offset,zone)
+        Draft(title,time,time.plusMinutes(durationMinutes.toLong()))
+    }.getOrNull()
+
     private val tr=Locale.forLanguageTag("tr")
     private val prefix=Regex("""^(?:takvim taslagi|etkinlik taslagi|takvim etkinligi taslagi)(?: hazirla| olustur)?(?=[:\s?!]|$)""")
     private val header=Regex("""(?:takvim taslagi|etkinlik taslagi|takvim etkinligi taslagi)(?: hazirla| olustur)?""")

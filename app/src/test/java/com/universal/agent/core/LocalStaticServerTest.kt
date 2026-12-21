@@ -14,6 +14,13 @@ class LocalStaticServerTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    @Test
+    fun acceptsOnlyNamedSupportedDocuments() {
+        for (name in listOf("txt", ".html", "/report.txt", "../note.md", "thing.apk", "page.html "))
+            assertEquals(false, GeneratedDocument.accepts(name))
+        assertTrue(GeneratedDocument.accepts("Yeni Özet.HTML"))
+    }
+
     @After
     fun tearDown() {
         LocalStaticServer.stop()
@@ -35,6 +42,9 @@ class LocalStaticServerTest {
         assertTrue(response.startsWith("HTTP/1.1 200 OK"))
         assertTrue(response.contains("Content-Type: text/html; charset=utf-8"))
         assertTrue(response.endsWith(html))
+        assertTrue(response.contains("Content-Security-Policy: default-src 'none'"))
+        File(downloads, "private.txt").writeText("private")
+        assertTrue(rawHttpGet(port, "/private.txt").startsWith("HTTP/1.1 404"))
     }
 
     @Test

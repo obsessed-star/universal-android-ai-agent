@@ -36,7 +36,13 @@ internal object DeviceStorage {
         }
     }
 
-    suspend fun read(context: Context, action: PhoneTask.Action): String = withContext(Dispatchers.IO) {
+    internal fun quantity(bytes: Long): String {
+        require(bytes >= 0)
+        val decimal = bytes.toBigDecimal().movePointLeft(9).setScale(2,RoundingMode.HALF_UP)
+        return "$decimal GB ($bytes bytes)"
+    }
+
+    suspend fun read(context: Context, action: PhoneTask.Action, precise: Boolean = false): String = withContext(Dispatchers.IO) {
         val manager = context.getSystemService(StorageStatsManager::class.java)
             ?: throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Android did not provide storage information.")
         val uuid = StorageManager.UUID_DEFAULT
@@ -46,7 +52,7 @@ internal object DeviceStorage {
             val english by lazy(LazyThreadSafetyMode.NONE) {
                 context.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
             }
-            display(action, free, total) { Formatter.formatShortFileSize(english, it) }
+            display(action, free, total) { if (precise) quantity(it) else Formatter.formatShortFileSize(english, it) }
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
