@@ -676,7 +676,7 @@ typing and inspecting results. A single verifiable outcome can use multiple UI p
 The runner automatically launches the named app. Do not require per-key steps or explicit app launch. Verify the actual outcome and all user constraints.
 A plan may satisfy the remaining goal solely by inspecting a result already present. Only reject for concrete failures.
 For one candidate always set choice=0. Do not treat speculative research or optional suggestions as requirements.
-4) The plan targets an app that is not in Installed apps and no earlier step installs it.
+4) The plan targets an app that is verified not installed and no earlier authorized step installs it. Absence from a bounded app list is not verification.
 5) The plan uses "shell" to run privileged or missing commands (am, pm, input, dumpsys, settings, python3, GNU date -d) instead of using "ai" UI micro-steps in the installed app.
 Note: Orbit CAN download APKs via Browser (f-droid.org or github.com matching the device ABI) and install them through Android's system package installer, so NEVER reject a valid Browser APK download/install plan on that basis."""
         val options = JSONArray()
@@ -945,7 +945,7 @@ Rules:
 - For independent time-sensitive facts use separate focused web steps in the relevant local language. One query per fact. If a lookup yields no concrete value, use an alternate public source in a later web step. Never try to repair missing external facts with device shell commands. Prefer dated direct sources. Collect dated evidence and check units and freshness. Research about a method does not establish the answer.
 - Use local device observations directly wherever possible. APP_INVENTORY reports counts of installed launchable apps and packages visible to Orbit. Disclose scope. For a total including hidden packages, inspect the actual system UI.
 - The document step returns verified file contents as a summary and handles readback itself. Add a UI step only for requested app interaction or visual display. For dynamic behavior, collect distinct before/after observations and test the actual interaction.
-- ONLY target apps listed in "Installed apps" above (when provided). NEVER emit Play Store, Chrome, or any app that is not installed on this device; use installed alternatives ONLY when the user has not specified an app and the method is authorized.
+- Prefer apps listed in "Installed apps" above. The list is a bounded request-prioritized sample; absence alone does not prove an app is uninstalled. For a user-named app absent from the sample, target that app for runtime resolution; do not claim it is missing or install it without an explicit installation request. Use installed alternatives ONLY when the user has not specified an app and the method is authorized.
 - When the user asks to run a shell/terminal command (e.g. uname -a, df -h, ls, getprop, date, uptime, echo, cat /proc/..., ping -c 1 ...) WITHOUT specifically requiring Termux (or when Termux is not installed), emit {"type":"shell","command":"..."} to run directly in Android's built-in /system/bin/sh.
 - Orbit's "shell" runs as an unprivileged Android app (/system/bin/sh + toybox): it CANNOT run am start, pm, input, dumpsys, settings, python3, or GNU date -d. NEVER use "shell" to control Android apps (Calendar, Clock, Settings, Contacts, etc.) — ALWAYS use "ai" UI micro-steps targeting the installed app.
 - When the user explicitly asks to use Termux AND Termux is listed in "Installed apps", emit {"type":"ai","app":"Termux","goal":"..."}.

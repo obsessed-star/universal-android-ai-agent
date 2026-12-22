@@ -80,7 +80,7 @@ internal object LocalPlanRunner {
         label to pkg
     }.getOrNull()
 
-    internal fun deviceEnvironmentSummary(service: AgentAccessibilityService): String {
+    internal fun deviceEnvironmentSummary(service: AgentAccessibilityService, command: String): String {
         val androidVer = android.os.Build.VERSION.RELEASE.orEmpty()
         val sdk = android.os.Build.VERSION.SDK_INT
         val brandModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
@@ -94,15 +94,13 @@ internal object LocalPlanRunner {
             val pm = service.packageManager
             val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-            pm.queryIntentActivities(intent, 0)
-                .map { it.loadLabel(pm).toString().trim() }
-                .filter { it.isNotBlank() && !it.equals("Orbit", ignoreCase = true) }
-                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
-                .sortedBy { it.lowercase(java.util.Locale.ROOT) }
-                .take(45)
+            val launchable = pm.queryIntentActivities(intent, 0).map {
+                PlannerAppInventory.App(it.loadLabel(pm).toString().trim(), it.activityInfo.packageName)
+            }
+            PlannerAppInventory.forCommand(launchable, command)
         }.getOrDefault(emptyList())
         val appsLine = if (installedLabels.isNotEmpty()) installedLabels.joinToString(", ") else "(unavailable)"
-        return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine"
+        return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine\nApp list is a bounded sample prioritized for this request; absence is not proof of non-installation."
     }
 
     internal fun buildInitialPlanResearchPrompt(
@@ -273,7 +271,7 @@ internal object LocalPlanRunner {
                 active()
                 check(settings.providerId == initialId && settings.model == initialModel) { "Planner changed." }
             }
-            val deviceCtx = deviceEnvironmentSummary(service)
+            val deviceCtx = deviceEnvironmentSummary(service, command)
             val task = planner.begin(command, deviceCtx, "", started)
             var initialResearch = ""
             var initialResearchSource = if (task.allowWeb) "on_demand" else "prohibited"
@@ -1006,7 +1004,7 @@ internal object LocalPlanRunner {
             val deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
             val launcherLabel = resolveDefaultLauncher(service)?.first.orEmpty()
             val localeTag = java.util.Locale.getDefault().toLanguageTag()
-            val deviceCtx = deviceEnvironmentSummary(service)
+            val deviceCtx = deviceEnvironmentSummary(service, originalCommand)
             val cacheKey = failedStep to diagnosis
             var research = mission.technicalCache[cacheKey].orEmpty()
             var researchSource = when {
