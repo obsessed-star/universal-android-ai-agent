@@ -10,7 +10,7 @@ import java.util.Locale
 /** Navigates to backup information. Never reads account data or triggers backup/restore. */
 internal object BackupCheck {
     enum class Scope(val title:String,val guide:String){
-        PHONE("Phone backup","Check the Backup screen in Android Settings for the current status and last backup. Orbit cannot verify these details."),
+        PHONE("Phone backup","Check the Backup screen in Android Settings for the current status and last backup. Zerage cannot verify these details."),
         PHOTOS("Photo backup","Open Google Photos → profile picture → Photos settings → Backup. Check photo backup separately from device backup."),
         WHATSAPP("WhatsApp backup","Open WhatsApp → Settings → Chats → Chat backup to check the latest backup. WhatsApp manages it separately.")
     }

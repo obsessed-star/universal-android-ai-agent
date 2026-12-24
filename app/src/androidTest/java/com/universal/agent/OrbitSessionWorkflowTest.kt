@@ -63,7 +63,7 @@ class OrbitSessionWorkflowTest {
             val start = SystemClock.elapsedRealtime()
             submitDisplay()
             verifyDisplay()
-            println("Orbit display trial ${index + 1}: ${SystemClock.elapsedRealtime() - start} ms (test UI to verified state)")
+            println("Zerage display trial ${index + 1}: ${SystemClock.elapsedRealtime() - start} ms (test UI to verified state)")
             openOrbit()
         }
         assertEquals(requests, prefs.requests)
@@ -138,7 +138,7 @@ class OrbitSessionWorkflowTest {
             })
             click("Start task", description = true)
             assertTrue(AgentState.status.value, waitFor {
-                AgentState.status.value.contains("Waiting for approval: Orbit will send your command directly to the Groq API")
+                AgentState.status.value.contains("Waiting for approval: Zerage will send your command directly to the Groq API")
             })
             assertTrue(device.wait(Until.hasObject(By.textContains("Your screen stays private")), 5_000))
             assertEquals(requests, settings.requests)
@@ -184,7 +184,7 @@ class OrbitSessionWorkflowTest {
         input.text = "Tahlil sonuçlarını nereden göreceğimi söyle"
         click("Start task", description = true)
         assertTrue(device.wait(Until.hasObject(By.text("How it works")),5_000))
-        assertTrue(device.hasObject(By.textContains("Orbit hasn't read your health data.")))
+        assertTrue(device.hasObject(By.textContains("Zerage hasn't read your health data.")))
         assertEquals(context.packageName,device.currentPackageName)
         assertEquals(previous,lastRun())
         assertEquals(requests,SecureSettings(context).requests)
@@ -239,7 +239,7 @@ class OrbitSessionWorkflowTest {
         openWorkflowLibrary()
         val input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5_000)
         assertNotNull("Workflow name field", input)
-        val name = "Orbit workflow acceptance ${SystemClock.elapsedRealtime()}"
+        val name = "Zerage workflow acceptance ${SystemClock.elapsedRealtime()}"
         input.text = name
         click("Save")
         assertTrue(device.wait(Until.hasObject(By.text(name)), 5_000))
@@ -288,7 +288,7 @@ class OrbitSessionWorkflowTest {
             val start = SystemClock.elapsedRealtime()
             context.startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             assertTrue(device.wait(Until.hasObject(By.text("Brightness level")), 5_000))
-            println("Orbit direct intent trial ${it + 1}: ${SystemClock.elapsedRealtime() - start} ms")
+            println("Zerage direct intent trial ${it + 1}: ${SystemClock.elapsedRealtime() - start} ms")
             openOrbit()
         }
     }

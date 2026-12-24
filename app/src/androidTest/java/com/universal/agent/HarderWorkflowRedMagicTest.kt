@@ -41,7 +41,7 @@ class HarderWorkflowRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+            val row = By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -56,14 +56,14 @@ class HarderWorkflowRedMagicTest {
                     device.wait(Until.hasObject(use),1800)
                 }
             }
-            checkNotNull(device.wait(Until.findObject(use),4000)) { "Orbit accessibility details unavailable" }
+            checkNotNull(device.wait(Until.findObject(use),4000)) { "Zerage accessibility details unavailable" }
             val enabled = device.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
             if (enabled != null) {
                 enabled.click()
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -139,7 +139,7 @@ class HarderWorkflowRedMagicTest {
                     val matchesMenu=!menuApproved && (body?.contains(menuText)==true ||
                         (goal=="Erişebilirlik menüsünü aç." && body?.contains("Open Android settings: accessibility")==true)) &&
                         body?.contains("Run these steps?") == false
-                    if(matchesMenu) check(visibleFacts.all { body?.contains(it,ignoreCase=true)==true }) { "Readings not shown before leaving Orbit" }
+                    if(matchesMenu) check(visibleFacts.all { body?.contains(it,ignoreCase=true)==true }) { "Readings not shown before leaving Zerage" }
                     if(matchesText || matchesPlan || matchesMenu) {
                         val button=device.findObject(By.pkg(ctx.packageName).text("Approve action"))
                         if(button!=null && runCatching { button.click() }.isSuccess) {

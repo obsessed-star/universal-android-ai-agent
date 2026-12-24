@@ -91,7 +91,7 @@ internal class DeviceMenuResearch(
                     DeviceMenuPlan.verifiedPage(screen, pkg, "battery")) return true
             }
         }
-        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Battery settings opened, but Orbit could not verify the target screen.")
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, "Battery settings opened, but Zerage could not verify the target screen.")
     }
 
     private suspend fun open(pkg: String, target: String, path: List<String>): List<String> {
@@ -122,7 +122,7 @@ internal class DeviceMenuResearch(
                 val exact = DeviceMenuPlan.row(snapshot, pkg, label)
                 val alternative = if (index == 0 && exact == null) DeviceMenuPlan.alternative(snapshot, pkg, target) else null
                 if (alternative != null) {
-                    if (!service.approval.confirm("Orbit found a different menu on this phone. Open it?\nSettings → $alternative"))
+                    if (!service.approval.confirm("Zerage found a different menu on this phone. Open it?\nSettings → $alternative"))
                         throw ActionDeclined()
                     traversed = listOf(alternative)
                     delay(250)
@@ -171,6 +171,6 @@ internal class DeviceMenuResearch(
                     !n.optBoolean("clickable") && !n.has("source") && DeviceMenuPlan.key(n.optString("text"))==DeviceMenuPlan.key(traversed.last())
             }) return traversed
         }
-        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The menu opened, but Orbit could not verify the target heading.")
+        throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The menu opened, but Zerage could not verify the target heading.")
     }
 }

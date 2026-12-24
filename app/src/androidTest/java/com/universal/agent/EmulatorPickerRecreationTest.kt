@@ -46,7 +46,7 @@ class EmulatorPickerRecreationTest {
                     if(!gone) android.os.SystemClock.sleep(100)
                 }
             }
-            assertTrue("Orbit activity was recreated behind the picker",gone)
+            assertTrue("Zerage activity was recreated behind the picker",gone)
             d.pressBack()
             node(orbit(canceled))
             node(orbit(close)).click()

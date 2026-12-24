@@ -110,7 +110,7 @@ object AgentController {
         AgentState.attach(context)
         if (AgentState.running.value) return
         val service = AgentAccessibilityService.instance
-        if (service == null) { AgentState.log("Enable the Orbit accessibility service first."); return }
+        if (service == null) { AgentState.log("Enable the Zerage accessibility service first."); return }
         require(command.isNotBlank() && command.length <= 3000)
         val configuredSettings = SecureSettings(context)
         val settings = if (appProvider == null) configuredSettings else {
@@ -179,7 +179,7 @@ object AgentController {
             try {
                 withTimeout(taskDuration) {
                     if (!service.showStop()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                        "Orbit couldn't show the stop control. The task did not start. Try again after phone control reconnects.")
+                        "Zerage couldn't show the stop control. The task did not start. Try again after phone control reconnects.")
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
                     val route = when {
                         reviewedApp -> "Reviewed app control"
@@ -238,14 +238,14 @@ object AgentController {
             } catch (handoff: LocalPreviewHandoff) {
                 preview = handoff.example
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
-                if (taskGeneration == generation) AgentState.log("Preview approved. Continue in Orbit.")
+                if (taskGeneration == generation) AgentState.log("Preview approved. Continue in Zerage.")
             } catch (handoff: ScopedGroqHandoff) {
                 scopedGroq = handoff
                 outcome = TaskResult.HUMAN_INTERVENTION_REQUIRED
                 if (taskGeneration == generation) AgentState.log("App access needs separate approval. Your screen was not shared.")
             } catch (_: TimeoutCancellationException) {
                 outcome = TaskResult.TIMEOUT
-                if (taskGeneration == generation) AgentState.log(run.interrupted("Time ran out. Orbit stopped the task."))
+                if (taskGeneration == generation) AgentState.log(run.interrupted("Time ran out. Zerage stopped the task."))
             } catch (e: CancellationException) {
                 outcome = if (e is ActionDeclined) TaskResult.HUMAN_INTERVENTION_REQUIRED else TaskResult.CANCELLED
                 if (taskGeneration == generation) AgentState.log(run.interrupted(
@@ -321,7 +321,7 @@ object AgentController {
 
     fun taskNotification(context: Context): Notification {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("task", "Orbit task controls", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel("task", "Zerage task controls", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(context, "task").setSmallIcon(R.drawable.ic_agent)
             .setContentIntent(open).setOngoing(true).apply {
@@ -330,11 +330,11 @@ object AgentController {
                     // Intent data, unlike extras, is part of PendingIntent identity.
                     val request = Intent(context, StopReceiver::class.java).setAction(STOP_TASK_ACTION).setData(stopTaskUri(runId))
                     val stop = PendingIntent.getBroadcast(context, 1, request, PendingIntent.FLAG_IMMUTABLE)
-                    setContentTitle("Orbit is running")
+                    setContentTitle("Zerage is running")
                     setContentText("You can stop this task at any time")
                     addAction(Notification.Action.Builder(null, "Stop", stop).build())
                 } else {
-                    setContentTitle("Orbit")
+                    setContentTitle("Zerage")
                     setContentText("No task is running")
                 }
             }.build()

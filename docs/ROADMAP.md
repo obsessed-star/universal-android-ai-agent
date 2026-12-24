@@ -1,4 +1,4 @@
-# Orbit roadmap and outreach
+# Zerage roadmap and outreach
 
 | Audience | First use case | Validation |
 | --- | --- | --- |

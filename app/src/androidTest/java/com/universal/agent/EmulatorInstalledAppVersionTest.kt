@@ -37,7 +37,7 @@ class EmulatorInstalledAppVersionTest {
         a(By.pkg(c.packageName).textContains("No matching app was found"))
         a(t("Close")).click()
         mark("1 PASS missing app is not guessed")
-        for((k,row) in listOf(Triple("Orbit hangi sürümde?","Orbit",c.packageName),
+        for((k,row) in listOf(Triple("Zerage hangi sürümde?","Zerage",c.packageName),
             Triple("Settings sürümü kaç?","Settings","com.android.settings")).withIndex()){
             @Suppress("DEPRECATION")
             val expected=c.packageManager.getPackageInfo(row.third,0).versionName

@@ -71,13 +71,13 @@ internal object DirectSettingsPages {
         page.fallbackAction?.let{systemComponent(pm,page,page.action)==null && systemComponent(pm,page,it)!=null}==true
 
     fun guidance(page:Page,fallback:Boolean):String = when {
-        page==Page.NIGHT_DISPLAY && fallback -> "This device cannot open Night Light directly. Orbit will open Display settings. If Night Light is missing, your device may not support it."
-        page==Page.MOBILE_DATA_USAGE -> "Orbit will open Data usage settings. Look for App data usage. Your carrier may report a different remaining allowance. No settings will change."
+        page==Page.NIGHT_DISPLAY && fallback -> "This device cannot open Night Light directly. Zerage will open Display settings. If Night Light is missing, your device may not support it."
+        page==Page.MOBILE_DATA_USAGE -> "Zerage will open Data usage settings. Look for App data usage. Your carrier may report a different remaining allowance. No settings will change."
         page==Page.DATA_SAVER && fallback -> "Data Saver cannot open directly. Look for Data Saver in the Data usage settings that open next."
-        page==Page.DATA_SAVER -> "Orbit will open the Data Saver page without changing the setting."
+        page==Page.DATA_SAVER -> "Zerage will open the Data Saver page without changing the setting."
         page==Page.BATTERY_USAGE && fallback -> "This device cannot open the detailed view directly. Look for Battery usage in the Battery settings that open next."
-        page==Page.BATTERY_USAGE -> "Orbit will open Android's Battery usage page. Check usage by app there if available. No settings will change."
-        else -> "Orbit will open the Android settings page without changing any settings."
+        page==Page.BATTERY_USAGE -> "Zerage will open Android's Battery usage page. Check usage by app there if available. No settings will change."
+        else -> "Zerage will open the Android settings page without changing any settings."
     }
 
     fun open(owner:ComponentActivity,page:Page):Boolean {

@@ -28,12 +28,12 @@ class PhoneTaskTest {
         val cellular = android.net.NetworkCapabilities.TRANSPORT_CELLULAR
         val vpn = android.net.NetworkCapabilities.TRANSPORT_VPN
         val label = com.universal.agent.core.ConnectionStatus
-        assertEquals("Orbit connection: Wi-Fi", label.routeLabel(true, setOf(wifi)))
-        assertEquals("Orbit connection: mobile data", label.routeLabel(true, setOf(cellular)))
-        assertEquals("Orbit connection: VPN", label.routeLabel(true, setOf(vpn, wifi)))
+        assertEquals("Zerage connection: Wi-Fi", label.routeLabel(true, setOf(wifi)))
+        assertEquals("Zerage connection: mobile data", label.routeLabel(true, setOf(cellular)))
+        assertEquals("Zerage connection: VPN", label.routeLabel(true, setOf(vpn, wifi)))
         assertEquals("Android reported more than one connection type", label.routeLabel(true, setOf(wifi, cellular)))
         assertEquals("Android couldn't identify the network type", label.routeLabel(true, null))
-        assertEquals("Orbit has no active network connection", label.routeLabel(false, null))
+        assertEquals("Zerage has no active network connection", label.routeLabel(false, null))
         assertEquals("Android couldn't verify the network status", label.internetLabel(true, null))
         assertEquals("Sign in to this network to access the internet", label.internetLabel(true, false, requiresLogin = true))
     }

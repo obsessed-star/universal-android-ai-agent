@@ -529,7 +529,7 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "get_device_info" -> result.put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT).put("appStorageFreeBytes", StatFs(service.filesDir.path).availableBytes)
                 "create_document", "save_file" -> {
-                    val folder = tree(); val fileName = filename(args.getString("name")); check(folder.findFile(fileName) == null) { "File already exists. Orbit won't overwrite it." }
+                    val folder = tree(); val fileName = filename(args.getString("name")); check(folder.findFile(fileName) == null) { "File already exists. Zerage won't overwrite it." }
                     val text = args.getString("text"); val file = folder.createFile("text/plain", fileName) ?: error("Couldn't create the file.")
                     withContext(Dispatchers.IO) {
                         (service.contentResolver.openOutputStream(file.uri, "wt") ?: error("Couldn't open the file.")).use { it.write(text.toByteArray(Charsets.UTF_8)) }

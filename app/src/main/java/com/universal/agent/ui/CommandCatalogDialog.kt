@@ -15,11 +15,11 @@ import com.universal.agent.core.CommandCatalog
 internal fun CommandCatalogDialog(groups:List<CommandCatalog.Group>?,onClose:()->Unit){
     AlertDialog(
         onDismissRequest=onClose,
-        title={Text("Orbit command guide")},
+        title={Text("Zerage command guide")},
         text={
             Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
                 when{
-                    groups==null -> Text("Try “Orbit commands: notes” or “What can Orbit do?” to see all examples.")
+                    groups==null -> Text("Try “Zerage commands: notes” or “What can Zerage do?” to see all examples.")
                     groups.isEmpty() -> Text("No examples found. Try another topic or open the full guide.")
                     else -> {
                         Text("These are examples. Opening the guide does not run any commands.")

@@ -20,8 +20,8 @@ internal fun PlannerPairingDialog(settings: SecureSettings, dismiss: () -> Unit,
         title = { Text("Server connection") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Recognized commands stay on your device. For other eligible commands, Orbit asks before sending the text and again before running the suggested steps.")
-                Text("The team server is optional. Leave these fields blank to let Orbit use your saved Groq key.")
+                Text("Recognized commands stay on your device. For other eligible commands, Zerage asks before sending the text and again before running the suggested steps.")
+                Text("The team server is optional. Leave these fields blank to let Zerage use your saved Groq key.")
                 OutlinedTextField(site, { site = it.take(220) }, label={Text("HTTPS site address")},singleLine=true)
                 OutlinedTextField(code, { code = it.trim().take(65) }, label={Text("Pairing code")},
                     singleLine=true, visualTransformation=PasswordVisualTransformation())

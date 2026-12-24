@@ -1,10 +1,11 @@
-# Orbit
+# Zerage (Zero Agent)
 
-**Orbit** is a self-learning, multi-provider Android AI agent that executes typed single-step and multi-step requests across apps and system settings. It runs on **Android 11+ phones** and **Waydroid** without root, Termux, or a companion computer.
+**Zerage (Zero Agent)**, formerly Orbit, is a self-learning, multi-provider Android AI agent that executes typed single-step and multi-step requests across apps and system settings. It runs on **Android 11+ phones** and **Waydroid** without root, Termux, or a companion computer.
 
-Orbit combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Orbit saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
+Zerage combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Zerage saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
 
 > **Latest Download (`v0.2.20`):**
+> This release predates the Zerage rebrand and retains the former Orbit name and APK filename. The Android package ID is unchanged.
 > - **Direct APK download:** [`orbit-v0.2.20.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.20/orbit-v0.2.20.apk)
 > - **Release notes:** [`v0.2.20`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.20) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
 >
@@ -61,10 +62,10 @@ User Command (single-step or multi-step)
 3. **Workflow-First, Text-First Execution (`LocalPlanRunner` & `ScreenAgent`)**
    - **`local` steps** run built-in Android actions directly—for example, `LocalScreenshot` captures the screen straight to `Pictures/Screenshots/Orbit-<timestamp>.png`, and `PHOTOS` opens the gallery—with **0 API calls**.
    - **`workflow` steps** (and any step matching a **verified** stored workflow via canonical goal normalization, **parametric template matching**, or token Jaccard similarity `>= 0.80` with critical-action checks) are first verified by an AI safety gate (`RemotePlan.verifyWorkflowSelections`) before replay. Approved workflows replay saved UI actions (`launch_app`, `swipe`, `tap`, `tap_sequence`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using live semantic node lookup and screen-resolution scaling—with **0 execution API calls**. Replay promotion (`markReplaySuccess`) is deferred until the entire run passes.
-   - **`shell` steps (`LocalShellRunner`)** run safe read/inspect commands directly in Android's built-in `/system/bin/sh` sandbox (with destructive-command filtering, timeout, and output caps) without needing Termux; when Termux is installed and explicitly requested, Orbit launches Termux and supports clipboard/multi-window `Paste` + universal IME Enter (`ACTION_IME_ENTER` + `TYPE_INPUT_METHOD` keyboard Enter key lookup).
-   - **WebView & Async APK Download Reliability:** `AndroidToolExecutor.shouldPreferGestureTap` dispatches real touch gestures inside WebViews and oversized clickable ancestors. `DownloadStatusProbe` inspects `/sdcard/Download` for ZIP End-Of-Central-Directory completeness so Orbit waits for active downloads instead of double-clicking or opening partial APKs, and `PackageManager` checks verify requested app installs before reporting `SUCCESS`.
+   - **`shell` steps (`LocalShellRunner`)** run safe read/inspect commands directly in Android's built-in `/system/bin/sh` sandbox (with destructive-command filtering, timeout, and output caps) without needing Termux; when Termux is installed and explicitly requested, Zerage launches Termux and supports clipboard/multi-window `Paste` + universal IME Enter (`ACTION_IME_ENTER` + `TYPE_INPUT_METHOD` keyboard Enter key lookup).
+   - **WebView & Async APK Download Reliability:** `AndroidToolExecutor.shouldPreferGestureTap` dispatches real touch gestures inside WebViews and oversized clickable ancestors. `DownloadStatusProbe` inspects `/sdcard/Download` for ZIP End-Of-Central-Directory completeness so Zerage waits for active downloads instead of double-clicking or opening partial APKs, and `PackageManager` checks verify requested app installs before reporting `SUCCESS`.
    - **Parametric Workflow Learning (`ParametricWorkflow`):** Verified workflows containing variable text inputs (`type_text`, e.g., URLs or search queries) or calculator keypad expressions (`tap_sequence`) are automatically generalized into reusable templates (such as `calculate {{expr_0}}` or `go to {{text_0}} in browser`). Future commands matching the template substitute the new value locally, chunk `tap_sequence` calls to at most 8 buttons per action, and replay with **0 API calls**.
-   - **Text-First, Vision-on-Demand:** During `ai` phases, `WorkflowVerifier.hasRichUiTree()` checks whether the live accessibility tree exposes rich labeled/interactive controls. If so, Orbit runs **text-only turns** (saving ~2,048 image tokens/turn and allowing text-only providers such as Typhoon AI to assist). On sparse/visual-only apps (e.g., TikTok, games), retries, or no-change actions, Orbit automatically attaches a live screenshot (or escalates to the next vision-capable provider via `VisionEscalationRequired`).
+   - **Text-First, Vision-on-Demand:** During `ai` phases, `WorkflowVerifier.hasRichUiTree()` checks whether the live accessibility tree exposes rich labeled/interactive controls. If so, Zerage runs **text-only turns** (saving ~2,048 image tokens/turn and allowing text-only providers such as Typhoon AI to assist). On sparse/visual-only apps (e.g., TikTok, games), retries, or no-change actions, Zerage automatically attaches a live screenshot (or escalates to the next vision-capable provider via `VisionEscalationRequired`).
    - **Per-Provider Budgets, Working Memory & Resilience:** Each candidate provider receives its own fresh request budget (`10` / `14` for chunked phases) with a hard wall-clock `withTimeout` (`80s`/`115s`) and fast failover (**Gemini → Groq → Z.ai → Claude → xAI → OpenRouter → Typhoon**). Phase summaries flow forward via cross-step working memory (`stepMemory`), a universal loop guard escalates to vision and breaks repeated control/cycle loops (with toggle-state guidance), and a single failed `Chrome`, `Workflow`, or `Ai` step logs as incomplete without aborting unrelated remaining phases.
 
 4. **4-Layer Workflow Verification & Self-Learning Loop (`WorkflowVerifier` & `LearnedWorkflowStore`)**
@@ -78,7 +79,7 @@ User Command (single-step or multi-step)
 
 ## Supported AI Providers & Roles
 
-Configure only the providers you want to use in Orbit's Settings. Built-in local tasks work without any API key.
+Configure only the providers you want to use in Zerage's Settings. Built-in local tasks work without any API key.
 
 | Provider | Role | Notes |
 | --- | --- | --- |
@@ -94,7 +95,7 @@ Configure only the providers you want to use in Orbit's Settings. Built-in local
 
 ## Capabilities & Full-Access Mode
 
-| Area | What Orbit Does |
+| Area | What Zerage Does |
 | --- | --- |
 | **Multi-step cross-app automation** | Breaks natural-language requests into chained steps across multiple apps, combining local actions, learned replays, and vision AI. |
 | **Direct screenshots & gallery** | Saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png` and opens the gallery/photos folder on demand. |
@@ -106,7 +107,7 @@ Configure only the providers you want to use in Orbit's Settings. Built-in local
 
 ### Full-Access & Privacy Behavior
 
-Orbit defaults to **`Full Access`** mode with automatic execution—no per-step confirmation dialogs or restricted app/action allowlists block the agent from running tasks you ask it to perform. During `ai` vision steps, **raw, unmasked screenshots** are sent directly to your configured vision provider so the model can see and control the live screen accurately. Keep sensitive on-screen information (such as passwords, banking apps, or private messages) in mind when invoking cloud vision steps.
+Zerage defaults to **`Full Access`** mode with automatic execution—no per-step confirmation dialogs or restricted app/action allowlists block the agent from running tasks you ask it to perform. During `ai` vision steps, **raw, unmasked screenshots** are sent directly to your configured vision provider so the model can see and control the live screen accurately. Keep sensitive on-screen information (such as passwords, banking apps, or private messages) in mind when invoking cloud vision steps.
 
 ---
 
@@ -189,7 +190,7 @@ waydroid app install app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### First-Run Setup
-1. Launch **Orbit** and complete onboarding.
-2. Enable Orbit's **Android Accessibility Service** so it can inspect screens, capture screenshots, and execute gestures.
+1. Launch **Zerage** and complete onboarding.
+2. Enable Zerage's **Android Accessibility Service** so it can inspect screens, capture screenshots, and execute gestures.
 3. Try a local command such as `"Open Wi-Fi settings"` or `"Take a screenshot"` (no API key required).
 4. Open **Settings** and add your API key(s) for **Typhoon AI** (planner) and **Groq / Z.ai / Claude / xAI / OpenRouter** (vision execution & workflow learning).

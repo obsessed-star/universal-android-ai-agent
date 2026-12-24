@@ -41,9 +41,9 @@ class EmulatorFileCompareTest {
             r.update(uri,ContentValues().apply{put(MediaStore.Downloads.IS_PENDING,0)},null,null)
         }
         try{
-            make(aName,"Orbit deneme 1")
-            make(bName,"Orbit deneme 1")
-            make(cName,"Orbit deneme 2")
+            make(aName,"Zerage deneme 1")
+            make(bName,"Zerage deneme 1")
+            make(cName,"Zerage deneme 2")
             val d=UiDevice.getInstance(i)
             Configurator.getInstance().waitForIdleTimeout=550
             val field=By.pkg(c.packageName).clazz("android.widget.EditText")

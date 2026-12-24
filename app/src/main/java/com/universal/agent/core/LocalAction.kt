@@ -62,8 +62,8 @@ internal enum class LocalAction {
 
     suspend fun run(service: AgentAccessibilityService, executor: AndroidToolExecutor, ensureActive: () -> Unit): String =
         when (this) {
-            BATTERY_MENU -> throw MenuUnavailable("battery", "Orbit will look up the battery settings menu.")
-            NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Orbit will look up the notification settings menu.")
+            BATTERY_MENU -> throw MenuUnavailable("battery", "Zerage will look up the battery settings menu.")
+            NOTIFICATIONS_MENU -> throw MenuUnavailable("notifications","Zerage will look up the notification settings menu.")
             BRIGHTNESS_UP, BRIGHTNESS_MAX, BRIGHTNESS_MIN -> BrightnessTask.raise(service, executor, ensureActive, maximum = this == BRIGHTNESS_MAX, minimum = this == BRIGHTNESS_MIN)
             SCREENSHOT -> LocalScreenshot.capture(service, ensureActive)
             PAGE_ZOOM -> ChromeZoom.enlarge(service, executor, ensureActive)
@@ -101,7 +101,7 @@ internal enum class LocalAction {
     private suspend fun openPortal(service: AgentAccessibilityService, ensureActive: () -> Unit): Nothing {
         val label = if (this == MHRS) "MHRS" else "e-Nabız"
         ensureActive()
-        check(service.agentInForeground()) { "Return to Orbit first." }
+        check(service.agentInForeground()) { "Return to Zerage first." }
         if (!service.approval.confirm("Open $label in Chrome?\n$portal\nYou will sign in and handle personal details yourself.")) {
             throw ActionDeclined()
         }
@@ -128,6 +128,6 @@ internal enum class LocalAction {
         check(reached == true) { "Could not verify the $label address in Chrome." }
         throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED, if (this == MHRS)
             "The MHRS appointments page is open in Chrome. Sign in and choose an appointment. No appointment was booked."
-            else "e-Nabız is open in Chrome. You control access to your records. Orbit did not read any test results.")
+            else "e-Nabız is open in Chrome. You control access to your records. Zerage did not read any test results.")
     }
 }

@@ -15,7 +15,7 @@ class LocalReminderTest{
             assertEquals(q,want,LocalReminder.parse(q))
             assertEquals(q,TaskRouting.Route.LOCAL_REMINDER,TaskRouting.choose(q,true,true,true,true))
         }
-        assertTrue(LocalReminder.isCancel("Orbit hatırlatmasını iptal et"))
+        assertTrue(LocalReminder.isCancel("Zerage hatırlatmasını iptal et"))
     }
     @Test fun rejectsMissingTitleAndOutOfRangeAndSeparatesTimer(){
         assertNull(LocalReminder.parse("3 saniye sonra hatırlat: Test"))

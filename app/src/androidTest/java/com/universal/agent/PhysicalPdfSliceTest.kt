@@ -30,7 +30,7 @@ class PhysicalPdfSliceTest {
         val c=i.targetContext
         val r=c.contentResolver
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val doc=PdfDocument()
         val out=ByteArrayOutputStream()

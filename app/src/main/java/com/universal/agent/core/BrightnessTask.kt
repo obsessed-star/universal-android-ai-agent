@@ -158,7 +158,7 @@ internal object BrightnessTask {
             handoff("Could not verify the $label brightness on this device.")
         }
         if (target == null && !visual) handoff("Could not verify a safe brightness target.")
-        val info = if (visual) "\nOn this device Orbit reads the slider from a screen image. The image is never saved or sent." else ""
+        val info = if (visual) "\nOn this device Zerage reads the slider from a screen image. The image is never saved or sent." else ""
         if (!dialog || visual) {
             if (!service.approval.confirm(approval + info)) throw ActionDeclined()
             delay(120)
@@ -218,8 +218,8 @@ internal object BrightnessTask {
             }
         }
         if (limit && (if (minimum) manualLevel() < before else manualLevel() > before)) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
-            "Brightness changed. Android did not expose a verifiable $label. Orbit did not override the device limit.")
-        handoff(if (limit) "Could not confirm $label brightness. Orbit did not try again." else
-            "Could not confirm the brightness increase. Orbit did not try again.")
+            "Brightness changed. Android did not expose a verifiable $label. Zerage did not override the device limit.")
+        handoff(if (limit) "Could not confirm $label brightness. Zerage did not try again." else
+            "Could not confirm the brightness increase. Zerage did not try again.")
     }
 }

@@ -55,7 +55,7 @@ class AutoRoutingSmokeTest {
             assertEquals(2, report.getInt("verifiedSteps"))
             assertEquals(0, report.getInt("apiRequests"))
             submit("Wi-Fi açık olup olmadığını öğrenmek istiyorum ve dahili depolamamda ne kadar boş yer kaldığını öğrenmek istiyorum")
-            awaitState("Text approval") { AgentState.status.value.contains("Waiting for approval: Orbit will send your command directly to the Groq API") }
+            awaitState("Text approval") { AgentState.status.value.contains("Waiting for approval: Zerage will send your command directly to the Groq API") }
             assertEquals(calls, settings.requests)
             i.runOnMainSync { AgentController.stop() }
             awaitState("Cancel") { !AgentState.running.value }

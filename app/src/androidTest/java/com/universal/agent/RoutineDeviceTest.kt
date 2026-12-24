@@ -41,7 +41,7 @@ class RoutineDeviceTest {
             val device=androidx.test.uiautomator.UiDevice.getInstance(i)
             ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            val title=androidx.test.uiautomator.By.pkg("com.android.settings").text("Orbit • Phone control")
+            val title=androidx.test.uiautomator.By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(6) {
                 if (!device.hasObject(title)) {
                     check(device.currentPackageName=="com.android.settings") { "Unexpected app in settings" }
@@ -49,30 +49,30 @@ class RoutineDeviceTest {
                     Thread.sleep(300)
                 }
             }
-            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(title),5500)) { "Orbit service setting not found" }.click()
-            val label=androidx.test.uiautomator.By.pkg("com.android.settings").text("Orbit • Phone control özelliğini kullan")
+            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(title),5500)) { "Zerage service setting not found" }.click()
+            val label=androidx.test.uiautomator.By.pkg("com.android.settings").text("Zerage • Phone control özelliğini kullan")
             val mainSwitch=androidx.test.uiautomator.By.pkg("com.android.settings").res("com.android.settings:id/switch_widget")
             checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(label),5000))
             val state=checkNotNull(device.findObject(mainSwitch))
             if(state.isChecked) {
                 checkNotNull(device.findObject(label)).click()
-                checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").text("Orbit • Phone control kapatılsın mı?")),5000))
+                checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").text("Zerage • Phone control kapatılsın mı?")),5000))
                 checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(label),5000)).click()
-            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").textStartsWith("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").textStartsWith("Zerage • Phone control hizmetinin")),5000))
 
             val allow=androidx.test.uiautomator.By.pkg("com.android.settings")
                 .text(java.util.regex.Pattern.compile("(?iu)^(İzin ver|Allow)$"))
             repeat(5) {
                 if(!device.hasObject(allow)) {
                     val panel=checkNotNull(device.findObject(androidx.test.uiautomator.By.pkg("com.android.settings").scrollable(true))) {
-                        "Orbit consent dialog did not expose a scroll area"
+                        "Zerage consent dialog did not expose a scroll area"
                     }.visibleBounds
                     device.swipe(panel.centerX(),panel.top+panel.height()*8/10,panel.centerX(),panel.top+panel.height()*2/10,40)
                 }
             }
-            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(allow),5000)) { "Orbit consent button missing" }.click()
+            checkNotNull(device.wait(androidx.test.uiautomator.Until.findObject(allow),5000)) { "Zerage consent button missing" }.click()
             waitFor(15_000) { AgentAccessibilityService.instance != null }
             emit("repair","ORBIT_BOUND")
             val game=checkNotNull(ctx.packageManager.getLaunchIntentForPackage(RewardPipeline.PACKAGE))

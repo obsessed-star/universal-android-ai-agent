@@ -564,7 +564,7 @@ class GroqProvider(
         internal fun checkAdmissionDelay(duration:Long, maximum:Long?) {
             if(maximum!=null && duration>maximum)
                 throw com.universal.agent.core.TaskFailure(com.universal.agent.core.TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                    "Groq's quota wait exceeds this task's limit. Orbit stopped before another model request.")
+                    "Groq's quota wait exceeds this task's limit. Zerage stopped before another model request.")
         }
 
         fun errorMessage(status: Int, body: String): String {

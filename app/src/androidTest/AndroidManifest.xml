@@ -1,8 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
-    <application android:label="Orbit Test Camera">
+    <application android:label="Zerage Test Camera">
         <activity android:name="com.universal.agent.fixture.MapFixtureActivity"
-            android:exported="true" android:process=":map_fixture" android:label="Orbit QA map">
+            android:exported="true" android:process=":map_fixture" android:label="Zerage QA map">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -11,7 +11,7 @@
             </intent-filter>
         </activity>
         <activity android:name="com.universal.agent.fixture.RewardFixtureActivity"
-            android:exported="true" android:process=":reward_fixture" android:label="Orbit Test Camera">
+            android:exported="true" android:process=":reward_fixture" android:label="Zerage Test Camera">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

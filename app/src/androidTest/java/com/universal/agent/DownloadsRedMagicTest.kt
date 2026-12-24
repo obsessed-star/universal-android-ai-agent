@@ -39,7 +39,7 @@ class DownloadsRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+            val row = By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -54,20 +54,20 @@ class DownloadsRedMagicTest {
                     device.wait(Until.hasObject(use),1800)
                 }
             }
-            checkNotNull(device.wait(Until.findObject(use),4000)) { "Orbit accessibility details unavailable" }
+            checkNotNull(device.wait(Until.findObject(use),4000)) { "Zerage accessibility details unavailable" }
             val enabled = device.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
             if (enabled != null) {
                 enabled.click()
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
         val pkg="com.google.android.documentsui"
         val nonce=java.util.UUID.randomUUID().toString().take(6)
-        val files=listOf("Orbit Test Notu $nonce.txt","orbit-kontrol-$nonce.csv","orbit-ölçüm-$nonce.txt")
+        val files=listOf("Zerage Test Notu $nonce.txt","orbit-kontrol-$nonce.csv","orbit-ölçüm-$nonce.txt")
         val cases=listOf(
             "DOWNLOADS" to "İndirilenleri aç.",
             "DOWNLOADS" to "Telefonuma indirdiğim dosyaların olduğu klasörü göster.",
@@ -98,7 +98,7 @@ class DownloadsRedMagicTest {
                     }))
                 owned+=uri
                 checkNotNull(resolver.openOutputStream(uri)).use{
-                    it.write("Orbit synthetic test $nonce\n".toByteArray())
+                    it.write("Zerage synthetic test $nonce\n".toByteArray())
                 }
                 check(resolver.update(uri,android.content.ContentValues().apply{
                     put(android.provider.MediaStore.Downloads.IS_PENDING,0)

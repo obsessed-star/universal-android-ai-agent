@@ -6,7 +6,7 @@ import android.net.NetworkCapabilities
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 
-/** Read the network Android selects for Orbit. Does not send traffic or disclose network identifiers. */
+/** Read the network Android selects for Zerage. Does not send traffic or disclose network identifiers. */
 internal object ConnectionStatus {
     private val directTypes = mapOf(
         NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi",
@@ -41,10 +41,10 @@ internal object ConnectionStatus {
     }
 
     fun routeLabel(active: Boolean, transports: Set<Int>?): String = when {
-        !active -> "Orbit has no active network connection"
+        !active -> "Zerage has no active network connection"
         transports == null -> "Android couldn't identify the network type"
-        NetworkCapabilities.TRANSPORT_VPN in transports -> "Orbit connection: VPN"
-        transports.size == 1 && transports.single() in directTypes -> "Orbit connection: " + directTypes.getValue(transports.single())
+        NetworkCapabilities.TRANSPORT_VPN in transports -> "Zerage connection: VPN"
+        transports.size == 1 && transports.single() in directTypes -> "Zerage connection: " + directTypes.getValue(transports.single())
         transports.size > 1 -> "Android reported more than one connection type"
         else -> "Android couldn't identify the network type"
     }

@@ -36,7 +36,7 @@ class NoteSearchAppendEngineRedMagicTest {
             prove(notes.search("alisveris SÜT")==listOf("Alışveriş"))
             prove(notes.search("soGuk süt")==listOf("Ders"))
             prove(notes.search("süt balık").isEmpty() && before.contentEquals(file.readBytes()))
-            val addition=NoteCommand.parse("Orbit notuna ekle: alışveriş | Yoğurt") as NoteCommand.Append
+            val addition=NoteCommand.parse("Zerage notuna ekle: alışveriş | Yoğurt") as NoteCommand.Append
             prove(notes.append(addition)==OrbitNotesStore.AppendResult.APPENDED)
             val reopened=OrbitNotesStore(file)
             prove(reopened.find("Alışveriş")?.body=="Süt\nEkmek\nYoğurt" && reopened.search("YOĞURT")==listOf("Alışveriş"))

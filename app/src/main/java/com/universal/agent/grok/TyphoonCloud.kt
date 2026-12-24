@@ -26,7 +26,7 @@ internal object TyphoonCloud {
             val parts = message.optJSONArray("content") ?: continue
             val text = (0 until parts.length()).joinToString("\n") { partIndex ->
                 val part = parts.getJSONObject(partIndex)
-                check(part.optString("type") == "text") { "Typhoon is text-only in Orbit." }
+                check(part.optString("type") == "text") { "Typhoon is text-only in Zerage." }
                 part.getString("text")
             }
             message.put("content", text)

@@ -23,7 +23,7 @@ import java.util.Locale
 
 internal object EverydayTaskRunner {
     private const val system = PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY
-    private const val timerLabel = "Orbit timer"
+    private const val timerLabel = "Zerage timer"
     private const val zteClock = "zte.com.cn.alarmclock"
     private const val zteSaver = "com.zte.powersavemode"
     private const val captionsPackage = "com.google.android.as"
@@ -105,9 +105,9 @@ internal object EverydayTaskRunner {
         val component = trusted(service, intent) ?: failure("No system Clock app on this device supports timers.")
         if (!service.approval.confirm(preview(EverydayTask.Timer(seconds)))) throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("The Orbit screen changed. The timer did not start.")
+        if (!service.agentInForeground()) failure("The Zerage screen changed. The timer did not start.")
         val started = SystemClock.elapsedRealtime()
-        if (!open(service, intent, component)) failure("Android did not allow Orbit to send a timer request to this Clock app.")
+        if (!open(service, intent, component)) failure("Android did not allow Zerage to send a timer request to this Clock app.")
         var first: Int? = null
         val verified = withTimeoutOrNull(7_000L) {
             while (true) {
@@ -123,7 +123,7 @@ internal object EverydayTaskRunner {
             }
             true
         }
-        if (verified != true) failure("Orbit requested a timer for ${seconds} seconds but could not verify the countdown. Check the Clock app before starting another timer.")
+        if (verified != true) failure("Zerage requested a timer for ${seconds} seconds but could not verify the countdown. Check the Clock app before starting another timer.")
         return "Timer started for ${seconds} seconds. No alarm was set."
     }
 
@@ -243,7 +243,7 @@ internal object EverydayTaskRunner {
             "Your phone reported the following.\n" + priorReadings.joinToString("\n") + "\n\n" + action
         if (!service.approval.confirm(message)) throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("The Orbit screen changed. Settings did not open.")
+        if (!service.agentInForeground()) failure("The Zerage screen changed. Settings did not open.")
         page.settingsAction?.let { return openDirectPage(page, it, settings.packageName, service, active) }
         val direct = when (page) {
             EverydayTask.Page.ONE_HANDED -> oneHanded
@@ -279,7 +279,7 @@ internal object EverydayTaskRunner {
             ?.takeIf { it.packageName == settingsPackage ||
                 (page == EverydayTask.Page.BATTERY_SAVER && it.packageName == zteSaver) }
             ?: failure("This device has no settings screen for ${page.label}.")
-        if (!open(service,intent,handler,menu=true)) failure("Android did not allow Orbit to open ${page.label}.")
+        if (!open(service,intent,handler,menu=true)) failure("Android did not allow Zerage to open ${page.label}.")
         var stable = 0
         val verified = withTimeoutOrNull(6000L) {
             while (stable < 2) {

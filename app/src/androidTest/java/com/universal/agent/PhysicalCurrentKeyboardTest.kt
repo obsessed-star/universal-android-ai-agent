@@ -22,7 +22,7 @@ class PhysicalCurrentKeyboardTest {
             InstrumentationRegistry.getArguments().getString("study")=="orbit-own-redmagic")
         val c=i.targetContext
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val imm=checkNotNull(c.getSystemService(InputMethodManager::class.java))
         val id=checkNotNull(Settings.Secure.getString(c.contentResolver,Settings.Secure.DEFAULT_INPUT_METHOD))

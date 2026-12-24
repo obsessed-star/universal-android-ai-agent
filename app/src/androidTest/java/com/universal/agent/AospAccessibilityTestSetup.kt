@@ -23,17 +23,17 @@ internal object AospAccessibilityTestSetup {
         }
         if (connected(1_500)) return
         check(Build.HARDWARE in setOf("ranchu", "goldfish")) {
-            "Set up Orbit accessibility manually on a physical device"
+            "Set up Zerage accessibility manually on a physical device"
         }
-        val label = "Orbit • Phone control"
+        val label = "Zerage • Phone control"
         // NEW_TASK alone can reopen a deep, stale Settings page from an earlier test.
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val row = checkNotNull(device.wait(Until.findObject(By.text(label)), 8_000)) {
-            "Orbit service was not listed on the main Android Accessibility page"
+            "Zerage service was not listed on the main Android Accessibility page"
         }
         row.click()
-        check(device.wait(Until.hasObject(By.text("Use $label")), 5_000)) { "Orbit service details did not open" }
+        check(device.wait(Until.hasObject(By.text("Use $label")), 5_000)) { "Zerage service details did not open" }
         val switch = By.clazz("android.widget.Switch")
         val control = checkNotNull(device.wait(Until.findObject(switch), 4_000))
         if (control.isChecked) {
@@ -47,6 +47,6 @@ internal object AospAccessibilityTestSetup {
         val allow = device.wait(Until.findObject(By.res("android", "accessibility_permission_enable_allow_button")), 5_000)
             ?: device.findObject(By.text("Allow"))
         allow?.click()
-        check(connected(12_000)) { "Orbit service stayed disconnected after Android confirmation" }
+        check(connected(12_000)) { "Zerage service stayed disconnected after Android confirmation" }
     }
 }

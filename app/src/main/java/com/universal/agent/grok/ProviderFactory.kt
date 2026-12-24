@@ -6,7 +6,7 @@ object ProviderFactory {
     suspend fun prepare(settings: SecureSettings, beforeRequest: () -> Unit = {}): AiProvider {
         if(settings.providerId == "groq") {
             val available = create(settings).models()
-            check(settings.model in available) { "The selected Groq model is unavailable. Orbit did not switch models." }
+            check(settings.model in available) { "The selected Groq model is unavailable. Zerage did not switch models." }
         }
         return create(settings, beforeRequest)
     }

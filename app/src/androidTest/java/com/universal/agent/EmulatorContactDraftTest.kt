@@ -48,7 +48,7 @@ class EmulatorContactDraftTest {
         a(t("+12025550147"))
         tap(t("Cancel"))
         a(field)
-        mark("2 PASS cancel stays in Orbit")
+        mark("2 PASS cancel stays in Zerage")
         submit("Rehbere yeni kişi: Örnek Çağrı | +1 (202) 555-0147")
         tap(t("Open in Contacts"))
         val pkg="com.android.contacts"

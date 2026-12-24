@@ -29,7 +29,7 @@ class OrbitNotesEngineRedMagicTest {
         }
         try{
             val store=OrbitNotesStore(file)
-            val cmd="Orbit not kaydet: İŞ listesi | Süt\nEkmek | sonucu sesli oku"
+            val cmd="Zerage not kaydet: İŞ listesi | Süt\nEkmek | sonucu sesli oku"
             val draft=NoteCommand.parse(cmd) as NoteCommand.Draft
             prove(TaskRouting.choose(cmd,true,true,true,true)==TaskRouting.Route.NOTES && !RemotePlan.eligible(cmd))
             prove(store.titles().isEmpty() && !file.exists())

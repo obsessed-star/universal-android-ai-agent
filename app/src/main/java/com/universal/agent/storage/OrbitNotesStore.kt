@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Kept in Orbit's no-backup private directory; never in task history or cloud requests. */
+/** Kept in Zerage's no-backup private directory; never in task history or cloud requests. */
 internal class OrbitNotesStore(file:File) {
     data class Note(val title:String,val body:String)
     enum class Save { SAVED, EXISTS, FULL }

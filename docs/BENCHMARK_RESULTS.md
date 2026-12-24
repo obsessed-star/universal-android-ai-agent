@@ -1,4 +1,6 @@
-# Orbit benchmark results
+# Zerage benchmark results
+
+Historical test records below were collected under the former Orbit name. Test results and identifiers are unchanged.
 
 | Check | Result |
 | --- | --- |

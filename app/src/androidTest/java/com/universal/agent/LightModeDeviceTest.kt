@@ -529,8 +529,8 @@ class LightModeDeviceTest {
                 }
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 val selector = By.pkg(ctx.packageName).clazz("android.widget.EditText").enabled(true)
-                check(device.wait(Until.hasObject(selector),8000)) { "Orbit input unavailable at $id" }
-                check(until(14000) {AgentAccessibilityService.instance != null}) { "Connect the Orbit accessibility service on the emulator" }
+                check(device.wait(Until.hasObject(selector),8000)) { "Zerage input unavailable at $id" }
+                check(until(14000) {AgentAccessibilityService.instance != null}) { "Connect the Zerage accessibility service on the emulator" }
                 device.waitForIdle(700)
                 check(until(4500) {
                     runCatching {
@@ -639,9 +639,9 @@ class LightModeDeviceTest {
                     assertEquals(0, cancelled.getInt("apiRequests"))
                     assertEquals(calls, settings.requests)
                     assertEquals(fontBefore, fontScale(), 0f)
-                    // Font settings may remain in front when the user stops the task. Return to Orbit to inspect its result.
+                    // Font settings may remain in front when the user stops the task. Return to Zerage to inspect its result.
                     ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                    assertTrue("Cancellation result missing after returning to Orbit",
+                    assertTrue("Cancellation result missing after returning to Zerage",
                         device.wait(Until.hasObject(By.text("Stopped")), 8000))
                     continue
                 }
@@ -725,15 +725,15 @@ class LightModeDeviceTest {
                         assertEquals(ctx.packageName, pkg)
                         val data = "Mobile data is " + if (fixture == "on") "on" else "off"
                         assertTrue(status, status.startsWith(data))
-                        if (id == 382) assertTrue(status, status.contains(" • Orbit connection: " + if (wifi) "Wi-Fi" else "mobile data"))
+                        if (id == 382) assertTrue(status, status.contains(" • Zerage connection: " + if (wifi) "Wi-Fi" else "mobile data"))
                         if (id == 384) assertTrue(status, status.contains(" • Android confirmed internet access"))
                     }
                     300,301,302 -> {
                         val fixture = InstrumentationRegistry.getArguments().getString("routeFixture")
                         val expected = when (fixture) {
-                            "wifi" -> "Orbit connection: Wi-Fi"
-                            "cellular" -> "Orbit connection: mobile data"
-                            "offline" -> "Orbit has no active network connection"
+                            "wifi" -> "Zerage connection: Wi-Fi"
+                            "cellular" -> "Zerage connection: mobile data"
+                            "offline" -> "Zerage has no active network connection"
                             else -> error("Missing route fixture")
                         }
                         val network = ctx.getSystemService(android.net.ConnectivityManager::class.java)

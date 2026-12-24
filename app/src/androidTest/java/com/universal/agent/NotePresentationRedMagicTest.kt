@@ -23,7 +23,7 @@ class NotePresentationRedMagicTest {
             assertEquals(OrbitNotesStore.Save.SAVED,store.add(NoteCommand.Draft("İş listesi","Türkçe not\nWi-Fi aç")))
             assertEquals(OrbitNotesStore.Save.SAVED,store.add(NoteCommand.Draft("İş listesi 2","Bu başka bir not.")))
             val before=file.readBytes()
-            val variants=listOf("Orbit notunu büyük yazıyla göster: İŞ LİSTESİ","Orbit notunu sesli oku: iş listesi")
+            val variants=listOf("Zerage notunu büyük yazıyla göster: İŞ LİSTESİ","Zerage notunu sesli oku: iş listesi")
             for(input in variants){
                 val request=NoteCommand.parse(input) as NoteCommand.Present
                 assertEquals("Türkçe not\nWi-Fi aç",store.find(request.title)?.body)

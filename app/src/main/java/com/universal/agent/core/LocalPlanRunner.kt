@@ -235,7 +235,7 @@ internal object LocalPlanRunner {
     ): List<LightStep> {
         fun active() = check(service.unlocked() && AgentController.accessSession.current.value == authorization &&
             AgentAccessibilityService.instance === service && service.agentInForeground()) {
-            "The Orbit screen or session changed. Request stopped."
+            "The Zerage screen or session changed. Request stopped."
         }
         active()
         // Unmatched commands are one-shot: ask Qwen each time, never recall a saved phrase.
@@ -245,9 +245,9 @@ internal object LocalPlanRunner {
         val initialModel = settings.model
         val backup = if(link == null) settings.quotaFallback(setOf(initialId),appScope=false) else null
         val backupModel = backup?.model
-        val backupDisclosure = backup?.let { "\nIf the first provider hits its quota, Orbit may send this command text to ${it.providerLabel} ($backupModel)." }.orEmpty()
+        val backupDisclosure = backup?.let { "\nIf the first provider hits its quota, Zerage may send this command text to ${it.providerLabel} ($backupModel)." }.orEmpty()
         val autoApprove = authorization.mode == com.universal.agent.security.AgentAccessMode.FULL
-        val disclosure = "Orbit will send your command $route to the " + settings.providerLabel + " API (${settings.model}).\n" +
+        val disclosure = "Zerage will send your command $route to the " + settings.providerLabel + " API (${settings.model}).\n" +
             "This uses your quota. Your screen stays private. Do not send personal or confidential information.$backupDisclosure\n\n$command"
         if (!autoApprove && !service.approval.confirmInOrbit("Send command text to AI?",disclosure)) throw ActionDeclined()
         active()
@@ -433,7 +433,7 @@ internal object LocalPlanRunner {
                         "${decision.message} No action was taken on your phone.")
                 }
                 is GroqDecision.Preview -> {
-                    if (!service.approval.confirmInOrbit("Preview this step in Orbit?",checkNotNull(intent.previewLabel)))
+                    if (!service.approval.confirmInOrbit("Preview this step in Zerage?",checkNotNull(intent.previewLabel)))
                         throw ActionDeclined()
                     active()
                     check(settings.groqTextReady)
@@ -459,7 +459,7 @@ internal object LocalPlanRunner {
         } else RemotePlan().request(link, command)
         if (plan.isEmpty()) return plan
         active()
-        val summary = if (exactLocal) "Orbit will run this command on your phone only.\n${QuickTask.display(CommandCatalog.display(command))}"
+        val summary = if (exactLocal) "Zerage will run this command on your phone only.\n${QuickTask.display(CommandCatalog.display(command))}"
             else plan.mapIndexed { i, step -> "${i+1}. ${LightPlan.preview(step)}" }.joinToString("\n")
         if (!autoApprove && !service.approval.confirmInOrbit("Run these steps?",summary)) throw ActionDeclined()
         active()
@@ -1201,7 +1201,7 @@ internal object LocalPlanRunner {
                             !service.approval.confirm(LightPlan.preview(step))) throw ActionDeclined()
                         validateSession()
                         val launcher = checkNotNull(resolveDefaultLauncher(service))
-                        // Return to the launcher when the system placement sheet closes, not Orbit's pause screen.
+                        // Return to the launcher when the system placement sheet closes, not Zerage's pause screen.
                         if (service.foregroundPackage() != launcher.second) {
                             check(executor.execute("press_home",JSONObject()).optBoolean("ok")) { "Cannot open launcher" }
                             check(withTimeoutOrNull(4500L) {
@@ -1220,7 +1220,7 @@ internal object LocalPlanRunner {
                         } == true) { "No launcher response. Pinning not confirmed." }
                         delay(550)
                         val summary = runAiOrWorkflowStep(
-                            "Place the already generated Orbit widget using the visible launcher dialog. Check the actual result on home. Design: " +
+                            "Place the already generated Zerage widget using the visible launcher dialog. Check the actual result on home. Design: " +
                                 step.design.encode(),launcher.first,null,index,skipWorkflowReplay = true)
                         check(GeneratedPanel.pinned(context,token)) { "No matching Android widget instance." }
                         run.event("widget_pin",SystemClock.elapsedRealtime(),"confirmed")

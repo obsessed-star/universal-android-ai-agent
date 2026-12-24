@@ -18,7 +18,7 @@ class PhysicalInstalledAppVersionTest {
             InstrumentationRegistry.getArguments().getString("study")=="orbit-own-redmagic")
         val c=i.targetContext
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=550
@@ -37,7 +37,7 @@ class PhysicalInstalledAppVersionTest {
         a(By.pkg(c.packageName).textContains("uygulama bulunamadı"))
         a(t("Kapat")).click()
         mark("1 PASS missing app is not guessed")
-        for((k,row) in listOf(Triple("Orbit hangi sürümde?","Orbit",c.packageName),
+        for((k,row) in listOf(Triple("Zerage hangi sürümde?","Zerage",c.packageName),
             Triple("Settings sürümü kaç?","Settings","com.android.settings")).withIndex()){
             @Suppress("DEPRECATION")
             val expected=c.packageManager.getPackageInfo(row.third,0).versionName

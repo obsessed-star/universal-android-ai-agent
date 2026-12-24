@@ -28,7 +28,7 @@ class PhysicalPhotoPairTest{
         assumeTrue(android.os.Build.MODEL == "NX799J"&&args.getString("study")=="orbit-own-redmagic")
         val stack=args.getString("stack")=="yes"
         val c=i.targetContext
-        val cfg=SecureSettings(c);check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        val cfg=SecureSettings(c);check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val r=c.contentResolver
         val d=UiDevice.getInstance(i)

@@ -16,14 +16,14 @@ class CommandCatalogEngineRedMagicTest {
         val i=InstrumentationRegistry.getInstrumentation()
         assumeTrue(android.os.Build.MODEL=="NX799J" && InstrumentationRegistry.getArguments().getString("study")=="owned-command-catalog")
         val cases=listOf(
-            "Orbit neler yapabilir?" to 7,
-            "Orbit komutları: not" to 2,
+            "Zerage neler yapabilir?" to 7,
+            "Zerage komutları: not" to 2,
             "Komut rehberi: pil" to 1,
-            "Orbit yardım: vize" to 1,
+            "Zerage yardım: vize" to 1,
             "Komut listesi: dünya saati" to 1,
-            "Orbit komutları göster: klavye" to 1,
-            "Orbit komutları: tarif" to 1,
-            "Orbit komutları: ses" to 1
+            "Zerage komutları göster: klavye" to 1,
+            "Zerage komutları: tarif" to 1,
+            "Zerage komutları: ses" to 1
         )
         cases.forEachIndexed { index,(input,n)->
             val pass=CommandCatalog.find(input)?.size==n &&
@@ -31,6 +31,6 @@ class CommandCatalogEngineRedMagicTest {
             i.sendStatus(2,Bundle().apply{putString("catalogCase",(index+1).toString()+" pass="+pass)})
             assertTrue(input,pass)
         }
-        assertNull(CommandCatalog.find("Orbit komutları ve cihazı yeniden başlat"))
+        assertNull(CommandCatalog.find("Zerage komutları ve cihazı yeniden başlat"))
     }
 }

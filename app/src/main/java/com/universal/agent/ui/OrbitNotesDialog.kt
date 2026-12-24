@@ -31,12 +31,12 @@ internal fun OrbitNotesDialog(
             value=withContext(Dispatchers.IO){
                 runCatching{
                     when(current){
-                        is NoteCommand.Open -> store.find(current.title) ?: "No Orbit note has this title."
-                        is NoteCommand.Present -> store.find(current.title) ?: "No Orbit note has this title."
+                        is NoteCommand.Open -> store.find(current.title) ?: "No Zerage note has this title."
+                        is NoteCommand.Present -> store.find(current.title) ?: "No Zerage note has this title."
                         is NoteCommand.Search -> store.search(current.query)
                         else -> store.titles()
                     }
-                }.getOrElse{"Could not read Orbit notes. No notes changed."}
+                }.getOrElse{"Could not read Zerage notes. No notes changed."}
             }
         }
     }
@@ -51,9 +51,9 @@ internal fun OrbitNotesDialog(
         title={Text(when(action){
             is NoteCommand.Draft -> "Draft note"
             is NoteCommand.Append -> "Append to note"
-            is NoteCommand.Open,is NoteCommand.Present -> "Orbit note"
+            is NoteCommand.Open,is NoteCommand.Present -> "Zerage note"
             is NoteCommand.Search -> "Note search results"
-            NoteCommand.ListNotes -> "Orbit notes"
+            NoteCommand.ListNotes -> "Zerage notes"
             NoteCommand.Invalid -> "Complete your note command"
         })},
         text={
@@ -95,7 +95,7 @@ internal fun OrbitNotesDialog(
                         is String -> Text(resolved)
                         else -> Text("Loading notes…")
                     }
-                    NoteCommand.Invalid -> Text("Try “Search Orbit notes: milk” or “Append to Orbit note: Shopping | Yogurt”.")
+                    NoteCommand.Invalid -> Text("Try “Search Zerage notes: milk” or “Append to Zerage note: Shopping | Yogurt”.")
                 }
                 feedback?.let{Text(it)}
             }

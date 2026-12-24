@@ -25,7 +25,7 @@ class MaximumBrightnessPhoneTest {
         if (AgentAccessibilityService.instance != null) return
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        val orbit = By.pkg("com.android.settings").textStartsWith("Orbit")
+        val orbit = By.pkg("com.android.settings").textStartsWith("Zerage")
         repeat(4) {
             if (!device.hasObject(orbit)) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 85 / 100,
@@ -34,17 +34,17 @@ class MaximumBrightnessPhoneTest {
             }
         }
         checkNotNull(device.wait(Until.findObject(orbit), 4500)).click()
-        check(device.wait(Until.hasObject(By.pkg("com.android.settings").textStartsWith("Use Orbit")), 5500))
+        check(device.wait(Until.hasObject(By.pkg("com.android.settings").textStartsWith("Use Zerage")), 5500))
         val switch = By.pkg("com.android.settings").clazz("android.widget.Switch")
         val control = checkNotNull(device.wait(Until.findObject(switch), 4000))
         if (control.isChecked) {
             control.click()
-            check(device.wait(Until.hasObject(By.textStartsWith("Turn off Orbit")), 5000))
+            check(device.wait(Until.hasObject(By.textStartsWith("Turn off Zerage")), 5000))
             checkNotNull(device.findObject(By.text("TURN OFF"))).click()
             check(device.wait(Until.hasObject(switch.checked(false)), 5000))
         }
-        checkNotNull(device.wait(Until.findObject(By.pkg("com.android.settings").textStartsWith("Use Orbit")), 4500)).click()
-        check(device.wait(Until.hasObject(By.textStartsWith("Allow Orbit")), 5000))
+        checkNotNull(device.wait(Until.findObject(By.pkg("com.android.settings").textStartsWith("Use Zerage")), 4500)).click()
+        check(device.wait(Until.hasObject(By.textStartsWith("Allow Zerage")), 5000))
         checkNotNull(device.wait(Until.findObject(By.text("Allow")), 4500)).click()
     }
 
@@ -77,7 +77,7 @@ class MaximumBrightnessPhoneTest {
         d.executeShellCommand("am start -n $app/.MainActivity")
         val input=By.pkg(app).clazz("android.widget.EditText")
         val field=checkNotNull(d.wait(Until.findObject(input),18000))
-        assertTrue("Unrelated draft left alone",field.text.orEmpty() in setOf("",goal,"full brightness","minimum brightness","Type a request","Ask Orbit"))
+        assertTrue("Unrelated draft left alone",field.text.orEmpty() in setOf("",goal,"full brightness","minimum brightness","Type a request","Ask Zerage"))
         field.text=goal
         assertTrue(d.wait(Until.hasObject(By.pkg(app).clazz("android.widget.EditText").text(goal)),7000))
         checkNotNull(d.wait(Until.findObject(By.pkg(app).desc("Start task").enabled(true)),6000)).click()
@@ -137,10 +137,10 @@ class MaximumBrightnessPhoneTest {
             connectRedMagic(c,d)
             d.executeShellCommand("am start -n $app/.MainActivity")
             val field = checkNotNull(d.wait(Until.findObject(input), 15000))
-            assertTrue("Unrelated draft left alone", field.text.orEmpty() in setOf("",goal,"full brightness","minimum brightness","Type a request","Ask Orbit"))
+            assertTrue("Unrelated draft left alone", field.text.orEmpty() in setOf("",goal,"full brightness","minimum brightness","Type a request","Ask Zerage"))
             val connection = SystemClock.elapsedRealtime()+10000
             while (AgentAccessibilityService.instance?.unlocked()!=true && SystemClock.elapsedRealtime()<connection) SystemClock.sleep(100)
-            assertTrue("Orbit service is active and phone unlocked",AgentAccessibilityService.instance?.unlocked()==true)
+            assertTrue("Zerage service is active and phone unlocked",AgentAccessibilityService.instance?.unlocked()==true)
             field.text=goal
             assertTrue(d.wait(Until.hasObject(input.text(goal)), 7000))
             checkNotNull(d.wait(Until.findObject(By.pkg(app).desc("Start task").enabled(true)),6000)).click()
@@ -157,7 +157,7 @@ class MaximumBrightnessPhoneTest {
                 }
                 SystemClock.sleep(120)
             }
-            assertTrue("Orbit did not finish the brightness task",done())
+            assertTrue("Zerage did not finish the brightness task",done())
             val report=reports.recent().first()
             assertEquals(AgentState.status.value+" (brightness "+before+" -> "+level()+")","SUCCESS",report.optString("result"))
             assertEquals(0,report.optInt("apiRequests", -1))

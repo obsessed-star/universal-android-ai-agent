@@ -44,7 +44,7 @@ class EmulatorDailyAlarmTest{
         val pkg="com.android.deskclock"
         val time=java.util.regex.Pattern.compile(".*(?:16:25|4:25).*")
         await(By.pkg(pkg).text(time))
-        await(By.pkg(pkg).textContains("Orbit"))
+        await(By.pkg(pkg).textContains("Zerage"))
         val sw=checkNotNull(d.wait(Until.findObject(By.pkg(pkg).checkable(true).checked(true)),8000))
         assertTrue(sw.isChecked)
         mark("3 PASS named alarm present with active switch")

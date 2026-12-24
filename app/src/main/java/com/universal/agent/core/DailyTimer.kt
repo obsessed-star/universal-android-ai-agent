@@ -16,7 +16,7 @@ internal object DailyTimer {
             (seconds/60).takeIf{it>0}?.let{"$it min"},
             (seconds%60).takeIf{it>0}?.let{"$it sec"}
         ).joinToString(" ")
-        fun clockLabel():String=if(label!=null)"Orbit: $label" else "Orbit timer"
+        fun clockLabel():String=if(label!=null)"Zerage: $label" else "Zerage timer"
     }
     private val tr=Locale.forLanguageTag("tr")
     private const val number="""(?:[0-9]{1,4}|bir|iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|on bes|yirmi|otuz|kirk bes|altmis)"""

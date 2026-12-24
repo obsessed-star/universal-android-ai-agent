@@ -41,10 +41,10 @@ internal object LocalReminder {
     fun isStatus(s:String):Boolean{
         if(s.length>120||s.any{it.isISOControl()||Character.getType(it)==Character.FORMAT.toInt()})return false
         val q=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex(" +")," ").trimEnd('?','!','.').trimEnd()
-        return q in setOf("bekleyen orbit hatirlatmam var mi","orbit hatirlatmam ne",
+        return q.replace(Regex("""\b(?:zerage|zeroagent)\b"""),"orbit") in setOf("bekleyen orbit hatirlatmam var mi","orbit hatirlatmam ne",
             "orbit hatirlatmami goster","do i have an orbit reminder pending","show my pending orbit reminder")
     }
-    fun isCancel(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).trimEnd('?','!','.')=="orbit hatirlatmasini iptal et"
+    fun isCancel(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).trimEnd('?','!','.').replace(Regex("""\b(?:zerage|zeroagent)\b"""),"orbit")=="orbit hatirlatmasini iptal et"
     fun parse(s:String):Request?{
         val (raw,m)=positions(s)?:return null
         val colonForm = b.matches(m.value) || mixed.matches(m.value)
@@ -73,7 +73,7 @@ internal object LocalReminder {
     private fun nm(c:Context)=c.getSystemService(NotificationManager::class.java)
     private fun alarm(c:Context)=c.getSystemService(AlarmManager::class.java)
     private fun channel(c:Context) {
-        nm(c).createNotificationChannel(NotificationChannel(CH,"Orbit reminders",NotificationManager.IMPORTANCE_DEFAULT)
+        nm(c).createNotificationChannel(NotificationChannel(CH,"Zerage reminders",NotificationManager.IMPORTANCE_DEFAULT)
             .apply{description="Local reminders you set"})
     }
     private fun noticeReady(c:Context):Boolean =
@@ -122,7 +122,7 @@ internal object LocalReminder {
         if(!noticeReady(c))return
         val launch=PendingIntent.getActivity(c,ID,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE)
         nm(c).notify(ID,Notification.Builder(c,CH).setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("Orbit reminder").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentTitle("Zerage reminder").setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
     }
 }

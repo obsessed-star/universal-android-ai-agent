@@ -42,7 +42,7 @@ class EmulatorDialDraftTest {
         a(t("+12025550147"))
         a(t("Cancel")).click()
         a(By.pkg(c.packageName).clazz("android.widget.EditText"))
-        mark("2 PASS cancellation stays in Orbit")
+        mark("2 PASS cancellation stays in Zerage")
         for((k,case) in listOf("Lütfen +1 (202) 555 0147 arama ekranına gir" to "+12025550147",
             "Tuş takımında yaz: +44 7700 900123" to "+447700900123").withIndex()){
             submit(case.first)

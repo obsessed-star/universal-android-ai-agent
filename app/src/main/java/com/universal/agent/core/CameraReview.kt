@@ -27,7 +27,7 @@ internal object CameraReview {
         if (pkg !in supported || pkg == null) handoff("Couldn't identify the last photo button in the system camera.")
         val gallery = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY),
             PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo?.packageName
-        if (!service.approval.confirm("Open the latest capture on this phone? Orbit will not read or share the image.")) {
+        if (!service.approval.confirm("Open the latest capture on this phone? Zerage will not read or share the image.")) {
             throw ActionDeclined()
         }
         currentCoroutineContext().ensureActive()

@@ -1,10 +1,10 @@
 # Groq command planning
 
-In `0.2.15-dev.80`, Orbit checks built-in commands first. When a short phone task uses unfamiliar wording, Orbit can request a text-only plan. Tasks that require screen access inside an app have a separate target and consent flow.
+In `0.2.15-dev.80`, Zerage checks built-in commands first. When a short phone task uses unfamiliar wording, Zerage can request a text-only plan. Tasks that require screen access inside an app have a separate target and consent flow.
 
 ## Direct Groq setup
 
-Save a Groq API key in Orbit settings and review the data and quota terms. No server deployment or on-device language model is required. Orbit asks before sending the command, validates the reply and asks again before applying the proposed steps. Declining either prompt stops the request or plan.
+Save a Groq API key in Zerage settings and review the data and quota terms. No server deployment or on-device language model is required. Zerage asks before sending the command, validates the reply and asks again before applying the proposed steps. Declining either prompt stops the request or plan.
 
 The planner sends a fixed instruction and the command to `https://api.groq.com/openai/v1/chat/completions` using `openai/gpt-oss-20b`, low reasoning effort and a 384-token completion limit. It sends no screenshots, screen text or files. Keep names, contact details, medical information, passwords, payments and private messages out of commands. Input filters cannot detect all sensitive data.
 
@@ -15,7 +15,7 @@ This repository includes a Netlify function for private testing. No hosted relay
 1. Deploy `netlify/functions/orbit-plan.mjs` privately with Node.js 22 or later. Keep secrets in the production Functions environment. Exclude deploy previews, browser bundles, repository files and Android resources.
 2. Generate 32 random bytes and encode them as 64 hexadecimal characters. Store this case-sensitive value in `ORBIT_PAIRING_TOKEN`. Share it with the test device over a trusted channel and rotate it if a device is lost.
 3. Set `ORBIT_GROQ_KEY` to a separate Groq key. Leave `ORBIT_GROQ_MODEL` unset or set it to `openai/gpt-oss-20b`. Other values disable the function.
-4. In the Orbit drawer, open **Sunucu bağlantısı**. Enter the HTTPS site origin without a path and the pairing token. Orbit appends `/.netlify/functions/orbit-plan` automatically.
+4. In the Zerage drawer, open **Sunucu bağlantısı**. Enter the HTTPS site origin without a path and the pairing token. Zerage appends `/.netlify/functions/orbit-plan` automatically.
 
 ## Relay wire contract
 

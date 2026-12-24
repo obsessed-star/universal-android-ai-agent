@@ -43,7 +43,7 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
         suspend fun awaitReview(answer: CompletableDeferred<Review>, remainingMs: Long): Review =
             withTimeoutOrNull(remainingMs) { answer.await() }
                 ?: throw TaskFailure(TaskResult.APPROVAL_EXPIRED,
-                    "Approval timed out. Orbit skipped this step and stopped the task.")
+                    "Approval timed out. Zerage skipped this step and stopped the task.")
     }
 
     private var pending: CompletableDeferred<Review>? = null
@@ -66,7 +66,7 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
 
     internal suspend fun confirmInOrbit(title: String, summary: String): Boolean {
         check(pending == null && inApp.value == null) { "Another action is awaiting approval." }
-        check(service.unlocked() && service.agentInForeground()) { "Open Orbit to review the command." }
+        check(service.unlocked() && service.agentInForeground()) { "Open Zerage to review the command." }
         val answer = CompletableDeferred<Review>()
         val expiresAt = SystemClock.elapsedRealtime() + RESPONSE_WINDOW_MS
         val request = ForegroundReview(title,summary,expiresAt,SystemClock::elapsedRealtime) { approved ->
@@ -77,7 +77,7 @@ class ApprovalGate(private val service: AgentAccessibilityService) {
         pending = answer
         appReview = request
         try {
-            AgentState.log("Waiting for approval in Orbit.")
+            AgentState.log("Waiting for approval in Zerage.")
             inApp.value = request
             return awaitReview(answer,expiresAt-SystemClock.elapsedRealtime()).approved
         } finally { if(pending === answer) cancel() }

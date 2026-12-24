@@ -31,8 +31,8 @@ class EmulatorAppNotificationHelpTest {
         }
         fun mark(n:String){i.sendStatus(2,Bundle().apply{putString("profileCase",n)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        submit("Orbit'ten bildirim gelmiyor")
-        await(t("Notifications for Orbit"))
+        submit("Zerage'ten bildirim gelmiyor")
+        await(t("Notifications for Zerage"))
         await(By.pkg(c.packageName).textContains("bildirim kategorisine"))
         await(t("Cancel")).click()
         assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).clazz("android.widget.EditText")),5000))
@@ -40,8 +40,8 @@ class EmulatorAppNotificationHelpTest {
         submit("Olmayan Uygulama bildirim gelmiyo")
         await(By.pkg(c.packageName).textContains("No matching app was found"))
         await(t("OK")).click()
-        mark("2 PASS unknown app stays in Orbit")
-        for((k,pair) in listOf("Orbit bildirim ayarını aç" to "Orbit","Clock uygulamasından bildirmler gelmiyor" to "Clock").withIndex()){
+        mark("2 PASS unknown app stays in Zerage")
+        for((k,pair) in listOf("Zerage bildirim ayarını aç" to "Zerage","Clock uygulamasından bildirmler gelmiyor" to "Clock").withIndex()){
             val (prompt,label)=pair
             submit(prompt)
             await(t("Notifications for "+label))

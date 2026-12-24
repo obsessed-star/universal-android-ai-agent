@@ -255,7 +255,7 @@ internal object PhoneTask {
             val packages = pm.queryIntentActivities(launcher,0).map { it.activityInfo.packageName }.distinct()
             check(packages.isNotEmpty()) { "No application inventory available" }
             val visible = pm.getInstalledApplications(0).map { it.packageName }.distinct()
-            return "${packages.size} installed apps with launcher icons, ${visible.size} packages visible to Orbit. " +
+            return "${packages.size} installed apps with launcher icons, ${visible.size} packages visible to Zerage. " +
                 "Android visibility restrictions apply. Neither is a count of all system packages."
         }
         if (action == Action.WIFI_STATUS) {
@@ -365,7 +365,7 @@ internal object PhoneTask {
                 try {
                     executor.showAlarms(pkg)
                 } catch (_: SecurityException) {
-                    error("The Clock app did not allow Orbit to open your alarms.")
+                    error("The Clock app did not allow Zerage to open your alarms.")
                 }
                 "Alarm list opened"
             }
@@ -418,7 +418,7 @@ internal object PhoneTask {
             if (action == Action.ALARMS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                 "Could not verify the alarm list. Check the Alarms tab in the Clock app. No alarms were changed.")
             if (action == Action.CONTACTS) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Could not verify the Contacts screen. If asked, select an app or respond to the permission request and try again. Orbit did not read any contacts.")
+                "Could not verify the Contacts screen. If asked, select an app or respond to the permission request and try again. Zerage did not read any contacts.")
             "Could not verify the requested screen. If Android is asking for permission, respond and try again."
         }
         return summary

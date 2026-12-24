@@ -28,7 +28,7 @@ class EmulatorProfileTest {
         fun node(sel:BySelector)=d.wait(Until.findObject(sel),6500)
         val cases=listOf(
             listOf("Bunu not olarak saklar mısın: Market | Yoğurt ve çay", "Draft note","Yoğurt ve çay","Cancel"),
-            listOf("Defterimdeki notu açarmısın: Testte bulunmayan başlık", "Orbit note","No Orbit note has this title.","Close"),
+            listOf("Defterimdeki notu açarmısın: Testte bulunmayan başlık", "Zerage note","No Zerage note has this title.","Close"),
             listOf("Bana bir takvim kaydı taslağı yap: yarın 14:30 45 dakika | Dişçi", "Calendar draft","Dişçi","Cancel"),
             listOf("Göndermeden kısa mesaj taslağı oluştur: 2025550148 | Evdeyim.", "SMS draft","Evdeyim.","Cancel"),
             listOf("Küçük yazıyı okuyamıyorum, şunu büyük göster: 14.30 yazıyor.", "14.30 yazıyor.","Text size: 36 sp","Close"),

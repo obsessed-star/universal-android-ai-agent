@@ -3,7 +3,7 @@
 | Mode | Workflow actions |
 | --- | --- |
 | Default Access | Routine actions run automatically. Long presses, batches and sensitive writes require confirmation. |
-| Human-in-the-loop | Confirms each mutation, including individual taps in a sequence, and each consented remote capture. Rejecting stops the task. For a Settings action, the review can select another approved page. Orbit verifies that page and reports a partial result for the original task. |
+| Human-in-the-loop | Confirms each mutation, including individual taps in a sequence, and each consented remote capture. Rejecting stops the task. For a Settings action, the review can select another approved page. Zerage verifies that page and reports a partial result for the original task. |
 | Full Access | Requires an explicit grant for this session and skips optional action confirmations. Sensitive writes and image consent keep their own gates. |
 
 The session ID and authorization revision exist only in memory. A mode change invalidates pending authorization. An action already sent to Android may finish. Stopping a task keeps the current mode. Ending the session, finishing the activity, removing an active task from Recents, losing the accessibility connection or exiting the process resets it. Backgrounding and configuration changes may retain the session.

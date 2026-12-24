@@ -62,7 +62,7 @@ class EmulatorOrderedPdfReminderRingerTest {
         }finally{inputs.forEach{(u,_)->r.delete(u,null,null)}; f.delete()}
     }
     @Test fun pendingCheckIsReadOnlyAndDeniedNotificationDoesNotCreateAlarm() {
-        assertTrue(LocalReminder.isStatus("Bekleyen Orbit hatırlatmam var mı?"))
+        assertTrue(LocalReminder.isStatus("Bekleyen Zerage hatırlatmam var mı?"))
         val before=LocalReminder.pending(ctx)
         val denied=object:ContextWrapper(ctx){
             override fun checkSelfPermission(permission:String):Int=

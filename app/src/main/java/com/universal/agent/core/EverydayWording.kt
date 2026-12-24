@@ -13,7 +13,7 @@ internal object EverydayWording {
         Regex("""(?:su |bu )?(?:fotograf|resim|gorsel) kac piksele kac piksel|sectigim (?:resmin|fotografin|gorselin) kac mb oldugunu (?:soyle|goster)""")
             to "Fotoğrafın boyutunu göster",
         Regex("""sakladigim notlari(?:mi?)? (?:gosterir misin|goster|listele)""")
-            to "Orbit notlarımı göster",
+            to "Zerage notlarımı göster",
         Regex("""dosyanin yazisini buyuterek (?:ac|goster)|sececegim metin dosyasini (?:buyuk harflerle degil )?buyuk yaziyla goster""")
             to "Metin dosyasını büyük yazıyla aç"
     )
@@ -30,11 +30,11 @@ internal object EverydayWording {
         Regex("""(?:bunu )?(?:not defterime yaz|not olarak saklar misin)""")
             to "Not taslağı oluştur",
         Regex("""defterimdeki notu (?:ac|acar ?misin)""")
-            to "Orbit notunu aç",
+            to "Zerage notunu aç",
         Regex("""not defterimdeki yaziyi (?:bana )?sesli oku""")
-            to "Orbit notunu sesli oku",
+            to "Zerage notunu sesli oku",
         Regex("""not defterimdeki yaziyi buyuk puntoda goster""")
-            to "Orbit notunu büyük puntoda göster",
+            to "Zerage notunu büyük puntoda göster",
         Regex("""takvime koymak icin taslak hazirla|bana bir takvim kaydi taslagi yap""")
             to "Takvim taslağı hazırla",
         Regex("""gondermeden (?:sms|kisa mesaj) taslagi (?:hazirla|olustur)""")
@@ -43,7 +43,7 @@ internal object EverydayWording {
         Regex("""(?:kucuk yaziyi okuyamiyorum|gozum zor goruyor),? (?:sunu|bunu|bu yaziyi|bu metni) buyuk goster""")
             to "Büyük yazıyla göster",
         Regex("""not defterimde (?:sunu )?(?:ara|bul)""")
-            to "Orbit notlarında ara",
+            to "Zerage notlarında ara",
         Regex("""yazdiklarimi (?:bir )?(?:metin )?dosyaya kaydet|(?:bir )?txt dosyasi hazirlayabilir misin""")
             to "Metni dosyaya kaydet"
     )

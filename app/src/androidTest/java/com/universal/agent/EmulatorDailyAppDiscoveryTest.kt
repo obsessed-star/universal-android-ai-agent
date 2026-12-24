@@ -49,7 +49,7 @@ class EmulatorDailyAppDiscoveryTest {
         val intent=DailyTimer.intent(d)
         assertEquals(AlarmClock.ACTION_SET_TIMER,intent.action)
         assertEquals(150,intent.getIntExtra(AlarmClock.EXTRA_LENGTH,0))
-        assertEquals("Orbit: Tea",intent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+        assertEquals("Zerage: Tea",intent.getStringExtra(AlarmClock.EXTRA_MESSAGE))
         assertFalse(intent.getBooleanExtra(AlarmClock.EXTRA_SKIP_UI,true))
     }
 }

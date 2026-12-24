@@ -47,7 +47,7 @@ class EmulatorCurrentKeyboardTest {
             node(By.desc("Start task").enabled(true)).click()
             node(t("Current on-screen keyboard"))
             node(t("Currently selected: "+label))
-            node(t("Orbit did not change the keyboard or read what you typed."))
+            node(t("Zerage did not change the keyboard or read what you typed."))
             node(t("Close")).click()
             mark((k+1).toString()+" PASS actual selected keyboard for input variant")
         }

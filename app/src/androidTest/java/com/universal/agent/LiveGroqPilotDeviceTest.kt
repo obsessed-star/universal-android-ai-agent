@@ -73,7 +73,7 @@ class LiveGroqPilotDeviceTest {
         if (AgentAccessibilityService.instance != null) return
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        val orbit = By.pkg("com.android.settings").textStartsWith("Orbit")
+        val orbit = By.pkg("com.android.settings").textStartsWith("Zerage")
         repeat(4) {
             if (!device.hasObject(orbit)) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 85 / 100,
@@ -82,17 +82,17 @@ class LiveGroqPilotDeviceTest {
             }
         }
         checkNotNull(device.wait(Until.findObject(orbit), 4500)).click()
-        check(device.wait(Until.hasObject(By.pkg("com.android.settings").textStartsWith("Use Orbit")), 5500))
+        check(device.wait(Until.hasObject(By.pkg("com.android.settings").textStartsWith("Use Zerage")), 5500))
         val switch = By.pkg("com.android.settings").clazz("android.widget.Switch")
         val control = checkNotNull(device.wait(Until.findObject(switch), 4000))
         if (control.isChecked) {
             control.click()
-            check(device.wait(Until.hasObject(By.textStartsWith("Turn off Orbit")), 5000))
+            check(device.wait(Until.hasObject(By.textStartsWith("Turn off Zerage")), 5000))
             checkNotNull(device.findObject(By.text("TURN OFF"))).click()
             check(device.wait(Until.hasObject(switch.checked(false)), 5000))
         }
-        checkNotNull(device.wait(Until.findObject(By.pkg("com.android.settings").textStartsWith("Use Orbit")), 4500)).click()
-        check(device.wait(Until.hasObject(By.textStartsWith("Allow Orbit")), 5000))
+        checkNotNull(device.wait(Until.findObject(By.pkg("com.android.settings").textStartsWith("Use Zerage")), 4500)).click()
+        check(device.wait(Until.hasObject(By.textStartsWith("Allow Zerage")), 5000))
         checkNotNull(device.wait(Until.findObject(By.text("Allow")), 4500)).click()
     }
 
@@ -121,18 +121,18 @@ class LiveGroqPilotDeviceTest {
             if (AgentAccessibilityService.instance?.agentInForeground() == true && device.hasObject(selector)) return
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            await("Orbit in foreground") { AgentAccessibilityService.instance?.agentInForeground() == true }
+            await("Zerage in foreground") { AgentAccessibilityService.instance?.agentInForeground() == true }
         }
         fun approve() {
             checkNotNull(device.wait(Until.findObject(By.pkg(context.packageName).text("Approve action")), 4500)).click()
         }
-        check(!AgentState.running.value) { "An unrelated Orbit run is active." }
+        check(!AgentState.running.value) { "An unrelated Zerage run is active." }
         if (profile == "redmagic") connectRedMagic(context, device)
         else AospAccessibilityTestSetup.connect(context, device)
-        await("Orbit accessibility must be enabled", 18000L) { AgentAccessibilityService.instance?.unlocked() == true }
+        await("Zerage accessibility must be enabled", 18000L) { AgentAccessibilityService.instance?.unlocked() == true }
         openOrbit()
         val firstField = checkNotNull(device.wait(Until.findObject(selector), 4500))
-        check(firstField.text.orEmpty() in goals.orEmpty() + listOf("", "Type a request", "Ask Orbit",
+        check(firstField.text.orEmpty() in goals.orEmpty() + listOf("", "Type a request", "Ask Zerage",
             "List the operation buttons visible in Calculator")) { "Existing non-test draft was left alone." }
         val battery = context.getSystemService(BatteryManager::class.java)
         var consecutive = 0
@@ -225,7 +225,7 @@ class LiveGroqPilotDeviceTest {
         fun openOrbit() {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            within("Orbit foreground", 9000L) { AgentAccessibilityService.instance?.agentInForeground() == true }
+            within("Zerage foreground", 9000L) { AgentAccessibilityService.instance?.agentInForeground() == true }
         }
         try {
             connectRedMagic(context, device)
@@ -246,7 +246,7 @@ class LiveGroqPilotDeviceTest {
             openOrbit()
             val initial = checkNotNull(device.wait(Until.findObject(input), 6000)).text.orEmpty()
             assertTrue("Existing non-test draft was left alone", initial in prompts.values.flatten() + commands +
-                listOf("", "Type a request", "Ask Orbit", "List the operation buttons visible in Calculator",
+                listOf("", "Type a request", "Ask Zerage", "List the operation buttons visible in Calculator",
                     "Show the scientific buttons in Calculator without changing any expression."))
             var consecutive = 0
             for ((index, command) in commands.withIndex()) {
@@ -408,7 +408,7 @@ class LiveGroqPilotDeviceTest {
         fun openOrbit(){
             context.startActivity(Intent(context,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            await("Orbit field",15000){device.hasObject(input)}
+            await("Zerage field",15000){device.hasObject(input)}
         }
         fun enter(command:String){
             val limit=SystemClock.elapsedRealtime()+15000
@@ -440,7 +440,7 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live){
                 connectRedMagic(context,device)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
                 cfg.cloudConsent=true
             } else {cfg.cloudConsent=false;cfg.groqTextFirst=false}
             var consecutive=0
@@ -526,7 +526,7 @@ class LiveGroqPilotDeviceTest {
         }
         try {
             connectRedMagic(context,device)
-            waitFor("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+            waitFor("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
             cfg.cloudConsent=true
             context.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://example.org/"))
                 .setPackage(chrome).putExtra(android.provider.Browser.EXTRA_CREATE_NEW_TAB,true)
@@ -540,7 +540,7 @@ class LiveGroqPilotDeviceTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             val field=By.pkg(app).clazz("android.widget.EditText")
             val box=checkNotNull(device.wait(Until.findObject(field),6500))
-            check(box.text.orEmpty() in everydaySettings+listOf("","Type a request","Ask Orbit",goal)) { "Non-test draft was left intact." }
+            check(box.text.orEmpty() in everydaySettings+listOf("","Type a request","Ask Zerage",goal)) { "Non-test draft was left intact." }
             assertEquals(TaskRouting.Route.GROQ_FIRST,
                 TaskRouting.choose(goal,cfg.plannerReady,cfg.agentReady,cfg.directGroqPlanner,cfg.groqTextReady))
             box.click()
@@ -621,7 +621,7 @@ class LiveGroqPilotDeviceTest {
         fun openOrbit(){
             context.startActivity(Intent(context,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            await("Orbit field",15000){device.hasObject(input)}
+            await("Zerage field",15000){device.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -676,18 +676,18 @@ class LiveGroqPilotDeviceTest {
                 device.hasObject(By.pkg(clock).res(clock,"start_button").desc("START"))
             else -> false
         }
-        assertFalse("Leave other Orbit runs alone",AgentState.running.value)
+        assertFalse("Leave other Zerage runs alone",AgentState.running.value)
         try {
             cfg.setupDone=true
             if(live){
                 connectRedMagic(context,device)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
                 cfg.cloudConsent=true
             }else{cfg.cloudConsent=false;cfg.groqTextFirst=false}
             openOrbit()
             val previousDraft=checkNotNull(device.wait(Until.findObject(input),5000)).text.orEmpty()
             assertTrue("Existing non-test draft was left alone",previousDraft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit",
+                listOf("","Type a request","Ask Zerage",
                     "In Chrome, open the site information panel for the current Example Domain page to show whether the connection is secure."))
             var consecutive=0
             var nextLive=0L
@@ -736,7 +736,7 @@ class LiveGroqPilotDeviceTest {
                             " calls="+result.getInt("apiRequests")+" observedSteps="+result.getInt("verifiedSteps")+
                             " nativeDestination="+observed(index))
                     })
-                    assertTrue("Orbit result: "+AgentState.status.value,result.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,result.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Requested real native screen missing for case "+(index+1),observed(index))
                     if(index==0)device.findObject(chromeId("close_find_button"))?.click()
                     if(index in 1..2 && device.hasObject(chromeId("page_info_wrapper"))){
@@ -795,7 +795,7 @@ class LiveGroqPilotDeviceTest {
         fun openOrbit(){
             context.startActivity(Intent(context,MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-            await("Orbit field",16000){d.hasObject(input)}
+            await("Zerage field",16000){d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -854,13 +854,13 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live){
                 connectRedMagic(context,d)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
                 cfg.cloudConsent=true
             } else { cfg.cloudConsent=false;cfg.groqTextFirst=false }
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Could you open the Timer tab in the Clock app?",
+                listOf("","Type a request","Ask Zerage","Could you open the Timer tab in the Clock app?",
                     "Show me the site security screen for the current page in Chrome.",
                     "In Chrome, open Find in page so I can look for a word."))
             var consecutive=0
@@ -913,7 +913,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
                     if(pkg==files){d.pressBack();await("Back at File Manager root"){title("Category")}}
                     if(pkg==camera){
@@ -969,7 +969,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -1043,13 +1043,13 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live){
                 connectRedMagic(context,d)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
                 cfg.cloudConsent=true
             } else { cfg.cloudConsent=false;cfg.groqTextFirst=false }
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Could you open the Timer tab in the Clock app?",
+                listOf("","Type a request","Ask Zerage","Could you open the Timer tab in the Clock app?",
                     "Show me the site security screen for the current page in Chrome.",
                     "In Chrome, open Find in page so I can look for a word.",
                     "Show me the internal storage folders in File Manager."))
@@ -1115,7 +1115,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
                     if(pkg==calendar) closeCalendarMenu()
                     if(pkg==maps && layers())d.pressBack()
@@ -1191,7 +1191,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -1265,14 +1265,14 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live){
                 connectRedMagic(context,d)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
                 cfg.cloudConsent=true;cfg.groqTextFirst=true
                 assertTrue("The existing Groq connection and quota consent are required",cfg.groqTextReady)
             } else { cfg.cloudConsent=false;cfg.groqTextFirst=false }
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Could you open the Timer tab in the Clock app?",
+                listOf("","Type a request","Ask Zerage","Could you open the Timer tab in the Clock app?",
                     "Show me the site security screen for the current page in Chrome.",
                     "In Chrome, open Find in page so I can look for a word.",
                     "Show me the internal storage folders in File Manager.",
@@ -1327,7 +1327,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
                     if(pkg==video && videoMenu())d.pressBack()
                     if(index in setOf(2,3)){d.pressBack();await("Photos back at its tab bar"){d.hasObject(tab)}}
@@ -1387,7 +1387,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -1485,7 +1485,7 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live || localPhone){
                 connectRedMagic(context,d)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
             }
             if(live) {
                 // Test opt-in is scoped to these fixed requests; each still goes through the visible approval UI.
@@ -1495,7 +1495,7 @@ class LiveGroqPilotDeviceTest {
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Could you open the Timer tab in the Clock app?",
+                listOf("","Type a request","Ask Zerage","Could you open the Timer tab in the Clock app?",
                     "Show me the site security screen for the current page in Chrome.",
                     "In Chrome, open Find in page so I can look for a word.",
                     "Show me the internal storage folders in File Manager.",
@@ -1555,7 +1555,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
 
                 }
@@ -1610,7 +1610,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -1663,7 +1663,7 @@ class LiveGroqPilotDeviceTest {
             }
             val after=service.snapshot(false)
             scope.observe("open_settings",args,args,before,before,after)
-            assertTrue("Orbit verified actual page transition for case "+(index+1),scope.confirmNamedDestination(after))
+            assertTrue("Zerage verified actual page transition for case "+(index+1),scope.confirmNamedDestination(after))
             i.sendStatus(2,Bundle().apply{
                 putString("orbitSettingsSurfaceLocal","$profile case="+(index+1)+" actual=true live=0")
             })
@@ -1672,7 +1672,7 @@ class LiveGroqPilotDeviceTest {
         try{
             cfg.setupDone=true
             if(live || localPhone)connectRedMagic(context,d) else AospAccessibilityTestSetup.connect(context,d)
-            await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+            await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
             if(live) {
                 // Test opt-in is scoped to these fixed requests; each still goes through the visible approval UI.
                 cfg.cloudConsent=true;cfg.groqTextFirst=true
@@ -1681,7 +1681,7 @@ class LiveGroqPilotDeviceTest {
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Chrome'da acik sekmelerin ekranini goster.",
+                listOf("","Type a request","Ask Zerage","Chrome'da acik sekmelerin ekranini goster.",
                     "Google Takvimde arama kutusunu acar misin?", "Take me to the device folders in Google Photos.",
                     "Saat uygulamasinda sehir arama ekranini ac."))
             var consecutive=0
@@ -1736,7 +1736,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
 
                 }
@@ -1796,7 +1796,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -1901,7 +1901,7 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             if(live || localPhone){
                 connectRedMagic(context,d)
-                await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+                await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
             }
             if(live) {
                 // Test opt-in is scoped to these fixed requests; each still goes through the visible approval UI.
@@ -1911,7 +1911,7 @@ class LiveGroqPilotDeviceTest {
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Ayarlarda alarm ve hatirlatici izinlerini acar misin?",
+                listOf("","Type a request","Ask Zerage","Ayarlarda alarm ve hatirlatici izinlerini acar misin?",
                     "Ayarlarda yazici servislerini gosterir misin?","Chrome'da acik sekmelerin ekranini goster."))
             var consecutive=0
             var nextLive=0L
@@ -1965,7 +1965,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
                     // Leave the user at the app's ordinary entry point. No item selection.
                     when(index) {
@@ -2066,7 +2066,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit(){
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit field",20000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage field",20000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+15000
@@ -2119,7 +2119,7 @@ class LiveGroqPilotDeviceTest {
             }
             val after=service.snapshot(false)
             scope.observe("open_settings",args,args,before,before,after)
-            assertTrue("Orbit verified actual page transition for case "+(index+1),scope.confirmNamedDestination(after))
+            assertTrue("Zerage verified actual page transition for case "+(index+1),scope.confirmNamedDestination(after))
             i.sendStatus(2,Bundle().apply{
                 putString(metric+"Local","$profile case="+(index+1)+" actual=true live=0")
             })
@@ -2128,7 +2128,7 @@ class LiveGroqPilotDeviceTest {
         try{
             cfg.setupDone=true
             if(live || localPhone)connectRedMagic(context,d) else AospAccessibilityTestSetup.connect(context,d)
-            await("Orbit accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
+            await("Zerage accessibility",18000){AgentAccessibilityService.instance?.unlocked()==true}
             if(live) {
                 // Test opt-in is scoped to these fixed requests; each still goes through the visible approval UI.
                 cfg.cloudConsent=true;cfg.groqTextFirst=true
@@ -2137,7 +2137,7 @@ class LiveGroqPilotDeviceTest {
             openOrbit()
             val draft=checkNotNull(d.wait(Until.findObject(input),5500)).text.orEmpty()
             assertTrue("An unrelated draft was left alone",draft in goals+everydaySettings+
-                listOf("","Type a request","Ask Orbit","Chrome'da indirilenler listesini ac.",
+                listOf("","Type a request","Ask Zerage","Chrome'da indirilenler listesini ac.",
                     "Show me the bookmarks list in Chrome.","Ayarlarda alarm ve hatirlatici izinlerini acar misin?"))
             var consecutive=0
             var nextLive=0L
@@ -2195,7 +2195,7 @@ class LiveGroqPilotDeviceTest {
                     assertTrue("Both Groq stages should call live Groq: "+AgentState.status.value,
                         report.getInt("apiRequests")>=1 && cfg.requests-calls>=2)
                     assertEquals(RemotePlan.GROQ_MODEL,report.getString("model"))
-                    assertTrue("Orbit result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
+                    assertTrue("Zerage result: "+AgentState.status.value,report.getString("result") in setOf("SUCCESS","MODEL_ASSESSED"))
                     assertTrue("Real native app destination missing: "+(index+1),verified)
 
                 }
@@ -2276,7 +2276,7 @@ class LiveGroqPilotDeviceTest {
         }
         fun openOrbit() {
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit request field",22000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage request field",22000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun approve()=checkNotNull(d.wait(Until.findObject(By.pkg(app).text("Approve action")),5500)).click()
         fun nativeAnswer(at:Int):String=if(alarmDisplay)when(at){
@@ -2408,7 +2408,7 @@ class LiveGroqPilotDeviceTest {
             if(live)assertTrue("Groq must already be configured",cfg.groqTextReady)
             openOrbit()
             val draft=checkNotNull(d.findObject(input)).text.orEmpty()
-            assertTrue("An unrelated draft was left alone",draft in sentences+listOf("","Type a request","Ask Orbit"))
+            assertTrue("An unrelated draft was left alone",draft in sentences+listOf("","Type a request","Ask Zerage"))
             var consecutive=0
             var nextLive=0L
             sentences.forEachIndexed { n,goal ->
@@ -2456,13 +2456,13 @@ class LiveGroqPilotDeviceTest {
                         approval.click()
                     }
                 }
-                await("Orbit completed the read",25000){
+                await("Zerage completed the read",25000){
                     !AgentState.running.value && store.recent().firstOrNull()?.optString("runId")!=before
                 }
                 val report=store.recent().first()
                 val summary=AgentState.completion.value?.summary.orEmpty().ifBlank{AgentState.status.value}
                 assertTrue("No change to the underlying Android value",expected==nativeAnswer(n))
-                assertTrue("Orbit did not report the actual Android value for case "+(n+1),summary.contains(expected))
+                assertTrue("Zerage did not report the actual Android value for case "+(n+1),summary.contains(expected))
                 assertEquals("SUCCESS",report.optString("result"))
                 assertEquals(1,report.optInt("verifiedSteps"))
                 if(live)assertTrue("A Groq response is required",cfg.requests-calls>=1 && report.optInt("apiRequests")>=1)
@@ -2536,7 +2536,7 @@ class LiveGroqPilotDeviceTest {
                 if(quick() || notifications()){d.pressBack();SystemClock.sleep(350)}
             }
             d.executeShellCommand("am start -n $app/.MainActivity")
-            waitFor("Orbit request field not visible",22000){d.currentPackageName==app && d.hasObject(input)}
+            waitFor("Zerage request field not visible",22000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val deadline=SystemClock.elapsedRealtime()+11000
@@ -2553,12 +2553,12 @@ class LiveGroqPilotDeviceTest {
             cfg.setupDone=true
             repeat(3){if(quick() || notifications()){d.pressBack();SystemClock.sleep(350)}}
             if(profile.startsWith("redmagic"))connectRedMagic(ctx,d) else AospAccessibilityTestSetup.connect(ctx,d)
-            waitFor("Orbit accessibility unavailable",18000){AgentAccessibilityService.instance?.unlocked()==true}
+            waitFor("Zerage accessibility unavailable",18000){AgentAccessibilityService.instance?.unlocked()==true}
             cfg.cloudConsent=live
             cfg.groqTextFirst=live
             if(live)assertTrue(cfg.groqTextReady)
             openOrbit()
-            assertTrue("Unrelated draft left alone",d.findObject(input)?.text.orEmpty() in goals+listOf("","Type a request","Ask Orbit"))
+            assertTrue("Unrelated draft left alone",d.findObject(input)?.text.orEmpty() in goals+listOf("","Type a request","Ask Zerage"))
             assertTrue("Don't alter volume while other audio is playing",!audio.isMusicActive && audio.mode==android.media.AudioManager.MODE_NORMAL)
             assertFalse("Leave manually muted media alone",audio.isStreamMute(stream) && original>0)
             var consecutive=0
@@ -2614,7 +2614,7 @@ class LiveGroqPilotDeviceTest {
                     }
                 }
                 val report=store.recent().first()
-                assertEquals("Orbit status: "+AgentState.status.value,"SUCCESS",report.optString("result"))
+                assertEquals("Zerage status: "+AgentState.status.value,"SUCCESS",report.optString("result"))
                 assertEquals(1,report.optInt("verifiedSteps"))
                 if(live)assertTrue(cfg.requests>calls && report.optInt("apiRequests")>0) else assertEquals(calls,cfg.requests)
                 when(n){
@@ -2683,7 +2683,7 @@ class LiveGroqPilotDeviceTest {
         fun openOrbit(){
             if(d.currentPackageName in pickerPackages)d.pressBack()
             d.executeShellCommand("am start -n $app/.MainActivity")
-            await("Orbit input not visible",22000){d.currentPackageName==app && d.hasObject(input)}
+            await("Zerage input not visible",22000){d.currentPackageName==app && d.hasObject(input)}
         }
         fun enter(goal:String){
             val end=SystemClock.elapsedRealtime()+11000
@@ -2699,12 +2699,12 @@ class LiveGroqPilotDeviceTest {
         try{
             cfg.setupDone=true
             if(profile.startsWith("redmagic"))connectRedMagic(ctx,d) else AospAccessibilityTestSetup.connect(ctx,d)
-            await("Orbit accessibility not connected",18000){AgentAccessibilityService.instance?.unlocked()==true}
+            await("Zerage accessibility not connected",18000){AgentAccessibilityService.instance?.unlocked()==true}
             cfg.cloudConsent=live
             cfg.groqTextFirst=live
             if(live)assertTrue(cfg.groqTextReady)
             openOrbit()
-            assertTrue("Unrelated draft left alone",d.findObject(input)?.text.orEmpty() in goals+listOf("","Type a request","Ask Orbit"))
+            assertTrue("Unrelated draft left alone",d.findObject(input)?.text.orEmpty() in goals+listOf("","Type a request","Ask Zerage"))
             var consecutive=0
             var nextLive=0L
             goals.forEachIndexed { n,goal ->
@@ -2745,7 +2745,7 @@ class LiveGroqPilotDeviceTest {
                     }
                 }
                 val report=reportStore.recent().first()
-                assertEquals("Orbit status: "+AgentState.status.value,"SUCCESS",report.optString("result"))
+                assertEquals("Zerage status: "+AgentState.status.value,"SUCCESS",report.optString("result"))
                 assertEquals(1,report.optInt("verifiedSteps"))
                 if(n<kinds.size){
                     await("No native picker appeared"){d.currentPackageName in pickerPackages}

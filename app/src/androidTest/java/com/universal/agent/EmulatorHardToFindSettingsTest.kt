@@ -76,7 +76,7 @@ class EmulatorHardToFindSettingsTest {
                 navigationVerified=true
                 check(d.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)),7000)){"Settings window not ready"}
                 d.pressBack()
-                requireNode(d.wait(Until.findObject(field),12000),"return to Orbit")
+                requireNode(d.wait(Until.findObject(field),12000),"return to Zerage")
                 i.sendStatus(2,Bundle().apply{putString("profileCase","${index+1} PASS ${page.name}")})
             }catch(e:Exception){
                 errors.add("${index+1} ${page.name}: ${e.message}")

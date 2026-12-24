@@ -72,7 +72,7 @@ internal class MissionPlanner(
                     candidates.first().joinToString { LightPlan.preview(it) }.take(1000))
             }
         } else if (repair) {
-            propose("Return ONLY the replacement for the failed phase. Orbit will automatically append the pending steps. Preserve their inputs.", true)
+            propose("Return ONLY the replacement for the failed phase. Zerage will automatically append the pending steps. Preserve their inputs.", true)
         } else {
             propose("Adapt unused alternative to current state if appropriate: $previous")
         }

@@ -41,8 +41,8 @@ class EmulatorLocalReminderTest {
         x(t("Numuneyi teslim et"))
         x(t("20 dakika sonra"))
         x(t("Cancel")).click()
-        enter("Orbit hatırlatmasını iptal et")
-        x(t("No Orbit reminder is pending."))
+        enter("Zerage hatırlatmasını iptal et")
+        x(t("No Zerage reminder is pending."))
         x(t("Close")).click()
         mark("1 PASS dismissal does not schedule")
         i.uiAutomation.grantRuntimePermission(c.packageName,"android.permission.POST_NOTIFICATIONS")
@@ -51,7 +51,7 @@ class EmulatorLocalReminderTest {
         x(t("Set reminder")).click()
         x(t("Reminder set."))
         x(t("Close")).click()
-        enter("Orbit hatırlatmasını iptal et")
+        enter("Zerage hatırlatmasını iptal et")
         x(t("Numuneyi teslim et"))
         x(t("Cancel reminder")).click()
         x(t("Reminder canceled."))
@@ -66,7 +66,7 @@ class EmulatorLocalReminderTest {
         var ok=false
         while(SystemClock.elapsedRealtime()<until && !ok){
             ok=nm.activeNotifications.any{
-                it.id==1417 && it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()=="Orbit reminder" &&
+                it.id==1417 && it.notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()=="Zerage reminder" &&
                     it.notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()=="Deneme teslimini kontrol et"
             }
             if(!ok)SystemClock.sleep(450)
@@ -75,6 +75,6 @@ class EmulatorLocalReminderTest {
         assertNotEquals(c.packageName,d.currentPackageName)
         assertEquals(calls,cfg.requests)
         nm.cancel(1417)
-        mark("3 PASS Android delivered the exact reminder text with Orbit in background")
+        mark("3 PASS Android delivered the exact reminder text with Zerage in background")
     }
 }

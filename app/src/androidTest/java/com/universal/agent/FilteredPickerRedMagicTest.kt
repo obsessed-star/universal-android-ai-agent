@@ -39,7 +39,7 @@ class FilteredPickerRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+            val row = By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
@@ -54,20 +54,20 @@ class FilteredPickerRedMagicTest {
                     device.wait(Until.hasObject(use),1800)
                 }
             }
-            checkNotNull(device.wait(Until.findObject(use),4000)) { "Orbit accessibility details unavailable" }
+            checkNotNull(device.wait(Until.findObject(use),4000)) { "Zerage accessibility details unavailable" }
             val enabled = device.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
             if (enabled != null) {
                 enabled.click()
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
         val pkg="com.google.android.documentsui"
         val nonce=java.util.UUID.randomUUID().toString().take(6)
-        val album="Orbit QA $nonce"
+        val album="Zerage QA $nonce"
         val files=mapOf(
             FilteredFilePicker.Kind.PDF to "Orbit-picker-$nonce.pdf",
             FilteredFilePicker.Kind.IMAGE to "Orbit-picker-$nonce.png",
@@ -117,7 +117,7 @@ class FilteredPickerRedMagicTest {
                             val image=android.graphics.Bitmap.createBitmap(2,2,android.graphics.Bitmap.Config.ARGB_8888)
                             try {check(image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))} finally{image.recycle()}
                         }
-                        FilteredFilePicker.Kind.TEXT -> out.write("Orbit synthetic picker test $nonce\n".toByteArray())
+                        FilteredFilePicker.Kind.TEXT -> out.write("Zerage synthetic picker test $nonce\n".toByteArray())
                         FilteredFilePicker.Kind.AUDIO, FilteredFilePicker.Kind.VIDEO -> error("Media picker filters use the separate native launch test.")
                     }
                 }

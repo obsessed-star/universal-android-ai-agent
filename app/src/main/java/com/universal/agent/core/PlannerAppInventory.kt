@@ -19,7 +19,7 @@ internal object PlannerAppInventory {
                 (label.isNotEmpty() && Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(label) + "(?![\\p{L}\\p{N}])").containsMatchIn(request))
         }
         return apps.asSequence()
-            .filter { it.label.isNotBlank() && !it.label.equals("Orbit", ignoreCase = true) }
+            .filter { it.label.isNotBlank() && it.packageName != "com.universal.agent" && !it.label.equals("Orbit", ignoreCase = true) && !it.label.equals("Zerage", ignoreCase = true) }
             .sortedWith(compareBy<App> { !mentioned(it) }.thenBy { norm(it.label) })
             .distinctBy { norm(it.label) }
             .take(limit)

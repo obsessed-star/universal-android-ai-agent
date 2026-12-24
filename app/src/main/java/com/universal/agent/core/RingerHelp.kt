@@ -42,7 +42,7 @@ internal object RingerHelp {
                 "Ring volume appears to be zero. Check the ring volume slider separately from media volume."
             mode==AudioManager.RINGER_MODE_NORMAL && filter==NotificationManager.INTERRUPTION_FILTER_ALL &&
                 volume!=null && max!=null && volume in 1..max ->
-                "Ringer settings look normal. Orbit cannot confirm whether a call came through or made a sound."
+                "Ringer settings look normal. Zerage cannot confirm whether a call came through or made a sound."
             else -> "Some settings were unavailable. The cause is still unknown."
         }
         return Summary(modeText,volumeText,dndText,next)

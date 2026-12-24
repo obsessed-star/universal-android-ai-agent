@@ -33,7 +33,7 @@ After each action, check the updated screen and call finish_task only with actua
         return "The user explicitly approved read-only navigation in Android Settings. " +
             "Open only this exact page by calling open_settings with section="+surface.section+". " +
             "Use that lowercase section identifier verbatim, not a translation or URL. " +
-            "No visible controls need to be tapped. Orbit verifies the resulting Android heading locally. " +
+            "No visible controls need to be tapped. Zerage verifies the resulting Android heading locally. " +
             "Do not change any setting, begin a connection, or try another section."
     }
     private val navigation = Regex("""(?i)\b(open|return|hide|close|switch|go to|take me to|open its|aç|kapat|göster|geç)\b|\bshow\b.{0,80}\b(menu|tab|panel|keypad|settings)\b""")

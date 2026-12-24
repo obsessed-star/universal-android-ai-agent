@@ -124,7 +124,7 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                 Text("AI only also pauses automatic learning. Existing workflows are kept.")
                 var allowed by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
-                Text("Optional calendar verification • Checks only the exact title and times of an Orbit draft. Android grants calendar read access. No calendar write permission.")
+                Text("Optional calendar verification • Checks only the exact title and times of a Zerage draft. Android grants calendar read access. No calendar write permission.")
                 OutlinedButton(enabled = !busy && !running, onClick = {
                     if (!allowed) permission.launch(android.Manifest.permission.READ_CALENDAR)
                     else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName)))
@@ -132,7 +132,7 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                 val steps = draft
                 if (steps == null) {
                     Button(enabled = !busy && !running, onClick = { WorkflowRecording.start(); dismiss() }) { Text("Start recording") }
-                    Text("Orbit records verified steps in Android Settings. Return here to save and replay them.")
+                    Text("Zerage records verified steps in Android Settings. Return here to save and replay them.")
                 } else {
                     Text("Recording • Steps: ${steps.size}/${SettingsWorkflow.MAX_STEPS}")
                     if (steps.isNotEmpty()) Text(steps.joinToString(" → ", transform = LocalTaskPlanner::label))
@@ -199,7 +199,7 @@ internal fun WorkflowLibrary(dismiss: () -> Unit) {
                     })
                     Text("Save approval feedback on this device")
                 }
-                Text("Orbit saves only the approval type and recognized Settings steps. Records: $feedbackSize.")
+                Text("Zerage saves only the approval type and recognized Settings steps. Records: $feedbackSize.")
                 if (feedbackSize > 0) Row {
                     TextButton(enabled = !busy, onClick = { exportFeedback.launch("orbit-review-feedback.json") }) { Text("Export feedback") }
                     TextButton(enabled = !busy, onClick = { deleteFeedback = true }) { Text("Delete feedback") }

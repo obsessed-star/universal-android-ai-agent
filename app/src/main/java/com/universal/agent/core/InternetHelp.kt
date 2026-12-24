@@ -26,9 +26,9 @@ internal object InternetHelp {
         !active && airplane -> Summary(State.AIRPLANE_OFFLINE,"No active connection. Airplane mode is on.","Try connecting to Wi-Fi to keep airplane mode on. Otherwise, you can turn airplane mode off.")
         !active -> Summary(State.OFFLINE,"Your phone appears to be offline.","Try Wi-Fi or check your mobile data plan.")
         portal && !validated -> Summary(State.PORTAL,"Android reports that this network requires sign-in.","If you trust this network, open the Android sign-in notification. Never enter a password on an unfamiliar page.")
-        internet && validated -> Summary(State.VALIDATED,"Android confirmed internet access.","If one app won't open, try another page in your browser. Orbit hasn't verified that app.")
+        internet && validated -> Summary(State.VALIDATED,"Android confirmed internet access.","If one app won't open, try another page in your browser. Zerage hasn't verified that app.")
         transport=="wifi" -> Summary(State.WIFI_UNVERIFIED,"Connected to Wi-Fi. Android couldn't confirm internet access.","Try another device on the same Wi-Fi. If it also fails, the problem may be with the network.")
-        transport=="cell" -> Summary(State.MOBILE_UNVERIFIED,"Connected to mobile data. Android couldn't confirm internet access.","Check signal strength and your data allowance. Orbit cannot see your remaining data.")
+        transport=="cell" -> Summary(State.MOBILE_UNVERIFIED,"Connected to mobile data. Android couldn't confirm internet access.","Check signal strength and your data allowance. Zerage cannot see your remaining data.")
         else -> Summary(State.OTHER_UNVERIFIED,"Connected to a network. Android couldn't confirm internet access.","Check your connection settings and try another trusted network.")
     }
 

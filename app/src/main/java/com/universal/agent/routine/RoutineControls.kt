@@ -28,7 +28,7 @@ private enum class Change(val question: String, val detail: String, val accept: 
         "If the JSON passes validation, it will replace your current routine. Use only trusted files. The task will not start automatically.",
         "Validate and load", "New reward routine saved."),
     RESET("Restore the default routine?",
-        "Orbit will delete its imported copy and keep the original file unchanged.",
+        "Zerage will delete its imported copy and keep the original file unchanged.",
         "Restore default", "Default reward routine restored."),
     CLEAR("Delete replay recordings?",
         "This permanently deletes saved game screenshots, text and actions. Your recording preference stays the same.",
@@ -60,7 +60,7 @@ internal fun RoutineControls() {
         Text("MLBB reward routine", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Text(when (imported) {
             true -> "Using the imported JSON routine."
-            false -> "Using the default Orbit routine."
+            false -> "Using the default Zerage routine."
             null -> "Checking routine…"
         })
         if (running) Text("Stop the task before changing the routine or recording settings.")
@@ -81,7 +81,7 @@ internal fun RoutineControls() {
                 onValueChange = {
                     RoutineFiles.setRecording(context, it)
                     recording = it
-                    status = if (it) "Orbit will record future reward tasks." else "Recording is off. Previous recordings are still available."
+                    status = if (it) "Zerage will record future reward tasks." else "Recording is off. Previous recordings are still available."
                 }
             ),
             verticalAlignment = Alignment.CenterVertically

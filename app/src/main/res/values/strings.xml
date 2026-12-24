@@ -4,7 +4,7 @@
     <string name="approval_next_target">Next screen</string>
     <string name="approval_accept">Approve action</string>
     <string name="approval_reject">Reject and stop</string>
-    <string name="service_description">Orbit reads screen elements and controls your phone for tasks you start. Your access mode determines when Orbit asks for approval. Cloud tasks send screen text to your chosen provider. Sharing images requires separate permission. Orbit skips password fields. You can stop a task or turn off the service at any time.</string>
+    <string name="service_description">Zerage reads screen elements and controls your phone for tasks you start. Your access mode determines when Zerage asks for approval. Cloud tasks send screen text to your chosen provider. Sharing images requires separate permission. Zerage skips password fields. You can stop a task or turn off the service at any time.</string>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">false</item>

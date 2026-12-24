@@ -22,15 +22,15 @@ class CommandCatalogTest {
 
     @Test fun findsLocalExamplesEvenWithoutAccessibility(){
         val cases=mapOf(
-            "Orbit commands: notes" to listOf("Notes"),
-            "What can Orbit do?" to CommandCatalog.find("Orbit neler yapabilir?")!!.map { it.title },
-            "Orbit neler yapabilir?" to listOf("Reading and speech","Phone and settings","Notes","Time and dates","Units and shopping","Recipes and lists","Course grades"),
-            "Orbit komutları: not" to listOf("Notes","Course grades"),
-            "Orbit komut rehberi: ERİŞİLEBİLİRLİK" to listOf("Reading and speech"),
+            "Zerage commands: notes" to listOf("Notes"),
+            "What can Zerage do?" to CommandCatalog.find("Zerage neler yapabilir?")!!.map { it.title },
+            "Zerage neler yapabilir?" to listOf("Reading and speech","Phone and settings","Notes","Time and dates","Units and shopping","Recipes and lists","Course grades"),
+            "Zerage komutları: not" to listOf("Notes","Course grades"),
+            "Zerage komut rehberi: ERİŞİLEBİLİRLİK" to listOf("Reading and speech"),
             "Komut örnekleri: tarıf" to listOf("Recipes and lists"),
-            "Orbit yardım: vize" to listOf("Course grades"),
+            "Zerage yardım: vize" to listOf("Course grades"),
             "Komut listesi: bağlantı" to listOf("Phone and settings"),
-            "Orbit komutları: e dosya" to emptyList()
+            "Zerage komutları: e dosya" to emptyList()
         )
         for((goal,names) in cases){
             assertEquals(goal,names,CommandCatalog.find(goal)?.map{it.title})
@@ -43,7 +43,7 @@ class CommandCatalogTest {
         val allowed=setOf(TaskRouting.Route.LARGE_PRINT,TaskRouting.Route.LOCAL_SPEECH,
             TaskRouting.Route.DEVICE_STATUS,TaskRouting.Route.DIRECT_SETTINGS,TaskRouting.Route.NOTES,
             TaskRouting.Route.LOCAL_TEXT)
-        val samples=CommandCatalog.find("Orbit neler yapabilir?")!!.flatMap{it.samples}
+        val samples=CommandCatalog.find("Zerage neler yapabilir?")!!.flatMap{it.samples}
         assertEquals(18,samples.size)
         assertEquals(samples.size,samples.toSet().size)
         for(sample in samples){
@@ -53,7 +53,7 @@ class CommandCatalogTest {
             assertTrue(cmd,TaskRouting.choose(cmd,false,false,false,false) in allowed)
             assertFalse(cmd,RemotePlan.eligible(cmd))
         }
-        for(goal in listOf("Orbit komutları:","Orbit komutları ve Wi-Fi aç","Orbit komutları: ayar; Chrome'u aç")){
+        for(goal in listOf("Zerage komutları:","Zerage komutları ve Wi-Fi aç","Zerage komutları: ayar; Chrome'u aç")){
             assertTrue(goal,CommandCatalog.isRequest(goal))
             assertNull(goal,CommandCatalog.find(goal))
             assertFalse(goal,RemotePlan.eligible(goal))

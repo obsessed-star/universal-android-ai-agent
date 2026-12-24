@@ -54,20 +54,20 @@ class EverydayRedMagicTest {
             Triple("timer","20 saniyelik zamnlayıcı başlat.","20 seconds")
         )
         val only = args.getString("everyday")?.split(",")
-        check(initialSetup) { "Finish Orbit onboarding first" }
+        check(initialSetup) { "Finish Zerage onboarding first" }
         try {
             ui.wakeUp()
             if (!waitFor(1500) { AgentAccessibilityService.instance != null }) {
                 ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+                val row = By.pkg("com.android.settings").text("Zerage • Phone control")
                 repeat(4) {
                     if (!ui.hasObject(row)) {
                         ui.swipe(ui.displayWidth/2, ui.displayHeight*85/100, ui.displayWidth/2, ui.displayHeight/4, 35)
                         SystemClock.sleep(300)
                     }
                 }
-                checkNotNull(ui.findObject(row)) { "Orbit service row missing" }.click()
+                checkNotNull(ui.findObject(row)) { "Zerage service row missing" }.click()
                 val use = By.pkg("com.android.settings").textContains("özelliğini kullan")
                 checkNotNull(ui.wait(Until.findObject(use),5000))
                 val active = ui.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
@@ -76,15 +76,15 @@ class EverydayRedMagicTest {
                     checkNotNull(ui.wait(Until.findObject(By.text("KAPAT")),5000)).click()
                 }
                 checkNotNull(ui.wait(Until.findObject(use),5000)).click()
-                checkNotNull(ui.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+                checkNotNull(ui.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
                 checkNotNull(ui.wait(Until.findObject(By.text("İzin ver")),5000)).click()
-                check(waitFor(10000) { AgentAccessibilityService.instance != null }) { "Orbit did not reconnect after Android consent" }
+                check(waitFor(10000) { AgentAccessibilityService.instance != null }) { "Zerage did not reconnect after Android consent" }
             }
             for ((id,command,label) in cases) {
                 if (only == null || id !in only) continue
                 check(!ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked) { "Unlock the test phone" }
                 check(TaskRouting.choose(command, plannerReady=true, agentReady=true, groqFirst=true) == TaskRouting.Route.DEVICE)
-                check(!AgentState.running.value) { "Another Orbit task is running" }
+                check(!AgentState.running.value) { "Another Zerage task is running" }
                 ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 ui.waitForIdle(1000)
                 val selector = By.pkg(ctx.packageName).clazz("android.widget.EditText")

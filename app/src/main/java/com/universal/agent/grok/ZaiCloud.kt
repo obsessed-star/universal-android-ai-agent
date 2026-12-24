@@ -44,7 +44,7 @@ internal object ZaiCloud {
             }
             message.put("content",(0 until parts.length()).joinToString("\n") { partIndex ->
                 val part = parts.getJSONObject(partIndex)
-                check(part.optString("type") == "text") { "Z.ai uses text only in this Orbit version." }
+                check(part.optString("type") == "text") { "Z.ai uses text only in this Zerage version." }
                 part.getString("text")
             })
         }

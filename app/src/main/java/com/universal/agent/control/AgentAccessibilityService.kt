@@ -122,7 +122,7 @@ class AgentAccessibilityService : AccessibilityService() {
         val appWindow = foregroundWindow()
         val root = appWindow?.root ?: rootInActiveWindow ?: throw com.universal.agent.core.ScreenUnavailableException("The screen’s accessibility tree is unavailable.")
         if (!root.refresh()) throw com.universal.agent.core.ScreenUnavailableException("The active window is no longer accessible.")
-        check(root.packageName?.toString() != packageName) { "Orbit is in the foreground. Waiting for the task app." }
+        check(root.packageName?.toString() != packageName) { "Zerage is in the foreground. Waiting for the task app." }
         return root
     }
     fun foregroundPackage():String? = (foregroundWindow()?.root ?: rootInActiveWindow)?.packageName?.toString()
@@ -168,7 +168,7 @@ class AgentAccessibilityService : AccessibilityService() {
         check(unlocked()) { "Your phone is locked. Unlock it to continue." }
         val root = applicationRoot()
         val pkg = root.packageName?.toString().orEmpty()
-        check(pkg != packageName) { "Orbit cannot read its own screen. Switch to another app." }
+        check(pkg != packageName) { "Zerage cannot read its own screen. Switch to another app." }
         val items = JSONArray()
         var count = 0
         fun walk(node: AccessibilityNodeInfo, path: String, depth: Int) {
@@ -260,7 +260,7 @@ class AgentAccessibilityService : AccessibilityService() {
         }
         val current=snapshot()
         if(current.optString("package")!=initial.optString("package") || current.optInt("windowId")!=initial.optInt("windowId"))
-            throw com.universal.agent.core.ScreenUnavailableException("The app changed while Orbit was reading the screen. Orbit discarded the previous targets.")
+            throw com.universal.agent.core.ScreenUnavailableException("The app changed while Zerage was reading the screen. Zerage discarded the previous targets.")
         gameFrame=recorded.takeIf { recordGameFrames }
         targetFrame=frame
         visualFrame=JSONObject().put("package",initial.getString("package")).put("windowId",initial.getInt("windowId"))
@@ -415,7 +415,7 @@ class AgentAccessibilityService : AccessibilityService() {
             val maxW = maxOf(b.width(), dm.widthPixels)
             val maxH = maxOf(b.height(), dm.heightPixels)
             require(listOf(x, endX).all { it >= 0 && it < maxW } && listOf(y, endY).all { it >= 0 && it < maxH }) { "Coordinates are outside the screen." }
-            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Orbit cannot tap its own Stop button." }
+            require(!stopOverlayContains(x.toInt(),y.toInt()) && !stopOverlayContains(endX.toInt(),endY.toInt())) { "Zerage cannot tap its own Stop button." }
             val path = Path().apply { moveTo(x, y); if (x != endX || y != endY) lineTo(endX, endY) }
             beforeDispatch?.invoke()
             val accepted = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, strokeDuration)).build(), object : GestureResultCallback() {

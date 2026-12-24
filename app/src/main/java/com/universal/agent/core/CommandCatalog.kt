@@ -10,7 +10,7 @@ internal object CommandCatalog {
     }
 
     private val tr=Locale.forLanguageTag("tr")
-    private const val headingText = """(?:orbit )?(?:komut(?:lari(?: goster| listele)?| listesi| ornekleri| rehberi)|neler yapabilir|ne yapabilir|ne yapabiliyor|commands|command guide|command examples)|orbit yardim|orbit help|what can (?:orbit|you) do"""
+    private const val headingText = """(?:(?:orbit|zerage|zeroagent) )?(?:komut(?:lari(?: goster| listele)?| listesi| ornekleri| rehberi)|neler yapabilir|ne yapabilir|ne yapabiliyor|commands|command guide|command examples)|(?:orbit|zerage|zeroagent) yardim|(?:orbit|zerage|zeroagent) help|what can (?:(?:orbit|zerage|zeroagent)|you) do"""
     private val heading = Regex(headingText)
     private val prefix = Regex("""^(?:$headingText)(?=[:\s.?!]|$)""")
     private val groups = listOf(
@@ -22,10 +22,10 @@ internal object CommandCatalog {
             "Open on-screen keyboards" to "Ekran klavyelerini aç",
             "Open caption preferences" to "Altyazı tercihlerini aç"),
         Group("Notes", "save search append not defteri notlar kaydet notlarda ara ekle aç",
-            "Show my Orbit notes" to "Orbit notlarımı göster",
-            "Save an Orbit note: Shopping | Milk and bread" to "Orbit not kaydet: Shopping | Milk and bread",
-            "Search Orbit notes: milk" to "Orbit notlarında ara: milk",
-            "Append to Orbit note: Shopping | Yogurt" to "Orbit notuna ekle: Shopping | Yogurt"),
+            "Show my Zerage notes" to "Zerage notlarımı göster",
+            "Save a Zerage note: Shopping | Milk and bread" to "Zerage not kaydet: Shopping | Milk and bread",
+            "Search Zerage notes: milk" to "Zerage notlarında ara: milk",
+            "Append to Zerage note: Shopping | Yogurt" to "Zerage notuna ekle: Shopping | Yogurt"),
         Group("Time and dates", "clock calendar london saat tarih gün takvim londra zaman dilimi dünya saati",
             "What time is it in London?" to "Londra’da saat kaç?",
             "What day is January 1, 2027?" to "1 Ocak 2027 hangi gün?",
@@ -48,7 +48,8 @@ internal object CommandCatalog {
     private val commands = previews + groups.flatMap { it.commands.entries }.associate { it.key to it.value }
     private val labels = commands.entries.associate { it.value to it.key }
 
-    fun canonical(input: String): String = commands[input.trim()] ?: input
+    private val legacyBrandCommands = commands.entries.filter { it.key.contains("Zerage") }.associate { it.key.replace("a Zerage", "an Orbit").replace("Zerage", "Orbit") to it.value }
+    fun canonical(input: String): String = commands[input.trim()] ?: legacyBrandCommands[input.trim()] ?: input
     fun display(input: String): String = labels[input] ?: input
 
     private fun fold(s:String)=LocalSpelling.fold(s.trim().lowercase(tr)).replace(Regex("[ \t]+")," ")

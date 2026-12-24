@@ -34,7 +34,7 @@ class PhysicalRingerHelpTest {
         val texts=listOf("Telefon neden çalmıyor?","Zil modu: "+mode,"Zil sesi: ${before[1]} / ${before[2]}",
             "Rahatsız Etmeyin: "+if(priority)"Açık, yalnızca öncelikliler" else "Kapalı")
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=500

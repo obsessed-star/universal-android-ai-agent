@@ -186,7 +186,7 @@ class PhoneStudyDeviceTest {
                                 34 -> allowChanges && body.contains("Increase the Gboard key labels") &&
                                     device.hasObject(By.pkg(keyboard).text("Cihazla aynı"))
                                 else -> false
-                            } && !body.contains("Orbit will send your command") && !body.contains("uses your quota")
+                            } && !body.contains("Zerage will send your command") && !body.contains("uses your quota")
                             val button = if (approved) "Approve action" else "Reject and stop"
                             device.wait(Until.findObject(By.pkg(ctx.packageName).text(button)),2000)?.let {
                                 if (id == 7 && approved) restore = true

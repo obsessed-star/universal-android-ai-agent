@@ -1,6 +1,6 @@
 # Accessibility and licensing review
 
-**Release status, 13 December 2026.** Orbit remains a general-purpose Android assistant. This review identifies release blockers. It grants no rights and establishes no Google Play approval.
+**Release status, 13 December 2026.** Zerage remains a general-purpose Android assistant. This review identifies release blockers. It grants no rights and establishes no Google Play approval.
 
 ## What users authorize
 
@@ -18,8 +18,8 @@ The [manifest](../app/src/main/AndroidManifest.xml) registers a system-bound ser
 
 ## Distribution and source rights
 
-Orbit-owned code and documentation are covered by the [MIT license](../LICENSE). Third-party code, dependencies and assets retain their own terms. Obtain reuse permission before incorporating external material that does not carry a compatible license. Emanuele Di Luzio granted permission on 14 December 2026 to adapt his routine sketch code and tests and publish the adaptations in Orbit under MIT, with credit. Orbit ships its own implementation and does not include the original archive, source files, or test fixtures.
+Orbit-owned code and documentation are covered by the [MIT license](../LICENSE). Third-party code, dependencies and assets retain their own terms. Obtain reuse permission before incorporating external material that does not carry a compatible license. Emanuele Di Luzio granted permission on 14 December 2026 to adapt his routine sketch code and tests and publish the adaptations in Zerage under MIT, with credit. Zerage ships its own implementation and does not include the original archive, source files, or test fixtures.
 
 MaaFramework and MaaMCP are design references. Neither appears in [app dependencies](../app/build.gradle.kts). Before linking [MaaFramework under LGPL v3](https://github.com/MaaXYZ/MaaFramework/blob/main/LICENSE.md), review section 4 for notices, license copies, modification rights and relinking or shared-library requirements. [MaaMCP metadata](https://github.com/MaaXYZ/MaaMCP/blob/main/pyproject.toml) specifies AGPL-3.0-or-later. [Section 13](https://github.com/MaaXYZ/MaaMCP/blob/main/LICENSE#L478-L488) requires a corresponding-source offer to remote users of a modified network-interactive program.
 
-Inventory the exact APK dependencies and ship required notices. [ML Kit terms](https://developers.google.com/ml-kit/terms) govern OCR and its models, including restrictions on reverse engineering and source extraction subject to applicable law. Keep these components outside any future Orbit license grant. For a fully open build, evaluate a separately licensed OCR implementation and model. Recognition runs on device, while Google receives SDK metrics. Check [Google’s disclosure guidance](https://developers.google.com/ml-kit/android-data-disclosure) and distinguish SDK diagnostics from Orbit’s optional image uploads.
+Inventory the exact APK dependencies and ship required notices. [ML Kit terms](https://developers.google.com/ml-kit/terms) govern OCR and its models, including restrictions on reverse engineering and source extraction subject to applicable law. Keep these components outside any future Zerage license grant. For a fully open build, evaluate a separately licensed OCR implementation and model. Recognition runs on device, while Google receives SDK metrics. Check [Google’s disclosure guidance](https://developers.google.com/ml-kit/android-data-disclosure) and distinguish SDK diagnostics from Zerage’s optional image uploads.

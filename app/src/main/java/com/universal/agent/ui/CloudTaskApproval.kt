@@ -77,17 +77,17 @@ internal fun CloudTaskApproval(provider: String, command: String, dismiss: () ->
                 else if (appChange != null)
                     Text("Block ${appChange.target} in Google Messages. $provider receives the command and only relevant control labels, not message bodies or screenshots. No spam report.")
                 else if (groqFallback && com.universal.agent.core.ScopedSearchCommand.parse(command) != null)
-                    Text("Orbit will enter only the exact query you wrote in the approved app's search field. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
+                    Text("Zerage will enter only the exact query you wrote in the approved app's search field. Your command and permitted screen text go to $provider. With a compatible model, Zerage can show one screenshot for you to review before sending it.")
                 else if (general) {
-                    Text("Orbit stays in this app. $provider receives your command and permitted screen text. Screenshots and consequential actions still need separate review.")
+                    Text("Zerage stays in this app. $provider receives your command and permitted screen text. Screenshots and consequential actions still need separate review.")
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Checkbox(checked=automatic,onCheckedChange={automatic=it})
                         Text("Automatically run routine steps for this task")
                     }
                 }
                 else if (groqFallback) Text("No built-in task matched. $provider can work inside one app you approve. " +
-                    "It can read and navigate. Your command and permitted screen text go to $provider. With a compatible model, Orbit can show one screenshot for you to review before sending it.")
-                else Text("Orbit will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
+                    "It can read and navigate. Your command and permitted screen text go to $provider. With a compatible model, Zerage can show one screenshot for you to review before sending it.")
+                else Text("Zerage will work only in the app you approve. It will send your command and any permitted screen text to $provider.")
                 if (imageScope && !visionAvailable)
                     Text("Image upload is unavailable with $provider ($imageModel). This task uses text.")
                 else if (imageScope) {

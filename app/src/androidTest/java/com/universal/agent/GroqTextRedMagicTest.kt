@@ -37,14 +37,14 @@ class GroqTextRedMagicTest {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+            val row = By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
                     SystemClock.sleep(300)
                 }
             }
-            checkNotNull(device.findObject(row)) { "Orbit service row missing" }.click()
+            checkNotNull(device.findObject(row)) { "Zerage service row missing" }.click()
             val use = By.pkg("com.android.settings").textContains("özelliğini kullan")
             checkNotNull(device.wait(Until.findObject(use),5000))
             val enabled = device.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
@@ -53,14 +53,14 @@ class GroqTextRedMagicTest {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val goal="Hafıza ayarını aç hele."
         val field=device.wait(Until.findObject(By.pkg(ctx.packageName).clazz("android.widget.EditText")),5000)
-        assertNotNull("Orbit task field",field)
+        assertNotNull("Zerage task field",field)
         val old=field!!.text.orEmpty()
         check(old.isBlank() || old in setOf("Hafiza ayarini ac hele",goal)) { "Existing user draft was left alone" }
         assertEquals(TaskRouting.Route.GROQ_FIRST,TaskRouting.choose(goal,true,false,true,true))

@@ -59,7 +59,7 @@ internal object DailyAlarm {
     fun open(activity:ComponentActivity,draft:Draft):Boolean{
         if(activity.isFinishing || activity.isDestroyed || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
         val intent=Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR,draft.hour)
-            .putExtra(AlarmClock.EXTRA_MINUTES,draft.minute).putExtra(AlarmClock.EXTRA_MESSAGE,"Orbit")
+            .putExtra(AlarmClock.EXTRA_MINUTES,draft.minute).putExtra(AlarmClock.EXTRA_MESSAGE,"Zerage")
             .putExtra(AlarmClock.EXTRA_SKIP_UI,false)
         return runCatching{
             val target=activity.packageManager.resolveActivity(intent,PackageManager.MATCH_SYSTEM_ONLY or PackageManager.MATCH_DEFAULT_ONLY)

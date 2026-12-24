@@ -21,7 +21,7 @@ class PhysicalAppPermissionHelpTest {
             InstrumentationRegistry.getArguments().getString("study")=="orbit-own-redmagic")
         val c=i.targetContext
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val count=cfg.requests
         val fixture=i.context.packageName
         val before=c.packageManager.checkPermission(Manifest.permission.CAMERA,fixture)
@@ -40,16 +40,16 @@ class PhysicalAppPermissionHelpTest {
         a(By.pkg(c.packageName).textContains("uygulama bulunamadı"))
         a(t("Kapat")).click()
         mark("1 PASS unknown app did not launch Settings")
-        submit("Orbit kamera iznini kontrol et")
-        a(t("Orbit: Kamera izni"))
+        submit("Zerage kamera iznini kontrol et")
+        a(t("Zerage: Kamera izni"))
         a(t("Uygulama bu izni istemiyor"))
         a(t("Vazgeç")).click()
         mark("2 PASS missing request and cancel")
-        submit("Orbit Test Camera kamera açılmıyor")
-        a(t("Orbit Test Camera: Kamera izni"))
+        submit("Zerage Test Camera kamera açılmıyor")
+        a(t("Zerage Test Camera: Kamera izni"))
         a(t("İzin verilmemiş"))
         a(t("Uygulama bilgilerini aç")).click()
-        a(By.pkg("com.android.settings").textContains("Orbit Test Camera"))
+        a(By.pkg("com.android.settings").textContains("Zerage Test Camera"))
         a(By.pkg("com.android.settings").text(java.util.regex.Pattern.compile("(?i)^(Permissions|İzinler|Uygulama izinleri)$")))
         assertEquals(before,c.packageManager.checkPermission(Manifest.permission.CAMERA,fixture))
         assertEquals(count,cfg.requests)

@@ -14,7 +14,7 @@ class AppPermissionHelpTest {
             Triple("Instagram kamera iznini göster","instagram",Kind.CAMERA),
             Triple("Telegram’da mikrofon çalışmıyor","telegram",Kind.MICROPHONE),
             Triple("Haritalar konum iznini kontrol et","haritalar",Kind.LOCATION),
-            Triple("Lütfen Orbit kamera iznini kontrol et","orbit",Kind.CAMERA),
+            Triple("Lütfen Zerage kamera iznini kontrol et","zerage",Kind.CAMERA),
             Triple("WhatsApp goruntulu aramada kamera acilmiyor","whatsapp",Kind.CAMERA)
         )
         for((s,label,kind) in cases){

@@ -19,7 +19,7 @@ class PhysicalAppNotificationHelpTest {
             InstrumentationRegistry.getArguments().getString("study")=="orbit-own-redmagic")
         val c=i.targetContext
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val calls=cfg.requests
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=550
@@ -31,8 +31,8 @@ class PhysicalAppNotificationHelpTest {
         }
         fun mark(n:String){i.sendStatus(2,Bundle().apply{putString("profileCase",n)})}
         c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        submit("Orbit'ten bildirim gelmiyor")
-        await(t("Orbit bildirim ayarları"))
+        submit("Zerage'ten bildirim gelmiyor")
+        await(t("Zerage bildirim ayarları"))
         await(By.pkg(c.packageName).textContains("bildirim kategorisine"))
         await(t("Vazgeç")).click()
         assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).clazz("android.widget.EditText")),5000))
@@ -40,8 +40,8 @@ class PhysicalAppNotificationHelpTest {
         submit("Olmayan Uygulama bildirim gelmiyo")
         await(By.pkg(c.packageName).textContains("uygulama bulunamadı"))
         await(t("Tamam")).click()
-        mark("2 PASS unknown app stays in Orbit")
-        for((k,pair) in listOf("Orbit bildirim ayarını aç" to "Orbit").withIndex()){
+        mark("2 PASS unknown app stays in Zerage")
+        for((k,pair) in listOf("Zerage bildirim ayarını aç" to "Zerage").withIndex()){
             val (prompt,label)=pair
             submit(prompt)
             await(t(label+" bildirim ayarları"))

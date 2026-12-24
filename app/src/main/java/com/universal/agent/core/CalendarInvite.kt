@@ -114,10 +114,10 @@ internal object CalendarInvite {
         if(order!=null && order<=0)return Result.Invalid
         val notes=buildList{
             listOfNotNull(start.issue,end?.issue).distinct().forEach{add(it)}
-            if(end!=null && order==null)add("Orbit could not verify the order of the start and end times.")
+            if(end!=null && order==null)add("Zerage could not verify the order of the start and end times.")
             if(methodCancel||e["STATUS"]?.value.equals("CANCELLED",true))add("This invitation contains a cancellation notice.")
             if(e.keys.any{it in setOf("RRULE","RDATE","RECURRENCE-ID")})add("This file may describe a recurring event. Other dates were not calculated.")
-            if(e["DURATION"]!=null&&end==null)add("No explicit end time. Orbit did not infer one from the duration.")
+            if(e["DURATION"]!=null&&end==null)add("No explicit end time. Zerage did not infer one from the duration.")
             if(end!=null&&e["DTEND"]?.value?.matches(Regex("[0-9]{8}"))==true)add("All-day events exclude the end date.")
         }
         return Result.Ready(Preview(
@@ -173,8 +173,8 @@ internal object CalendarInvite {
                 require(offsets?.isEmpty()!=true){"Nonexistent time"}
                 val off=offsets?.singleOrNull()
                 val issue=when{
-                    z==null -> "Orbit could not verify the time zone."
-                    offsets?.size==2 -> "This clock time occurs more than once. Orbit did not choose an offset."
+                    z==null -> "Zerage could not verify the time zone."
+                    offsets?.size==2 -> "This clock time occurs more than once. Zerage did not choose an offset."
                     else -> null
                 }
                 val instant=off?.let{dt.toInstant(it)}

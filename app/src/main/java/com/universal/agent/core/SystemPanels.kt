@@ -42,7 +42,7 @@ internal object SystemPanels {
     suspend fun run(target:Target,service:AgentAccessibilityService,active:()->Unit):String{
         if(!service.approval.confirm(preview(target)))throw ActionDeclined()
         active()
-        if(!service.agentInForeground())fail("The Orbit screen changed. The panel did not open.")
+        if(!service.agentInForeground())fail("The Zerage screen changed. The panel did not open.")
         // AOSP marks structural panel views as not important for speech, but Android
         // still exposes their resource IDs when the service opts in. Restore the flag
         // before returning; this code only looks up a fixed set of native controls.
@@ -60,10 +60,10 @@ internal object SystemPanels {
     }
 
     private suspend fun runVerifiedPanel(target:Target,service:AgentAccessibilityService,active:()->Unit):String{
-        if(!service.agentInForeground())fail("The Orbit screen changed. The panel did not open.")
+        if(!service.agentInForeground())fail("The Zerage screen changed. The panel did not open.")
         val action=if(target==Target.NOTIFICATIONS)AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
             else AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
-        if(!service.performGlobalAction(action))fail("Android did not allow Orbit to open the panel.")
+        if(!service.performGlobalAction(action))fail("Android did not allow Zerage to open the panel.")
 
         // The shade is a system window; foregroundPackage() deliberately selects application windows only.
         fun roots():List<AccessibilityNodeInfo>{

@@ -25,7 +25,7 @@ class PhysicalChargeHelpTest {
         val plugged=battery.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1)
         val status=battery.getIntExtra(BatteryManager.EXTRA_STATUS,-1)
         val cfg=SecureSettings(ctx)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val requests=cfg.requests
         val expected=when {
             status==BatteryManager.BATTERY_STATUS_FULL -> "Android pili dolu olarak bildiriyor."

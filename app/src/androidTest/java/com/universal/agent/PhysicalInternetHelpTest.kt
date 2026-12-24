@@ -23,7 +23,7 @@ class PhysicalInternetHelpTest {
         val d=UiDevice.getInstance(i)
         Configurator.getInstance().waitForIdleTimeout=500
         val cfg=SecureSettings(c)
-        check(cfg.setupDone) { "Complete Orbit setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        check(cfg.setupDone) { "Complete Zerage setup first" }; Configurator.getInstance().uiAutomationFlags=android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val count=cfg.requests
         fun state()=Settings.Global.getInt(c.contentResolver,Settings.Global.AIRPLANE_MODE_ON,0)
         val airplane=state()

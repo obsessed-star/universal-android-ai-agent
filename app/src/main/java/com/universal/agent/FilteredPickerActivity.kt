@@ -11,7 +11,7 @@ import com.universal.agent.core.FilteredFilePicker
 class FilteredPickerActivity : ComponentActivity() {
     private val picker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){ result ->
         if(result.resultCode==Activity.RESULT_OK){
-            Toast.makeText(this,"File selected. Orbit did not read its contents.",Toast.LENGTH_SHORT).show()
+            Toast.makeText(this,"File selected. Zerage did not read its contents.",Toast.LENGTH_SHORT).show()
         }
         finish()
     }

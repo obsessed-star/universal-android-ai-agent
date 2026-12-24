@@ -79,7 +79,7 @@ internal object CalculatorTaskRunner {
         if (!service.approval.confirm("Calculate ${task.expression} in Calculator?\nThis will replace the current expression and keep your history."))
             throw ActionDeclined()
         active()
-        if (!service.agentInForeground()) failure("The Orbit screen changed. Calculation canceled.")
+        if (!service.agentInForeground()) failure("The Zerage screen changed. Calculation canceled.")
         try {
             service.startActivity(intent.setComponent(ComponentName(pkg,target.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -132,7 +132,7 @@ internal object CalculatorTaskRunner {
                 while(!matchesFormula(formula(),expected)) delay(65)
                 true
             }
-            if(ok!=true) failure("The expression changed. Orbit stopped.")
+            if(ok!=true) failure("The expression changed. Zerage stopped.")
         }
         val initial=formula()
         val finalResultVisible=node("result_final")!=null
@@ -148,7 +148,7 @@ internal object CalculatorTaskRunner {
                 // Some versions hide a trailing separator from accessibility until a fractional digit is entered.
                 val shown=formula()
                 if (!matchesFormula(shown,typed) && !matchesFormula(shown,typed.dropLast(1)))
-                    failure("The expression changed. Orbit stopped.")
+                    failure("The expression changed. Zerage stopped.")
             } else waitFormula(typed)
             val button=when(ch) {
                 in '0'..'9' -> "digit_$ch"

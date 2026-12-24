@@ -47,11 +47,11 @@ class EmulatorTextQrTest{
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
         launch()
         if(!d.wait(Until.hasObject(field),5500)){ d.wakeUp(); launch() }
-        assertTrue("Orbit did not open: "+d.currentPackageName,d.wait(Until.hasObject(field),17000))
+        assertTrue("Zerage did not open: "+d.currentPackageName,d.wait(Until.hasObject(field),17000))
         submit("QR metni:")
         assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).textContains("Enter a short message")),8500))
         tap(t("Close"))
-        mark("1 PASS empty input stays in Orbit")
+        mark("1 PASS empty input stays in Zerage")
         val url=if(InstrumentationRegistry.getArguments().getString("alt")=="yes")"Buluşma: 14.00, ÖĞRENCİ salonu." else "KÜTÜPHANE: İkinci Kat; 2 kişi."
         submit((if(InstrumentationRegistry.getArguments().getString("alt")=="yes")"Yazı QR kodu oluştur: " else "Metni QR koda çevir: ")+url)
         assertTrue(d.wait(Until.hasObject(t(url)),8500))

@@ -43,7 +43,7 @@ internal object WhatsAppCalls {
             opened = true
             val root = service.rootInActiveWindow?.takeIf { it.packageName == pkg } ?: return@repeat
             if (root.findAccessibilityNodeInfosByViewId("$pkg:id/eula_accept").isNotEmpty()) {
-                handoff("WhatsApp requires setup. Orbit did not accept terms or place a call.")
+                handoff("WhatsApp requires setup. Zerage did not accept terms or place a call.")
             }
             val calls = tab(root) ?: return@repeat
             if (calls.isSelected) handoff("WhatsApp Calls is open. Choose a contact. No call placed.")

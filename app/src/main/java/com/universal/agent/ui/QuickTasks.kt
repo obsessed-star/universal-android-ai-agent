@@ -19,13 +19,13 @@ import com.universal.agent.ui.QuickGroup.*
 
 internal enum class QuickGroup(val title: String, val hint: String) {
     CHECK("Check my phone", "Results appear here."),
-    ADJUST("Text, brightness and sound", "Orbit asks before changing a setting."),
-    SETTINGS("Phone settings", "Orbit opens the page. You make any changes."),
+    ADJUST("Text, brightness and sound", "Zerage asks before changing a setting."),
+    SETTINGS("Phone settings", "Zerage opens the page. You make any changes."),
     CONNECT("Internet and Bluetooth", "View connection settings without turning anything on or off."),
     PHONE("Home, alarms and calls", "You choose the contact and place the call."),
-    MEDIA("Camera and photos", "Photos stay on your phone. Orbit does not share them."),
+    MEDIA("Camera and photos", "Photos stay on your phone. Zerage does not share them."),
     WEB("Chrome", "Your current tab may be visible. Chrome sends searches to your search engine."),
-    CARE("Health services", "Orbit opens Chrome. You sign in, book appointments and view results.")
+    CARE("Health services", "Zerage opens Chrome. You sign in, book appointments and view results.")
 }
 
 /** Fixed commands use the same parser, approval and verification as a typed request. */
@@ -60,10 +60,10 @@ internal enum class QuickTask(
     CONTACTS(PHONE, "Open contacts", "Kişilerimi aç",
         "Contact names and numbers may appear on screen."),
     VIDEO(PHONE, "Open WhatsApp calls", "WhatsApp'ta görüntülü arama ekranını aç",
-        "Chats and call history may appear. Orbit will not place a call."),
+        "Chats and call history may appear. Zerage will not place a call."),
 
     CAMERA(MEDIA, "Open the camera", "Kamerayı aç",
-        "The camera preview will open. Orbit will not take a photo."),
+        "The camera preview will open. Zerage will not take a photo."),
     PHOTOS(MEDIA, "Open photos", "Fotoğraflarımı aç",
         "Your private photos may appear on screen."),
     RECENT(MEDIA, "Show my latest photo", "Son çektiğim fotoğrafı paylaşmadan göster"),

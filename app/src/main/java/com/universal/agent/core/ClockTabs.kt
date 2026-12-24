@@ -88,10 +88,10 @@ internal object ClockTabs {
                 it.exported && it.packageName==pkg &&
                     it.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0 &&
                     (it.permission.isNullOrEmpty() || service.checkSelfPermission(it.permission)==PackageManager.PERMISSION_GRANTED)
-            } ?: failure("Orbit has not verified this task with the Clock app on this device yet.")
+            } ?: failure("Zerage has not verified this task with the Clock app on this device yet.")
         if(!service.approval.confirm(preview(task))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) failure("The Orbit screen changed. Clock was not opened.")
+        if(!service.agentInForeground()) failure("The Zerage screen changed. Clock was not opened.")
         try {
             service.startActivity(request.setComponent(ComponentName(pkg,target.name))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))

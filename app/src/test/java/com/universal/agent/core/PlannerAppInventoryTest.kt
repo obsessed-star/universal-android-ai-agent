@@ -22,7 +22,7 @@ class PlannerAppInventoryTest {
     }
 
     @Test fun excludesOrbitAndDeduplicatesLabels() {
-        val apps = listOf(PlannerAppInventory.App("Orbit", "com.universal.agent"),
+        val apps = listOf(PlannerAppInventory.App("Zerage", "com.universal.agent"),
             PlannerAppInventory.App("TikTok", "com.zhiliaoapp.musically"),
             PlannerAppInventory.App("TikTok", "example.duplicate"))
         assertEquals(listOf("TikTok"), PlannerAppInventory.forCommand(apps, "TikTok"))

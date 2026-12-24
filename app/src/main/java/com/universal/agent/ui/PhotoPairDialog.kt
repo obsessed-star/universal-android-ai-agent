@@ -74,7 +74,7 @@ internal fun PhotoPairDialog(layout:PhotoPair.Layout?,close:()->Unit){
         AlertDialog(onDismissRequest={if(!busy)close()},title={Text("Combined photo")},text={Column{
             Image(ready.preview.asImageBitmap(),"Preview of the combined photo",Modifier.fillMaxWidth().heightIn(max=240.dp))
             Text(ready.plan.width.toString()+" × "+ready.plan.height+" pixels")
-            Text("Orbit will create a new JPEG and keep the originals unchanged.")
+            Text("Zerage will create a new JPEG and keep the originals unchanged.")
         }},confirmButton={TextButton(enabled=!busy,onClick={
             busy=true
             if(runCatching{save.launch("orbit-combined-photo.jpg")}.isFailure){

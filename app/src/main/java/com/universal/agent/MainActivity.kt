@@ -114,22 +114,22 @@ class MainActivity : ComponentActivity() {
         val titles = listOf("A new way to use your phone", "You’re in control", "Enable Android controls", "Connect an AI provider", "Ready for your first task")
         Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("UNIVERSAL  /  AGENT", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            Text("Orbit", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("Zerage", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text("Control your phone with AI.", color = MaterialTheme.colorScheme.secondary)
             LinearProgressIndicator(progress = { (step+1)/5f }, modifier = Modifier.fillMaxWidth())
             Text("${step+1} / 5  •  ${titles[step]}", style = MaterialTheme.typography.titleLarge)
             when(step) {
                 0 -> Text("On Android 11 or later, you can open settings, apps and Chrome without installing an AI model. You can combine up to three supported steps in one request.")
-                1 -> Text("Orbit only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Orbit can send your request and separately approved app screen data to the provider shown in the approval. When needed, Orbit reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
+                1 -> Text("Zerage only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Zerage can send your request and separately approved app screen data to the provider shown in the approval. When needed, Zerage reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
                 2 -> {
-                    Text("Turn on the Orbit service in Android settings. For apps installed outside an app store, Android may show a “Restricted settings” warning. Only grant access if you trust the app.")
+                    Text("Turn on the Zerage service in Android settings. For apps installed outside an app store, Android may show a “Restricted settings” warning. Only grant access if you trust the app.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
                     Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow stop notifications") }
                     val connected by AgentState.connected.collectAsState()
                     Text(if(connected) "● Service connected" else "○ Service not connected")
                 }
                 3 -> ApiSettings()
-                4 -> Text("Try “Open settings”. Orbit can do this offline. For tasks that need AI, choose an AI provider in Settings.")
+                4 -> Text("Try “Open settings”. Zerage can do this offline. For tasks that need AI, choose an AI provider in Settings.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(step > 0) OutlinedButton(onClick = { step-- }) { Text("Back") }
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
                         if(speechResult) Text(text)
                         Text(state?.label ?: if(speechNoteTitle!=null) "Tap Read aloud to hear this note. People nearby may hear it too."
                             else if(speechResult) "You can have this result read aloud. People nearby may hear it too."
-                            else "Orbit reads only the text after the colon. People nearby may hear it. The text stays on your phone.")
+                            else "Zerage reads only the text after the colon. People nearby may hear it. The text stays on your phone.")
                     }
                 },
                 confirmButton={
@@ -272,7 +272,7 @@ class MainActivity : ComponentActivity() {
         }
         if(maskHelp)AlertDialog(onDismissRequest={maskHelp=false},
             title={Text("Enter the text to mask")},
-            text={Text("Include the text you want to mask. Orbit does not share it.")},
+            text={Text("Include the text you want to mask. Zerage does not share it.")},
             confirmButton={TextButton(onClick={maskHelp=false}){Text("Edit request")}})
         var smsDraft by remember { mutableStateOf<com.universal.agent.core.SmsDraftCommand.Draft?>(null) }
         var smsDraftHelp by remember { mutableStateOf(false) }
@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                 text={Column(Modifier.heightIn(max=290.dp).verticalScroll(rememberScrollState())) {
                     Text("Recipient: "+draft.recipient)
                     Text(draft.body)
-                    Text("Orbit opens a draft in your default messaging app. You decide whether to send it.")
+                    Text("Zerage opens a draft in your default messaging app. You decide whether to send it.")
                 }},
                 confirmButton={TextButton(onClick={
                     smsDraftUnavailable=!com.universal.agent.core.SmsDraftLauncher.open(this@MainActivity,draft)
@@ -292,7 +292,7 @@ class MainActivity : ComponentActivity() {
         }
         if(smsDraftUnavailable)AlertDialog(onDismissRequest={smsDraftUnavailable=false},
             title={Text("Could not open the SMS draft")},
-            text={Text("Your default SMS app has no available draft screen. Orbit did not send a message.")},
+            text={Text("Your default SMS app has no available draft screen. Zerage did not send a message.")},
             confirmButton={TextButton(onClick={smsDraftUnavailable=false}){Text("OK")}})
         if(smsDraftHelp)AlertDialog(onDismissRequest={smsDraftHelp=false},
             title={Text("Complete the SMS draft")},
@@ -316,10 +316,10 @@ class MainActivity : ComponentActivity() {
         }
         if(calendarDraftUnavailable)AlertDialog(onDismissRequest={calendarDraftUnavailable=false},
             title={Text("Could not open the calendar draft")},
-            text={Text("No compatible calendar app was found. Orbit did not save an event.")},
+            text={Text("No compatible calendar app was found. Zerage did not save an event.")},
             confirmButton={TextButton(onClick={calendarDraftUnavailable=false}){Text("OK")}})
         if(calendarDraftHelp)AlertDialog(onDismissRequest={calendarDraftHelp=false},title={Text("Could not verify the date or time")},
-            text={Text("Enter a date, then a start and end time or a start time with a duration. For end times after midnight, write “ertesi gün” before the end time. With no end or duration, Orbit uses 30 minutes.")},
+            text={Text("Enter a date, then a start and end time or a start time with a duration. For end times after midnight, write “ertesi gün” before the end time. With no end or duration, Zerage uses 30 minutes.")},
             confirmButton={TextButton(onClick={calendarDraftHelp=false}){Text("Edit request")}})
         var catalogQuery by remember { mutableStateOf<String?>(null) }
         catalogQuery?.let{com.universal.agent.ui.CommandCatalogDialog(com.universal.agent.core.CommandCatalog.find(it)){catalogQuery=null}}
@@ -387,7 +387,7 @@ class MainActivity : ComponentActivity() {
                         com.universal.agent.core.PhotoRotation.Turn.entries.forEach{turn->
                             TextButton(onClick={rotationPrompt=com.universal.agent.core.PhotoRotation.Request(turn)}){Text(turn.label)}
                         }
-                    }else Text("${request.turn.label}. Choose a JPEG. Orbit will create a separate copy and keep the original unchanged.")
+                    }else Text("${request.turn.label}. Choose a JPEG. Zerage will create a separate copy and keep the original unchanged.")
                 }},
                 confirmButton={if(request.turn!=null)TextButton(onClick={
                     rotationPrompt=null
@@ -430,7 +430,7 @@ class MainActivity : ComponentActivity() {
             if(uri==null || kind==null)downloadInfo="File selection canceled."
             else downloadScope.launch{
                 val name=withContext(Dispatchers.IO){com.universal.agent.core.DownloadFinder.name(contentResolver,uri,kind)}
-                downloadInfo=if(name!=null)"Selected file: $name" else "File selected, but Orbit could not verify its local name."
+                downloadInfo=if(name!=null)"Selected file: $name" else "File selected, but Zerage could not verify its local name."
             }
         }
         downloadQuery?.let{kind->
@@ -459,7 +459,7 @@ class MainActivity : ComponentActivity() {
             val installed=sources.filter{com.universal.agent.core.TrashGuide.launchIntent(packageManager,it)!=null}
             AlertDialog(onDismissRequest={trashGuide=null},title={Text("Find a deleted photo")},
                 text={Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("First check the trash in the app where you deleted the photo. Orbit does not inspect or restore photos.")
+                    Text("First check the trash in the app where you deleted the photo. Zerage does not inspect or restore photos.")
                     sources.forEach{source->
                         Text("${source.app}: ${source.path}")
                         if(source in installed)TextButton(onClick={
@@ -521,8 +521,8 @@ class MainActivity : ComponentActivity() {
         appNotificationDraft?.let{(request,target)->
             AlertDialog(onDismissRequest={appNotificationDraft=null},title={Text("Notifications for ${target.label}")},
                 text={Text(if(request.diagnosis)
-                    "Check notification permission and the relevant notification category. If both are on, check Do Not Disturb and the app’s own settings. Orbit won’t change any settings."
-                    else "Android will open notification settings for this app only. Orbit won’t change any settings.")},
+                    "Check notification permission and the relevant notification category. If both are on, check Do Not Disturb and the app’s own settings. Zerage won’t change any settings."
+                    else "Android will open notification settings for this app only. Zerage won’t change any settings.")},
                 confirmButton={TextButton(onClick={
                     appNotificationDraft=null
                     if(!com.universal.agent.core.AppNotificationHelp.open(this@MainActivity,request,target))
@@ -714,7 +714,7 @@ class MainActivity : ComponentActivity() {
                 dismissButton={TextButton(enabled=!pdfBusy,onClick={pdfPages=null;pdfPageNotice=null}){Text("Cancel")}})
         }
         if(pdfPrompt)AlertDialog(onDismissRequest={pdfPrompt=false},title={Text("Convert photo to PDF")},
-            text={Text("Choose one JPEG. Orbit fits it on an A4 page without cropping. Orbit won’t change the original or send the file.")},
+            text={Text("Choose one JPEG. Zerage fits it on an A4 page without cropping. Zerage won’t change the original or send the file.")},
             confirmButton={TextButton(enabled=!pdfBusy && !pdfReading,onClick={
                 pdfPrompt=false
                 pdfReading=true
@@ -781,7 +781,7 @@ class MainActivity : ComponentActivity() {
         }
         photoPrompt?.let { width ->
             AlertDialog(onDismissRequest={photoPrompt=null},title={Text("Resize photo")},
-                text={Text("Choose one JPEG. The longest side of the copy will be at most "+width+" pixels. Orbit won’t change the original or send the file.")},
+                text={Text("Choose one JPEG. The longest side of the copy will be at most "+width+" pixels. Zerage won’t change the original or send the file.")},
                 confirmButton={TextButton(enabled=!photoBusy && photoPending==null,onClick={
                     photoPrompt=null
                     photoPending=width
@@ -833,7 +833,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={limitPrompt=null},title={Text("File size limit")},
                 text={Column {
                     Text(check.label())
-                    Text("Orbit checks only the reported size of the selected file. It won’t open, change or send the file.")
+                    Text("Zerage checks only the reported size of the selected file. It won’t open, change or send the file.")
                 }},
                 confirmButton={TextButton(enabled=!limitBusy && limitPending==null,onClick={
                     limitPrompt=null
@@ -853,7 +853,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={limitResult=null},title={Text(verdict)},text={Column{
                 Text(check.label())
                 if(bytes!=null)Text("File: "+com.universal.agent.core.AttachmentLimit.format(bytes))
-                else Text("The file provider did not report a size. Orbit did not read the file contents.")
+                else Text("The file provider did not report a size. Zerage did not read the file contents.")
             }},confirmButton={TextButton(onClick={limitResult=null}){Text("Close")}})
         }
         limitError?.let { error ->
@@ -883,7 +883,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if(imagePrompt) AlertDialog(onDismissRequest={imagePrompt=false},title={Text("Photo details")},
-            text={Text("See pixel dimensions, format and file size. Orbit won’t change the image or send it to Groq.")},
+            text={Text("See pixel dimensions, format and file size. Zerage won’t change the image or send it to Groq.")},
             confirmButton={TextButton(enabled=!imagePickPending && !imageBusy,onClick={
                 imagePrompt=false
                 imagePickPending=true
@@ -932,7 +932,7 @@ class MainActivity : ComponentActivity() {
         }
         if(readPrompt)AlertDialog(onDismissRequest={readPrompt=false},
             title={Text("Open text file")},
-            text={Text("Orbit displays only the selected file in large text. It won’t change the file or send the contents to Groq.")},
+            text={Text("Zerage displays only the selected file in large text. It won’t change the file or send the contents to Groq.")},
             confirmButton={TextButton(enabled=!readPickPending && !readingFile,onClick={
                 readPrompt=false
                 readPickPending=true
@@ -966,7 +966,7 @@ class MainActivity : ComponentActivity() {
                 Text(q.carrier.label)
                 Text("Tracking code: "+q.code)
                 Text(q.carrier.domain)
-                Text("Orbit does not check your shipment status. Copy the code and paste it on the carrier’s official website.")
+                Text("Zerage does not check your shipment status. Copy the code and paste it on the carrier’s official website.")
                 TextButton(onClick={
                     parcelCopied=com.universal.agent.core.ParcelTracking.copy(this@MainActivity,q)
                     if(!parcelCopied){parcelPreview=null;parcelNote="Could not copy the code to the clipboard."}
@@ -991,8 +991,8 @@ class MainActivity : ComponentActivity() {
                 text={Column{
                     Text(req.text)
                     Text(com.universal.agent.core.LocalReminder.duration(req.seconds)+" from now")
-                    if(old!=null)Text("This will replace your previous Orbit reminder.")
-                    Text("Android may delay the notification. Restarting the phone or force-stopping Orbit may cancel the reminder.")
+                    if(old!=null)Text("This will replace your previous Zerage reminder.")
+                    Text("Android may delay the notification. Restarting the phone or force-stopping Zerage may cancel the reminder.")
                 }},
                 confirmButton={TextButton(enabled=!reminderBusy,onClick={
                     reminderBusy=true
@@ -1009,7 +1009,7 @@ class MainActivity : ComponentActivity() {
                 }){Text("Set reminder")}},dismissButton={TextButton(enabled=!reminderBusy,onClick={localReminder=null}){Text("Cancel")}})
         }
         wantsReminderCancel?.let{label->
-            AlertDialog(onDismissRequest={wantsReminderCancel=null},title={Text("Cancel Orbit reminder")},text={Text(label)},
+            AlertDialog(onDismissRequest={wantsReminderCancel=null},title={Text("Cancel Zerage reminder")},text={Text(label)},
                 confirmButton={TextButton(onClick={
                     wantsReminderCancel=null
                     reminderScope.launch{
@@ -1019,7 +1019,7 @@ class MainActivity : ComponentActivity() {
                 }){Text("Cancel reminder")}},dismissButton={TextButton(onClick={wantsReminderCancel=null}){Text("Cancel")}})
         }
         reminderNote?.let{msg->
-            AlertDialog(onDismissRequest={reminderNote=null},title={Text("Orbit reminder")},text={Text(msg)},
+            AlertDialog(onDismissRequest={reminderNote=null},title={Text("Zerage reminder")},text={Text(msg)},
                 confirmButton={TextButton(onClick={reminderNote=null}){Text("Close")}})
         }
         var photoPrivacyPrompt by remember { mutableStateOf<com.universal.agent.core.PhotoPrivacy.Action?>(null) }
@@ -1066,7 +1066,7 @@ class MainActivity : ComponentActivity() {
         photoPrivacyPrompt?.let{a->
             val reading=a==com.universal.agent.core.PhotoPrivacy.Action.INSPECT
             AlertDialog(onDismissRequest={photoPrivacyPrompt=null},title={Text(if(reading)"Check photo location" else "Photo copy without location")},
-                text={Text(if(reading)"Orbit only reads GPS data in the JPEG. It won’t request your phone’s location or open a map."
+                text={Text(if(reading)"Zerage only reads GPS data in the JPEG. It won’t request your phone’s location or open a map."
                     else "The new JPEG also omits the capture date and device details. The image is recompressed and may be resized if it’s large.")},
                 confirmButton={TextButton(onClick={
                     photoPrivacyPrompt=null;photoPrivacyPending=a
@@ -1154,7 +1154,7 @@ class MainActivity : ComponentActivity() {
             }else if(x!=null)zipNotice="Saving the copy was canceled."
         }
         if(zipPrompt)AlertDialog(onDismissRequest={zipPrompt=false},title={Text("View ZIP contents")},
-            text={Text("Choose a ZIP archive. Orbit will show the file list first.")},
+            text={Text("Choose a ZIP archive. Zerage will show the file list first.")},
             confirmButton={TextButton(onClick={
                 zipPrompt=false;zipPending=true
                 if(runCatching{zipOpen.launch(com.universal.agent.core.FileCompare.picker())}.isFailure){
@@ -1217,7 +1217,7 @@ class MainActivity : ComponentActivity() {
             }else if(pending)inviteNotice="File selection canceled."
         }
         if(invitePrompt)AlertDialog(onDismissRequest={invitePrompt=false},title={Text("Read calendar invitation")},
-            text={Text("Choose a downloaded .ics file. Orbit will preview it without adding the event to your calendar or responding to the invitation.")},
+            text={Text("Choose a downloaded .ics file. Zerage will preview it without adding the event to your calendar or responding to the invitation.")},
             confirmButton={TextButton(onClick={
                 invitePrompt=false;invitePending=true
                 if(runCatching{invitePicker.launch(com.universal.agent.core.FileCompare.picker())}.isFailure){
@@ -1244,7 +1244,7 @@ class MainActivity : ComponentActivity() {
         mapPreview?.let{query->
             AlertDialog(onDismissRequest={mapPreview=null},title={Text("Search maps")},text={Column{
                 Text(query)
-                Text("If you confirm, Orbit sends only this search to your maps app. Orbit won’t read your location.")
+                Text("If you confirm, Zerage sends only this search to your maps app. Zerage won’t read your location.")
             }},confirmButton={TextButton(onClick={
                 mapPreview=null
                 if(!com.universal.agent.core.MapLookup.open(this@MainActivity,query,web=false))mapWebPreview=query
@@ -1286,7 +1286,7 @@ class MainActivity : ComponentActivity() {
             }else if(pending)photoTextNotice="Image selection canceled."
         }
         if(photoTextPrompt)AlertDialog(onDismissRequest={photoTextPrompt=false},title={Text("Read text from a photo")},
-            text={Text("Choose an image. Orbit reads the text on your phone without sending the image to Groq.")},
+            text={Text("Choose an image. Zerage reads the text on your phone without sending the image to Groq.")},
             confirmButton={TextButton(onClick={
                 photoTextPrompt=false;photoTextPending=true
                 if(runCatching{photoTextPicker.launch(com.universal.agent.core.PhotoText.picker())}.isFailure){
@@ -1346,7 +1346,7 @@ class MainActivity : ComponentActivity() {
         }
         clipPrompt?.let{range->
             AlertDialog(onDismissRequest={clipPrompt=null},title={Text("Trim audio recording")},
-                text={Column{Text(range.label());Text("Choose an M4A (AAC) recording. Orbit won’t change or send the original.")}},
+                text={Column{Text(range.label());Text("Choose an M4A (AAC) recording. Zerage won’t change or send the original.")}},
                 confirmButton={TextButton(onClick={
                     clipPrompt=null
                     clipInput=range
@@ -1384,7 +1384,7 @@ class MainActivity : ComponentActivity() {
         keyboardReport?.let{result->
             AlertDialog(onDismissRequest={keyboardReport=null},title={Text("Current on-screen keyboard")},text={Column{
                 Text(result)
-                Text("Orbit did not change the keyboard or read what you typed.")
+                Text("Zerage did not change the keyboard or read what you typed.")
             }},confirmButton={TextButton(onClick={keyboardReport=null}){Text("Close")}})
         }
         var scanQrPrompt by remember { mutableStateOf(false) }
@@ -1415,7 +1415,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if(scanQrPrompt)AlertDialog(onDismissRequest={scanQrPrompt=false},title={Text("Read a QR code from a screenshot")},
-            text={Text("Choose one screenshot or photo. Orbit reads the QR code on your phone without opening any links.")},
+            text={Text("Choose one screenshot or photo. Zerage reads the QR code on your phone without opening any links.")},
             confirmButton={TextButton(onClick={
                 scanQrPrompt=false
                 scanQrPending=true
@@ -1468,7 +1468,7 @@ class MainActivity : ComponentActivity() {
                         }
                         val detail=if(result==com.universal.agent.core.FileCompare.Result.TOO_LARGE)
                             "Choose two files of 16 MiB or less each."
-                        else "Orbit did not change, delete or send the files."
+                        else "Zerage did not change, delete or send the files."
                         compareResult=title to detail
                     }
                 }else closeCompare()
@@ -1478,7 +1478,7 @@ class MainActivity : ComponentActivity() {
             val step=compareStep
             val button=if(step==1)"Choose first file" else "Choose second file"
             AlertDialog(onDismissRequest={closeCompare()},title={Text("Compare two files")},
-                text={Text(if(step==1)"Orbit reads and compares both files on this phone. The files stay unchanged."
+                text={Text(if(step==1)"Zerage reads and compares both files on this phone. The files stay unchanged."
                     else "First file selected. Now choose the second file.")},
                 confirmButton={TextButton(onClick={
                     compareStep=0
@@ -1500,7 +1500,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest={appVersion=null},title={Text("${report.label} version")},
                 text={Column{
                     Text(if(report.version!=null)"Installed version: ${report.version}" else "Could not read the installed version name.")
-                    Text("This is the version installed on your phone. Orbit did not check the store for updates.")
+                    Text("This is the version installed on your phone. Zerage did not check the store for updates.")
                 }},
                 confirmButton={TextButton(onClick={appVersion=null}){Text("Close")}})
         }
@@ -1515,7 +1515,7 @@ class MainActivity : ComponentActivity() {
                 text={Column{
                     Text(draft.name)
                     Text(draft.phone)
-                    Text("Orbit fills in the new contact form. The contact is added only when you tap Save.")
+                    Text("Zerage fills in the new contact form. The contact is added only when you tap Save.")
                 }},
                 confirmButton={TextButton(onClick={
                     contactPreview=null
@@ -1607,7 +1607,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if(capturePrompt)AlertDialog(onDismissRequest={capturePrompt=false},title={Text("Photo capture date")},
-            text={Text("Choose a JPEG. Orbit only checks the capture date and any recorded time zone offset. The file stays unchanged.")},
+            text={Text("Choose a JPEG. Zerage only checks the capture date and any recorded time zone offset. The file stays unchanged.")},
             confirmButton={TextButton(onClick={
                 capturePrompt=false
                 if(runCatching{capturePicker.launch(arrayOf("image/jpeg"))}.isFailure)
@@ -1635,7 +1635,7 @@ class MainActivity : ComponentActivity() {
                     Text(subject.guide)
                     if(isPhone)Text(if(direct)"If the screen doesn’t open, search for Backup in Settings."
                         else "This device has no direct shortcut. In Settings, search for Backup.")
-                    Text("Orbit won’t start a backup, restore data or change settings.")
+                    Text("Zerage won’t start a backup, restore data or change settings.")
                 }},
                 confirmButton={TextButton(onClick={
                     backupCheck=null
@@ -1653,7 +1653,7 @@ class MainActivity : ComponentActivity() {
                 text={Column(Modifier.verticalScroll(rememberScrollState())){
                     Text(report.state)
                     Text(report.guidance)
-                    Text("Orbit won’t change permissions. You can manage them in Android settings.")
+                    Text("Zerage won’t change permissions. You can manage them in Android settings.")
                 }},
                 confirmButton={TextButton(onClick={
                     permissionReport=null
@@ -1674,7 +1674,7 @@ class MainActivity : ComponentActivity() {
                     Text("Expected output for new media: ${result.route}")
                     Text("Media volume: ${result.volume}")
                     Text(result.advice)
-                    Text("Orbit won’t play audio or change settings.")
+                    Text("Zerage won’t play audio or change settings.")
                 }},
                 confirmButton={TextButton(onClick={headphoneHelp=null}){Text("Close")}})
         }
@@ -1705,7 +1705,7 @@ class MainActivity : ComponentActivity() {
                 text={Column {
                     Text(result.finding)
                     Text(result.next)
-                    Text("Orbit did not change your connection or send an external test request.")
+                    Text("Zerage did not change your connection or send an external test request.")
                 }},
                 confirmButton={TextButton(onClick={internetHelp=null}){Text("Close")}})
         }
@@ -1735,13 +1735,13 @@ class MainActivity : ComponentActivity() {
         if(settingsUnavailable) AlertDialog(
             onDismissRequest={settingsUnavailable=false},
             title={Text("Could not open this settings page")},
-            text={Text("Orbit could not access the requested Android settings page on this device. No settings were changed.")},
+            text={Text("Zerage could not access the requested Android settings page on this device. No settings were changed.")},
             confirmButton={TextButton(onClick={settingsUnavailable=false}){Text("OK")}}
         )
         if (privateStop) AlertDialog(
             onDismissRequest = { privateStop = false },
             title = { Text("No text was sent to Groq") },
-            text = { Text("Orbit couldn’t handle this request locally or send it safely. Try rephrasing it without private information, links or codes.") },
+            text = { Text("Zerage couldn’t handle this request locally or send it safely. Try rephrasing it without private information, links or codes.") },
             confirmButton = { TextButton(onClick = { privateStop = false }) { Text("OK") } }
         )
         if (fontHelp) AlertDialog(
@@ -1980,17 +1980,17 @@ class MainActivity : ComponentActivity() {
                     TaskRouting.Route.SHIFT_LEDGER -> { shiftCommand=command }
                     TaskRouting.Route.PARCEL_TRACKING -> {
                         val q=com.universal.agent.core.ParcelTracking.parse(command)
-                        if(q==null)parcelNote="Check the carrier and tracking code. Orbit supports PTT, Yurtiçi Kargo and Aras Kargo."
+                        if(q==null)parcelNote="Check the carrier and tracking code. Zerage supports PTT, Yurtiçi Kargo and Aras Kargo."
                         else{parcelCopied=false;parcelPreview=q}
                     }
                     TaskRouting.Route.LOCAL_REMINDER -> {
                         if(!reminderBusy){
                             if(com.universal.agent.core.LocalReminder.isStatus(command)){
                                 val current=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
-                                reminderNote=if(current==null)"No Orbit reminder is pending." else "Pending reminder: "+current
+                                reminderNote=if(current==null)"No Zerage reminder is pending." else "Pending reminder: "+current
                             }else if(com.universal.agent.core.LocalReminder.isCancel(command)){
                                 val current=com.universal.agent.core.LocalReminder.pending(this@MainActivity)
-                                if(current==null)reminderNote="No Orbit reminder is pending."
+                                if(current==null)reminderNote="No Zerage reminder is pending."
                                 else wantsReminderCancel=current
                             }else{
                                 val q=com.universal.agent.core.LocalReminder.parse(command)
@@ -2147,7 +2147,7 @@ class MainActivity : ComponentActivity() {
         SideEffect { if(tab>0) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.padding(horizontal=24.dp, vertical=20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                TextButton(onClick=onBack){Text("‹  Orbit",style=MaterialTheme.typography.titleLarge)}
+                TextButton(onClick=onBack){Text("‹  Zerage",style=MaterialTheme.typography.titleLarge)}
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Task", "Settings", "Tools").forEachIndexed { i, label -> FilterChip(selected = tab==i, onClick={if(i==0)onBack() else tab=i}, label={Text(label)}) }
@@ -2160,7 +2160,7 @@ class MainActivity : ComponentActivity() {
                     Button(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("Android control service")}
                     OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}) { Text("Notification permission") }
                     OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Choose a folder")}
-                    Text("File tools only work in the folder you choose. They cannot delete files. Uninstalling Orbit removes local settings and the API key. Documents created in your folder remain there.", style=MaterialTheme.typography.bodySmall)
+                    Text("File tools only work in the folder you choose. They cannot delete files. Uninstalling Zerage removes local settings and the API key. Documents created in your folder remain there.", style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick=reopenSetup) {Text("Open setup guide")}
                     var clearDialog by remember { mutableStateOf(false) }
                     OutlinedButton(onClick={clearDialog=true}) {Text("Delete API key and local settings")}
@@ -2210,7 +2210,7 @@ class MainActivity : ComponentActivity() {
                     Text("${ToolCatalog.all.size} available tools", style=MaterialTheme.typography.titleMedium)
                     ToolCatalog.all.forEach { def -> Text(def.name + "  ·  " + def.fields.keys.joinToString(), style=MaterialTheme.typography.bodySmall) }
                     HorizontalDivider()
-                    Text("This version does not support real-time gameplay, root access, bypassing banking protections, private app data or on-device language models. Orbit captures screenshots using Android’s accessibility API on Android 11 and later, subject to your image permissions.", style=MaterialTheme.typography.bodySmall)
+                    Text("This version does not support real-time gameplay, root access, bypassing banking protections, private app data or on-device language models. Zerage captures screenshots using Android’s accessibility API on Android 11 and later, subject to your image permissions.", style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -2252,7 +2252,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.semantics { contentDescription = settings.providerLabel + " text interpretation" })
                 Text(settings.providerLabel + " text interpretation")
             }
-            Text("Orbit tries your phone first. If an eligible request isn’t recognized, Orbit asks before sending only its text to the selected provider. No screens or files are shared by this step.", style = MaterialTheme.typography.bodySmall)
+            Text("Zerage tries your phone first. If an eligible request isn’t recognized, Zerage asks before sending only its text to the selected provider. No screens or files are shared by this step.", style = MaterialTheme.typography.bodySmall)
             TextButton(enabled = !taskRunning && !busy, onClick = {
                 com.universal.agent.core.VerifiedPhrases.clear(this@MainActivity)
                 AgentState.api.value = "Saved queries cleared."
@@ -2268,7 +2268,7 @@ class MainActivity : ComponentActivity() {
                     onCheckedChange={ quotaFallback=it; settings.acceptQuotaFallback=it })
                 Text("Use as a free quota backup")
             }
-            Text("If another provider hits its limit, Orbit may send the command text here. App access asks separately. Requires a saved key and text permission.",style=MaterialTheme.typography.bodySmall)
+            Text("If another provider hits its limit, Zerage may send the command text here. App access asks separately. Requires a saved key and text permission.",style=MaterialTheme.typography.bodySmall)
         }
         if(settings.catalogProvider) {
             Text("Choose model",style=MaterialTheme.typography.bodyMedium)
@@ -2356,17 +2356,17 @@ class MainActivity : ComponentActivity() {
         Text(when(settings.providerId) {
             "gemini" -> "Use a Google AI Studio Gemini API key (starts with AIza or AQ.). Supports text and vision with generous free-tier limits."
             "groq" -> "Check Groq Console for your limits. The local counter does not show remaining quota."
-            "zai" -> "Use a Z.ai general API key. The paid model is opt-in; Orbit never switches models automatically."
+            "zai" -> "Use a Z.ai general API key. The paid model is opt-in; Zerage never switches models automatically."
             "claude" -> "Use an Anthropic Console API key. Claude API usage may be billed separately."
-            "typhoon" -> "Typhoon uses text and app accessibility labels, not screenshots. Orbit does not switch providers automatically."
-            "openrouter" -> "Orbit uses only the selected free OpenRouter model. If unavailable, the task stops."
+            "typhoon" -> "Typhoon uses text and app accessibility labels, not screenshots. Zerage does not switch providers automatically."
+            "openrouter" -> "Zerage uses only the selected free OpenRouter model. If unavailable, the task stops."
             else -> "Check xAI Console billing before using cloud tasks. The local counter does not prevent charges."
         },style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
         Row {Checkbox(checked=billing,onCheckedChange={billing=it;settings.billingConfirmed=it;if(!it)AgentController.stop()});Text("I’ve checked the provider’s account details, limits and terms of use.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(com.universal.agent.grok.OrbitModels.vision(settings.providerId,model)) Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Orbit asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
+        if(com.universal.agent.grok.OrbitModels.vision(settings.providerId,model)) Row {Checkbox(checked=images,onCheckedChange={images=it;settings.imageConsent=it;if(!it){automaticImages=false;AgentController.stop()}});Text("Use image analysis when needed. Zerage asks before each capture by default.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
         if(images && com.universal.agent.grok.OrbitModels.vision(settings.providerId,model)) Row {Checkbox(checked=automaticImages,onCheckedChange={automaticImages=it;settings.automaticTaskImages=it;if(!it)AgentController.stop()});Text("Send images without further approval during AI tasks I start. MCP sessions still require approval for each image.",Modifier.padding(top=10.dp),style=MaterialTheme.typography.bodySmall)}
-        if(settings.providerId=="openrouter") Text("Orbit does not switch to a paid model.",style=MaterialTheme.typography.bodySmall)
-        if(settings.providerId=="groq") Text("Orbit uses your selected Groq model and never switches models automatically.",style=MaterialTheme.typography.bodySmall)
+        if(settings.providerId=="openrouter") Text("Zerage does not switch to a paid model.",style=MaterialTheme.typography.bodySmall)
+        if(settings.providerId=="groq") Text("Zerage uses your selected Groq model and never switches models automatically.",style=MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             if(settings.providerId !in setOf("typhoon","zai","claude","gemini")) OutlinedButton(enabled=hasKey && !busy, onClick={busy=true;scope.launch{try{val available=ProviderFactory.create(settings).models();models=if(settings.catalogProvider) settings.modelOptions.filter { it in available }.also { check(it.isNotEmpty()) {"No compatible model is available on this account."} } else available;model=settings.model;AgentState.api.value="Model list loaded"}catch(e:Exception){AgentState.api.value=e.message?:"Connection error"}finally{busy=false}}}) {Text("Load models")}
             Button(enabled=hasKey && consent && billing && !busy && !taskRunning, onClick={

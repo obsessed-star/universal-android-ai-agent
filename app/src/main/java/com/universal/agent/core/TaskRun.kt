@@ -26,7 +26,7 @@ internal data class TaskCompletion(val result: TaskResult, val summary: String) 
     companion object {
         fun recover(name: String, summary: String, wasRunning: Boolean): TaskCompletion? {
             if (wasRunning) return TaskCompletion(TaskResult.CANCELLED,
-                "Orbit closed during the previous task and did not resume it automatically. Last status: $summary")
+                "Zerage closed during the previous task and did not resume it automatically. Last status: $summary")
             return TaskResult.entries.firstOrNull { it.name == name }?.let { TaskCompletion(it, summary) }
         }
     }

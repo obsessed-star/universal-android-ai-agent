@@ -61,7 +61,7 @@ internal object KeyboardSizeTask {
         val ime = activeId()
         val info = service.getSystemService(InputMethodManager::class.java).enabledInputMethodList
             .singleOrNull { it.id == ime && it.packageName == pkg }
-            ?: handoff("Gboard is not your active keyboard. Orbit cannot change the key labels on this keyboard. The phone font size is unchanged.")
+            ?: handoff("Gboard is not your active keyboard. Zerage cannot change the key labels on this keyboard. The phone font size is unchanged.")
         val activity = info.settingsActivity?.takeIf { it.isNotBlank() } ?: handoff("Could not find Gboard settings.")
         approve("launch_app", "Open Gboard settings?")
         if (!service.agentInForeground() || activeId() != ime) handoff("The screen or keyboard changed.")
@@ -123,6 +123,6 @@ internal object KeyboardSizeTask {
                 return "Increased the Gboard key labels by one size"
             }
         }
-        handoff("Could not verify the Gboard font size increase. Orbit did not try again.")
+        handoff("Could not verify the Gboard font size increase. Zerage did not try again.")
     }
 }

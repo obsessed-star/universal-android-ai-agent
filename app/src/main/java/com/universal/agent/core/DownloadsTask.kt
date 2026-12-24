@@ -63,7 +63,7 @@ internal object DownloadsTask {
         val pkg=target.packageName
         if(!service.approval.confirm(preview(task))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) failure("The Orbit screen changed. Files did not open.")
+        if(!service.agentInForeground()) failure("The Zerage screen changed. Files did not open.")
         try {
             service.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
                 .setComponent(ComponentName(pkg,target.name))

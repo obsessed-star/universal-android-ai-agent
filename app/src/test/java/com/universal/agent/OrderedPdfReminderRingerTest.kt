@@ -9,7 +9,7 @@ class OrderedPdfReminderRingerTest {
         assertFalse(PhotoPdf.matchesMultiple("İki ekran görüntüsünü tek PDF yap ve paylaş"))
     }
     @Test fun pendingReminderQueryDoesNotCreateOrCancelAnything() {
-        val q="Bekleyen Orbit hatırlatmam var mı?"
+        val q="Bekleyen Zerage hatırlatmam var mı?"
         assertEquals(TaskRouting.Route.LOCAL_REMINDER,TaskRouting.choose(q,false,false))
         assertNull(LocalReminder.parse(q))
         assertFalse(LocalReminder.isCancel(q))

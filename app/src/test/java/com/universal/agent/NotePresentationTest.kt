@@ -10,10 +10,10 @@ class NotePresentationTest {
         val big=NoteCommand.Presentation.LARGE
         val speak=NoteCommand.Presentation.SPEECH
         for((input,expected) in listOf(
-            "Orbit notunu büyük yazıyla göster: İŞ listesi" to NoteCommand.Present("İŞ listesi",big),
+            "Zerage notunu büyük yazıyla göster: İŞ listesi" to NoteCommand.Present("İŞ listesi",big),
             "Notunu büyük puntoda aç: Toplantı" to NoteCommand.Present("Toplantı",big),
-            "Orbit notunu büyük göster: Ders 2" to NoteCommand.Present("Ders 2",big),
-            "Orbit notunu sesli oku: Alışveriş" to NoteCommand.Present("Alışveriş",speak),
+            "Zerage notunu büyük göster: Ders 2" to NoteCommand.Present("Ders 2",big),
+            "Zerage notunu sesli oku: Alışveriş" to NoteCommand.Present("Alışveriş",speak),
             "Notunu sesli okur musun: Dünkü not" to NoteCommand.Present("Dünkü not",speak)
         )){
             assertEquals(input,expected,NoteCommand.parse(input))
@@ -21,14 +21,14 @@ class NotePresentationTest {
             assertEquals(input,TaskRouting.Route.NOTES,TaskRouting.choose(input,true,true,true,true))
             assertFalse(input,RemotePlan.eligible(input))
         }
-        assertEquals(NoteCommand.Open("Ders 2"),NoteCommand.parse("Orbit notunu aç: Ders 2"))
+        assertEquals(NoteCommand.Open("Ders 2"),NoteCommand.parse("Zerage notunu aç: Ders 2"))
         assertEquals(TaskRouting.Route.LOCAL_SPEECH,
-            TaskRouting.choose("Sesli oku: Orbit notunu aç: Ders 2",true,true,true,true))
+            TaskRouting.choose("Sesli oku: Zerage notunu aç: Ders 2",true,true,true,true))
     }
     @Test fun rejectsMissingTitleOrMixedActionsWithoutRemote(){
-        for(input in listOf("Orbit notunu sesli oku","Orbit notunu büyük yazıyla göster: ",
-            "Orbit notunu sesli oku ve paylaş: Liste","Orbit notunu sesli oku: ../../test",
-            "Orbit notunu sesli oku: Liste | başka not")){
+        for(input in listOf("Zerage notunu sesli oku","Zerage notunu büyük yazıyla göster: ",
+            "Zerage notunu sesli oku ve paylaş: Liste","Zerage notunu sesli oku: ../../test",
+            "Zerage notunu sesli oku: Liste | başka not")){
             assertEquals(input,NoteCommand.Invalid,NoteCommand.parse(input))
             assertFalse(input,RemotePlan.eligible(input))
         }

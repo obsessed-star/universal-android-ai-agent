@@ -34,12 +34,12 @@ class PhysicalGroqTextReadTest {
             val until=SystemClock.elapsedRealtime()+9500
             while(!test()) { check(SystemClock.elapsedRealtime()<until) { label }; SystemClock.sleep(130) }
         }
-        check(AgentAccessibilityService.instance != null) { "Orbit accessibility service is not already bound; no permissions were changed." }
+        check(AgentAccessibilityService.instance != null) { "Zerage accessibility service is not already bound; no permissions were changed." }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
         ctx.startActivity(Intent(ctx,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val goal="Telefonu çevirdiğimde ekran kendi kendine döner mi?"
         val field=device.wait(Until.findObject(By.pkg(ctx.packageName).clazz("android.widget.EditText")),5000)
-        assertNotNull("Orbit task field",field)
+        assertNotNull("Zerage task field",field)
         val old=field!!.text.orEmpty()
         check(old.isBlank() || old in setOf("Hafiza ayarini ac hele","Hafıza ayarını aç hele.",goal,"Telefon saati kendiliginden mi ayarlaniyor?")) { "Existing user draft was left alone" }
         assertEquals(TaskRouting.Route.GROQ_FIRST,TaskRouting.choose(goal,true,false,true,true))

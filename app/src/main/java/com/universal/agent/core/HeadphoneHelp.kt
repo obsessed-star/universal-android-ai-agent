@@ -51,7 +51,7 @@ internal object HeadphoneHelp {
             route!=null && route.isNotEmpty() && route.all{it==Output.SPEAKER || it==Output.EARPIECE} &&
                 outputs?.any{it in external}==true->
                 "Headphones detected. New audio might play through the phone. Check your player's output selector."
-            else->"Orbit can't confirm which output a playing app uses or whether you can hear it."
+            else->"Zerage can't confirm which output a playing app uses or whether you can hear it."
         }
         return Summary(show(outputs),show(route),vol,advice)
     }

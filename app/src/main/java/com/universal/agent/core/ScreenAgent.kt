@@ -1205,7 +1205,7 @@ internal class ScreenAgent(
                         AgentState.debugTaskEvidence.value=memory.context().toString()
                         input.put(JSONObject().put("role","user").put("content",
                             "LOCAL NAVIGATION RESULT (not reward receipt): task drawer backdrop gesture accepted=$accepted; independently observed drawer closed=$closed. Coverage remains unaudited until inner rows/list ends/tiers are checked."))
-                        AgentState.log(if(closed) "Panel closed and event menu restored" else "Panel may still be open. Orbit won't repeat the tap.")
+                        AgentState.log(if(closed) "Panel closed and event menu restored" else "Panel may still be open. Zerage won't repeat the tap.")
                         verifiedScreen=after;verifiedAt=android.os.SystemClock.elapsedRealtime()
                         return@repeat
                     }

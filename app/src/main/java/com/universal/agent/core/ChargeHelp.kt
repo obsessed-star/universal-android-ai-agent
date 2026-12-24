@@ -30,7 +30,7 @@ internal object ChargeHelp {
             plugged>0 && status in setOf(BatteryManager.BATTERY_STATUS_NOT_CHARGING,BatteryManager.BATTERY_STATUS_DISCHARGING) ->
                 Summary(State.CONNECTED_NOT_CHARGING,pct,"Power is connected, but your phone isn't charging.","Android didn't report a reason. Check your charging limit or try another compatible charger.")
             plugged==0 ->
-                Summary(State.NO_POWER,pct,"Your phone isn't detecting a power source.","Check the charging cable and outlet. Orbit cannot diagnose hardware faults.")
+                Summary(State.NO_POWER,pct,"Your phone isn't detecting a power source.","Check the charging cable and outlet. Zerage cannot diagnose hardware faults.")
             else ->
                 Summary(State.UNKNOWN,pct,"Couldn't verify the charging status.","Check the charging indicator in Battery settings.")
         }

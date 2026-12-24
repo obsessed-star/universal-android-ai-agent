@@ -47,11 +47,11 @@ class EmulatorLinkQrTest{
         fun launch(){c.startActivity(Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))}
         launch()
         if(!d.wait(Until.hasObject(field),5500)){ d.wakeUp(); launch() }
-        assertTrue("Orbit did not open: "+d.currentPackageName,d.wait(Until.hasObject(field),17000))
+        assertTrue("Zerage did not open: "+d.currentPackageName,d.wait(Until.hasObject(field),17000))
         submit("QR kod oluştur: http://example.org/plain")
         assertTrue(d.wait(Until.hasObject(By.pkg(c.packageName).textContains("one HTTPS link")),8500))
         tap(t("Close"))
-        mark("1 PASS invalid scheme stays in Orbit")
+        mark("1 PASS invalid scheme stays in Zerage")
         val url="https://example.org/Case?item=7&name=A%20B#part"
         submit("Bu bağlantıyı QR koda çevir: "+url)
         assertTrue(d.wait(Until.hasObject(t(url)),8500))

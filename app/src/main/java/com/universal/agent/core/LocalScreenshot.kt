@@ -39,7 +39,7 @@ internal object LocalScreenshot {
     internal fun requireWindowCapture() {
         if (!canCaptureApprovedWindow(Build.VERSION.SDK_INT)) {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
-                "Orbit can't capture just the approved window on this Android version. Use the phone's screenshot shortcut.")
+                "Zerage can't capture just the approved window on this Android version. Use the phone's screenshot shortcut.")
         }
     }
 

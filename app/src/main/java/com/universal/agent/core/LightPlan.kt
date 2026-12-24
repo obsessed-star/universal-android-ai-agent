@@ -1,6 +1,6 @@
 package com.universal.agent.core
 
-/** A plan contains only the capabilities Orbit knows how to authorize and verify. */
+/** A plan contains only the capabilities Zerage knows how to authorize and verify. */
 internal sealed interface LightStep {
     data class Settings(val section: String) : LightStep
     data class Phone(val action: PhoneTask.Action) : LightStep
@@ -47,7 +47,7 @@ internal object LightPlan {
             PhoneTask.Action.HOME -> "Go to the home screen"
             PhoneTask.Action.WIFI_STATUS -> "Check whether Wi-Fi is on"
             PhoneTask.Action.WIFI_LINK -> "Check whether you are connected to Wi-Fi"
-            PhoneTask.Action.ACTIVE_CONNECTION -> "Show the network type Orbit is using"
+            PhoneTask.Action.ACTIVE_CONNECTION -> "Show the network type Zerage is using"
             PhoneTask.Action.DND_STATUS -> "Check Do Not Disturb"
             PhoneTask.Action.STORAGE_FREE_PERCENT -> "Show the percentage of internal storage available"
             PhoneTask.Action.BATTERY_LEVEL -> "Show the battery percentage"

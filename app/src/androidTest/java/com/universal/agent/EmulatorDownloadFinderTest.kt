@@ -40,7 +40,7 @@ class EmulatorDownloadFinderTest {
                         pdf.finishPage(page)
                         pdf.writeTo(out)
                     }finally{pdf.close()}
-                }else out.write("Orbit QA".toByteArray())
+                }else out.write("Zerage QA".toByteArray())
             }
             r.update(item,ContentValues().apply{put(MediaStore.Downloads.IS_PENDING,0)},null,null)
         }

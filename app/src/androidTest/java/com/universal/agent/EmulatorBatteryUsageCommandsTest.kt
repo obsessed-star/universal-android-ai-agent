@@ -44,7 +44,7 @@ class EmulatorBatteryUsageCommandsTest {
         a(t("Cancel")).click()
         a(field)
         assertEquals(c.packageName,d.currentPackageName)
-        mark("1 PASS cancel stays in Orbit")
+        mark("1 PASS cancel stays in Zerage")
         val cases=listOf("Hangi uygulama pili en çok tüketiyor?","Şarjım niye bu kadar çabuk bitiyor?","Hangi uygulama sarji cok harciyor")
         for((index,s) in cases.withIndex()){
             submit(s)

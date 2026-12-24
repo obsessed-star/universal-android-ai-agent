@@ -97,7 +97,7 @@ internal object CalendarDayTask {
         val message="Open ${date.format(displayFormat)} in Calendar day view without changing events"
         if(!service.approval.confirm(message))throw ActionDeclined()
         active()
-        if(!service.agentInForeground())fail("The Orbit screen changed. Calendar stayed closed.")
+        if(!service.agentInForeground())fail("The Zerage screen changed. Calendar stayed closed.")
         val timestamp=date.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
         val uri=ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(),timestamp)
         fun launch(){

@@ -1,4 +1,4 @@
-# Orbit architecture
+# Zerage architecture
 
 ```mermaid
 flowchart LR

@@ -21,7 +21,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Requires completed setup and the Orbit service. Only reads two device facts. */
+/** Requires completed setup and the Zerage service. Only reads two device facts. */
 @RunWith(AndroidJUnit4::class)
 class QuickTasksDeviceTest {
     @Test fun cancellationAndTwoReadOnlyCommands() {
@@ -52,7 +52,7 @@ class QuickTasksDeviceTest {
         }
         val open = "Choose a quick task"
         ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        await("Orbit service") { AgentAccessibilityService.instance != null }
+        await("Zerage service") { AgentAccessibilityService.instance != null }
         val previous = lastId()
         press(open)
         press("Cancel")

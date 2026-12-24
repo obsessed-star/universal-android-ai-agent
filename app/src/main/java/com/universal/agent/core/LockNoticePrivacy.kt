@@ -32,6 +32,6 @@ internal object LockNoticePrivacy {
     fun guidance(goal:Goal,fallback:Boolean):String {
         val navigation=if(fallback)"No direct shortcut on this phone. Look for Lock screen notifications in Notification settings."
             else "Open Android lock screen notification settings."
-        return "$navigation ${goal.hint} Orbit will leave the choice to you."
+        return "$navigation ${goal.hint} Zerage will leave the choice to you."
     }
 }

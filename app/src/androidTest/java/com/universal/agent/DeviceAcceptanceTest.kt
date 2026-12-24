@@ -306,7 +306,7 @@ class DeviceAcceptanceTest {
             assertTrue(device.wait(Until.hasObject(By.text("Android AI Agent")),5000))
             delay(300)
             assertTrue(withContext(Dispatchers.Main){service().agentInForeground()})
-            try {withContext(Dispatchers.Main){service().snapshot()};fail("Agent contents must not be read")} catch(e:IllegalStateException){assertTrue(e.message.orEmpty().contains("Orbit is in the foreground"))}
+            try {withContext(Dispatchers.Main){service().snapshot()};fail("Agent contents must not be read")} catch(e:IllegalStateException){assertTrue(e.message.orEmpty().contains("Zerage is in the foreground"))}
         }finally{withContext(Dispatchers.Main){service().hideStop()}}
     }
     @Test fun rejectingApprovalCancelsWithoutClicking()=runBlocking {

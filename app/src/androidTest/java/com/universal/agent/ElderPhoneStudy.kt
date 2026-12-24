@@ -52,14 +52,14 @@ class ElderPhoneStudy {
         if (AgentAccessibilityService.instance == null) {
             ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            val row = By.pkg("com.android.settings").text("Orbit • Phone control")
+            val row = By.pkg("com.android.settings").text("Zerage • Phone control")
             repeat(4) {
                 if (!device.hasObject(row)) {
                     device.swipe(device.displayWidth/2, device.displayHeight*85/100, device.displayWidth/2, device.displayHeight/4, 35)
                     SystemClock.sleep(300)
                 }
             }
-            checkNotNull(device.findObject(row)) { "Orbit service row missing" }.click()
+            checkNotNull(device.findObject(row)) { "Zerage service row missing" }.click()
             val use = By.pkg("com.android.settings").textContains("özelliğini kullan")
             checkNotNull(device.wait(Until.findObject(use),5000))
             val enabled = device.findObject(By.pkg("com.android.settings").clazz("android.widget.Switch").checked(true))
@@ -68,7 +68,7 @@ class ElderPhoneStudy {
                 checkNotNull(device.wait(Until.findObject(By.text("KAPAT")),5000)).click()
             }
             checkNotNull(device.wait(Until.findObject(use),5000)).click()
-            checkNotNull(device.wait(Until.findObject(By.textContains("Orbit • Phone control hizmetinin")),5000))
+            checkNotNull(device.wait(Until.findObject(By.textContains("Zerage • Phone control hizmetinin")),5000))
             checkNotNull(device.wait(Until.findObject(By.text("İzin ver")),5000)).click()
         }
         awaitState("Binding") { AgentAccessibilityService.instance != null }
@@ -305,7 +305,7 @@ class ElderPhoneStudy {
                                 34 -> allowChanges && body.contains("Increase the Gboard key labels") &&
                                     device.hasObject(By.pkg(keyboard).text("Cihazla aynı"))
                                 else -> false
-                            } && !body.contains("Orbit will send your command") && !body.contains("uses your quota")
+                            } && !body.contains("Zerage will send your command") && !body.contains("uses your quota")
                             val button = if (approved) "Approve action" else "Reject and stop"
                             device.wait(Until.findObject(By.pkg(ctx.packageName).text(button)),2000)?.let {
                                 if (id == 7 && approved) restore = true

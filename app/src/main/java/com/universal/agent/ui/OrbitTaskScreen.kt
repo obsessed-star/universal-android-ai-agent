@@ -92,7 +92,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                 AgentState.connected.value = current != null
                 if (service != null && service === current && !AgentState.running.value) start()
                 else if (current == null) help = true
-                else AgentState.log("Orbit was not ready to start. Return to Orbit and try again.")
+                else AgentState.log("Zerage was not ready to start. Return to Zerage and try again.")
             } finally {
                 waitingForConnection = false
                 pendingConnectionStart = null
@@ -101,7 +101,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
     }
     ModalNavigationDrawer(drawerState=drawer,drawerContent={
         ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
-            Text("Orbit",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
+            Text("Zerage",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
             NavigationDrawerItem(label={Text("＋  New task")},selected=false,onClick={
                 if(!running) {
                     pendingConnectionStart?.cancel()
@@ -116,7 +116,7 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                 scope.launch { drawer.close(); workflowLibrary = true }
             })
             NavigationDrawerItem(label={Text("Command guide")},selected=false,onClick={
-                if(!running) scope.launch{drawer.close(); onStart("What can Orbit do?")}
+                if(!running) scope.launch{drawer.close(); onStart("What can Zerage do?")}
             })
             NavigationDrawerItem(label={Text("Tools")},selected=false,onClick=onTools)
             Spacer(Modifier.weight(1f))
@@ -124,14 +124,14 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                 scope.launch { drawer.close(); plannerDialog=true }
             })
             NavigationDrawerItem(label={Text("Settings")},selected=false,onClick=onSettings)
-            Text("Orbit · Android agent",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
+            Text("Zerage · Android agent",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
         }
     }) {
         Column(Modifier.fillMaxSize().background(Color(0xFF1B1B1B)).safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick={scope.launch {drawer.open()}},modifier=Modifier.semantics{contentDescription="Open menu"}) {Text("☰",fontSize=21.sp,color=Color(0xFFBEBEBE))}
                 Column(Modifier.weight(1f).padding(start=6.dp)) {
-                    Text("Orbit",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+                    Text("Zerage",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
                     Text("Android AI Agent",fontSize=10.sp,color=Color(0xFF8E8E8E))
                 }
                 TextButton(onClick=onSettings) {Text("Settings",color=Color(0xFFAAAAAA),fontSize=12.sp)}
@@ -310,13 +310,13 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
         }
     }
     LaunchedEffect(connected) { if (connected) help = false }
-    if(help && !connected) AlertDialog(onDismissRequest={help=false},title={Text(if(permissionEnabled()) "Phone control is disconnected" else "Enable phone control")},text={Text(if(permissionEnabled()) "Orbit is enabled in Android, but its phone control service is not connected. If it stays disconnected, open service settings and switch Orbit off and back on. Return here and start the task again." else "Turn on the Orbit accessibility service in Android settings.")},
+    if(help && !connected) AlertDialog(onDismissRequest={help=false},title={Text(if(permissionEnabled()) "Phone control is disconnected" else "Enable phone control")},text={Text(if(permissionEnabled()) "Zerage is enabled in Android, but its phone control service is not connected. If it stays disconnected, open service settings and switch Zerage off and back on. Return here and start the task again." else "Turn on the Zerage accessibility service in Android settings.")},
         confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Open service settings")}},dismissButton={TextButton(onClick={help=false}){Text("Close")}})
     if (workflowLibrary) WorkflowLibrary { workflowLibrary = false }
     if (approveFullAccess) AlertDialog(
         onDismissRequest = { approveFullAccess = false },
         title = { Text("Full Access for this session") },
-        text = { Text("Orbit can take routine steps within your task without asking each time. Sensitive actions and image sharing still require separate permissions. You can change access in the menu or end the session.") },
+        text = { Text("Zerage can take routine steps within your task without asking each time. Sensitive actions and image sharing still require separate permissions. You can change access in the menu or end the session.") },
         confirmButton = { TextButton(onClick = {
             AgentController.changeAccessMode(AgentAccessMode.FULL)
             approveFullAccess = false
@@ -330,8 +330,8 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
         title = { Text("Collect daily rewards") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Orbit checks for free rewards, including free diamonds. It blocks spending diamonds and making purchases. Any remaining red dot or unverified area makes the result incomplete.")
-                if (canAssist) Text("Orbit checks on your phone first. If needed, it shares the task and approved screen data with ${settings.providerLabel}. This uses your quota.")
+                Text("Zerage checks for free rewards, including free diamonds. It blocks spending diamonds and making purchases. Any remaining red dot or unverified area makes the result incomplete.")
+                if (canAssist) Text("Zerage checks on your phone first. If needed, it shares the task and approved screen data with ${settings.providerLabel}. This uses your quota.")
             }
         },
         confirmButton = { TextButton(onClick = {

@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Native Anthropic Messages transport; Orbit remains responsible for validating and running actions. */
+/** Native Anthropic Messages transport; Zerage remains responsible for validating and running actions. */
 class ClaudeProvider(
     private val apiKey: String,
     private val model: String = MODEL,
@@ -187,7 +187,7 @@ class ClaudeProvider(
                         if (it.code == 429) throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(it.headers),statusMessage(it.code))
                         if (!it.isSuccessful) error(statusMessage(it.code))
                         val source = it.body?.source() ?: error("Claude returned an empty response.")
-                        check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Claude response exceeded Orbit's limit." }
+                        check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Claude response exceeded Zerage's limit." }
                         val result = JSONObject(source.readUtf8())
                         if (cont.isActive) cont.resume(result)
                     }

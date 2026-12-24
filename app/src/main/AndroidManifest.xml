@@ -75,18 +75,18 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Orbit" android:icon="@drawable/ic_agent"
+    <application android:theme="@style/AppTheme" android:label="Zerage" android:icon="@drawable/ic_agent"
         android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config" android:supportsRtl="true">
         <receiver android:name=".core.LocalReminderReceiver" android:exported="false" />
         <activity android:name=".FilteredPickerActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
-        <service android:name=".control.AgentAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="Orbit • Phone control">
+        <service android:name=".control.AgentAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true" android:label="Zerage • Phone control">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service" />
         </service>
-        <receiver android:name=".core.GeneratedPanel" android:exported="false" android:label="Orbit">
+        <receiver android:name=".core.GeneratedPanel" android:exported="false" android:label="Zerage">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/orbit_panel" />
         </receiver>

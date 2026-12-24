@@ -12,7 +12,7 @@ class DownloadsTaskTest {
             "Son kullanılan dosyaları göster." to "RECENT",
             "Yakında açtığım dosyaların olduğu bölümü göster." to "RECENT",
             "Dosyalarda son kullanılanları aç." to "RECENT",
-            "İndirilenlerde Orbit Test Notu.txt dosyasını bul." to "Orbit Test Notu.txt",
+            "İndirilenlerde Zerage Test Notu.txt dosyasını bul." to "Zerage Test Notu.txt",
             "orbit-kontrol.csv dosyasını İndirilenlerde ara." to "orbit-kontrol.csv",
             "İndirilenlerde “orbit-ölçüm.txt” göster." to "orbit-ölçüm.txt"
         )

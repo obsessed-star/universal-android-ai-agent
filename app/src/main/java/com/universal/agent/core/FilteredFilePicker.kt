@@ -56,7 +56,7 @@ internal object FilteredFilePicker {
 
     fun preview(kind:Kind,albums:Boolean=false):String =
         if(albums) "Open Collections in the photo picker without selecting a photo" else
-        "Open the Android file picker (${kind.title}). You choose the file. Orbit won't read it."
+        "Open the Android file picker (${kind.title}). You choose the file. Zerage won't read it."
 
     fun build(kind:Kind,pm:PackageManager):Intent? {
         if(kind==Kind.IMAGE && android.os.Build.VERSION.SDK_INT>=33){
@@ -93,7 +93,7 @@ internal object FilteredFilePicker {
             throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't verify Collections on this device.")
         if(!service.approval.confirm(preview(kind,albums))) throw ActionDeclined()
         active()
-        if(!service.agentInForeground()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The Orbit screen changed. The file picker stayed closed.")
+        if(!service.agentInForeground()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"The Zerage screen changed. The file picker stayed closed.")
         try{
             service.startActivity(Intent(service,FilteredPickerActivity::class.java)
                 .putExtra(extraKind,kind.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -147,6 +147,6 @@ internal object FilteredFilePicker {
             if(verified!=true)throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,"Couldn't confirm the Collections tab.")
             return "Opened Collections in the photo picker. No photo selected."
         }
-        return "Opened the ${kind.title} picker. Orbit did not select or read a file."
+        return "Opened the ${kind.title} picker. Zerage did not select or read a file."
     }
 }
