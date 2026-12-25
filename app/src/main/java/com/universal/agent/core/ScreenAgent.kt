@@ -341,12 +341,17 @@ internal class ScreenAgent(
             run.event("quotaBackup",SystemClock.elapsedRealtime(),next.providerId)
             return recoveries
         }
-        check(error.retryAfterMillis < remaining()) {
-            "$label. The wait of ${(error.retryAfterMillis+999)/1000} seconds exceeds the remaining time. Task incomplete."
+        val waitMs = when (recoveries) {
+            0 -> error.retryAfterMillis
+            1 -> maxOf(error.retryAfterMillis, 20_000L)
+            else -> maxOf(error.retryAfterMillis, 25_000L)
         }
-        check(recoveries < 2) { "Quota limit persists after two waits. Task incomplete." }
-        AgentState.log("$label. Progress kept. Waiting ${(error.retryAfterMillis+999)/1000} seconds (${recoveries+1}/2). Tap Stop to cancel.")
-        try { com.universal.agent.grok.QuotaWait.await(error.retryAfterMillis,quotaObserver) }
+        check(waitMs < remaining()) {
+            "$label. The wait of ${(waitMs+999)/1000} seconds exceeds the remaining time. Task incomplete."
+        }
+        check(recoveries < 3) { "Quota limit persists after three waits. Task incomplete." }
+        AgentState.log("$label. Progress kept. Waiting ${(waitMs+999)/1000} seconds (${recoveries+1}/3). Tap Stop to cancel.")
+        try { com.universal.agent.grok.QuotaWait.await(waitMs,quotaObserver) }
         catch(e:com.universal.agent.grok.QuotaWaitInterrupted) { AgentState.log("Quota wait interrupted by an invitation.") }
         return recoveries+1
     }
@@ -607,6 +612,7 @@ internal class ScreenAgent(
         val functions=JSONArray(tools.map { it.agentFunction() })
         val names=tools.map { it.name }.toSet()
         var failed=0
+        var rateLimitRecoveries=0
         var needVisionForTurn=false
         val actionHistory=mutableListOf<String>()
         val mission = run.mission
@@ -662,11 +668,27 @@ internal class ScreenAgent(
                                 )
                             )
                         }
+                    } else if (activeDl != null && activeDl.complete && lastDownloadHintMb != -2L) {
+                        lastDownloadHintMb = -2L
+                        val mb = (activeDl.bytes + 524_288L) / (1024L * 1024L)
+                        input.put(
+                            JSONObject().put("role", "user").put(
+                                "content",
+                                "DOWNLOAD COMPLETE: '${activeDl.fileName}' ($mb MB) is saved in Downloads. Do NOT tap Download again; finish this download step or open it in Files to install."
+                            )
+                        )
                     }
                 }
                 val driver=model.providerForDecision() ?: break
                 AgentState.log("${step+1}/${AgentLimits.MAX_STEPS} • ${model.providerLabel} is choosing the next step")
-                val response=driver.respond(input,functions,instructions,"required")
+                val response = try {
+                    driver.respond(input,functions,instructions,"required")
+                } catch (e: com.universal.agent.grok.GroqRateLimitException) {
+                    com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
+                    pendingImage = null
+                    rateLimitRecoveries = recoverQuota(e, driver, model, input, authorization, false, rateLimitRecoveries) { false }
+                    continue
+                }
                 com.universal.agent.grok.ResponsesHistory.dropSentImages(input)
                 pendingImage=null
                 check(response.optString("status","completed")=="completed") {"Incomplete model response. No action was taken."}

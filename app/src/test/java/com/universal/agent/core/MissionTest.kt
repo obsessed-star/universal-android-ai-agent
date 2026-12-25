@@ -256,6 +256,10 @@ class MissionTest {
         assertTrue(m.admissibilityError(seq)!!.contains("rejected"))
         assertTrue(m.admissibilityError(seq.take(1))!!.contains("rejected"))
         assertNull(m.admissibilityError(listOf(LightStep.Ai("inspect"))))
+        val webMission = Mission.parse("find mountains", """{"researchMode":"ON_DEMAND"}""", "now")
+        webMission.attemptedLookups.add(Mission.normalizeLookup("Turkey highest mountains"))
+        assertTrue(webMission.admissibilityError(listOf(LightStep.Web("  turkey   HIGHEST mountains ")))!!.contains("web lookup"))
+        assertNull(webMission.admissibilityError(listOf(LightStep.Web("Mount Ararat elevation"))))
     }
 
     @Test fun generatedDocumentPreviewPreservesFullBodyAndElidesMiddleWhenLarge() {
@@ -268,5 +272,21 @@ class MissionTest {
         assertTrue(preview.contains("omitted"))
         assertTrue(preview.startsWith("<html>"))
         assertTrue(preview.endsWith("</html>"))
+    }
+
+    @Test fun webExcerptStripsNavAndFoldsTurkishDiacriticsForTables() {
+        val html = "<nav>Anasayfa Hesap olustur Bagis yapin</nav>" +
+            "<p>Türkiye'deki en yüksek dağlar listesi: 1 Ağrı Dağı 5.137 m, 2 Cilo Dağı 4.135 m, 3 Süphan Dağı 4.058 m.</p>"
+        val excerpt = LocalWebLookup.excerpt(html, "turkiyenin en yuksek 3 dagi")
+        assertFalse(excerpt.contains("Bagis yapin"))
+        assertTrue(excerpt.contains("5.137") && excerpt.contains("4.135") && excerpt.contains("4.058"))
+    }
+
+    @Test fun stripEnterMarkerHandlesRealAndEscapedNewlinesAndEnterTag() {
+        val expected = "https://example.org" to true
+        assertEquals(expected, com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("https://example.org\n"))
+        assertEquals(expected, com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("""https://example.org\n"""))
+        assertEquals(expected, com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("https://example.org [enter]"))
+        assertEquals("https://example.org" to false, com.universal.agent.control.AgentAccessibilityService.stripEnterMarker("https://example.org"))
     }
 }

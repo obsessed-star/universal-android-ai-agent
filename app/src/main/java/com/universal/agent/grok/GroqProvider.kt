@@ -513,8 +513,9 @@ class GroqProvider(
                         }
                         if((typhoon || openRouter || gemini) && response.code==429) {
                             val label=when {gemini -> "Gemini"; typhoon -> "Typhoon AI"; else -> "OpenRouter"}
-                            throw GroqRateLimitException(GroqRateBudget.retryAfterMillis(response.headers),
-                                "$label quota or rate limit reached.")
+                            val waitMs = if (gemini) maxOf(GroqRateBudget.retryAfterMillis(response.headers), 12_000L)
+                                else GroqRateBudget.retryAfterMillis(response.headers)
+                            throw GroqRateLimitException(waitMs, "$label quota or rate limit reached.")
                         }
                         if(gemini && response.code == 503) {
                             throw GroqRateLimitException(1_500L, GeminiCloud.error(503, text), quotaKind = "GEMINI_503")

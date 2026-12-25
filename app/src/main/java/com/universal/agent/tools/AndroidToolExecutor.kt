@@ -464,7 +464,10 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         service.pressImeEnter(field, preferKeyboardKey = true)
                     } else if (explicitEnter) {
                         kotlinx.coroutines.delay(150)
-                        service.pressImeEnter(field, preferKeyboardKey = false)
+                        val submitted = service.pressImeEnter(field, preferKeyboardKey = false)
+                        kotlinx.coroutines.delay(650)
+                        service.dismissKeyboardIfOpen()
+                        result.put("submitted", submitted)
                     }
                     result.put("verified", false)
                     if (!isTerminal && !explicitEnter && !field.isPassword && field.isEditable) {

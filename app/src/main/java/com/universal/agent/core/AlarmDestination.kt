@@ -27,6 +27,45 @@ internal object AlarmDestination {
         } == 1 }
     }
 
+    private fun selectedLabels(root: AccessibilityNodeInfo, pkg: String,
+                               trusted: (AccessibilityNodeInfo) -> Boolean): List<String> {
+        val tabs = root.findAccessibilityNodeInfosByViewId("$pkg:id/tabs").singleOrNull(trusted)
+        if (tabs != null) {
+            return (0 until tabs.childCount).mapNotNull(tabs::getChild)
+                .filter { trusted(it) && it.isSelected }
+                .map { it.contentDescription?.toString().orEmpty() }
+        }
+        // Fallback for Material3 BottomNavigationView / NavigationBar layouts without a legacy id/tabs container.
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        val labels = mutableListOf<String>()
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 200) {
+            val node = queue.removeFirst()
+            visited++
+            if (trusted(node) && node.isSelected) {
+                val desc = node.contentDescription?.toString()?.trim()
+                val text = node.text?.toString()?.trim()
+                if (desc in titles) labels.add(desc!!)
+                else if (text in titles) labels.add(text!!)
+                else {
+                    for (i in 0 until node.childCount) {
+                        val child = node.getChild(i) ?: continue
+                        val childText = child.text?.toString()?.trim()
+                        if (trusted(child) && childText in titles) {
+                            labels.add(childText!!)
+                            break
+                        }
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::add)
+            }
+        }
+        return labels.distinct()
+    }
+
     fun verify(root: AccessibilityNodeInfo?, pkg: String): Boolean {
         if (pkg !in supportedPackages || root?.packageName?.toString() != pkg) return false
         fun trusted(node: AccessibilityNodeInfo) =
@@ -38,9 +77,7 @@ internal object AlarmDestination {
             val visible = root.findAccessibilityNodeInfosByViewId("$pkg:id/alarms_list").any(::trusted)
             return visible && matches(pkg,selected,setOf("$pkg:id/alarms_list"))
         }
-        val tabs = root.findAccessibilityNodeInfosByViewId("$pkg:id/tabs").singleOrNull(::trusted) ?: return false
-        val selected = (0 until tabs.childCount).mapNotNull(tabs::getChild).filter { trusted(it) && it.isSelected }
-            .map { it.contentDescription?.toString().orEmpty() }
+        val selected = selectedLabels(root, pkg, ::trusted)
         val ids = markers.map { "$pkg:id/$it" }.filter { id ->
             root.findAccessibilityNodeInfosByViewId(id).any(::trusted)
         }.toSet()

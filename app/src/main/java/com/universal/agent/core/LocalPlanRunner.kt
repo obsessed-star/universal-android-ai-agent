@@ -100,7 +100,7 @@ internal object LocalPlanRunner {
             PlannerAppInventory.forCommand(launchable, command)
         }.getOrDefault(emptyList())
         val appsLine = if (installedLabels.isNotEmpty()) installedLabels.joinToString(", ") else "(unavailable)"
-        return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine\nApp list is a bounded sample prioritized for this request; absence is not proof of non-installation."
+        return "Android $androidVer (API $sdk) | Device: $brandModel | ABI: $abi | Screen: ${dm.widthPixels}x${dm.heightPixels} ($orientation) | Locale: $localeTag | Launcher: $launcherLine\nInstalled apps: $appsLine\nAll launchable apps on this device are listed above, prioritized for this request."
     }
 
     internal fun buildInitialPlanResearchPrompt(
@@ -1262,7 +1262,7 @@ internal object LocalPlanRunner {
                         val isDirectUrl = step.query.trim().let {
                             it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
                         }
-                        if (mission != null) check(mission.attemptedLookups.add(step.query.trim().lowercase().replace(Regex("""\s+""")," "))) {
+                        if (mission != null) check(mission.attemptedLookups.add(Mission.normalizeLookup(step.query))) {
                             "Same lookup already attempted. Use different terms or another source."
                         }
                         val nativeAnswer = if (!step.live && !isDirectUrl && RemotePlan.supportsNativeWebSearch(settings.providerId)) {
@@ -1288,7 +1288,7 @@ internal object LocalPlanRunner {
                             stepMemory.add("- Web (${step.query}): ${webRes.content.take(300)}")
                             "Web (${step.query}):\n$lastWebResult"
                         }
-                        deviceReceipt = "Web result: " + lastWebResult.take(2600)
+                        deviceReceipt = "Web result: " + lastWebResult.take(5000)
                         actionTrace = listOf("web lookup")
                         AgentState.log(summary)
                         summary
@@ -1421,7 +1421,7 @@ internal object LocalPlanRunner {
                 mission?.receipts?.add(review.evidence.take(240))
                 if (mission != null && step !is LightStep.Document) {
                     val fact = deviceReceipt.ifBlank { review.evidence }
-                    material.add(IndependentVerifier.clean(fact, 2600))
+                    material.add(IndependentVerifier.clean(fact, 5000))
                 }
                 mission?.completePhase()
                 if (step is LightStep.Ai && mission != null && run.workflowsEnabled) {
@@ -1436,7 +1436,9 @@ internal object LocalPlanRunner {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is TaskFailure && e.result in setOf(TaskResult.PERMISSION_REVOKED, TaskResult.UNSAFE_STATE,
+                val recoverableAlarmLaunch = cloudPlan && step is LightStep.Phone && step.action == PhoneTask.Action.ALARMS &&
+                    e is TaskFailure && e.result == TaskResult.HUMAN_INTERVENTION_REQUIRED
+                if (!recoverableAlarmLaunch && e is TaskFailure && e.result in setOf(TaskResult.PERMISSION_REVOKED, TaskResult.UNSAFE_STATE,
                         TaskResult.SESSION_EXPIRED, TaskResult.HUMAN_INTERVENTION_REQUIRED, TaskResult.APPROVAL_EXPIRED)) throw e
                 while (pendingLearning.size > stagedBeforeStep) pendingLearning.removeAt(pendingLearning.lastIndex)
                 val reason = e.message ?: "Step failed without sufficient evidence."

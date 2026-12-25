@@ -32,7 +32,8 @@ internal class MissionPlanner(
         return (mission ?: Mission.parse(command, "", started)).also {
             run.mission = it
             if (research.isNotBlank()) it.research.add(research)
-            run.event("goal_analysis", SystemClock.elapsedRealtime(), "${it.effort}/${it.criteria.size}")
+            run.event("goal_analysis", SystemClock.elapsedRealtime(),
+                "${it.effort}/${it.criteria.size}${if (it.requiresLiveSources) "/live" else ""}")
         }
     }
 
@@ -67,7 +68,7 @@ internal class MissionPlanner(
             }
             val checked = if (plan.any { it is LightStep.Workflow })
                 remote.verifyWorkflowSelections(settings, mission.command, plan, store, ::request) else plan
-            val grounded = checked.map { if (it is LightStep.Web && mission.requiresLiveSources) it.copy(live=true) else it }
+            val grounded = checked.map { if (it is LightStep.Web) it.copy(live = mission.requiresLiveSources) else it }
             if (mission.requiresLiveSources && mission.sources.isEmpty() && grounded.none { it is LightStep.Web }) {
                 mission.lastProblem = "A fresh public fact requires a live web lookup before any output."
                 return

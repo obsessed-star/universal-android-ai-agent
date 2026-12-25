@@ -52,7 +52,7 @@ class PrePlanResearchTest {
         val candidates = RemotePlan.geminiSearchCandidateModels("gemini-3.5-flash-lite")
         assertEquals("gemini-3.5-flash-lite", candidates[0])
         assertEquals("gemini-3.8-flash", candidates[1])
-        assertTrue(candidates.contains("gemini-2.5-pro"))
+        assertTrue(!candidates.contains("gemini-2.5-pro"))
         assertTrue(!candidates.contains("gemini-2.5-flash"))
         assertEquals(candidates.distinct(), candidates)
     }

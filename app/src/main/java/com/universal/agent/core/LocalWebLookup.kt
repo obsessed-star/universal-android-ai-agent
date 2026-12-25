@@ -72,12 +72,13 @@ internal object LocalWebLookup {
 
     internal fun excerpt(html: String, query: String): String {
         val text = stripHtml(html).take(60000)
-        val terms = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.distinct()
-        val portions = text.chunked(380)
+        val terms = LocalSpelling.fold(query).lowercase(Locale.ROOT)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.distinct()
+        val portions = text.chunked(600)
         val relevant = portions.indices.sortedByDescending { i ->
-            val part = portions[i].lowercase(Locale.ROOT)
+            val part = LocalSpelling.fold(portions[i]).lowercase(Locale.ROOT)
             2 * terms.count { it in part } + if (part.any(Char::isDigit)) 1 else 0
-        }.take(2).sorted()
+        }.take(4).sorted()
         return relevant.joinToString(" … ") { portions[it] }
     }
 
@@ -104,11 +105,11 @@ internal object LocalWebLookup {
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
               catch (_: Exception) { null }
         } }.awaitAll().filterNotNull()
-        (details + result.withSources()).joinToString("\n").take(2600)
+        (details + result.withSources()).joinToString("\n").take(5000)
     }
 
     private const val USER_AGENT = "Orbit/0.2.17 (Android)"
-    private val SCRIPT_STYLE_REGEX = Regex("""(?is)<(?:script|style)[^>]*>.*?</(?:script|style)>""")
+    private val SCRIPT_STYLE_REGEX = Regex("""(?is)<(?:script|style|nav|header|footer|aside)[^>]*>.*?</(?:script|style|nav|header|footer|aside)>""")
     private val TAG_REGEX = Regex("""<[^>]+>""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
     private val DDG_TITLE_REGEX = Regex("""(?is)class=["'][^"']*result__a[^"']*["'][^>]*>(.*?)</a>""")

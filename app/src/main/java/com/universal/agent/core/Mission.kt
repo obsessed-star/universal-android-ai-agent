@@ -195,6 +195,8 @@ internal class Mission(
             "Plan repeats an already completed write step."
         rejected.any { it.first() == plan.first() && plan.size == 1 } ->
             "Plan repeats a previously rejected single step."
+        plan.any { it is LightStep.Web && normalizeLookup(it.query) in attemptedLookups } ->
+            "Plan repeats an already attempted web lookup. Use different search terms or another source."
         else -> null
     }
     fun admissible(plan: List<LightStep>) = admissibilityError(plan) == null
@@ -219,6 +221,7 @@ internal class Mission(
         if (!allowWeb) appendLine("Web research prohibited throughout this task. Use local observations and on-device search only. Avoid external URLs, shell and workflows. If a required local object is absent, report that blocker and stop.")
         else if (requiresLiveSources) appendLine("Use web with live=true for each current fact. Compare two dated sources and distinguish publication from retrieval time.")
         if (files.isNotEmpty()) appendLine("Already verified files, do not create again: $files")
+        if (attemptedLookups.isNotEmpty()) appendLine("Already attempted web queries (must use different terms): " + attemptedLookups.toList().takeLast(6).joinToString(" | "))
         if (writePending) appendLine("Changes may have been saved automatically. Inspect the actual destination or existing draft before writing again. Avoid duplicates. Do not assume cancellation undoes edits.")
         if (readback.isNotBlank()) appendLine("Most recent field check (not proof of saving): $readback")
         if (lastAction.isNotBlank()) appendLine("Latest action observation: $lastAction")
@@ -228,6 +231,9 @@ internal class Mission(
     }
 
     companion object {
+        internal fun normalizeLookup(query: String): String =
+            query.trim().lowercase(java.util.Locale.ROOT).replace(Regex("""\s+"""), " ")
+
         fun parse(command: String, raw: String, started: String): Mission {
             val obj = runCatching { JSONObject(raw.substringAfter('{').substringBeforeLast('}').let { "{$it}" }) }.getOrNull()
             fun list(key: String, max: Int): List<String> {

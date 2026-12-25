@@ -35,7 +35,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 viewId.contains("terminal", ignoreCase = true) ||
                 className.contains("TerminalView", ignoreCase = true)
 
-        private val ENTER_MARKER = Regex("""(?i)(?:\r?\n|\s*(?:\[enter\]|<enter>))\s*$""")
+        private val ENTER_MARKER = Regex("""(?i)(?:\r?\n|\\r\\n|\\n|\s*(?:\[enter\]|<enter>))\s*$""")
 
         internal fun stripEnterMarker(raw: String): Pair<String, Boolean> {
             if (!ENTER_MARKER.containsMatchIn(raw)) return raw to false
@@ -328,6 +328,14 @@ class AgentAccessibilityService : AccessibilityService() {
             }
         }
         return ok
+    }
+
+    fun dismissKeyboardIfOpen(): Boolean {
+        val imeOpen = runCatching {
+            windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        }.getOrDefault(false)
+        if (!imeOpen) return false
+        return runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }.getOrDefault(false)
     }
 
     suspend fun pressImeEnter(node: AccessibilityNodeInfo? = null, preferKeyboardKey: Boolean = false): Boolean {
