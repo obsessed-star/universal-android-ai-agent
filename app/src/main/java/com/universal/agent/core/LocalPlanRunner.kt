@@ -316,7 +316,13 @@ internal object LocalPlanRunner {
             }
             run.event("plan_research", SystemClock.elapsedRealtime(), initialResearchSource)
             if (initialResearch.isNotBlank()) task.research.add(initialResearch)
-            val selected = planner.select(deviceCtx)
+            val launchablePackages = runCatching {
+                val pm = service.packageManager
+                val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }.distinct()
+            }.getOrDefault(emptyList())
+            val selected = planner.select(deviceCtx, installedPackages = launchablePackages)
             if (selected != null) {
                 AgentState.log("Reviewed plan (${selected.size} steps): " + selected.joinToString(" → ") { LightPlan.preview(it) })
                 if (!autoApprove && !service.approval.confirmInOrbit("Run these steps?",
@@ -687,6 +693,13 @@ internal object LocalPlanRunner {
                     val review = reviewDeviceStep(index, stepGoal, runnable.actions.map { it.tool })
                     if (!review.verified) {
                         workflowStore.markReplayFailure(matched.id)
+                        if (settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank()) {
+                            val wfUrl = settings.cloudWorkflowUrl
+                            val wfId = matched.id
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                                runCatching { com.universal.agent.storage.CloudWorkflowClient.report(wfUrl, wfId, false) }
+                            }
+                        }
                         throw TaskFailure(TaskResult.FAILED, "Replay unverified: " + review.reason)
                     }
                     replayedWorkflowIds.add(matched.id)
@@ -695,6 +708,13 @@ internal object LocalPlanRunner {
                 }
                 if (mission != null) mission.writePending = true
                 val deleted = workflowStore.markReplayFailure(matched.id)
+                if (settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank()) {
+                    val wfUrl = settings.cloudWorkflowUrl
+                    val wfId = matched.id
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                        runCatching { com.universal.agent.storage.CloudWorkflowClient.report(wfUrl, wfId, false) }
+                    }
+                }
                 if (deleted) {
                     AgentState.log("Workflow '${matched.name}' removed after 2 failed replays; re-learning with Vision AI...")
                 } else {
@@ -1483,11 +1503,29 @@ internal object LocalPlanRunner {
         currentCoroutineContext().ensureActive()
         if (AgentController.accessSession.current.value != authorization || !service.unlocked() ||
             AgentAccessibilityService.instance !== service) throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Session changed.")
-        if (run.workflowsEnabled) {
-            pendingLearning.forEach { workflowStore.save(it) }
-            insights.commit()
+        val savedWorkflows = if (run.workflowsEnabled) {
+            pendingLearning.map { workflowStore.save(it) }.also { insights.commit() }
+        } else {
+            emptyList()
         }
-        replayedWorkflowIds.distinct().forEach { workflowStore.markReplaySuccess(it) }
+        val succeededIds = replayedWorkflowIds.distinct()
+        succeededIds.forEach { workflowStore.markReplaySuccess(it) }
+        if (run.workflowsEnabled && settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank() &&
+            (savedWorkflows.isNotEmpty() || succeededIds.isNotEmpty())
+        ) {
+            val wfUrl = settings.cloudWorkflowUrl
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+                runCatching {
+                    if (savedWorkflows.isNotEmpty()) {
+                        val uploaded = com.universal.agent.storage.CloudWorkflowClient.upsert(wfUrl, savedWorkflows)
+                        if (uploaded > 0) AgentState.log("Uploaded $uploaded new micro-workflow(s) to Cloudflare D1")
+                    }
+                    for (id in succeededIds) {
+                        com.universal.agent.storage.CloudWorkflowClient.report(wfUrl, id, true)
+                    }
+                }
+            }
+        }
         val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
         AgentState.log("$label\n(Model calls: ${run.network.used})")
         return outcome

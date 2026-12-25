@@ -170,6 +170,44 @@ class LearnedWorkflowStore(context: Context) {
         return toSave
     }
 
+    /** Merge remote verified micro-workflows while preserving their cloud IDs for feedback. */
+    fun mergeRemote(remoteList: List<LearnedWorkflow>): Int {
+        if (remoteList.isEmpty()) return 0
+        val currentAll = list()
+        val editor = prefs.edit()
+        var merged = 0
+        for (remote in remoteList) {
+            if (remote.id.isBlank() || remote.actions.isEmpty()) continue
+            val normalizedKey = remote.goalKey.trim().lowercase(Locale.ROOT)
+            if (normalizedKey in TOO_GENERIC_KEYS) continue
+            val sameSlot = currentAll.firstOrNull {
+                it.id == remote.id || (
+                    it.appPackage.equals(remote.appPackage, ignoreCase = true) &&
+                        it.goalKey == remote.goalKey &&
+                        it.templateGoal == remote.templateGoal
+                    )
+            }
+            if (sameSlot != null && sameSlot.id != remote.id && sameSlot.useCount >= remote.useCount) {
+                continue
+            }
+            if (sameSlot != null && sameSlot.id == remote.id && sameSlot.failCount > 0) {
+                continue
+            }
+            if (sameSlot != null && sameSlot.id != remote.id) {
+                editor.remove(sameSlot.id)
+            }
+            val clean = remote.copy(
+                status = LearnedWorkflow.STATUS_VERIFIED,
+                failCount = 0,
+                updatedAt = if (remote.updatedAt > 0L) remote.updatedAt else System.currentTimeMillis()
+            )
+            editor.putString(clean.id, clean.toJson().toString())
+            merged++
+        }
+        if (merged > 0) editor.apply()
+        return merged
+    }
+
     fun markReplaySuccess(id: String): LearnedWorkflow? {
         val current = get(id) ?: return null
         val updated = current.copy(

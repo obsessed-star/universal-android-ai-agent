@@ -1,0 +1,91 @@
+package com.universal.agent.storage
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudWorkflowClientTest {
+    private fun sampleWorkflow(
+        id: String = "cf_1234",
+        status: String = LearnedWorkflow.STATUS_VERIFIED,
+        goalKey: String = "search product",
+        actions: List<RecordedAction> = listOf(
+            RecordedAction("type_text", """{"text":"{{query_0}}"}""", "Search", "id/search")
+        )
+    ) = LearnedWorkflow(
+        id = id,
+        name = "App: search {{query_0}}",
+        appPackage = "com.example.shop",
+        appLabel = "Shop",
+        goalKey = goalKey,
+        screenWidth = 1080,
+        screenHeight = 2400,
+        actions = actions,
+        status = status,
+        templateGoal = "search {{query_0}}",
+        paramSpecs = listOf("query_0:text")
+    )
+
+    @Test fun rejectsUnverifiedGenericSensitiveAndLongLiteralWorkflows() {
+        assertTrue(CloudWorkflowClient.isSafeToShare(sampleWorkflow()))
+        assertFalse(CloudWorkflowClient.isSafeToShare(sampleWorkflow(status = LearnedWorkflow.STATUS_CANDIDATE)))
+        assertFalse(CloudWorkflowClient.isSafeToShare(sampleWorkflow(goalKey = "tap")))
+        assertFalse(CloudWorkflowClient.isSafeToShare(sampleWorkflow(actions = emptyList())))
+        assertFalse(
+            CloudWorkflowClient.isSafeToShare(
+                sampleWorkflow(
+                    actions = listOf(RecordedAction("type_text", """{"text":"my password is 123"}""", "Login", "id/pwd"))
+                )
+            )
+        )
+        assertFalse(
+            CloudWorkflowClient.isSafeToShare(
+                sampleWorkflow(
+                    actions = listOf(RecordedAction("type_text", """{"text":"user@example.com"}""", "Email", "id/email"))
+                )
+            )
+        )
+        assertFalse(
+            CloudWorkflowClient.isSafeToShare(
+                sampleWorkflow(
+                    actions = listOf(
+                        RecordedAction(
+                            "type_text",
+                            """{"text":"this is a very long literal user message that should not be uploaded"}""",
+                            "Note",
+                            "id/body"
+                        )
+                    )
+                )
+            )
+        )
+    }
+
+    @Test fun buildUpsertPayloadFiltersUnsafeEntries() {
+        val raw = CloudWorkflowClient.buildUpsertPayload(
+            listOf(
+                sampleWorkflow(id = "ok1"),
+                sampleWorkflow(id = "bad1", actions = listOf(RecordedAction("type_text", """{"text":"secret@mail.com"}""")))
+            )
+        )
+        val arr = JSONObject(raw).getJSONArray("workflows")
+        assertEquals(1, arr.length())
+        assertEquals("ok1", arr.getJSONObject(0).getString("id"))
+    }
+
+    @Test fun parseSearchResponseDecodesValidWorkflowsAndFailsOpen() {
+        val validJson = JSONObject()
+            .put("ok", true)
+            .put("workflows", JSONArray().put(sampleWorkflow(id = "cf_abcd").toJson()))
+            .toString()
+        val parsed = CloudWorkflowClient.parseSearchResponse(validJson)
+        assertEquals(1, parsed.size)
+        assertEquals("cf_abcd", parsed.first().id)
+        assertEquals("com.example.shop", parsed.first().appPackage)
+        assertTrue(CloudWorkflowClient.parseSearchResponse("not-json").isEmpty())
+        assertTrue(CloudWorkflowClient.parseSearchResponse("""{"ok":false,"workflows":[]}""").isEmpty())
+    }
+}

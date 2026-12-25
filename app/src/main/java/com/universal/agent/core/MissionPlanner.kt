@@ -1,9 +1,12 @@
 package com.universal.agent.core
 
 import android.os.SystemClock
+import com.universal.agent.storage.CloudWorkflowClient
 import com.universal.agent.storage.LearnedWorkflowStore
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Both initial and replacement plans go through this gate. Backups are hints after
@@ -37,8 +40,25 @@ internal class MissionPlanner(
         }
     }
 
-    suspend fun select(device: String, recovery: String = "", pending: List<LightStep> = emptyList()): List<LightStep>? {
+    suspend fun select(
+        device: String,
+        recovery: String = "",
+        pending: List<LightStep> = emptyList(),
+        installedPackages: List<String> = emptyList()
+    ): List<LightStep>? {
         val mission = checkNotNull(run.mission)
+        if (run.workflowsEnabled && mission.allowWeb && settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank()) {
+            val fetched = withTimeoutOrNull(3_500L) {
+                withContext(Dispatchers.IO) {
+                    CloudWorkflowClient.search(settings.cloudWorkflowUrl, installedPackages, mission.command)
+                }
+            }.orEmpty()
+            val mergedCount = store.mergeRemote(fetched)
+            if (mergedCount > 0) {
+                AgentState.log("Synced $mergedCount micro-workflow(s) from Cloudflare D1")
+                run.event("cloud_wf_sync", SystemClock.elapsedRealtime(), mergedCount.toString())
+            }
+        }
         val learned = if (run.workflowsEnabled && mission.allowWeb) store.plannerSummary() else ""
         val initial = recovery.isBlank()
         val candidates = mutableListOf<List<LightStep>>()

@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zerage-workflows-api",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-25",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "zerage-workflows",
+      "database_id": "93ddda2c-b362-4c60-b83a-c04d783167af"
+    }
+  ]
+}

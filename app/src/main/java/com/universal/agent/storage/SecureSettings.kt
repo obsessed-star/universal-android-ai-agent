@@ -263,5 +263,12 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
     var requests: Int
         get() = prefs.getInt("requests", 0)
         set(value) { prefs.edit().putInt("requests", value).apply() }
+    var cloudWorkflowUrl: String
+        get() = prefs.getString("cloud_workflow_url", CloudWorkflowClient.DEFAULT_BASE_URL)
+            ?.trim()?.ifBlank { CloudWorkflowClient.DEFAULT_BASE_URL } ?: CloudWorkflowClient.DEFAULT_BASE_URL
+        set(value) { prefs.edit().putString("cloud_workflow_url", value.trim()).apply() }
+    var cloudWorkflowSyncEnabled: Boolean
+        get() = prefs.getBoolean("cloud_workflow_sync_enabled", true)
+        set(value) { prefs.edit().putBoolean("cloud_workflow_sync_enabled", value).apply() }
     fun clear() { prefs.edit().clear().commit(); runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key");deleteEntry("orbit-key-import") } } }
 }

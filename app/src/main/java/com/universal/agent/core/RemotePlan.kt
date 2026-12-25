@@ -919,7 +919,7 @@ Respond ONLY with valid JSON (no markdown, no explanation):
 {"steps":[{"type":"local","intent":"<CODE>"},{"type":"document","filename":"<new basename>","goal":"<content requirements>"},{"type":"web","query":"<search query or https://url>"},{"type":"shell","command":"<safe /system/bin/sh command>"},{"type":"workflow","id":"<ID>","app":"<AppName>","goal":"<goal>"},{"type":"ai","app":"<AppName>","goal":"<single clear step on screen>","inputFile":"<optional earlier HTML filename>"}]}
 For each step, specify dependsOn as an array of zero-based step indices for required inputs or prerequisites. Never request another copy of a completed change. For unverified writes plan only a read-only inspection.
 $deviceSection$initialResearchSection$replanSection
-Saved reusable workflows on this device (ONLY emit {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} if BOTH the app AND action strictly match the user's requested app — NEVER reuse a workflow from a different app):
+Saved reusable atomic micro-workflows (decompose tasks into atomic micro-steps; for ANY individual micro-step — e.g. step 3 or step 7 — whose app AND action strictly match a saved workflow, emit {"type":"workflow","id":"<id>","app":"<app>","goal":"<goal>"} directly instead of "ai", and use "ai" only for the remaining uncached micro-steps; NEVER reuse a workflow from a different app):
 $workflowSection
 
 Allowed "local" intent codes:
