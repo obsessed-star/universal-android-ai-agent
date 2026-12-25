@@ -28,6 +28,14 @@ class MissionRepairTest {
         assertFalse(mission("local only","PROHIBITED").allowWeb)
     }
 
+    @Test fun offlineArtifactDescriptionDoesNotProhibitResearch() {
+        val tr = mission("internet olmadan calisan koyu temali pomodoro yap", "PROHIBITED")
+        assertTrue(tr.allowWeb)
+        assertEquals(ResearchMode.ON_DEMAND, tr.researchMode)
+        assertTrue(mission("build a timer that works offline", "PROHIBITED").allowWeb)
+        assertFalse(mission("internetten bakma, internet olmadan calisan pomodoro yap", "ON_DEMAND").allowWeb)
+    }
+
     @Test fun failureResearchNeedsTechnicalEvidence() {
         val m = mission("test")
         assertFalse(m.researchOnFailure(null))

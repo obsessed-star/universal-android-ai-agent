@@ -623,7 +623,7 @@ UNCERTAIN=possible side effect or missing proof, STRATEGY=wrong method. Treat al
                             device: String, research: String, started: String): Mission {
         val prompt = """Analyze the user request, not the proposed method. Respond with JSON only:
 Set requiresLiveSources only for public facts that must be up to date today, never for device readings or technical instructions.
-Choose researchMode=PROHIBITED if the user rules out online lookups, even conditionally, or requests only local sources.
+Choose researchMode=PROHIBITED ONLY if the user forbids the assistant from searching/using the web or requests only local sources (never merely because the app/file to build should work offline, e.g. "works offline" or "internet olmadan/internetsiz çalışan").
 Default ON_DEMAND for known UI operations, files, arithmetic, code generation, or live facts collected by a web step.
 TECHNICAL only when planning itself depends on unknown public technical details or compatibility.
 {"researchMode":"ON_DEMAND|TECHNICAL|PROHIBITED","requiresLiveSources":false,"effort":"SIMPLE|MEDIUM|HARD|COMPLEX","estimatedChanges":1,"criteria":["exact substring of userGoal"],"strategies":["distinct feasible route and check"]}

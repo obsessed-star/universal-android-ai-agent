@@ -38,10 +38,16 @@ internal enum class ResearchMode {
                 """|(?:do not|don't|dont|never)\s+(?:(?:use|check|search|browse|consult|go)(?:\s+the)?\s+(?:internet|web|online)""" +
                 """|look\s+(?:it\s+)?up\s+online))\b"""
         )
+        private val offlineArtifact = Regex(
+            """\b(?:(?:internet\s+olmadan|internetsiz|cevrimdisi|offline)\s+(?:calisan|calisacak|calissin)""" +
+                """|(?:works?|working|runs?|running)\s+offline)\b"""
+        )
         fun choose(command: String, requested: String?): ResearchMode {
             val folded = LocalSpelling.fold(command).lowercase(java.util.Locale.ROOT)
             if (prohibition.containsMatchIn(folded)) return PROHIBITED
-            return entries.firstOrNull { it.name == requested } ?: ON_DEMAND
+            val chosen = entries.firstOrNull { it.name == requested } ?: ON_DEMAND
+            if (chosen == PROHIBITED && offlineArtifact.containsMatchIn(folded)) return ON_DEMAND
+            return chosen
         }
     }
 }
@@ -178,10 +184,20 @@ internal class Mission(
         failures += "$kind: ${LightPlan.preview(remaining.first()).take(100)} — ${reason.take(170)}"
         return kind
     }
-    fun admissible(plan: List<LightStep>) = plan.isNotEmpty() && plan !in rejected &&
-        (allowWeb || plan.none { it is LightStep.Web || it is LightStep.Shell || it is LightStep.Workflow }) &&
-        PlanDependencies.validInputs(plan, files) && plan.none { it in completedWrites } &&
-        rejected.none { it.first() == plan.first() && plan.size == 1 }
+    fun admissibilityError(plan: List<LightStep>): String? = when {
+        plan.isEmpty() -> "Plan has no steps."
+        plan in rejected -> "Plan repeats a previously rejected sequence."
+        !allowWeb && plan.any { it is LightStep.Web || it is LightStep.Shell || it is LightStep.Workflow } ->
+            "Plan uses web, shell, or workflow steps while web research is prohibited."
+        !PlanDependencies.validInputs(plan, files) ->
+            "Plan references a missing or already-created file."
+        plan.any { it in completedWrites } ->
+            "Plan repeats an already completed write step."
+        rejected.any { it.first() == plan.first() && plan.size == 1 } ->
+            "Plan repeats a previously rejected single step."
+        else -> null
+    }
+    fun admissible(plan: List<LightStep>) = admissibilityError(plan) == null
 
     fun accept(decision: ReviewDecision, final: Boolean) {
         if (!decision.verified) return

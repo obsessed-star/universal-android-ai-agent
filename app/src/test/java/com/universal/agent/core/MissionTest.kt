@@ -240,4 +240,33 @@ class MissionTest {
         assertNull(RemotePlan.parsePlanReview("""{"approved":"true"}"""))
         assertEquals(2,RemotePlan.parsePlanReview("""{"approved":true,"choice":2}""")!!.choice)
     }
+
+    @Test fun admissibilityErrorExplainsEachRejectionReason() {
+        val m = Mission.parse("local only", """{"researchMode":"PROHIBITED"}""", "now")
+        assertTrue(m.admissibilityError(emptyList())!!.contains("no steps"))
+        assertTrue(m.admissibilityError(listOf(LightStep.Web("q")))!!.contains("prohibited"))
+        assertTrue(m.admissibilityError(listOf(LightStep.Shell("ls")))!!.contains("prohibited"))
+        assertTrue(m.admissibilityError(listOf(LightStep.Workflow("wf", "run")))!!.contains("prohibited"))
+        assertTrue(m.admissibilityError(listOf(LightStep.Ai("open", inputFile = "missing.html")))!!.contains("file"))
+        val write = LightStep.Document("note.txt", "draft")
+        m.completedWrites.add(write)
+        assertTrue(m.admissibilityError(listOf(write))!!.contains("completed write"))
+        val seq = listOf(LightStep.Ai("one"), LightStep.Ai("two"))
+        m.failed(seq, "loop", Obstacle.LOOP)
+        assertTrue(m.admissibilityError(seq)!!.contains("rejected"))
+        assertTrue(m.admissibilityError(seq.take(1))!!.contains("rejected"))
+        assertNull(m.admissibilityError(listOf(LightStep.Ai("inspect"))))
+    }
+
+    @Test fun generatedDocumentPreviewPreservesFullBodyAndElidesMiddleWhenLarge() {
+        val medium = "<html>" + "a".repeat(5987) + "</html>"
+        assertEquals(6000, medium.length)
+        assertEquals(medium, GeneratedDocument.previewBody(medium))
+        val large = "<html>" + "x".repeat(14987) + "</html>"
+        assertEquals(15000, large.length)
+        val preview = GeneratedDocument.previewBody(large)
+        assertTrue(preview.contains("omitted"))
+        assertTrue(preview.startsWith("<html>"))
+        assertTrue(preview.endsWith("</html>"))
+    }
 }

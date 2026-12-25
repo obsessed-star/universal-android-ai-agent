@@ -100,7 +100,7 @@ internal object IndependentVerifier {
         claim: String, originalGoal: String = command, completed: List<String> = emptyList(),
         finalStep: Boolean = true, deviceReceipt: String = "", rejection: String = ""
     ): ReviewDecision {
-        val facts = listOf(clean(deviceReceipt, 3000), observation(screen)).filter { it.isNotBlank() }
+        val facts = listOf(clean(deviceReceipt, 14_000), observation(screen)).filter { it.isNotBlank() }
             .joinToString("\n")
         val review = ReviewRequest(
             clean(originalGoal, 3000), clean(command, 1000), facts, actions.takeLast(15).map { clean(it, 200) },

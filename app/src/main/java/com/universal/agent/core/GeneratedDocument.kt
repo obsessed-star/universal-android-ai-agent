@@ -16,6 +16,14 @@ internal object GeneratedDocument {
     fun accepts(name: String) = '.' in name && name == name.trim() && name.length in 3..110 && !name.startsWith('.') &&
         name.none { it.isISOControl() || it in "/\\:*?\"<>|" } && name.substringAfterLast('.').lowercase() in formats
 
+    fun previewBody(body: String, maxChars: Int = 12_000): String {
+        if (body.length <= maxChars) return body
+        val head = (maxChars * 2) / 3
+        val tail = maxChars - head
+        val omitted = body.length - head - tail
+        return body.take(head) + "\n... [omitted $omitted chars of ${body.length} total] ...\n" + body.takeLast(tail)
+    }
+
     data class Saved(val name: String, val body: String, val url: String?, val uri: android.net.Uri) {
         suspend fun checkCurrent(context: Context): Saved = withContext(Dispatchers.IO) {
             val actual = checkNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
@@ -23,9 +31,9 @@ internal object GeneratedDocument {
             this@Saved
         }
         fun receipt() = buildString {
-            appendLine("Downloads/$name saved and read back. Exact byte comparison passed.")
+            appendLine("Downloads/$name saved and read back (${body.toByteArray().size} bytes). Exact byte comparison passed.")
             if (url != null) appendLine("Preview URL: $url")
-            appendLine(body.take(2400))
+            appendLine(previewBody(body))
         }
     }
     suspend fun publish(context: Context, filename: String, content: String): Saved = withContext(Dispatchers.IO) {

@@ -50,9 +50,21 @@ internal class MissionPlanner(
                     replanContext = if (initial) "" else "$recovery\n$hint",
                     prePlanResearch = mission.state() + "\nRoute to consider if feasible: " + hint +
                         remote.planError.takeIf { it.isNotBlank() }?.let { "\nCorrect previous response: $it" }.orEmpty())
-            } ?: return
-            val plan = if (repair) PlanDependencies.repair(proposed, pending) ?: return else proposed
-            if (plan.any { it is LightStep.Workflow } && (!run.workflowsEnabled || !mission.allowWeb)) return
+            }
+            if (proposed == null) {
+                if (remote.planError.isBlank() && !unavailable) {
+                    mission.lastProblem = "Planner timed out before returning a valid plan."
+                }
+                return
+            }
+            val plan = if (repair) PlanDependencies.repair(proposed, pending) ?: run {
+                mission.lastProblem = "Repair plan did not cleanly precede pending steps."
+                return
+            } else proposed
+            if (plan.any { it is LightStep.Workflow } && (!run.workflowsEnabled || !mission.allowWeb)) {
+                mission.lastProblem = "Saved workflows are disabled or web access is prohibited."
+                return
+            }
             val checked = if (plan.any { it is LightStep.Workflow })
                 remote.verifyWorkflowSelections(settings, mission.command, plan, store, ::request) else plan
             val grounded = checked.map { if (it is LightStep.Web && mission.requiresLiveSources) it.copy(live=true) else it }
@@ -60,23 +72,24 @@ internal class MissionPlanner(
                 mission.lastProblem = "A fresh public fact requires a live web lookup before any output."
                 return
             }
-            if (mission.admissible(grounded) && grounded !in candidates) candidates.add(grounded)
+            val inadmissible = mission.admissibilityError(grounded)
+            if (inadmissible != null) {
+                mission.lastProblem = inadmissible
+                AgentState.log("Plan candidate rejected locally: $inadmissible")
+                return
+            }
+            if (grounded !in candidates) candidates.add(grounded)
         }
         val routes = mission.strategies.distinctBy { it.trim().lowercase() }.take(mission.effort.candidates)
         val repair = !initial && pending.isNotEmpty()
         if (initial) {
             propose(routes.firstOrNull() ?: "Simplest complete solution")
-            // Compare distinct routes up front only for difficult tasks. Reserve the rest for rejection.
-            if (mission.effort >= Effort.HARD && candidates.isNotEmpty() && routes.size > 1) {
-                propose(routes[1] + "\nUse a different approach from: " +
-                    candidates.first().joinToString { LightPlan.preview(it) }.take(1000))
-            }
         } else if (repair) {
             propose("Return ONLY the replacement for the failed phase. Zerage will automatically append the pending steps. Preserve their inputs.", true)
         } else {
             propose("Adapt unused alternative to current state if appropriate: $previous")
         }
-        repeat(2) { attempt ->
+        repeat(3) { attempt ->
             active()
             if (candidates.isEmpty() && unavailable) {
                 mission.lastProblem = remote.planUnavailable
@@ -112,10 +125,10 @@ internal class MissionPlanner(
                 ?: if (candidates.isEmpty()) remote.planError.ifBlank { "No usable candidate" } else "Missing or invalid review"
             AgentState.log("Plan review: " + IndependentVerifier.clean(problem, 200))
             mission.lastProblem = IndependentVerifier.clean(problem, 200)
-            if (attempt == 0) {
+            if (attempt < 2) {
                 val rejected = candidates.firstOrNull()?.joinToString { LightPlan.preview(it) }.orEmpty().take(1800)
                 candidates.clear()
-                if (mission.allowWeb && initial && decision?.needsResearch == true && run.requests + 4 < mission.cap) {
+                if (mission.allowWeb && run.requests + 4 < mission.cap) {
                     val findings = withTimeoutOrNull(18_000L) {
                         remote.researchWithWebSynthesis(settings, device, mission.command,
                             failedPreview = rejected.take(360), failureReason = mission.lastProblem,
@@ -125,9 +138,11 @@ internal class MissionPlanner(
                     run.event("critic_research", SystemClock.elapsedRealtime(),
                         if (findings.isNullOrBlank()) "empty" else "web")
                 }
-                val nextRoute = if (initial) routes.getOrNull(if (mission.effort >= Effort.HARD) 2 else 1) else previous
-                propose("Revise $rejected. Return the entire remaining plan including any pending steps. " +
-                    (decision?.critique ?: problem) + " Consider this alternative if feasible: " + nextRoute.orEmpty())
+                val nextRoute = if (initial) routes.getOrNull(attempt + 1) else previous
+                val revisePrefix = if (rejected.isNotBlank()) "Revise $rejected. " else "Previous plan was unusable. "
+                propose(revisePrefix + "Return the entire remaining plan including any pending steps. " +
+                    (decision?.critique ?: problem) +
+                    nextRoute?.takeIf { it.isNotBlank() }?.let { " Consider this alternative if feasible: $it" }.orEmpty())
             }
         }
         return null
