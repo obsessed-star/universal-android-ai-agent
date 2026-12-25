@@ -41,11 +41,15 @@ object VirtualDisplayController {
 
     suspend fun startSession(
         context: Context,
-        width: Int = 720,
-        height: Int = 1600,
-        dpi: Int = 320
+        width: Int = 0,
+        height: Int = 0,
+        dpi: Int = 0
     ): Int {
         if (ShizukuBridge.state(context) != ShizukuBridge.State.READY) return -1
+        val dm = context.resources.displayMetrics
+        val targetW = if (width > 0) width else dm.widthPixels.coerceIn(720, 1440)
+        val targetH = if (height > 0) height else dm.heightPixels.coerceIn(1280, 3200)
+        val targetDpi = if (dpi > 0) dpi else dm.densityDpi.coerceIn(240, 640)
         val existing = binder
         val svc = if (existing != null && runCatching { existing.asBinder().isBinderAlive }.getOrDefault(false)) {
             existing
@@ -80,7 +84,7 @@ object VirtualDisplayController {
             if (!bound) return -1
             withTimeoutOrNull(8_000L) { deferred.await() } ?: return -1
         }
-        val id = runCatching { svc.createDisplay(width, height, dpi) }.getOrDefault(-1)
+        val id = runCatching { svc.createDisplay(targetW, targetH, targetDpi) }.getOrDefault(-1)
         activeDisplayId = if (id > 0) id else -1
         return activeDisplayId
     }

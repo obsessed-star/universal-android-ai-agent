@@ -17,9 +17,15 @@ import kotlin.system.exitProcess
  * VirtualDisplay, launch apps into it, inject display-scoped input, and capture frames.
  */
 class VirtualDisplayUserService : IVirtualDisplayService.Stub {
-    constructor() : super()
-    @Suppress("UNUSED_PARAMETER")
-    constructor(context: Context) : super()
+    private val serviceContext: Context?
+
+    constructor() : super() {
+        serviceContext = null
+    }
+
+    constructor(context: Context) : super() {
+        serviceContext = context
+    }
 
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
@@ -36,12 +42,36 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub {
         val safeW = width.coerceIn(360, 1440)
         val safeH = height.coerceIn(640, 3200)
         val safeDpi = dpi.coerceIn(160, 640)
-        val dm = Class.forName("android.app.ActivityThread")
-            .getMethod("currentApplication")
-            .invoke(null)
-            ?.let { it as Context }
-            ?.getSystemService(DisplayManager::class.java)
-            ?: return -1
+        val baseCtx = serviceContext
+            ?: runCatching {
+                Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication")
+                    .invoke(null) as? Context
+            }.getOrNull()
+            ?: run {
+                android.util.Log.w("ZerageVD", "Base Context unavailable")
+                return -1
+            }
+
+        val shellCtx = runCatching {
+            baseCtx.createPackageContext("com.android.shell", Context.CONTEXT_IGNORE_SECURITY)
+        }.getOrElse {
+            object : android.content.ContextWrapper(baseCtx) {
+                override fun getPackageName(): String = "com.android.shell"
+                override fun getOpPackageName(): String = "com.android.shell"
+            }
+        }
+
+        val dm = runCatching {
+            DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+                .apply { isAccessible = true }
+                .newInstance(shellCtx)
+        }.getOrNull()
+            ?: shellCtx.getSystemService(DisplayManager::class.java)
+            ?: run {
+                android.util.Log.w("ZerageVD", "DisplayManager unavailable (pkg=${shellCtx.packageName})")
+                return -1
+            }
 
         val thread = HandlerThread("ZerageVDReader").apply { start() }
         handlerThread = thread
@@ -50,18 +80,38 @@ class VirtualDisplayUserService : IVirtualDisplayService.Stub {
         val baseFlags = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC or
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
         val trustedFlag = 1 shl 10 // VIRTUAL_DISPLAY_FLAG_TRUSTED (allowed for shell UID)
-        val vd = runCatching {
-            dm.createVirtualDisplay("ZerageVD", safeW, safeH, safeDpi, reader.surface, baseFlags or trustedFlag)
-        }.getOrElse {
-            runCatching {
-                dm.createVirtualDisplay("ZerageVD", safeW, safeH, safeDpi, reader.surface, baseFlags)
-            }.getOrNull()
-        } ?: run {
+        val supportsTouch = 1 shl 6 // VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH
+        val rotatesWithContent = 1 shl 7 // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT
+        val destroyOnRemoval = 1 shl 8 // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL (prevents app jumping to display 0)
+        val flagSets = listOf(
+            "trusted+touch+rotate+destroy" to (baseFlags or trustedFlag or supportsTouch or rotatesWithContent or destroyOnRemoval),
+            "trusted+destroy" to (baseFlags or trustedFlag or destroyOnRemoval),
+            "trusted" to (baseFlags or trustedFlag),
+            "base" to baseFlags
+        )
+        var vd: VirtualDisplay? = null
+        for ((label, flags) in flagSets) {
+            val attempt = runCatching {
+                dm.createVirtualDisplay("ZerageVD", safeW, safeH, safeDpi, reader.surface, flags)
+            }
+            attempt.onFailure {
+                android.util.Log.w("ZerageVD", "[$label] failed: ${it.javaClass.simpleName}: ${it.message}")
+            }
+            if (attempt.isSuccess) {
+                vd = attempt.getOrNull()
+                if (vd != null) {
+                    android.util.Log.i("ZerageVD", "Created using [$label]")
+                    break
+                }
+            }
+        }
+        if (vd == null) {
             destroyDisplay()
             return -1
         }
         virtualDisplay = vd
         currentDisplayId = vd.display?.displayId ?: -1
+        android.util.Log.i("ZerageVD", "Created virtual display id=$currentDisplayId (${safeW}x${safeH}@${safeDpi})")
         return currentDisplayId
     }
 

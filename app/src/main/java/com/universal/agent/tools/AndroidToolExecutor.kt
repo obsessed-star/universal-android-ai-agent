@@ -497,9 +497,13 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         service.pressImeEnter(field, preferKeyboardKey = true)
                     } else if (explicitEnter) {
                         kotlinx.coroutines.delay(150)
-                        val submitted = service.pressImeEnter(field, preferKeyboardKey = false)
+                        val submitted = if (com.universal.agent.vd.VirtualDisplayController.isActive) {
+                            com.universal.agent.vd.VirtualDisplayController.keyEvent(android.view.KeyEvent.KEYCODE_ENTER)
+                        } else {
+                            service.pressImeEnter(field, preferKeyboardKey = false)
+                        }
                         kotlinx.coroutines.delay(650)
-                        service.dismissKeyboardIfOpen()
+                        if (!com.universal.agent.vd.VirtualDisplayController.isActive) service.dismissKeyboardIfOpen()
                         result.put("submitted", submitted)
                     }
                     result.put("verified", false)
