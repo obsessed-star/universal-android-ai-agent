@@ -270,5 +270,8 @@ class SecureSettings(private val context: Context, private val fixedProvider: St
     var cloudWorkflowSyncEnabled: Boolean
         get() = prefs.getBoolean("cloud_workflow_sync_enabled", true)
         set(value) { prefs.edit().putBoolean("cloud_workflow_sync_enabled", value).apply() }
+    var backgroundDisplayEnabled: Boolean
+        get() = prefs.getBoolean("background_display_enabled", false)
+        set(value) { prefs.edit().putBoolean("background_display_enabled", value).apply() }
     fun clear() { prefs.edit().clear().commit(); runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("grok-key");deleteEntry("orbit-key-import") } } }
 }

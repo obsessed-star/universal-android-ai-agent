@@ -73,6 +73,7 @@ object AgentController {
         finishRun(result)
         AgentState.complete(result, summary)
         job?.cancel(); job = null; provider?.cancel(); provider = null
+        com.universal.agent.vd.VirtualDisplayController.stopSession()
         AgentAccessibilityService.instance?.approval?.cancel()
         AgentAccessibilityService.instance?.hideStop()
         AgentState.running.value = false
@@ -183,6 +184,12 @@ object AgentController {
                     if (!service.showStop()) throw TaskFailure(TaskResult.HUMAN_INTERVENTION_REQUIRED,
                         "Zerage couldn't show the stop control. The task did not start. Try again after phone control reconnects.")
                     context.startForegroundService(Intent(context,TaskExecutionService::class.java))
+                    if (configuredSettings.backgroundDisplayEnabled &&
+                        com.universal.agent.vd.ShizukuBridge.state(context) == com.universal.agent.vd.ShizukuBridge.State.READY
+                    ) {
+                        val vdId = com.universal.agent.vd.VirtualDisplayController.startSession(context)
+                        if (vdId > 0) AgentState.log("Background virtual display #$vdId active")
+                    }
                     val route = when {
                         reviewedApp -> "Reviewed app control"
                         groqAppFallback -> "Groq app fallback"
@@ -264,6 +271,7 @@ object AgentController {
                 if (taskGeneration == generation) AgentState.log(run.interrupted(e.message ?: "Task error"))
             } finally {
                 screenAgent?.close(outcome)
+                com.universal.agent.vd.VirtualDisplayController.stopSession()
                 if (taskGeneration == generation) {
                     finishRun(outcome)
                     AgentState.complete(outcome)

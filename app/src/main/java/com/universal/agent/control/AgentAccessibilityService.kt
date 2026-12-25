@@ -115,6 +115,14 @@ class AgentAccessibilityService : AccessibilityService() {
     fun unlocked() = !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
     private fun foregroundWindow():AccessibilityWindowInfo? {
+        val vdId = com.universal.agent.vd.VirtualDisplayController.activeDisplayId
+        if (vdId > 0 && com.universal.agent.vd.VirtualDisplayController.isActive) {
+            val vdApps = runCatching { windowsOnAllDisplays.get(vdId) }.getOrNull()
+                ?.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            if (!vdApps.isNullOrEmpty()) {
+                return vdApps.firstOrNull { it.isFocused } ?: vdApps.firstOrNull { it.isActive } ?: vdApps.lastOrNull()
+            }
+        }
         val apps=windows.filter {it.type==AccessibilityWindowInfo.TYPE_APPLICATION}
         return apps.firstOrNull {it.isFocused} ?: apps.firstOrNull {it.isActive}
     }
@@ -437,6 +445,10 @@ class AgentAccessibilityService : AccessibilityService() {
     private var lastCaptureAttempt=0L
     private class CaptureFailure(val code:Int):IllegalStateException("Android denied the screenshot request (code $code).")
     suspend fun screenshot():Bitmap=captureLock.withLock {
+        if (com.universal.agent.vd.VirtualDisplayController.isActive) {
+            val vdBmp = com.universal.agent.vd.VirtualDisplayController.captureBitmap()
+            if (vdBmp != null) return@withLock vdBmp
+        }
         val elapsed=android.os.SystemClock.elapsedRealtime()-lastCaptureAttempt
         if(elapsed<350) kotlinx.coroutines.delay(350-elapsed)
         lastCaptureAttempt=android.os.SystemClock.elapsedRealtime()

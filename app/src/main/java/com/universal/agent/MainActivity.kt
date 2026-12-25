@@ -2192,6 +2192,71 @@ class MainActivity : ComponentActivity() {
                     ApiSettings()
                     HorizontalDivider()
                     Button(onClick={startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("Android control service")}
+                    HorizontalDivider()
+                    run {
+                        var shizukuState by remember { mutableStateOf(com.universal.agent.vd.ShizukuBridge.state(this@MainActivity)) }
+                        var vdEnabled by remember { mutableStateOf(settings.backgroundDisplayEnabled) }
+                        DisposableEffect(Unit) {
+                            val permListener = rikka.shizuku.Shizuku.OnRequestPermissionResultListener { _, _ ->
+                                shizukuState = com.universal.agent.vd.ShizukuBridge.state(this@MainActivity)
+                            }
+                            runCatching { rikka.shizuku.Shizuku.addRequestPermissionResultListener(permListener) }
+                            onDispose {
+                                runCatching { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(permListener) }
+                            }
+                        }
+                        Text("Background display", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Run tasks on a separate virtual screen while you keep using your phone. Optional — requires Shizuku.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Shizuku: ${shizukuState.label}", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = {
+                                shizukuState = com.universal.agent.vd.ShizukuBridge.state(this@MainActivity)
+                            }) { Text("Refresh") }
+                        }
+                        when (shizukuState) {
+                            com.universal.agent.vd.ShizukuBridge.State.NOT_INSTALLED -> {
+                                Button(onClick = { com.universal.agent.vd.ShizukuBridge.openInstallPage(this@MainActivity) }) {
+                                    Text("Install Shizuku")
+                                }
+                            }
+                            com.universal.agent.vd.ShizukuBridge.State.STOPPED -> {
+                                OutlinedButton(onClick = { com.universal.agent.vd.ShizukuBridge.openShizukuApp(this@MainActivity) }) {
+                                    Text("Open Shizuku")
+                                }
+                            }
+                            com.universal.agent.vd.ShizukuBridge.State.NEEDS_PERMISSION -> {
+                                Button(onClick = { com.universal.agent.vd.ShizukuBridge.requestPermission() }) {
+                                    Text("Grant Shizuku permission")
+                                }
+                            }
+                            com.universal.agent.vd.ShizukuBridge.State.READY -> {
+                                Row(
+                                    Modifier.fillMaxWidth().toggleable(
+                                        value = vdEnabled,
+                                        role = Role.Switch,
+                                        onValueChange = {
+                                            vdEnabled = it
+                                            settings.backgroundDisplayEnabled = it
+                                        }
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Use background virtual display", style = MaterialTheme.typography.bodyMedium)
+                                    Switch(checked = vdEnabled, onCheckedChange = null)
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
                     OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}) { Text("Notification permission") }
                     OutlinedButton(onClick={folderPicker.launch(if(settings.treeUri.isNotBlank()) android.net.Uri.parse(settings.treeUri) else android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))}) {Text("Choose a folder")}
                     Text("File tools only work in the folder you choose. They cannot delete files. Uninstalling Zerage removes local settings and the API key. Documents created in your folder remain there.", style=MaterialTheme.typography.bodySmall)

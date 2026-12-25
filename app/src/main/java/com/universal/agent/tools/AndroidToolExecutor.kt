@@ -341,7 +341,11 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                         val canonicalId=target.getString("id")
                         if(target.optString("source") in setOf("ocr","local-shape")) {
                             val b=target.getJSONArray("bounds")
-                            service.gesture((b.getInt(0)+b.getInt(2))/2f,(b.getInt(1)+b.getInt(3))/2f)
+                            val cx = (b.getInt(0)+b.getInt(2))/2f
+                            val cy = (b.getInt(1)+b.getInt(3))/2f
+                            if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                                com.universal.agent.vd.VirtualDisplayController.tap(cx.toInt(), cy.toInt())
+                            else service.gesture(cx, cy)
                         } else {
                             val actualId=com.universal.agent.control.UiActionTargets.resolve(nodes,canonicalId,(64*service.resources.displayMetrics.density).toInt())
                             result.put("actionId",actualId)
@@ -372,14 +376,28 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                                 ancestorHeight = clickableBounds.height()
                             )
                             if (preferGesture) {
-                                (!bounds.isEmpty && service.gesture(bounds.exactCenterX(), bounds.exactCenterY())) ||
+                                (!bounds.isEmpty && (
+                                    if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                                        com.universal.agent.vd.VirtualDisplayController.tap(bounds.exactCenterX().toInt(), bounds.exactCenterY().toInt())
+                                    else service.gesture(bounds.exactCenterX(), bounds.exactCenterY())
+                                    )) ||
                                     n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
                             } else {
                                 n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) ||
-                                    (!bounds.isEmpty && service.gesture(bounds.exactCenterX(), bounds.exactCenterY()))
+                                    (!bounds.isEmpty && (
+                                        if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                                            com.universal.agent.vd.VirtualDisplayController.tap(bounds.exactCenterX().toInt(), bounds.exactCenterY().toInt())
+                                        else service.gesture(bounds.exactCenterX(), bounds.exactCenterY())
+                                        ))
                             }
                         }
-                    } else service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat())
+                    } else {
+                        val tx = args.getInt("x")
+                        val ty = args.getInt("y")
+                        if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                            com.universal.agent.vd.VirtualDisplayController.tap(tx, ty)
+                        else service.gesture(tx.toFloat(), ty.toFloat())
+                    }
                     check(accepted) { "Android rejected the tap." }; result.put("accepted", true).put("verified", false)
                 }
                 "tap_sequence" -> {
@@ -428,8 +446,16 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "long_press" -> { check(service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(), duration = 800)) { "Long press canceled." }; result.put("verified", false) }
                 "swipe" -> {
-                    val accepted = service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(),
-                        args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds", 450))
+                    val accepted = if (com.universal.agent.vd.VirtualDisplayController.isActive) {
+                        com.universal.agent.vd.VirtualDisplayController.swipe(
+                            args.getInt("x"), args.getInt("y"),
+                            args.getInt("endX"), args.getInt("endY"),
+                            args.optLong("milliseconds", 450).toInt()
+                        )
+                    } else {
+                        service.gesture(args.getInt("x").toFloat(), args.getInt("y").toFloat(),
+                            args.getInt("endX").toFloat(), args.getInt("endY").toFloat(), args.optLong("milliseconds", 450))
+                    }
                     check(accepted) { "Android rejected the scroll." }
                     result.put("verified", false)
                 }
@@ -444,8 +470,15 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     val scoped = approvedSearchText != null && approvedSearchText == text && pkg == targetPackage &&
                         com.universal.agent.core.ScopedSearchCommand.allowedField(pkg, viewId)
                     val isTerminal = com.universal.agent.control.AgentAccessibilityService.isTerminalInputTarget(pkg, viewId, className)
-                    val (_, explicitEnter) = com.universal.agent.control.AgentAccessibilityService.stripEnterMarker(text)
+                    val (cleanInputText, explicitEnter) = com.universal.agent.control.AgentAccessibilityService.stripEnterMarker(text)
                     var entered = service.setText(id, text)
+                    if (!entered && com.universal.agent.vd.VirtualDisplayController.isActive) {
+                        val b = android.graphics.Rect().also { field.getBoundsInScreen(it) }
+                        if (!b.isEmpty && com.universal.agent.vd.VirtualDisplayController.tap(b.exactCenterX().toInt(), b.exactCenterY().toInt())) {
+                            kotlinx.coroutines.delay(200)
+                            entered = com.universal.agent.vd.VirtualDisplayController.inputText(cleanInputText)
+                        }
+                    }
                     if (!entered && isTerminal) {
                         val b = android.graphics.Rect().also { field.getBoundsInScreen(it) }
                         val cx = if (!b.isEmpty) b.exactCenterX() else service.resources.displayMetrics.widthPixels * 0.4f
@@ -507,9 +540,17 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                     }
                 }
                 "press_back" -> {
-                    check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) { "Back action failed" }
+                    val ok = if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                        com.universal.agent.vd.VirtualDisplayController.keyEvent(android.view.KeyEvent.KEYCODE_BACK)
+                    else service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                    check(ok) { "Back action failed" }
                 }
-                "press_home" -> check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) { "Home action failed" }
+                "press_home" -> {
+                    val ok = if (com.universal.agent.vd.VirtualDisplayController.isActive)
+                        com.universal.agent.vd.VirtualDisplayController.keyEvent(android.view.KeyEvent.KEYCODE_HOME)
+                    else service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    check(ok) { "Home action failed" }
+                }
                 "wait" -> {delay(args.getLong("milliseconds"));result.put("verified",false)}
                 "open_settings" -> {
                     val section = args.getString("section")
@@ -528,7 +569,12 @@ class AndroidToolExecutor(private val service: AgentAccessibilityService, privat
                 }
                 "launch_app" -> {
                     val pkg = args.getString("package")
-                    launch(service.packageManager.getLaunchIntentForPackage(pkg) ?: error("No launchable app found")); result.put("verified", false)
+                    if (com.universal.agent.vd.VirtualDisplayController.isActive) {
+                        check(com.universal.agent.vd.VirtualDisplayController.launchApp(pkg)) { "Virtual display launch failed for $pkg" }
+                    } else {
+                        launch(service.packageManager.getLaunchIntentForPackage(pkg) ?: error("No launchable app found"))
+                    }
+                    result.put("verified", false)
                 }
                 "get_device_info" -> result.put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT).put("appStorageFreeBytes", StatFs(service.filesDir.path).availableBytes)
                 "create_document", "save_file" -> {
