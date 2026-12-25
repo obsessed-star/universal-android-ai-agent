@@ -331,8 +331,24 @@ internal object LocalPlanRunner {
                 return selected
             }
             if (planner.unavailable) throw TaskFailure(TaskResult.FAILED, task.lastProblem)
-            if (!task.allowWeb || autoApprove || planner.submittedForReview) throw TaskFailure(TaskResult.FAILED,
-                "No complete plan passed review. No actions were performed. " + run.mission?.lastProblem.orEmpty())
+            if (!task.allowWeb || autoApprove || planner.submittedForReview) {
+                val problem = run.mission?.lastProblem.orEmpty()
+                val friendly = if (settings.groqTextReady) {
+                    withTimeoutOrNull(5_000L) {
+                        RemotePlan().composeChatReply(
+                            settings = settings,
+                            userRequest = command,
+                            verifiedOutput = problem.ifBlank { "No device action was needed or the message was ambiguous." },
+                            outcome = TaskResult.FAILED,
+                            recentContext = AgentState.recentChatContext()
+                        )
+                    }?.takeIf { it.isNotBlank() }
+                } else null
+                throw TaskFailure(
+                    TaskResult.FAILED,
+                    friendly ?: ("No complete plan passed review. No actions were performed. " + problem)
+                )
+            }
             // Retain the restricted, user-confirmed legacy intent fallback only for unavailable planning.
             run.mission = null
             run.requests++
@@ -1527,7 +1543,20 @@ internal object LocalPlanRunner {
             }
         }
         val label = if (workflow) "Workflow verified • ${activePlan.size}/${activePlan.size} steps" else results.joinToString("\n")
-        AgentState.log("$label\n(Model calls: ${run.network.used})")
+        val finalReply = if (cloudPlan && settings.groqTextReady && originalCommand.isNotBlank()) {
+            withTimeoutOrNull(5_000L) {
+                RemotePlan().composeChatReply(
+                    settings = settings,
+                    userRequest = originalCommand,
+                    verifiedOutput = label,
+                    outcome = outcome,
+                    recentContext = AgentState.recentChatContext()
+                )
+            }?.takeIf { it.isNotBlank() } ?: label
+        } else {
+            label
+        }
+        AgentState.log(finalReply)
         return outcome
     }
 

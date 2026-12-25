@@ -217,8 +217,13 @@ For a behavior test step, require separate observations of the relevant value ch
                 if (items.length() > 12) return null
                 val values = List(items.length()) { i ->
                     val value = (items.opt(i) as? String)?.trim() ?: return null
+                    val grounded = containsReading(observation, value) ||
+                        (request != null && (
+                            request.completed.any { containsReading(it, value) } ||
+                                request.priorEvidence.any { containsReading(it, value) }
+                            ))
                     if (value.length !in 1..120 || value.any(Char::isISOControl) ||
-                        !containsReading(observation, value) || value.contains("[redacted]")) {
+                        !grounded || value.contains("[redacted]")) {
                         return ReviewDecision(false, "A requested reading is missing from the current observation.")
                     }
                     value
@@ -794,7 +799,7 @@ For generated artifacts, distinguish searching or viewing examples from creating
 When the user asked to enter values or tap a button in a web page or app, require evidence of the corresponding interaction in actions (not merely pre-filled HTML defaults).
 Reject a document if units requested explicitly are missing or its measurement scope is misrepresented.
 For a download require a completed matching entry with size or completion status in Downloads. A link or file name alone cannot prove completion. Installation and opening require their own evidence.
-If the user asks you to report observed device values, include "readings":["verbatim result","verbatim result"] in the requested order with visible labels and units when possible. These replace the executor's summary in the reply. Only copy exact current observation substrings, never a draft, claim, command or action. Omit for other tasks.
+If the user asks you to report observed device values, include "readings":["verbatim result","verbatim result"] in the requested order with visible labels and units when possible. These replace the executor's summary in the reply. Copy exact substrings from observation, or from completed/priorEvidence for values already verified in an earlier step (never a draft, claim, command or action). Omit for other tasks.
 If only the reply is incomplete, supply ALL requested readings instead of rejecting a successful action. Still reject missing device results, missing values or unproven criteria.
 For criteria, include "proofs":[{"id":0,"quote":"exact result substring"}] using zero-based indices.
 Quote only from observation or priorEvidence, never from step descriptions. Report supported criteria so far.
@@ -1281,5 +1286,31 @@ Rules:
                 }
             })
         }
+    }
+
+    /** Turn raw verified step output into a concise, natural AI reply in the user's language. */
+    suspend fun composeChatReply(
+        settings: com.universal.agent.storage.SecureSettings,
+        userRequest: String,
+        verifiedOutput: String,
+        outcome: TaskResult,
+        recentContext: String = ""
+    ): String? {
+        if (!settings.groqTextReady || verifiedOutput.isBlank()) return null
+        val instructions = """You are Zerage, a helpful, concise AI assistant on the user's Android phone.
+Reply naturally in 1 to 3 short sentences in the SAME language as the user's request, summarizing ONLY the verified results below.
+Never mention internal phase numbers, step counts, view IDs, url_bar, or technical verification jargon.
+Never invent facts not present in the verified results.
+Return only JSON: {"reply":"..."}"""
+        val payload = JSONObject()
+            .put("userRequest", userRequest.take(1000))
+            .put("outcome", outcome.name)
+            .put("verifiedOutput", verifiedOutput.take(2000))
+            .apply { if (recentContext.isNotBlank()) put("recentContext", recentContext.take(800)) }
+            .toString()
+        return runCatching {
+            val raw = completeTextJson(settings, instructions, payload, maxTokens = 260)
+            JSONObject(raw).optString("reply").trim().takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 }

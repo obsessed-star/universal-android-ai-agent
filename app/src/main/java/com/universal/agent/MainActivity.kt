@@ -99,7 +99,41 @@ class MainActivity : ComponentActivity() {
         AgentState.connected.value = AgentAccessibilityService.instance != null
     }
     @Composable private fun AgentApp() {
-        val colors = darkColorScheme(primary = Color(0xFFE5E5E5), onPrimary = Color(0xFF181818), background = Color(0xFF1B1B1B), surface = Color(0xFF242424), secondary = Color(0xFFAAAAAA))
+        val p = com.universal.agent.ui.ZeragePalette
+        SideEffect {
+            val stone = android.graphics.Color.parseColor("#F5F2EB")
+            window.statusBarColor = stone
+            window.navigationBarColor = stone
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = true
+                isAppearanceLightNavigationBars = true
+            }
+        }
+        val colors = lightColorScheme(
+            primary = p.PrimaryActionBg,
+            onPrimary = p.PrimaryActionFg,
+            secondary = p.TextSecondary,
+            onSecondary = p.BgSurface,
+            secondaryContainer = p.BgRaised,
+            onSecondaryContainer = p.TextPrimary,
+            tertiary = p.AccentAmber,
+            onTertiary = p.BgSurface,
+            background = p.BgPage,
+            onBackground = p.TextPrimary,
+            surface = p.BgSurface,
+            onSurface = p.TextPrimary,
+            surfaceVariant = p.BgRaised,
+            onSurfaceVariant = p.TextSecondary,
+            surfaceContainerLowest = p.BgSurface,
+            surfaceContainerLow = p.BgPage,
+            surfaceContainer = p.BgDeep,
+            surfaceContainerHigh = p.BgRaised,
+            surfaceContainerHighest = Color(0xFFE0DAD0),
+            outline = p.BorderSubtle,
+            outlineVariant = p.BorderHairline,
+            error = p.SemanticErr,
+            onError = p.BgSurface
+        )
         MaterialTheme(colorScheme = colors) {
             var setup by remember { mutableStateOf(!settings.setupDone) }
             Surface(Modifier.fillMaxSize()) {

@@ -152,8 +152,10 @@ object AgentController {
         if (directReviewedApp && !reviewedApp) return
 
         AgentState.completion.value = null
+        AgentState.history.value = emptyList()
         AgentState.running.value = true
-        AgentState.lastCommand.value=command
+        AgentState.lastCommand.value = command
+        AgentState.recordUserMessage(command)
         AgentState.debugSchemaFailure.value="{}"
         AgentState.debugTaskEvidence.value="{}"
         val taskGeneration = ++generation

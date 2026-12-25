@@ -1,10 +1,11 @@
 package com.universal.agent.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -13,63 +14,212 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.universal.agent.core.CommandCatalog
-import com.universal.agent.routine.DailyGoal
-import com.universal.agent.core.AgentState
 import com.universal.agent.core.AgentController
+import com.universal.agent.core.AgentState
+import com.universal.agent.core.CommandCatalog
 import com.universal.agent.security.AgentAccessMode
+import com.universal.agent.storage.ChatMessage
 import com.universal.agent.storage.SecureSettings
-import com.universal.agent.storage.WorkflowRecording
 import kotlinx.coroutines.launch
 
-private fun displayGoal(goal: String): String = when (goal) {
-    DailyGoal.text -> "Collect free daily rewards in Mobile Legends. Do not spend diamonds or money."
-    DailyGoal.withMailRead -> "Collect free daily rewards and mark all MLBB mail as read. Do not spend diamonds or money."
-    "Tüm günlük görev ödüllerini topla. Ücretsiz elmaslar dahil kazanılmış ödülleri al. Elmas harcama veya gerçek parayla satın alma." ->
-        "Collect free daily rewards. Do not spend diamonds or money."
-    else -> CommandCatalog.display(QuickTask.display(goal))
+private fun displayGoal(goal: String): String = CommandCatalog.display(QuickTask.display(goal))
+
+@Composable
+private fun DrawerRow(
+    label: String,
+    selected: Boolean = false,
+    icon: @Composable (Color) -> Unit,
+    onClick: () -> Unit
+) {
+    val bg = if (selected) ZeragePalette.BgRaised else Color.Transparent
+    val fg = if (selected) ZeragePalette.TextPrimary else ZeragePalette.TextSecondary
+    val iconColor = if (selected) ZeragePalette.TextPrimary else ZeragePalette.TextMuted
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .then(
+                if (selected) Modifier.border(0.5.dp, ZeragePalette.BorderHairline, RoundedCornerShape(8.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            icon(iconColor)
+        }
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
-fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDailyRewards:(Boolean)->Unit,onStop:()->Unit,onReturn:()->Unit,onSettings:()->Unit,onTools:()->Unit,onAccessibility:()->Unit,onLocalLaunch:(String)->Boolean = { false }) {
+private fun AssistantBubble(msg: ChatMessage) {
+    var expanded by remember(msg.id) { mutableStateOf(false) }
+    val dotColor = when {
+        msg.status.equals("Verified", ignoreCase = true) -> ZeragePalette.SemanticOk
+        msg.status.isNotBlank() && !msg.status.equals("Ready", ignoreCase = true) -> ZeragePalette.SemanticErr
+        else -> null
+    }
+    val barColor = dotColor ?: ZeragePalette.BorderSubtle
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .width(2.dp)
+                    .height(18.dp)
+                    .background(barColor, RoundedCornerShape(1.dp))
+            )
+            Text(
+                text = msg.text,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                fontSize = 15.sp,
+                lineHeight = 23.sp,
+                color = ZeragePalette.TextPrimary
+            )
+        }
+        if (msg.details.isNotEmpty() || dotColor != null) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (dotColor != null && msg.status.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StatusDot(color = dotColor, size = 5.dp)
+                        Text(
+                            text = msg.status,
+                            fontSize = 12.sp,
+                            color = ZeragePalette.TextMuted
+                        )
+                    }
+                }
+                if (msg.details.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (expanded) "Hide" else "Details",
+                            fontSize = 12.sp,
+                            color = ZeragePalette.TextMuted
+                        )
+                        if (expanded) IconChevronUp(tint = ZeragePalette.TextMuted, size = 12.dp)
+                        else IconChevronDown(tint = ZeragePalette.TextMuted, size = 12.dp)
+                    }
+                }
+            }
+        }
+        if (expanded && msg.details.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ZeragePalette.BgDeep,
+                border = BorderStroke(0.5.dp, ZeragePalette.BorderHairline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    msg.details.forEach { line ->
+                        Text(
+                            text = line,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = ZeragePalette.TextMuted
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OrbitTaskScreen(
+    settings: SecureSettings,
+    onStart: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onCollectDailyRewards: (Boolean) -> Unit,
+    onStop: () -> Unit,
+    onReturn: () -> Unit,
+    onSettings: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onTools: () -> Unit,
+    onAccessibility: () -> Unit,
+    onLocalLaunch: (String) -> Boolean = { false }
+) {
     val running by AgentState.running.collectAsState()
     val connected by AgentState.connected.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var waitingForConnection by remember { mutableStateOf(false) }
     var pendingConnectionStart by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun permissionEnabled(): Boolean = android.provider.Settings.Secure.getString(context.contentResolver,
-        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':').any {
-        android.content.ComponentName.unflattenFromString(it) == android.content.ComponentName(context,
-            com.universal.agent.control.AgentAccessibilityService::class.java)
+    fun permissionEnabled(): Boolean = android.provider.Settings.Secure.getString(
+        context.contentResolver,
+        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ).orEmpty().split(':').any {
+        android.content.ComponentName.unflattenFromString(it) == android.content.ComponentName(
+            context,
+            com.universal.agent.control.AgentAccessibilityService::class.java
+        )
     }
+
     val status by AgentState.status.collectAsState()
-    val completion by AgentState.completion.collectAsState()
-    val history by AgentState.history.collectAsState()
-    val workflowDraft by WorkflowRecording.draft.collectAsState()
-    val goal by AgentState.lastCommand.collectAsState()
+    val threads by AgentState.threads.collectAsState()
+    val activeThreadId by AgentState.activeThreadId.collectAsState()
+    val activeMessages by AgentState.activeMessages.collectAsState()
     val accessMode by AgentController.accessMode.collectAsState()
+
     var permissionsMenu by remember { mutableStateOf(false) }
     var approveFullAccess by remember { mutableStateOf(false) }
     var command by rememberSaveable { mutableStateOf("") }
-    var rewardDialog by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
-    var workflowLibrary by rememberSaveable { mutableStateOf(false) }
-    var details by rememberSaveable { mutableStateOf(false) }
-    var plannerDialog by remember { mutableStateOf(false) }
-    val drawer=rememberDrawerState(DrawerValue.Closed)
-    val scope=rememberCoroutineScope()
-    fun submit(start:()->Unit) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
+    fun submit(start: () -> Unit) {
         if (waitingForConnection) return
         val ready = com.universal.agent.control.AgentAccessibilityService.instance != null
         AgentState.connected.value = ready
@@ -99,139 +249,425 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
             }
         }
     }
-    ModalNavigationDrawer(drawerState=drawer,drawerContent={
-        ModalDrawerSheet(drawerContainerColor=Color(0xFF171717),modifier=Modifier.width(290.dp)) {
-            Text("Zerage",Modifier.padding(24.dp),fontSize=23.sp,fontWeight=FontWeight.SemiBold)
-            NavigationDrawerItem(label={Text("＋  New task")},selected=false,onClick={
-                if(!running) {
-                    pendingConnectionStart?.cancel()
-                    command = ""
-                    AgentState.clearTaskView()
-                }
-                scope.launch{drawer.close()}
-            })
-            Text("WORKSPACE",Modifier.padding(start=28.dp,top=28.dp,bottom=12.dp),fontSize=10.sp,color=Color(0xFF858585))
-            NavigationDrawerItem(label={Text("Tasks")},selected=true,onClick={scope.launch{drawer.close()}})
-            NavigationDrawerItem(label={Text("Workflows")},selected=false,onClick={
-                scope.launch { drawer.close(); workflowLibrary = true }
-            })
-            NavigationDrawerItem(label={Text("Command guide")},selected=false,onClick={
-                if(!running) scope.launch{drawer.close(); onStart("What can Zerage do?")}
-            })
-            NavigationDrawerItem(label={Text("Tools")},selected=false,onClick=onTools)
-            Spacer(Modifier.weight(1f))
-            NavigationDrawerItem(label={Text("Server connection")},selected=false,onClick={
-                scope.launch { drawer.close(); plannerDialog=true }
-            })
-            NavigationDrawerItem(label={Text("Settings")},selected=false,onClick=onSettings)
-            Text("Zerage · Android agent",Modifier.padding(28.dp),fontSize=11.sp,color=Color(0xFF777777))
-        }
-    }) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF1B1B1B)).safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={scope.launch {drawer.open()}},modifier=Modifier.semantics{contentDescription="Open menu"}) {Text("☰",fontSize=21.sp,color=Color(0xFFBEBEBE))}
-                Column(Modifier.weight(1f).padding(start=6.dp)) {
-                    Text("Zerage",fontSize=19.sp,fontWeight=FontWeight.SemiBold)
-                    Text("Android AI Agent",fontSize=10.sp,color=Color(0xFF8E8E8E))
-                }
-                TextButton(onClick=onSettings) {Text("Settings",color=Color(0xFFAAAAAA),fontSize=12.sp)}
-            }
-            HorizontalDivider(color=Color(0xFF292929),thickness=0.5.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { permissionsMenu = true }) {
-                        Text("${accessMode.label} ⌄", color = Color(0xFFDDDDDD))
+
+    val connectionDotColor = when {
+        running || waitingForConnection -> ZeragePalette.AccentAmber
+        connected -> ZeragePalette.SemanticOk
+        else -> ZeragePalette.SemanticErr
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = ZeragePalette.BgDeep,
+                modifier = Modifier.width(276.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .safeDrawingPadding()
+                        .padding(horizontal = 16.dp, vertical = 20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ZerageMark(size = 24.dp)
+                        Text(
+                            text = "Zerage",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZeragePalette.TextPrimary
+                        )
                     }
-                    DropdownMenu(expanded = permissionsMenu, onDismissRequest = { permissionsMenu = false }) {
-                        AgentAccessMode.entries.forEach { mode ->
-                            DropdownMenuItem(text = { Text(mode.label) }, onClick = {
-                                permissionsMenu = false
-                                if (mode == AgentAccessMode.FULL && accessMode != mode) approveFullAccess = true
-                                else AgentController.changeAccessMode(mode)
-                            })
+                    Spacer(Modifier.height(16.dp))
+                    DrawerRow(
+                        label = "New chat",
+                        icon = { IconPlus(it) },
+                        onClick = {
+                            if (!running) {
+                                pendingConnectionStart?.cancel()
+                                command = ""
+                                AgentState.startNewChat()
+                            }
+                            scope.launch { drawer.close() }
                         }
-                    }
-                }
-                if (accessMode != AgentAccessMode.DEFAULT || running) {
-                    TextButton(onClick = AgentController::endAccessSession) { Text("End session", color = Color(0xFFBBBBBB)) }
-                }
-            }
-            val conversationScroll = rememberScrollState()
-            LaunchedEffect(running) { if (running) conversationScroll.scrollTo(0) }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(conversationScroll).padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(20.dp)) {
-                if (!running) QuickTasks { task -> submit { onStart(task) } }
-                if(goal.isBlank()) {
-                    Text("What would you like to do?",fontSize=30.sp,fontWeight=FontWeight.Medium,letterSpacing=(-0.8).sp)
-                    Text("Type a task or try a suggestion below.",fontSize=16.sp,color=Color(0xFFBBBBBB))
-                    Spacer(Modifier.height(8.dp))
-                    listOf(QuickTask.BROWSER.label, QuickTask.CONNECTION_AND_STORAGE, QuickTask.SOUND.label,
-                        QuickTask.DISPLAY.label, QuickTask.WIFI_SETTINGS.label, QuickTask.ACCESSIBILITY.label).forEach { title ->
-                        Surface(Modifier.fillMaxWidth().clickable(enabled = !running) { submit { onStart(QuickTask.canonical(title)) } },shape=RoundedCornerShape(12.dp),color=Color(0xFF232323),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF343434))) {
-                            Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(title,Modifier.weight(1f),fontSize=16.sp,color=Color(0xFFE4E4E4));Text("↗",color=Color(0xFFBBBBBB))
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    // Scrollable chat history
+                    val historyScroll = rememberScrollState()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(historyScroll),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        threads.forEach { thread ->
+                            val selected = thread.id == activeThreadId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) ZeragePalette.BgRaised else Color.Transparent)
+                                    .clickable(enabled = !running) {
+                                        AgentState.selectChat(thread.id)
+                                        scope.launch { drawer.close() }
+                                    }
+                                    .padding(start = 12.dp, end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = thread.title,
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (selected) ZeragePalette.TextPrimary else ZeragePalette.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(enabled = !running) { AgentState.deleteChat(thread.id) }
+                                        .semantics { contentDescription = "Delete chat" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    IconClose(tint = ZeragePalette.TextMuted, size = 12.dp)
+                                }
                             }
                         }
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                        Surface(shape=RoundedCornerShape(18.dp),color=Color(0xFF303030),modifier=Modifier.widthIn(max=340.dp)) {
-                            Text(displayGoal(goal),Modifier.padding(16.dp),fontSize=14.sp,lineHeight=21.sp)
-                        }
-                    }
-                    Row(verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Text("⌘",fontSize=23.sp,color=Color(0xFFDDDDDD))
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Text(if(running) "Working…" else completion?.title ?: "Android Agent",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
-                            if(running) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Color(0xFFD4D4D4),trackColor=Color(0xFF343434))
-                            Text(if (running) status else completion?.summary ?: status, modifier = Modifier.semantics {
-                                if (!running) liveRegion = LiveRegionMode.Polite
-                            },fontSize=17.sp,lineHeight=25.sp,color=Color(0xFFE4E4E4))
-                            if(running) TextButton(onClick=onReturn,contentPadding=PaddingValues(0.dp)){Text("Return to task ↗",color=Color(0xFFD3D3D3))}
-                            TextButton(onClick={details=!details},contentPadding=PaddingValues(0.dp)) {Text(if(details) "Hide details ⌃" else "Task details ⌄",fontSize=12.sp,color=Color(0xFF939393))}
-                            if(details) history.take(40).forEach {Text(it,fontSize=11.sp,lineHeight=17.sp,color=Color(0xFF898989))}
-                        }
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(color = ZeragePalette.BorderHairline, thickness = 0.5.dp)
+                    Spacer(Modifier.height(8.dp))
+                    DrawerRow(
+                        label = "Settings",
+                        icon = { IconSettings(it) },
+                        onClick = { scope.launch { drawer.close(); onSettings() } }
+                    )
                 }
             }
-            workflowDraft?.let { steps ->
-                TextButton(onClick = { workflowLibrary = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text("Recording workflow • Steps: ${steps.size}")
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ZeragePalette.BgPage)
+                .safeDrawingPadding()
+                .imePadding()
+        ) {
+            // Top bar (56dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { scope.launch { drawer.open() } }
+                        .semantics { contentDescription = "Open menu" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconMenu(tint = ZeragePalette.TextSecondary, size = 18.dp)
                 }
-            }
-            if(!connected) TextButton(onClick={help=true},modifier=Modifier.padding(horizontal=16.dp)){Text("○ Phone control status",fontSize=12.sp,color=Color(0xFFB8B8B8))}
-            OutlinedButton(onClick={submit { rewardDialog=true }},enabled=!running,
-                modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp).padding(bottom=8.dp)) {
-                Text("Collect daily rewards")
-            }
-            Surface(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),color=Color(0xFF272727),border=androidx.compose.foundation.BorderStroke(1.dp,Color(0xFF3B3B3B))) {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                    BasicTextField(value=command,onValueChange={if(it.length<=3000) {
-                        pendingConnectionStart?.cancel()
-                        command=it
-                    }},enabled=!running,
-                        modifier=Modifier.fillMaxWidth().heightIn(min=46.dp).semantics{contentDescription="Type a task for your phone"},
-                        textStyle=LocalTextStyle.current.copy(color=Color(0xFFECECEC),fontSize=15.sp,lineHeight=22.sp),cursorBrush=SolidColor(Color.White),maxLines=5,
-                        decorationBox={inner->Box {if(command.isBlank())Text("Type a task…",color=Color(0xFF858585),fontSize=15.sp);inner()}})
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick=onTools,contentPadding=PaddingValues(0.dp),modifier=Modifier.size(28.dp)){Text("＋",fontSize=25.sp,color=Color(0xFFAAAAAA))}
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.size(40.dp).background(if(running||command.isNotBlank()) Color(0xFFECECEC) else Color(0xFF3C3C3C),CircleShape)
-                            .clickable(enabled=running||command.isNotBlank(),role=Role.Button) {
-                                val normalized=com.universal.agent.core.EverydayWording.rewrite(
-                                    CommandCatalog.canonical(QuickTask.canonical(command))
-                                )
-                                if(running) onStop()
-                                else if(onLocalLaunch(command)) command=""
-                                else if(com.universal.agent.core.ScopedSearchCommand.parse(command)!=null) {
-                                    val exact=command
-                                    submit { onStart(exact) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ZerageMark(size = 24.dp)
+                    Text(
+                        text = "Zerage",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZeragePalette.TextPrimary
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ZeragePalette.BgRaised,
+                        border = BorderStroke(0.5.dp, ZeragePalette.BorderHairline),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clickable { permissionsMenu = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusDot(color = connectionDotColor, size = 6.dp)
+                            Text(
+                                text = accessMode.label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = ZeragePalette.TextPrimary,
+                                maxLines = 1
+                            )
+                            IconChevronDown(tint = ZeragePalette.TextMuted, size = 12.dp)
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = permissionsMenu,
+                        onDismissRequest = { permissionsMenu = false },
+                        containerColor = ZeragePalette.BgRaised
+                    ) {
+                        AgentAccessMode.entries.forEach { mode ->
+                            DropdownMenuItem(
+                                text = { Text(mode.label, fontSize = 14.sp, color = ZeragePalette.TextPrimary) },
+                                onClick = {
+                                    permissionsMenu = false
+                                    if (mode == AgentAccessMode.FULL && accessMode != mode) approveFullAccess = true
+                                    else AgentController.changeAccessMode(mode)
                                 }
-                                else if(com.universal.agent.core.TextQr.isRequest(normalized) ||
-                                    com.universal.agent.core.PhotoPair.parse(normalized)!=null ||
+                            )
+                        }
+                        if (accessMode != AgentAccessMode.DEFAULT || running) {
+                            HorizontalDivider(color = ZeragePalette.BorderHairline, thickness = 0.5.dp)
+                            DropdownMenuItem(
+                                text = { Text("End session", fontSize = 14.sp, color = ZeragePalette.SemanticErr) },
+                                onClick = {
+                                    permissionsMenu = false
+                                    AgentController.endAccessSession()
+                                }
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onSettings)
+                        .semantics { contentDescription = "Settings" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    IconSettings(tint = ZeragePalette.TextSecondary, size = 18.dp)
+                }
+            }
+            HorizontalDivider(color = ZeragePalette.BorderHairline, thickness = 0.5.dp)
+
+            // Main chat area
+            val conversationScroll = rememberScrollState()
+            LaunchedEffect(activeMessages.size, running) {
+                if (activeMessages.isNotEmpty() || running) {
+                    conversationScroll.animateScrollTo(conversationScroll.maxValue)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(conversationScroll)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                if (activeMessages.isEmpty() && !running) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 140.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(Modifier.width(36.dp).height(0.5.dp).background(ZeragePalette.BorderSubtle))
+                            ZerageMark(size = 52.dp)
+                            Box(Modifier.width(36.dp).height(0.5.dp).background(ZeragePalette.BorderSubtle))
+                        }
+                        Text(
+                            text = "What can I do?",
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = ZeragePalette.TextPrimary
+                        )
+                    }
+                } else {
+                    activeMessages.forEach { msg ->
+                        if (msg.role == "user") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Surface(
+                                    shape = RoundedCornerShape(
+                                        topStart = 18.dp,
+                                        topEnd = 18.dp,
+                                        bottomStart = 18.dp,
+                                        bottomEnd = 6.dp
+                                    ),
+                                    color = ZeragePalette.BgRaised,
+                                    border = BorderStroke(0.5.dp, ZeragePalette.BorderHairline),
+                                    modifier = Modifier.widthIn(max = 316.dp)
+                                ) {
+                                    Text(
+                                        text = displayGoal(msg.text),
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        color = ZeragePalette.TextPrimary
+                                    )
+                                }
+                            }
+                        } else {
+                            AssistantBubble(msg)
+                        }
+                    }
+                    if (running) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StatusDot(color = ZeragePalette.AccentAmber, size = 6.dp)
+                                Text(
+                                    text = status.ifBlank { "Working…" },
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    color = ZeragePalette.TextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(onClick = onReturn)
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Return", fontSize = 12.sp, color = ZeragePalette.TextSecondary)
+                                    IconArrowUpRight(tint = ZeragePalette.TextMuted, size = 12.dp)
+                                }
+                            }
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.65f)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(1.dp)),
+                                color = ZeragePalette.AccentAmber,
+                                trackColor = ZeragePalette.BgRaised
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Disconnected notice
+            if (!connected) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { help = true }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusDot(color = ZeragePalette.SemanticErr, size = 6.dp)
+                    Text(
+                        text = "Phone control disconnected · Tap to reconnect",
+                        fontSize = 12.sp,
+                        color = ZeragePalette.TextSecondary
+                    )
+                }
+            }
+
+            // Composer (single-row minimal alabaster pill)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 4.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = ZeragePalette.BgSurface,
+                border = BorderStroke(0.5.dp, ZeragePalette.BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 36.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        BasicTextField(
+                            value = command,
+                            onValueChange = {
+                                if (it.length <= 3000) {
+                                    pendingConnectionStart?.cancel()
+                                    command = it
+                                }
+                            },
+                            enabled = !running,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "Type a task for your phone" },
+                            textStyle = LocalTextStyle.current.copy(
+                                color = ZeragePalette.TextPrimary,
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp
+                            ),
+                            cursorBrush = SolidColor(ZeragePalette.AccentAmber),
+                            maxLines = 5,
+                            decorationBox = { inner ->
+                                Box {
+                                    if (command.isBlank()) {
+                                        Text(
+                                            text = "Type a message…",
+                                            color = ZeragePalette.TextMuted,
+                                            fontSize = 15.sp
+                                        )
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+                    val activeAction = running || command.isNotBlank()
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (activeAction) ZeragePalette.PrimaryActionBg else ZeragePalette.BgRaised)
+                            .clickable(enabled = activeAction, role = Role.Button) {
+                                if (running) {
+                                    onStop()
+                                    return@clickable
+                                }
+                                val submitted = command
+                                command = ""
+                                val normalized = com.universal.agent.core.EverydayWording.rewrite(
+                                    CommandCatalog.canonical(QuickTask.canonical(submitted))
+                                )
+                                if (onLocalLaunch(submitted)) Unit
+                                else if (com.universal.agent.core.ScopedSearchCommand.parse(submitted) != null) {
+                                    submit { onStart(submitted) }
+                                } else if (
+                                    com.universal.agent.core.TextQr.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoPair.parse(normalized) != null ||
                                     com.universal.agent.core.ShiftLedger.isRequest(normalized) ||
                                     com.universal.agent.core.ParcelTracking.isRequest(normalized) ||
                                     com.universal.agent.core.LocalReminder.isRequest(normalized) ||
-                                    com.universal.agent.core.PhotoPrivacy.parse(normalized)!=null ||
+                                    com.universal.agent.core.PhotoPrivacy.parse(normalized) != null ||
                                     com.universal.agent.core.GroceryList.isRequest(normalized) ||
                                     com.universal.agent.core.ZipPreview.matches(normalized) ||
                                     com.universal.agent.core.CalendarInvite.matches(normalized) ||
@@ -243,101 +679,114 @@ fun OrbitTaskScreen(settings:SecureSettings,onStart:(String)->Unit,onCollectDail
                                     com.universal.agent.core.CurrentKeyboard.matches(normalized) ||
                                     com.universal.agent.core.ScreenshotQr.matches(normalized) ||
                                     com.universal.agent.core.FileCompare.matches(normalized) ||
-                                    com.universal.agent.core.InstalledAppVersion.parse(normalized)!=null ||
-                        com.universal.agent.core.ContactDraft.isRequest(normalized) ||
-                        com.universal.agent.core.LinkQr.isRequest(normalized) ||
-                        com.universal.agent.core.PhotoRotation.parse(normalized)!=null ||
-                        com.universal.agent.core.DownloadFinder.parse(normalized)!=null ||
-                        com.universal.agent.core.TrashGuide.parse(normalized)!=null ||
-                        com.universal.agent.core.DialDraft.isRequest(normalized) ||
-                        com.universal.agent.core.DailyAlarm.isRequest(normalized) ||
-                        com.universal.agent.core.AppNotificationHelp.parse(normalized)!=null ||
-                        com.universal.agent.core.DailyTimer.isRequest(normalized) ||
+                                    com.universal.agent.core.InstalledAppVersion.parse(normalized) != null ||
+                                    com.universal.agent.core.ContactDraft.isRequest(normalized) ||
+                                    com.universal.agent.core.LinkQr.isRequest(normalized) ||
+                                    com.universal.agent.core.PhotoRotation.parse(normalized) != null ||
+                                    com.universal.agent.core.DownloadFinder.parse(normalized) != null ||
+                                    com.universal.agent.core.TrashGuide.parse(normalized) != null ||
+                                    com.universal.agent.core.DialDraft.isRequest(normalized) ||
+                                    com.universal.agent.core.DailyAlarm.isRequest(normalized) ||
+                                    com.universal.agent.core.AppNotificationHelp.parse(normalized) != null ||
+                                    com.universal.agent.core.DailyTimer.isRequest(normalized) ||
                                     com.universal.agent.core.PdfSlice.isRequest(normalized) ||
                                     com.universal.agent.core.PhotoPdf.matchesMultiple(normalized) ||
                                     com.universal.agent.core.PhotoPdf.matches(normalized) ||
                                     com.universal.agent.core.PhotoCopy.isRequest(normalized) ||
                                     com.universal.agent.core.AttachmentLimit.isRequest(normalized) ||
                                     com.universal.agent.core.ImageFacts.isRequest(normalized) ||
-                                    com.universal.agent.core.TextFileReader.isRequest(normalized)){
+                                    com.universal.agent.core.TextFileReader.isRequest(normalized)
+                                ) {
                                     onStart(normalized)
-                                } else if(com.universal.agent.core.TextFileExport.isRequest(normalized)){
-                                    val input=normalized
-                                    if(com.universal.agent.core.TextFileExport.parse(input)!=null)command=""
-                                    onStart(input)
-                                } else if(com.universal.agent.core.RandomChoice.isRequest(normalized)){
+                                } else if (com.universal.agent.core.TextFileExport.isRequest(normalized)) {
                                     onStart(normalized)
-                                } else if(com.universal.agent.core.TextRedaction.isRequest(normalized)){
-                                    val input=normalized
-                                    if(com.universal.agent.core.TextRedaction.mask(input)!=null)command=""
-                                    onStart(input)
-                                } else if(com.universal.agent.core.SmsDraftCommand.isRequest(normalized) ||
+                                } else if (com.universal.agent.core.RandomChoice.isRequest(normalized)) {
+                                    onStart(normalized)
+                                } else if (com.universal.agent.core.TextRedaction.isRequest(normalized)) {
+                                    onStart(normalized)
+                                } else if (
+                                    com.universal.agent.core.SmsDraftCommand.isRequest(normalized) ||
                                     com.universal.agent.core.CalendarDraftCommand.isRequest(normalized) ||
                                     com.universal.agent.core.CommandCatalog.isRequest(normalized) ||
                                     com.universal.agent.core.NoteCommand.isRequest(normalized) ||
                                     com.universal.agent.core.LargePrintCommand.isRequest(normalized) ||
-                                    com.universal.agent.core.SpeechCommand.isRequest(normalized)){
+                                    com.universal.agent.core.SpeechCommand.isRequest(normalized)
+                                ) {
                                     onStart(normalized)
-                                } else if(com.universal.agent.core.LocalTextTools.isRequest(normalized)){
-                                    val input=normalized
-                                    if(com.universal.agent.core.LocalTextTools.transform(input)!=null)command=""
-                                    onStart(input)
-                                } else if(com.universal.agent.core.LockNoticePrivacy.parse(normalized)!=null ||
+                                } else if (com.universal.agent.core.LocalTextTools.isRequest(normalized)) {
+                                    onStart(normalized)
+                                } else if (
+                                    com.universal.agent.core.LockNoticePrivacy.parse(normalized) != null ||
                                     com.universal.agent.core.PhotoTakenTime.matches(normalized) ||
-                                    com.universal.agent.core.BackupCheck.parse(normalized)!=null ||
-                                    com.universal.agent.core.AppPermissionHelp.parse(normalized)!=null ||
+                                    com.universal.agent.core.BackupCheck.parse(normalized) != null ||
+                                    com.universal.agent.core.AppPermissionHelp.parse(normalized) != null ||
                                     com.universal.agent.core.HeadphoneHelp.matches(normalized) ||
                                     com.universal.agent.core.RingerHelp.matches(normalized) ||
                                     com.universal.agent.core.ChargeHelp.matches(normalized) ||
                                     com.universal.agent.core.InternetHelp.matches(normalized) ||
                                     com.universal.agent.core.DeviceStatusSummary.matches(normalized) ||
-                                    com.universal.agent.core.DirectSettingsPages.parse(normalized)!=null){
+                                    com.universal.agent.core.DirectSettingsPages.parse(normalized) != null
+                                ) {
                                     onStart(normalized)
-                                } else if (TaskRouting.choose(normalized, settings.plannerReady, settings.agentReady,
-                                        settings.directGroqPlanner, settings.groqTextReady) in setOf(
-                                        TaskRouting.Route.UNAVAILABLE, TaskRouting.Route.PRIVATE_STOP, TaskRouting.Route.FORMAT_REJECTED)) {
-                                    // Report an unavailable or rejected command without requesting screen control.
+                                } else if (
+                                    TaskRouting.choose(
+                                        normalized, settings.plannerReady, settings.agentReady,
+                                        settings.directGroqPlanner, settings.groqTextReady
+                                    ) in setOf(
+                                        TaskRouting.Route.UNAVAILABLE,
+                                        TaskRouting.Route.PRIVATE_STOP,
+                                        TaskRouting.Route.FORMAT_REJECTED
+                                    )
+                                ) {
                                     onStart(normalized)
                                 } else submit { onStart(normalized) }
                             }
-                            .semantics {contentDescription=if(running) "Stop" else "Start task"},contentAlignment=Alignment.Center) {
-                            Text(if(running) "■" else "↑",fontSize=23.sp,fontWeight=FontWeight.Bold,color=if(running||command.isNotBlank())Color(0xFF161616) else Color(0xFF737373),modifier=Modifier.clearAndSetSemantics{})
+                            .semantics { contentDescription = if (running) "Stop" else "Start task" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val iconTint = if (activeAction) ZeragePalette.PrimaryActionFg else ZeragePalette.TextMuted
+                        Box(Modifier.clearAndSetSemantics {}) {
+                            if (running) IconStop(tint = iconTint, size = 16.dp)
+                            else IconArrowUp(tint = iconTint, size = 18.dp)
                         }
                     }
                 }
             }
-            Text("Up to 120 steps  ·  You’re in control",Modifier.align(Alignment.CenterHorizontally).padding(vertical=10.dp),fontSize=10.sp,color=Color(0xFF737373))
+            Spacer(Modifier.height(12.dp))
         }
     }
+
     LaunchedEffect(connected) { if (connected) help = false }
-    if(help && !connected) AlertDialog(onDismissRequest={help=false},title={Text(if(permissionEnabled()) "Phone control is disconnected" else "Enable phone control")},text={Text(if(permissionEnabled()) "Zerage is enabled in Android, but its phone control service is not connected. If it stays disconnected, open service settings and switch Zerage off and back on. Return here and start the task again." else "Turn on the Zerage accessibility service in Android settings.")},
-        confirmButton={TextButton(onClick={help=false;onAccessibility()}){Text("Open service settings")}},dismissButton={TextButton(onClick={help=false}){Text("Close")}})
-    if (workflowLibrary) WorkflowLibrary { workflowLibrary = false }
+    if (help && !connected) AlertDialog(
+        onDismissRequest = { help = false },
+        containerColor = ZeragePalette.BgSurface,
+        title = { Text(if (permissionEnabled()) "Phone control is disconnected" else "Enable phone control", color = ZeragePalette.TextPrimary) },
+        text = {
+            Text(
+                if (permissionEnabled()) "Zerage is enabled in Android, but its phone control service is not connected. Open service settings and switch Zerage off and back on, then return here."
+                else "Turn on the Zerage accessibility service in Android settings.",
+                color = ZeragePalette.TextSecondary
+            )
+        },
+        confirmButton = { TextButton(onClick = { help = false; onAccessibility() }) { Text("Open service settings") } },
+        dismissButton = { TextButton(onClick = { help = false }) { Text("Close", color = ZeragePalette.TextSecondary) } }
+    )
     if (approveFullAccess) AlertDialog(
         onDismissRequest = { approveFullAccess = false },
-        title = { Text("Full Access for this session") },
-        text = { Text("Zerage can take routine steps within your task without asking each time. Sensitive actions and image sharing still require separate permissions. You can change access in the menu or end the session.") },
-        confirmButton = { TextButton(onClick = {
-            AgentController.changeAccessMode(AgentAccessMode.FULL)
-            approveFullAccess = false
-        }) { Text("Allow for this session") } },
-        dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Cancel") } }
-    )
-    if (plannerDialog) PlannerPairingDialog(settings, dismiss = { plannerDialog=false }) { plannerDialog=false }
-    val canAssist = settings.agentReady
-    if (rewardDialog) AlertDialog(
-        onDismissRequest = { rewardDialog = false },
-        title = { Text("Collect daily rewards") },
+        containerColor = ZeragePalette.BgSurface,
+        title = { Text("Full Access for this session", color = ZeragePalette.TextPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Zerage checks for free rewards, including free diamonds. It blocks spending diamonds and making purchases. Any remaining red dot or unverified area makes the result incomplete.")
-                if (canAssist) Text("Zerage checks on your phone first. If needed, it shares the task and approved screen data with ${settings.providerLabel}. This uses your quota.")
-            }
+            Text(
+                "Zerage can take routine steps within your task without asking each time. Sensitive actions and image sharing still require separate permissions.",
+                color = ZeragePalette.TextSecondary
+            )
         },
-        confirmButton = { TextButton(onClick = {
-            rewardDialog = false
-            onCollectDailyRewards(canAssist)
-        }) { Text("Collect rewards") } },
-        dismissButton = { TextButton(onClick = { rewardDialog = false }) { Text("Cancel") } }
+        confirmButton = {
+            TextButton(onClick = {
+                AgentController.changeAccessMode(AgentAccessMode.FULL)
+                approveFullAccess = false
+            }) { Text("Allow for this session") }
+        },
+        dismissButton = { TextButton(onClick = { approveFullAccess = false }) { Text("Cancel", color = ZeragePalette.TextSecondary) } }
     )
 }
