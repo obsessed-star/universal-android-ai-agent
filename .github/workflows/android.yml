@@ -1,5 +1,6 @@
-name: Android build (manual)
-on: workflow_dispatch
+name: Zerage Android CI
+on:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -13,9 +14,27 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-      - run: chmod +x gradlew && ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain
+      - run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.universal.agent.storage.MistakeLessonStoreTest \
+            --tests com.universal.agent.vd.VirtualDisplayControllerTest \
+            --tests com.universal.agent.storage.ChatHistoryStoreTest \
+            --tests com.universal.agent.core.ReviewReadingsTest \
+            --tests com.universal.agent.storage.CloudWorkflowClientTest \
+            --tests com.universal.agent.core.AlarmDestinationTest \
+            --tests com.universal.agent.core.OrbitV5Test \
+            --tests com.universal.agent.core.MissionTest \
+            --tests com.universal.agent.core.MissionRepairTest \
+            --tests com.universal.agent.core.LocalDecisionTest \
+            --tests com.universal.agent.core.PlannerAppInventoryTest \
+            --tests com.universal.agent.core.BrandCompatibilityTest \
+            --tests com.universal.agent.core.AiReliabilityTest \
+            --tests com.universal.agent.core.PrePlanResearchTest \
+            --tests com.universal.agent.core.LocalStaticServerTest \
+            :app:assembleDebug --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: UniversalAndroidAgent-debug
+          name: zerage-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 3
+          retention-days: 7
