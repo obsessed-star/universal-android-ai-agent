@@ -1,196 +1,199 @@
 # Zerage (Zero Agent)
 
-**Zerage (Zero Agent)**, formerly Orbit, is a self-learning, multi-provider Android AI agent that executes typed single-step and multi-step requests across apps and system settings. It runs on **Android 11+ phones** and **Waydroid** without root, Termux, or a companion computer.
+**Zerage** is a self-learning, multi-provider Android AI agent that executes natural-language single-step and multi-step requests across installed apps and system settings. It runs on **Android 11+ (`minSdk = 30`, target `SDK 36`)** without root or a companion PC.
 
-Zerage combines deterministic on-device actions, a text-only multi-step planner, vision-guided UI automation, and a **self-learning workflow engine**. Once a vision model solves an action (such as opening an app or swiping through a feed), Zerage saves the verified steps locally and replays them with **0 API calls** in future steps and runs.
-
-> **Latest Download (`v0.2.20`):**
-> This release predates the Zerage rebrand and retains the former Orbit name and APK filename. The Android package ID is unchanged.
-> - **Direct APK download:** [`orbit-v0.2.20.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.2.20/orbit-v0.2.20.apk)
-> - **Release notes:** [`v0.2.20`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.2.20) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
->
-> Includes provider-native web search (**Gemini**, **Claude**, **OpenRouter**, **xAI**, **Z.ai**) with automatic `LocalWebLookup` fallback, on-demand technical research and environment-aware re-planning (OS/API, locale, launcher, live screen, Downloads), verified-only workflows + AI verification gate, built-in `/system/bin/sh` runner + Termux support, universal IME Enter, WebView gesture taps, and async APK download completeness checks.
+Zerage pairs deterministic on-device actions with a hybrid atomic micro-workflow planner, **Cloudflare Workers + D1** central workflow sync, optional **Shizuku + VirtualDisplay (`ZerageVD`)** background execution, **in-place live replanning (`REPLAN:`)**, and a privacy-safe **mistake & lesson memory**.
 
 ---
 
 ## Architecture
 
-Every request flows through a four-stage pipeline designed to minimize API calls while remaining flexible for unfamiliar apps and multi-step tasks:
-
 ```text
-User Command (single-step or multi-step)
-                 │
-                 ▼
-┌─────────────────────────────────────────┐
-│ 1. Local-First Fast Path                │
-│    Built-in intents & on-device tools   │──► Execute locally (0 API calls)
-└────────────────┬────────────────────────┘
-                 │ unmatched / multi-step
-                 ▼
-┌─────────────────────────────────────────┐
-│ 2. Hybrid Text Planner                  │
-│    RemotePlan.planHybrid()              │
-│    (e.g. Typhoon AI + learned summary)  │
-└────────────────┬────────────────────────┘
-                 │ ordered steps: [local | workflow | ai]
-                 ▼
-┌─────────────────────────────────────────┐
-│ 3. Workflow-First Execution             │
-│    LocalPlanRunner                      │
-│    • local    → built-in action (0 API) │
-│    • workflow → replay locally  (0 API) │
-│    • ai / failed replay                 │
-│               → Vision AI + failover    │
-└────────────────┬────────────────────────┘
-                 │ verified actions recorded
-                 ▼
-┌─────────────────────────────────────────┐
-│ 4. Self-Learning Loop                   │
-│    LearnedWorkflowStore                 │
-│    (learned_workflows_v1 + scaling)     │──► Available to subsequent steps
-└─────────────────────────────────────────┘    and future runs (0 API calls)
+User Request (chat thread, natural-language Turkish/English/etc.)
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────┐
+│ 1. Chat UI & Multi-Turn History                          │
+│    OrbitTaskScreen + ZerageDesign + ChatHistoryStore     │
+│    Warm Stone UI, saved threads, natural AI replies      │
+└────────────────────────┬─────────────────────────────────┘
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────┐
+│ 2. Local-First Fast Path & Safe Shell                    │
+│    Built-in Android intents / /system/bin/sh (0 API)     │
+└────────────────────────┬─────────────────────────────────┘
+                         │ complex / multi-step
+                         ▼
+┌──────────────────────────────────────────────────────────┐
+│ 3. Hybrid Atomic Micro-Workflow Planner                  │
+│    MissionPlanner + RemotePlan + Cloudflare D1 sync      │
+│    Splits multi-subgoal tasks into atomic steps:         │
+│    [local | workflow | shell | web | document | ai]      │
+└────────────────────────┬─────────────────────────────────┘
+                         │
+                         ▼
+┌──────────────────────────────────────────────────────────┐
+│ 4. Workflow-First, Text-First Execution                  │
+│    LocalPlanRunner + ScreenAgent (+ optional ZerageVD)   │
+│    • Verified micro-workflows replay locally (0 API)     │
+│    • Vision-on-demand for sparse/visual screens          │
+│    • Optional Shizuku VirtualDisplay keeps main screen   │
+│      completely untouched during background tasks        │
+│    • In-place REPLAN: recovers from the live open screen │
+│      without closing or restarting the app               │
+└────────────────────────┬─────────────────────────────────┘
+                         │ verified outcomes & failures
+                         ▼
+┌──────────────────────────────────────────────────────────┐
+│ 5. Self-Learning Loop                                    │
+│    • LearnedWorkflowStore + CloudWorkflowClient (D1)     │
+│    • MistakeLessonStore (privacy-safe app lessons)       │
+│    • WorkflowVerifier (4-layer durability & diff gates)  │
+└──────────────────────────────────────────────────────────┘
 ```
 
-### How Each Stage Works
+### Key Capabilities
 
-1. **Local-First Fast Path**
-   Recognized deterministic commands—settings navigation, device status checks, unit/date/shift calculations, photo & PDF tools, drafts, and local screenshots—run directly on-device with no model call.
-
-2. **Hybrid Text Planner (`RemotePlan.planHybrid`)**
-   For complex or multi-step requests, a fast text-only planner (such as Gemini or Typhoon AI, with backup planner failover) receives the command, ground-truth device environment (`Android` version, CPU ABI, screen size, installed apps), and a summary of **verified-only** workflows (`LearnedWorkflowStore.plannerSummary()`, including recorded action chains). It splits the task into coherent **chunked app-level phases** mixing `local`, `shell`, `workflow`, and `ai` steps. A plausibility gate (`isPlausibleHybridPlan`) rejects local-only false positives or collapsed multi-app plans, and a post-parse filter blocks unrequested `SCREENSHOT`, `PHOTOS`, volume, and brightness actions.
-
-3. **Workflow-First, Text-First Execution (`LocalPlanRunner` & `ScreenAgent`)**
-   - **`local` steps** run built-in Android actions directly—for example, `LocalScreenshot` captures the screen straight to `Pictures/Screenshots/Orbit-<timestamp>.png`, and `PHOTOS` opens the gallery—with **0 API calls**.
-   - **`workflow` steps** (and any step matching a **verified** stored workflow via canonical goal normalization, **parametric template matching**, or token Jaccard similarity `>= 0.80` with critical-action checks) are first verified by an AI safety gate (`RemotePlan.verifyWorkflowSelections`) before replay. Approved workflows replay saved UI actions (`launch_app`, `swipe`, `tap`, `tap_sequence`, `hold_control`, `drag_control`, `type_text`, `press_back`, etc.) locally using live semantic node lookup and screen-resolution scaling—with **0 execution API calls**. Replay promotion (`markReplaySuccess`) is deferred until the entire run passes.
-   - **`shell` steps (`LocalShellRunner`)** run safe read/inspect commands directly in Android's built-in `/system/bin/sh` sandbox (with destructive-command filtering, timeout, and output caps) without needing Termux; when Termux is installed and explicitly requested, Zerage launches Termux and supports clipboard/multi-window `Paste` + universal IME Enter (`ACTION_IME_ENTER` + `TYPE_INPUT_METHOD` keyboard Enter key lookup).
-   - **WebView & Async APK Download Reliability:** `AndroidToolExecutor.shouldPreferGestureTap` dispatches real touch gestures inside WebViews and oversized clickable ancestors. `DownloadStatusProbe` inspects `/sdcard/Download` for ZIP End-Of-Central-Directory completeness so Zerage waits for active downloads instead of double-clicking or opening partial APKs, and `PackageManager` checks verify requested app installs before reporting `SUCCESS`.
-   - **Parametric Workflow Learning (`ParametricWorkflow`):** Verified workflows containing variable text inputs (`type_text`, e.g., URLs or search queries) or calculator keypad expressions (`tap_sequence`) are automatically generalized into reusable templates (such as `calculate {{expr_0}}` or `go to {{text_0}} in browser`). Future commands matching the template substitute the new value locally, chunk `tap_sequence` calls to at most 8 buttons per action, and replay with **0 API calls**.
-   - **Text-First, Vision-on-Demand:** During `ai` phases, `WorkflowVerifier.hasRichUiTree()` checks whether the live accessibility tree exposes rich labeled/interactive controls. If so, Zerage runs **text-only turns** (saving ~2,048 image tokens/turn and allowing text-only providers such as Typhoon AI to assist). On sparse/visual-only apps (e.g., TikTok, games), retries, or no-change actions, Zerage automatically attaches a live screenshot (or escalates to the next vision-capable provider via `VisionEscalationRequired`).
-   - **Per-Provider Budgets, Working Memory & Resilience:** Each candidate provider receives its own fresh request budget (`10` / `14` for chunked phases) with a hard wall-clock `withTimeout` (`80s`/`115s`) and fast failover (**Gemini → Groq → Z.ai → Claude → xAI → OpenRouter → Typhoon**). Phase summaries flow forward via cross-step working memory (`stepMemory`), a universal loop guard escalates to vision and breaks repeated control/cycle loops (with toggle-state guidance), and a single failed `Chrome`, `Workflow`, or `Ai` step logs as incomplete without aborting unrelated remaining phases.
-
-4. **4-Layer Workflow Verification & Self-Learning Loop (`WorkflowVerifier` & `LearnedWorkflowStore`)**
-   Every action executed by the AI passes through four local verification gates before being saved to `learned_workflows_v1`:
-   1. Before/after UI tree diff + `24×48` luma pixel diff (`>= 3%`).
-   2. Durability filter rejecting dynamic video titles, unlabeled coordinate taps, and dynamic multi-digit counts without stable view IDs.
-   3. Wrong-package/launcher drift guard and `TOO_GENERIC_KEYS` filter (while preserving single-digit tokens in `canonicalGoal`).
-   4. `candidate → verified` promotion on successful replay and 2-strike auto-deletion after failed replays.
+- **Multi-turn chat experience:** Persisted conversation history (`ChatHistoryStore`) with a minimal Warm Stone light theme (`ZerageDesign`) and natural conversational replies in the user's language.
+- **Hybrid micro-workflow planning + Cloudflare D1 sync:** `MissionPlanner` fetches matching verified micro-workflows from `cloud-workflows/` (Cloudflare Workers + D1), reuses cached atomic steps (`workflow`), and uses AI only for uncached steps (`ai`). Verified new workflows are uploaded asynchronously (with PII/secret rejection), and repeated failures auto-deprecate them.
+- **Optional background display (`ZerageVD` via Shizuku):** When enabled in Settings with official Shizuku running, Zerage executes app automation inside a dedicated 1:1 trusted virtual display (`FLAG_DESTROY_CONTENT_ON_REMOVAL`) so your main screen (`displayId=0`) stays free.
+- **In-place live replanning (`REPLAN:`):** When an executing step encounters unexpected results or a blocked route, the model can immediately signal `REPLAN: <reason>` to replan the remaining micro-steps directly from the currently open screen without closing or restarting the app.
+- **Privacy-safe mistake & lesson memory (`MistakeLessonStore`):** Records sanitized app-scoped failure patterns and `Diagnosis.lesson` rules (redacting emails, long digit runs, URL query strings, and key/token patterns), promotes verified recoveries as `[verified fix]`, and feeds relevant lessons back into planning and execution.
+- **4-layer workflow verification & parametric templates:** `WorkflowVerifier` checks UI tree diffs, luma pixel diffs, target durability, and package drift; `ParametricWorkflow` generalizes variable inputs/expressions into reusable `{{text_N}}` / `{{expr_N}}` templates replayed locally with **0 API calls**.
+- **Built-in utilities & full-access mode:** Local screenshots (`LocalScreenshot`), settings navigation, device status checks, photo/PDF tools, QR generation, notes, drafts, alarms/timers, and sandboxed `/system/bin/sh` execution (`LocalShellRunner`). Defaults to `Full Access` mode; during cloud vision steps, unmasked screenshots are sent to your configured provider.
 
 ---
 
-## Supported AI Providers & Roles
+## Supported AI Providers
 
-Configure only the providers you want to use in Zerage's Settings. Built-in local tasks work without any API key.
+Built-in local tasks require no API key. Configure whichever provider(s) you use in Settings:
 
-| Provider | Role | Notes |
-| --- | --- | --- |
-| **Google Gemini (AI Studio)** | Single-API planner & vision executor | Uses `gemini-3.8-flash` (plus `gemini-3.5-flash-lite`, legacy `gemini-2.5-flash` fallback, and `gemini-2.5-pro`) via Google's OpenAI-compatible endpoint with text + vision support and generous free-tier limits. |
-| **Typhoon AI** | Text-only multi-step planner | Splits multi-step prompts into ordered `local`, `workflow`, and `ai` steps using the learned workflow summary. |
-| **Groq** | Primary vision executor (+ text fallback) | Uses `qwen/qwen3.8-27b` as the first vision candidate for live UI control. |
-| **Z.ai** | Vision failover | Uses `glm-4.6v-flash` automatically if Groq is unavailable or rate-limited. |
-| **Anthropic Claude** | Vision failover | Secondary vision execution fallback when configured. |
-| **xAI Grok** | Vision failover | Secondary vision execution fallback when configured. |
-| **OpenRouter** | Vision failover | Final vision execution fallback when configured. |
-
----
-
-## Capabilities & Full-Access Mode
-
-| Area | What Zerage Does |
+| Provider | Role |
 | --- | --- |
-| **Multi-step cross-app automation** | Breaks natural-language requests into chained steps across multiple apps, combining local actions, learned replays, and vision AI. |
-| **Direct screenshots & gallery** | Saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png` and opens the gallery/photos folder on demand. |
-| **Android settings & navigation** | Opens Accessibility, Wi-Fi, Bluetooth, sound, storage, notifications, display, and app settings with screen checks where supported. |
-| **Device troubleshooting & status** | Checks charging state, available storage, network status, headphone output, and audio/ring state. |
-| **Photos & PDF tools** | Combines photos side by side or vertically, resizes or rotates selected photos, creates PDFs from photos, and extracts selected PDF pages. |
-| **On-device utilities & drafts** | Keeps notes, reads text aloud or in large print, generates QR codes, runs calculations, fills dialer/SMS/calendar drafts, and handles alarms/timers. |
-| **Learned & recorded workflows** | Replays manually recorded or AI-learned UI sequences with resolution scaling; import/export manual recordings and manage learned workflows in the Workflow Library. |
-
-### Full-Access & Privacy Behavior
-
-Zerage defaults to **`Full Access`** mode with automatic execution—no per-step confirmation dialogs or restricted app/action allowlists block the agent from running tasks you ask it to perform. During `ai` vision steps, **raw, unmasked screenshots** are sent directly to your configured vision provider so the model can see and control the live screen accurately. Keep sensitive on-screen information (such as passwords, banking apps, or private messages) in mind when invoking cloud vision steps.
+| **Google Gemini (AI Studio)** | Single-API planner, native web research, and vision executor (with multi-model fallback). |
+| **Groq** | Fast vision/text execution candidate. |
+| **Z.ai** | Vision failover provider. |
+| **Anthropic Claude** | Vision failover & native web search provider. |
+| **xAI Grok** | Vision failover & native web search provider. |
+| **OpenRouter** | Vision failover & web search fallback provider. |
+| **Typhoon AI** | Text-only multi-step planner. |
 
 ---
 
-## Android & Waydroid Compatibility
+## Optional Background Virtual Display (Shizuku)
 
-- **Target:** Android 11+ (`minSdk = 30`), no root or Termux required.
-- **Multi-ABI packaging:** Debug builds include native libraries for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
-- **Waydroid support:**
-  - Software AES key fallback when `AndroidKeyStore` is unavailable or fails in containerized environments.
-  - `WindowManager.currentWindowMetrics` display bounds detection for reliable coordinate scaling.
-  - `HardwareBuffer` null-`colorSpace` fallback for screenshot capture.
-  - Graceful ML Kit OCR fallback when on-device OCR services are unavailable.
+Background-screen execution is **optional** and disabled by default:
 
----
+1. Install and start the official **Shizuku** app (`moe.shizuku.privileged.api`) on Android 11+ (via Wireless Debugging or ADB).
+2. Open **Zerage → Settings → Background display**.
+3. Grant Shizuku permission to Zerage and enable **Use background virtual display**.
 
-## Verified End-to-End Hardware Runs
-
-Tested live on a **RedMagic `NX799J` (Android 16)**:
-
-- **12-step TikTok workflow:** **12/12 steps in 35s**, **4 total API calls** (Typhoon planned; Groq learned the swipe once; remaining 4 swipes replayed at **0 API calls**; 5 PNGs saved to `Pictures/Screenshots/Orbit-*.png` and Google Photos opened).
-- **Complex multi-step & cross-app stress tests (after Text-First + Per-Provider Budget + Chunked Planning):**
-  - **Chrome (`V01b`):** Recovered from a Step 1 menu failure, ran **51 API calls** continuously, opened `en.wikipedia.org/wiki/Mount_Everest`, and scrolled down the article.
-  - **Scientific Calculator (`V02` → `W02`):** `V02` reached **20 steps / 84 API** (including 11 unrequested screenshots). After adding the loop guard, toggle-state guidance, and unrequested `SCREENSHOT`/`PHOTOS` filter, **`W02`** completed **10 real steps / 81 API** in `408s` (`timedOut=False`, **0 unrequested screenshots**), broke the `History on ↔ off` toggle cycle at 4 actions, and reached `switch to radians` (`verified`) for the first time.
-  - **Notepad (`V08` → `W08`):** `V08` stalled for `485s` after `press_back`. With the hard per-candidate timeout and loop guard, **`W08`** completed **10 real steps / 74 API** in `366s` (`timedOut=False`, **0 unrequested screenshots**), reopening the note, appending `buy coffee too` (`verified`), saving, and opening the three-dot menu.
-  - **6-App Cross-App (`V20`):** **19 verified steps / 90 API calls** (`521s`, no timeout) chaining **Calculator → Notepad → Chrome → Google Maps (`Kadikoy ferry terminal` verified) → Clock → Settings** with Groq keys remaining at `5467/8000` and `8000/8000`.
-
-For historical milestones and earlier benchmark notes, see [docs/PROGRESS.md](docs/PROGRESS.md) and [GitHub Releases](https://github.com/obsessed-star/universal-android-ai-agent/releases).
+When disabled or if Shizuku is stopped, Zerage falls back to controlling the main screen via Accessibility as usual.
 
 ---
 
-## Key Source Files
+## Project Structure & Key Files
 
-| File | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| [`GeminiCloud.kt`](app/src/main/java/com/universal/agent/grok/GeminiCloud.kt) | Google AI Studio Gemini OpenAI-compatible request normalization, key validation, and error redaction. |
-| [`ParametricWorkflow.kt`](app/src/main/java/com/universal/agent/core/ParametricWorkflow.kt) | Generalizes verified workflows into reusable `{{text_N}}` / `{{expr_N}}` templates and instantiates them locally (with 8-item `tap_sequence` chunking). |
-| [`WorkflowVerifier.kt`](app/src/main/java/com/universal/agent/core/WorkflowVerifier.kt) | Rich UI tree check (`hasRichUiTree`), before/after UI + luma diff, and durability gates. |
-| [`RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Chunked hybrid multi-step planner (`planHybrid`), backup failover, sanity gate, and post-parse filters. |
-| [`LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local actions, workflow-first replay with scaling, per-provider budgets, failover, and multi-step resilience. |
-| [`LearnedWorkflowStore.kt`](app/src/main/java/com/universal/agent/storage/LearnedWorkflowStore.kt) | Persists recorded AI actions (`learned_workflows_v1`), canonical/Jaccard matching, and planner summaries. |
-| [`ScreenAgent.kt`](app/src/main/java/com/universal/agent/core/ScreenAgent.kt) | Runs vision-guided UI turns and emits executed actions for automatic workflow learning. |
-| [`LocalScreenshot.kt`](app/src/main/java/com/universal/agent/core/LocalScreenshot.kt) | Captures and saves screenshots directly to `Pictures/Screenshots/Orbit-<timestamp>.png`. |
-| [`AndroidToolExecutor.kt`](app/src/main/java/com/universal/agent/tools/AndroidToolExecutor.kt) | Executes taps, swipes, holds, drags, text input, navigation, and app launches via Accessibility. |
-| [`AgentAccessibilityService.kt`](app/src/main/java/com/universal/agent/control/AgentAccessibilityService.kt) | Accessibility bridge, screen bounds, screenshot capture with Waydroid fallbacks, and OCR wrapper. |
-| [`SecureSettings.kt`](app/src/main/java/com/universal/agent/storage/SecureSettings.kt) | Provider configuration, vision failover ordering, and Waydroid software AES keystore fallback. |
-| [`WorkflowLibrary.kt`](app/src/main/java/com/universal/agent/ui/WorkflowLibrary.kt) | In-app UI to inspect, replay, import/export, and delete learned and recorded workflows. |
+| [`app/src/main/java/com/universal/agent/ui/OrbitTaskScreen.kt`](app/src/main/java/com/universal/agent/ui/OrbitTaskScreen.kt) | Minimal chat screen, thread drawer, composer, and task status UI. |
+| [`app/src/main/java/com/universal/agent/ui/ZerageDesign.kt`](app/src/main/java/com/universal/agent/ui/ZerageDesign.kt) | Warm Stone & Signal Terracotta design tokens, icons, and visual primitives. |
+| [`app/src/main/java/com/universal/agent/storage/ChatHistoryStore.kt`](app/src/main/java/com/universal/agent/storage/ChatHistoryStore.kt) | Persisted multi-turn chat threads and message history. |
+| [`app/src/main/java/com/universal/agent/core/MissionPlanner.kt`](app/src/main/java/com/universal/agent/core/MissionPlanner.kt) | Goal analysis, D1 micro-workflow pre-sync, candidate generation, and plan critic loop. |
+| [`app/src/main/java/com/universal/agent/core/RemotePlan.kt`](app/src/main/java/com/universal/agent/core/RemotePlan.kt) | Hybrid planner (`planHybrid`), `diagnose` with reusable lessons, web research synthesis, plan review, and natural chat replies. |
+| [`app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt`](app/src/main/java/com/universal/agent/core/LocalPlanRunner.kt) | Orchestrates local tools, workflow replay, AI steps, in-place replanning, mistake tracking, and D1 uploads. |
+| [`app/src/main/java/com/universal/agent/core/ScreenAgent.kt`](app/src/main/java/com/universal/agent/core/ScreenAgent.kt) | Text-first / vision-on-demand UI control loop with `REPLAN:` and `RESEARCH:` signals. |
+| [`app/src/main/java/com/universal/agent/storage/MistakeLessonStore.kt`](app/src/main/java/com/universal/agent/storage/MistakeLessonStore.kt) | Privacy-safe, app-scoped mistake & verified-recovery lesson store. |
+| [`app/src/main/java/com/universal/agent/storage/LearnedWorkflowStore.kt`](app/src/main/java/com/universal/agent/storage/LearnedWorkflowStore.kt) | Local micro-workflow storage, remote D1 merge, canonical/Jaccard matching, and planner summaries. |
+| [`app/src/main/java/com/universal/agent/storage/CloudWorkflowClient.kt`](app/src/main/java/com/universal/agent/storage/CloudWorkflowClient.kt) | Fail-open HTTPS client for Cloudflare Workers + D1 micro-workflow search/upsert/report. |
+| [`app/src/main/java/com/universal/agent/core/WorkflowVerifier.kt`](app/src/main/java/com/universal/agent/core/WorkflowVerifier.kt) | Rich UI tree check, UI + luma diff verification, and durability gates. |
+| [`app/src/main/java/com/universal/agent/core/ParametricWorkflow.kt`](app/src/main/java/com/universal/agent/core/ParametricWorkflow.kt) | Generalizes verified workflows into reusable `{{text_N}}` / `{{expr_N}}` templates. |
+| [`app/src/main/java/com/universal/agent/vd/VirtualDisplayController.kt`](app/src/main/java/com/universal/agent/vd/VirtualDisplayController.kt) | Lifecycle controller for Shizuku-backed `ZerageVD` background display. |
+| [`app/src/main/java/com/universal/agent/vd/VirtualDisplayUserService.kt`](app/src/main/java/com/universal/agent/vd/VirtualDisplayUserService.kt) | Shizuku UserService creating `ZerageVD`, launching apps on-display, injecting input, and capturing frames. |
+| [`app/src/main/java/com/universal/agent/vd/ShizukuBridge.kt`](app/src/main/java/com/universal/agent/vd/ShizukuBridge.kt) | Shizuku installation/binder/permission status helpers. |
+| [`app/src/main/java/com/universal/agent/tools/AndroidToolExecutor.kt`](app/src/main/java/com/universal/agent/tools/AndroidToolExecutor.kt) | Executes taps, swipes, holds, drags, text entry, navigation, and app launches (main or virtual display). |
+| [`app/src/main/java/com/universal/agent/control/AgentAccessibilityService.kt`](app/src/main/java/com/universal/agent/control/AgentAccessibilityService.kt) | Accessibility bridge across displays, UI snapshots, screenshots, and OCR fallback. |
+| [`app/src/main/java/com/universal/agent/core/LocalScreenshot.kt`](app/src/main/java/com/universal/agent/core/LocalScreenshot.kt) | On-device screenshot capture helper. |
+| [`app/src/main/java/com/universal/agent/core/LocalShellRunner.kt`](app/src/main/java/com/universal/agent/core/LocalShellRunner.kt) | Sandboxed `/system/bin/sh` runner with destructive-command filtering. |
+| [`app/src/main/java/com/universal/agent/grok/GeminiCloud.kt`](app/src/main/java/com/universal/agent/grok/GeminiCloud.kt) | Google AI Studio Gemini client normalization and error redaction. |
+| [`app/src/main/java/com/universal/agent/storage/SecureSettings.kt`](app/src/main/java/com/universal/agent/storage/SecureSettings.kt) | Encrypted provider keys, cloud sync toggle, background display toggle, and container AES fallback. |
+| [`cloud-workflows/worker.js`](cloud-workflows/worker.js) | Cloudflare Worker API (`/health`, `/v1/workflows/search`, `/v1/workflows/upsert`, `/v1/workflows/report`). |
+| [`cloud-workflows/schema.sql`](cloud-workflows/schema.sql) | Cloudflare D1 `micro_workflows` table schema. |
+| [`cloud-workflows/wrangler.jsonc`](cloud-workflows/wrangler.jsonc) | Wrangler configuration for deploying the workflow backend. |
 
 ---
 
-## Build, Install & Setup
+## Build, Test & Install
 
 ### Prerequisites
 - **JDK 17** (or Android Studio's bundled JBR)
 - **Android SDK 36**
 
-### Build from Source
+### Build Debug APK
 
-On **Windows (PowerShell)**:
+Windows (PowerShell):
 ```powershell
 .\gradlew.bat :app:assembleDebug
 ```
 
-On **Linux / macOS**:
+Linux / macOS:
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-The debug APK is output to `app/build/outputs/apk/debug/app-debug.apk`.
+Output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Run Core Unit Tests
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest `
+  --tests com.universal.agent.storage.MistakeLessonStoreTest `
+  --tests com.universal.agent.vd.VirtualDisplayControllerTest `
+  --tests com.universal.agent.storage.ChatHistoryStoreTest `
+  --tests com.universal.agent.core.ReviewReadingsTest `
+  --tests com.universal.agent.storage.CloudWorkflowClientTest `
+  --tests com.universal.agent.core.AlarmDestinationTest `
+  --tests com.universal.agent.core.OrbitV5Test `
+  --tests com.universal.agent.core.MissionTest `
+  --tests com.universal.agent.core.MissionRepairTest `
+  --tests com.universal.agent.core.LocalDecisionTest `
+  --tests com.universal.agent.core.PlannerAppInventoryTest `
+  --tests com.universal.agent.core.BrandCompatibilityTest `
+  --tests com.universal.agent.core.AiReliabilityTest `
+  --tests com.universal.agent.core.PrePlanResearchTest `
+  --tests com.universal.agent.core.LocalStaticServerTest
+```
 
 ### Install
 
-On an **Android phone** via ADB:
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On **Waydroid**:
+---
+
+## Cloudflare Workflows Backend (Optional)
+
+The central micro-workflow sync backend lives in [`cloud-workflows/`](cloud-workflows/) and deploys to Cloudflare Workers + D1:
+
 ```bash
-waydroid app install app/build/outputs/apk/debug/app-debug.apk
+cd cloud-workflows
+npx wrangler d1 execute zerage-workflows --remote --file=schema.sql
+npx wrangler deploy
 ```
 
-### First-Run Setup
-1. Launch **Zerage** and complete onboarding.
-2. Enable Zerage's **Android Accessibility Service** so it can inspect screens, capture screenshots, and execute gestures.
-3. Try a local command such as `"Open Wi-Fi settings"` or `"Take a screenshot"` (no API key required).
-4. Open **Settings** and add your API key(s) for **Typhoon AI** (planner) and **Groq / Z.ai / Claude / xAI / OpenRouter** (vision execution & workflow learning).
+Configure the deployed URL and toggle sync under **Zerage → Settings**.
+
+---
+
+## Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Security Notes](docs/SECURITY.md)
+- [Agent Permissions](docs/AGENT_PERMISSIONS.md)
+- [Accessibility & Licensing](docs/ACCESSIBILITY_AND_LICENSING.md)
+
+## License
+
+See [LICENSE](LICENSE).
