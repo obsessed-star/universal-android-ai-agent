@@ -322,7 +322,12 @@ internal object LocalPlanRunner {
                     .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
                 pm.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }.distinct()
             }.getOrDefault(emptyList())
-            val selected = planner.select(deviceCtx, installedPackages = launchablePackages)
+            val pastLessons = com.universal.agent.storage.MistakeLessonStore(service)
+                .promptContext(launchablePackages, maxEntries = 6)
+            val planningCtx = if (pastLessons.isNotBlank()) {
+                "$deviceCtx\nPAST MISTAKES & LESSONS (avoid repeating):\n$pastLessons"
+            } else deviceCtx
+            val selected = planner.select(planningCtx, installedPackages = launchablePackages)
             if (selected != null) {
                 AgentState.log("Reviewed plan (${selected.size} steps): " + selected.joinToString(" → ") { LightPlan.preview(it) })
                 if (!autoApprove && !service.approval.confirmInOrbit("Run these steps?",
@@ -498,6 +503,8 @@ internal object LocalPlanRunner {
         val activePlan = plan.toMutableList()
         val mission = run.mission
         val insights = AppInsights(context)
+        val mistakeStore = com.universal.agent.storage.MistakeLessonStore(context)
+        var lastMistakeForApp: Pair<String, Obstacle>? = null
         val providerAtStart = settings.providerId to settings.model
         val verified = VerifiedProgress()
         val pendingLearning = mutableListOf<com.universal.agent.storage.LearnedWorkflow>()
@@ -810,7 +817,11 @@ internal object LocalPlanRunner {
                     sessionId = authorization.sessionId,
                     targetPackage = targetPkg
                 )
-                val missionBlock = mission?.let { "\n" + it.state() + "\nVersion-specific hints (verify live): " + hints }.orEmpty()
+                val appLessons = targetPkg?.let { mistakeStore.promptContext(listOf(it), maxEntries = 4) }.orEmpty()
+                val lessonsBlock = if (appLessons.isNotBlank()) {
+                    "\nPast mistakes & learned lessons in this app (avoid repeating):\n$appLessons"
+                } else ""
+                val missionBlock = mission?.let { "\n" + it.state() + "\nVersion-specific hints (verify live): " + hints }.orEmpty() + lessonsBlock
                 val memoryBlock = if (stepMemory.isNotEmpty()) {
                     "\nPREVIOUS PHASE RESULTS (use these values if this phase references an earlier result):\n" +
                         stepMemory.takeLast(6).joinToString("\n")
@@ -939,6 +950,8 @@ internal object LocalPlanRunner {
                     throw TaskFailure(TaskResult.TIMEOUT, "${aiSettings.providerLabel} timed out on this phase.")
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: LiveReplanRequested) {
+                    throw e
                 } catch (e: Exception) {
                     if (e is TaskFailure) mission?.interrupted() else mission?.executionInterrupted()
                     lastError = e
@@ -990,12 +1003,14 @@ internal object LocalPlanRunner {
         var replanCount = 0
         val replanHistory = mutableListOf<String>()
 
-        suspend fun tryReplan(failedStep: LightStep, reason: String): Boolean {
+        suspend fun tryReplan(failedStep: LightStep, reason: String, inPlace: Boolean = false): Boolean {
             if (mission?.reviewUnavailable == true) {
                 run.event("recovery", SystemClock.elapsedRealtime(), "review_unavailable")
                 return false
             }
-            if (mission?.needsReadOnlyCheck == true ||
+            val blockedByWrite = (!inPlace && mission?.needsReadOnlyCheck == true) ||
+                (inPlace && mission?.writePending == true)
+            if (blockedByWrite ||
                 failedStep is LightStep.Document && failedStep.filename in created ||
                 failedStep is LightStep.Widget && mission?.pinToken != null ||
                 failedStep is LightStep.Ai && failedStep.eventDraft != null && mission?.writePending == true) {
@@ -1031,6 +1046,11 @@ internal object LocalPlanRunner {
                 return false
             }
             if (run.workflowsEnabled && failedStep is LightStep.Ai) insights.failure(currentPkg, diagnosis)
+            if (currentPkg.isNotBlank() && failedStep is LightStep.Ai) {
+                mistakeStore.recordMistake(currentPkg, diagnosis.name, reason, diagnostic?.lesson.orEmpty())
+                lastMistakeForApp = currentPkg to diagnosis
+                run.event("mistake_recorded", SystemClock.elapsedRealtime(), "${currentPkg}:${diagnosis.name}")
+            }
             val advice = "$diagnosis. ${diagnosis.remedy} ${diagnostic?.check.orEmpty()} " +
                 "Recheck necessity and previously applied changes. $reason"
             val doneText = if (verified.completed.isEmpty()) "(none)" else verified.completed.joinToString("; ")
@@ -1129,7 +1149,11 @@ internal object LocalPlanRunner {
                 val localUrls = created.values.mapNotNull { it.url }
                 if (localUrls.isNotEmpty()) appendLine("Confirmed local previews: " + localUrls.joinToString(", "))
                 if (diagnostics.isNotBlank()) {
-                    append("Live device diagnostics:\n").append(diagnostics).append('\n')
+                    append("LIVE OPEN SCREEN (app \"$currentPkg\" is ALREADY open here — DO NOT close or restart it; plan ONLY the remaining steps continuing directly from this open screen):\n").append(diagnostics).append('\n')
+                }
+                val currentLessons = if (currentPkg.isNotBlank()) mistakeStore.promptContext(listOf(currentPkg), maxEntries = 4) else ""
+                if (currentLessons.isNotBlank()) {
+                    append("Past mistakes & learned lessons in this app (avoid repeating):\n").append(currentLessons).append('\n')
                 }
                 if (research.isNotBlank()) {
                     append("Web research findings for this device/issue:\n").append(research)
@@ -1464,6 +1488,16 @@ internal object LocalPlanRunner {
                     if (replanCount > 0 && mission.technicalCache.isNotEmpty()) mission.phaseSignals.add(AppSignal.RESEARCH)
                     insights.stage(service.foregroundPackage().orEmpty(), mission)
                 }
+                val curFg = service.foregroundPackage().orEmpty()
+                val pendingMistake = lastMistakeForApp
+                if (pendingMistake != null && curFg == pendingMistake.first) {
+                    mistakeStore.recordRecovery(
+                        pendingMistake.first,
+                        pendingMistake.second.name,
+                        "Verified continuation: ${LightPlan.preview(step).take(140)}"
+                    )
+                    lastMistakeForApp = null
+                }
                 run.event("step_review", SystemClock.elapsedRealtime(), "approved")
                 return if (step is LightStep.Ai || step is LightStep.Workflow) review.report(result) else result
             }
@@ -1471,6 +1505,16 @@ internal object LocalPlanRunner {
                 executeReviewedStep()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: LiveReplanRequested) {
+                while (pendingLearning.size > stagedBeforeStep) pendingLearning.removeAt(pendingLearning.lastIndex)
+                val reason = e.reason
+                run.event("step_review", SystemClock.elapsedRealtime(), "live_replan")
+                AgentState.log("Step " + (index + 1) + " requested in-place replan: " + reason.take(260))
+                validateSession()
+                if (tryReplan(step, reason, inPlace = true)) continue
+                if (index > 0) throw TaskFailure(TaskResult.PARTIAL_SUCCESS,
+                    "Verified $index/" + activePlan.size + ". " + reason)
+                throw TaskFailure(TaskResult.FAILED, reason)
             } catch (e: Exception) {
                 val recoverableAlarmLaunch = cloudPlan && step is LightStep.Phone && step.action == PhoneTask.Action.ALARMS &&
                     e is TaskFailure && e.result == TaskResult.HUMAN_INTERVENTION_REQUIRED

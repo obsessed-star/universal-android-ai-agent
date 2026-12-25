@@ -53,7 +53,8 @@ internal enum class ResearchMode {
 }
 
 internal data class Diagnosis(val kind: Obstacle, val check: String,
-                              val needsResearch: Boolean = false, val terminal: Boolean = false) {
+                              val needsResearch: Boolean = false, val terminal: Boolean = false,
+                              val lesson: String = "") {
     companion object {
         // The model sometimes quotes a folder title or a visible sibling as proof of absence.
         // An unfamiliar locale or ambiguous listing keeps normal read-only recovery available.
@@ -70,7 +71,8 @@ internal data class Diagnosis(val kind: Obstacle, val check: String,
                 obj?.opt("kind") == Obstacle.PREREQUISITE.name && obj.opt("confirmedAbsent") == true &&
                     quote.length in 4..160 && negativeStatus.containsMatchIn(LocalSpelling.fold(quote).lowercase(java.util.Locale.ROOT)) &&
                     observation.lineSequence().any { it.startsWith("Visible UI labels: ") &&
-                        quote in it.removePrefix("Visible UI labels: ") })
+                        quote in it.removePrefix("Visible UI labels: ") },
+                obj?.optString("lesson").orEmpty().trim().take(180))
         }
     }
 }

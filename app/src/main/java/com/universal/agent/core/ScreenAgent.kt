@@ -19,6 +19,7 @@ import org.json.JSONObject
 /** One screen-driven run. Task cancellation and service ownership stay with the controller. */
 internal class ReviewedAppSwitch(val target:String):Exception()
 internal class VisionEscalationRequired(message: String) : IllegalStateException(message)
+internal class LiveReplanRequested(val reason: String) : Exception(reason)
 
 /** Observed tool receipts for the independent review. Never include prompts, image data or typed text. */
 internal class ScreenReviewTrace {
@@ -754,6 +755,15 @@ internal class ScreenAgent(
                         .put("output", JSONObject().put("finished",false)
                             .put("untrustedResearch", findings ?: "Unavailable. Inspect current state.").toString()))
                     continue
+                }
+                if (name == "finish_task" && !args.optBoolean("verified") &&
+                    args.optString("summary").trim().startsWith("REPLAN:", ignoreCase = true)) {
+                    val reason = IndependentVerifier.clean(
+                        args.optString("summary").substringAfter(':').trim(), 240
+                    ).ifBlank { "Current screen or route is off-track." }
+                    AgentState.log("In-place replan requested: $reason")
+                    run.event("live_replan", SystemClock.elapsedRealtime(), pkg.ifBlank { "screen" })
+                    throw LiveReplanRequested(reason)
                 }
                 if (handleReviewedAppSwitch(name,args,fresh,authorization,model.providerLabel,input,action)) continue
                 val recordable = name in setOf("tap", "tap_sequence", "swipe", "long_press", "hold_control", "drag_control", "type_text", "press_back", "press_home", "launch_app", "open_settings")
