@@ -1,4 +1,5 @@
 @echo off
+@rem Gradle wrapper launcher for Zerage
 setlocal
 set DIRNAME=%~dp0
 if defined JAVA_HOME (set "JAVA_EXE=%JAVA_HOME%\bin\java.exe") else (set "JAVA_EXE=java.exe")

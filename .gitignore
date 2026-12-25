@@ -4,8 +4,8 @@
 dist/
 local.properties
 *.jks
+*.apk
 keystore.properties
 .idea/
-# Private Android screen recordings
-orbit-replays/
-*.orbit.jsonl
+cloud-workflows/.wrangler/
+cloud-workflows/node_modules/
