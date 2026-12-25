@@ -4,6 +4,12 @@
 
 Zerage pairs deterministic on-device actions with a hybrid atomic micro-workflow planner, **Cloudflare Workers + D1** central workflow sync, optional **Shizuku + VirtualDisplay (`ZerageVD`)** background execution, **in-place live replanning (`REPLAN:`)**, and a privacy-safe **mistake & lesson memory**.
 
+> **Latest Download (`v0.3.0`):**
+> - **Direct APK download:** [`zerage-v0.3.0.apk`](https://github.com/obsessed-star/universal-android-ai-agent/releases/download/v0.3.0/zerage-v0.3.0.apk)
+> - **Release notes:** [`v0.3.0`](https://github.com/obsessed-star/universal-android-ai-agent/releases/tag/v0.3.0) · [Always latest release](https://github.com/obsessed-star/universal-android-ai-agent/releases/latest)
+>
+> Warm Stone chat UI & persisted history, Cloudflare Workers + D1 central micro-workflow sync, optional Shizuku `ZerageVD` background virtual display, in-place `REPLAN:`, and privacy-safe `MistakeLessonStore`.
+
 ---
 
 ## Architecture
