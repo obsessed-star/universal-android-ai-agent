@@ -301,17 +301,39 @@ class LearnedWorkflowStore(context: Context) {
             .filter(::eligible)
             .sortedByDescending { it.updatedAt }
             .take(25)
-        if (entries.isEmpty()) return "(none yet)"
-        return entries.joinToString("\n") { wf ->
-            val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
-            val templateSuffix = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
-            val actionsSummary = describeActions(wf.actions)
-            "- id=${wf.id} | app=$app | name=${wf.name}$templateSuffix | actions=$actionsSummary"
-        }
+        return formatGroupedSummary(entries)
     }
 
     companion object {
+        const val GENERAL_GROUP = "general"
         private const val MAX_WORKFLOWS = 100
+
+        fun formatGroupedSummary(entries: List<LearnedWorkflow>): String {
+            if (entries.isEmpty()) return "(none yet)"
+            val grouped = entries.groupBy { wf ->
+                wf.appPackage.trim().lowercase(Locale.ROOT).ifBlank { GENERAL_GROUP }
+            }
+            val orderedKeys = grouped.keys.sortedWith(
+                compareBy<String> { if (it == GENERAL_GROUP) 1 else 0 }
+                    .thenByDescending { key -> grouped[key]?.maxOfOrNull { it.updatedAt } ?: 0L }
+                    .thenBy { it }
+            )
+            return orderedKeys.joinToString("\n") { key ->
+                val groupItems = grouped[key].orEmpty()
+                val header = if (key == GENERAL_GROUP) {
+                    "[General]"
+                } else {
+                    val label = groupItems.firstOrNull { it.appLabel.isNotBlank() }?.appLabel.orEmpty()
+                    if (label.isNotBlank()) "[$label ($key)]" else "[$key]"
+                }
+                val lines = groupItems.joinToString("\n") { wf ->
+                    val templateSuffix = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
+                    val actionsSummary = describeActions(wf.actions)
+                    "- id=${wf.id} | name=${wf.name}$templateSuffix | actions=$actionsSummary"
+                }
+                "$header\n$lines"
+            }
+        }
         internal val TOO_GENERIC_KEYS = setOf("tap", "swipe", "click", "type", "open", "back", "")
         private val NON_ALNUM = Regex("[^a-z0-9 ]+")
         private val SPACES = Regex("\\s+")

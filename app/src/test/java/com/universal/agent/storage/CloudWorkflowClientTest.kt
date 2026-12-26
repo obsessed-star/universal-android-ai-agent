@@ -111,4 +111,16 @@ class CloudWorkflowClientTest {
         assertEquals("ag_1", parsed.first().id)
         assertTrue(CloudWorkflowClient.parseGuideSearchResponse("bad-json").isEmpty())
     }
+
+    @Test fun groupsPlannerSummaryByAppAndPlacesNoAppUnderGeneral() {
+        val shopWf = sampleWorkflow(id = "wf_shop").copy(appPackage = "com.example.shop", appLabel = "Shop", updatedAt = 100L)
+        val genWf = sampleWorkflow(id = "wf_gen").copy(appPackage = "", appLabel = "", name = "Save screenshot", updatedAt = 500L)
+        val summary = LearnedWorkflowStore.formatGroupedSummary(listOf(genWf, shopWf))
+        assertTrue(summary.contains("[Shop (com.example.shop)]"))
+        assertTrue(summary.contains("[General]"))
+        assertTrue(summary.indexOf("[Shop (com.example.shop)]") < summary.indexOf("[General]"))
+        assertTrue(summary.contains("- id=wf_shop"))
+        assertTrue(summary.contains("- id=wf_gen"))
+        assertEquals("(none yet)", LearnedWorkflowStore.formatGroupedSummary(emptyList()))
+    }
 }

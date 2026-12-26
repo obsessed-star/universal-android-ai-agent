@@ -106,6 +106,26 @@ export default {
         });
       }
 
+      if (request.method === "GET" && path === "/v1/workflows/stats") {
+        const res = await env.DB.prepare(
+          `SELECT CASE WHEN TRIM(app_package) = '' THEN 'general' ELSE LOWER(TRIM(app_package)) END AS grp,
+                  MAX(app_label) AS app_label,
+                  COUNT(*) AS cnt
+           FROM micro_workflows
+           WHERE status = 'verified'
+           GROUP BY grp
+           ORDER BY CASE WHEN grp = 'general' THEN 1 ELSE 0 END, cnt DESC, grp ASC`
+        ).all();
+        const rows = res.results || [];
+        const groups = rows.map(r => ({
+          group: r.grp,
+          appLabel: r.grp === "general" ? "General" : (r.app_label || ""),
+          count: Number(r.cnt) || 0
+        }));
+        const totalWorkflows = groups.reduce((sum, g) => sum + g.count, 0);
+        return json({ ok: true, totalGroups: groups.length, totalWorkflows, groups });
+      }
+
       if (request.method === "POST" && path === "/v1/workflows/search") {
         const body = await request.json().catch(() => ({}));
         const rawPkgs = Array.isArray(body.packages) ? body.packages : [];
@@ -141,7 +161,20 @@ export default {
 
         scored.sort((a, b) => b.score - a.score || (b.r.updated_at || 0) - (a.r.updated_at || 0));
         const selected = scored.slice(0, limit).map(x => rowToWorkflow(x.r));
-        return json({ ok: true, workflows: selected });
+        const groupedMap = new Map();
+        for (const wf of selected) {
+          const grp = String(wf.appPackage || "").trim().toLowerCase() || "general";
+          if (!groupedMap.has(grp)) groupedMap.set(grp, []);
+          groupedMap.get(grp).push(wf);
+        }
+        const grouped = {};
+        const keys = [...groupedMap.keys()].sort((a, b) => {
+          if (a === "general") return 1;
+          if (b === "general") return -1;
+          return a.localeCompare(b);
+        });
+        for (const k of keys) grouped[k] = groupedMap.get(k);
+        return json({ ok: true, workflows: selected, grouped });
       }
 
       if (request.method === "POST" && path === "/v1/workflows/upsert") {
