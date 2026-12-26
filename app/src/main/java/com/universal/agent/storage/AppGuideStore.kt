@@ -236,7 +236,7 @@ class AppGuideStore(
         const val PREFS_NAME = "zerage_app_guides_v1"
         private const val KEY_GUIDES = "guides"
         const val MAX_PER_APP = 6
-        const val MAX_TOTAL = 160
+        const val MAX_TOTAL = 240
         const val MIN_TIP_LEN = 12
         const val MAX_TIP_LEN = 260
 

@@ -259,7 +259,7 @@ export default {
           `SELECT * FROM app_guides
            WHERE status = 'active' AND (fail_count < 3 OR success_count > fail_count * 2)
            ORDER BY (success_count - fail_count * 2) DESC, updated_at DESC
-           LIMIT 600`
+           LIMIT 1000`
         ).all();
 
         const rows = res.results || [];
