@@ -156,8 +156,15 @@ class MainActivity : ComponentActivity() {
                 0 -> Text("On Android 11 or later, you can open settings, apps and Chrome without installing an AI model. You can combine up to three supported steps in one request.")
                 1 -> Text("Zerage only runs tasks you start. Its accessibility service reads on-screen controls and operates your phone. For cloud tasks, Zerage can send your request and separately approved app screen data to the provider shown in the approval. When needed, Zerage reads game menus on your phone using OCR. This does not upload the image. Cloud image sharing is optional. You can approve each image or allow images for the task you start. The access mode on the home screen determines when taps and swipes need approval. File changes and typing outside recognized Settings search boxes require separate approval. You can stop at any time.")
                 2 -> {
-                    Text("Turn on the Zerage service in Android settings. For apps installed outside an app store, Android may show a “Restricted settings” warning. Only grant access if you trust the app.")
+                    Text("Turn on the Zerage accessibility service in Android settings. On Android 13+ (including Xiaomi HyperOS, Samsung, and Pixel), sideloaded APKs show a \"Restricted settings\" block: first tap Open App Info, enable \"Allow restricted settings\" (in the top-right ⋮ menu or at the bottom of App Info on Xiaomi/HyperOS), then return and turn on Zerage in Accessibility settings.")
                     Button(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open accessibility settings") }
+                    OutlinedButton(onClick = {
+                        runCatching {
+                            startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null))
+                            )
+                        }
+                    }) { Text("Open App Info (Restricted settings)") }
                     Button(onClick = { if(Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow stop notifications") }
                     val connected by AgentState.connected.collectAsState()
                     Text(if(connected) "● Service connected" else "○ Service not connected")

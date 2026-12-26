@@ -757,16 +757,38 @@ fun OrbitTaskScreen(
     }
 
     LaunchedEffect(connected) { if (connected) help = false }
+    val dialogContext = androidx.compose.ui.platform.LocalContext.current
     if (help && !connected) AlertDialog(
         onDismissRequest = { help = false },
         containerColor = ZeragePalette.BgSurface,
         title = { Text(if (permissionEnabled()) "Phone control is disconnected" else "Enable phone control", color = ZeragePalette.TextPrimary) },
         text = {
-            Text(
-                if (permissionEnabled()) "Zerage is enabled in Android, but its phone control service is not connected. Open service settings and switch Zerage off and back on, then return here."
-                else "Turn on the Zerage accessibility service in Android settings.",
-                color = ZeragePalette.TextSecondary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (permissionEnabled()) {
+                        "Zerage is enabled in Android, but its phone control service is not connected. Open service settings and switch Zerage off and back on, then return here."
+                    } else {
+                        "Turn on the Zerage accessibility service in Android settings.\n\nIf Android shows \"Restricted settings\" / \"App access denied\": tap Open App Info below, enable \"Allow restricted settings\" (top-right ⋮ menu, or scroll to the bottom on Xiaomi/HyperOS), then return and open service settings."
+                    },
+                    color = ZeragePalette.TextSecondary
+                )
+                if (!permissionEnabled()) {
+                    OutlinedButton(
+                        onClick = {
+                            help = false
+                            runCatching {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", dialogContext.packageName, null)
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                dialogContext.startActivity(intent)
+                            }
+                        }
+                    ) {
+                        Text("Open App Info", color = ZeragePalette.TextPrimary)
+                    }
+                }
+            }
         },
         confirmButton = { TextButton(onClick = { help = false; onAccessibility() }) { Text("Open service settings") } },
         dismissButton = { TextButton(onClick = { help = false }) { Text("Close", color = ZeragePalette.TextSecondary) } }

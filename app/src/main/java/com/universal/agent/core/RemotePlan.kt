@@ -366,6 +366,9 @@ For a behavior test step, require separate observations of the relevant value ch
         transportProblem = ""
         val primary = planHybridOnce(settings, command, learnedWorkflows, deviceContext, replanContext, prePlanResearch)
         if (primary != null && plausible(primary)) return primary
+        val primaryError = planError
+        val primaryReceived = receivedPlanReply
+        val primaryTransport = transportProblem
         if (primary != null) {
             runCatching { android.util.Log.w("Orbit", "planHybrid rejected implausible plan from ${settings.providerId} (steps=${primary.size})") }
             AgentState.log("Planner (${settings.providerLabel}) returned incomplete plan (${primary.size} steps); trying backup planner...")
@@ -379,6 +382,11 @@ For a behavior test step, require separate observations of the relevant value ch
             if (fallback != null) {
                 runCatching { android.util.Log.w("Orbit", "planHybrid backup ${candidate.providerId} also implausible (steps=${fallback.size})") }
             }
+        }
+        if (primaryReceived || primaryTransport.isBlank()) {
+            planError = primaryError
+            receivedPlanReply = primaryReceived
+            transportProblem = primaryTransport
         }
         return null
     }

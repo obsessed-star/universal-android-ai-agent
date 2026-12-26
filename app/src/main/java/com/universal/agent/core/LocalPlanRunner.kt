@@ -803,17 +803,19 @@ internal object LocalPlanRunner {
             }
             val initialScreen = runCatching { service.snapshot(includeRecentOcr = false) }.getOrNull()
             val richUi = WorkflowVerifier.hasRichUiTree(initialScreen)
-            val candidates = orderCandidatesByHealth(
-                settings.executionCandidates(richUi).filter { it.agentReady },
-                runDeprioritized,
-                SystemClock.elapsedRealtime()
-            )
             val chunked = stepGoal.length > 55 || Regex("""(?i)\b(and|then|ve|sonra)\b""").containsMatchIn(stepGoal)
             var lastError: Exception? = null
             var stepSummary: String? = null
             var primaryRpmRetries = 0
+            val deadAuthProviders = mutableSetOf<String>()
             while (stepSummary == null) {
+            val candidates = orderCandidatesByHealth(
+                settings.executionCandidates(richUi).filter { it.agentReady && it.providerId !in deadAuthProviders },
+                runDeprioritized,
+                SystemClock.elapsedRealtime()
+            )
             var retryAfterShortRpm = false
+            var retryWithoutDeadBackup = false
             run.incompleteRecording = false
             for ((idx, aiSettings) in candidates.withIndex()) {
                 if (idx > 0) run.incompleteRecording = true
@@ -976,6 +978,21 @@ internal object LocalPlanRunner {
                     if (mission?.needsReadOnlyCheck == true || (draft != null && mission?.writePending == true)) throw e
                     val visionEscalation = e is VisionEscalationRequired
                     val msg = e.message.orEmpty().lowercase(java.util.Locale.ROOT)
+                    val authFailed = msg.contains("401") || msg.contains("403") ||
+                        msg.contains("rejected the saved api key") || msg.contains("denied access") ||
+                        msg.contains("unauthorized")
+                    if (authFailed) {
+                        deadAuthProviders.add(aiSettings.providerId)
+                        runDeprioritized.add(aiSettings.providerId)
+                        providerCooldownUntil[aiSettings.providerId] = SystemClock.elapsedRealtime() + 30 * 60_000L
+                        AgentState.log("${aiSettings.providerLabel} auth failed (401/403); deprioritizing for 30m.")
+                        if (hasBackup) continue
+                        if (idx > 0 && primaryRpmRetries < 1) {
+                            retryWithoutDeadBackup = true
+                            break
+                        }
+                        throw e
+                    }
                     val rateLimited = e is com.universal.agent.grok.GroqRateLimitException ||
                         msg.contains("quota") || msg.contains("rate limit") || msg.contains("429") ||
                         msg.contains("503") || msg.contains("temporarily unavailable") ||
@@ -1002,6 +1019,13 @@ internal object LocalPlanRunner {
                     }
                     throw e
                 }
+            }
+            if (retryWithoutDeadBackup) {
+                primaryRpmRetries++
+                val msg = "Backup provider key rejected; retrying with primary provider directly..."
+                runCatching { android.util.Log.i("Orbit", msg) }
+                AgentState.log(msg)
+                continue
             }
             if (retryAfterShortRpm) {
                 primaryRpmRetries++
