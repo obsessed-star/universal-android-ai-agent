@@ -255,12 +255,25 @@ export default {
         const qTokens = tokenize(query);
         const limit = Math.max(1, Math.min(Number(body.limit) || 24, 40));
 
-        const res = await env.DB.prepare(
-          `SELECT * FROM app_guides
-           WHERE status = 'active' AND (fail_count < 3 OR success_count > fail_count * 2)
-           ORDER BY (success_count - fail_count * 2) DESC, updated_at DESC
-           LIMIT 1000`
-        ).all();
+        let res;
+        if (pkgs.length > 0 && pkgs.length <= 80) {
+          const placeholders = pkgs.map(() => "?").join(", ");
+          res = await env.DB.prepare(
+            `SELECT * FROM app_guides
+             WHERE status = 'active'
+               AND app_package IN (${placeholders})
+               AND (fail_count < 3 OR success_count > fail_count * 2)
+             ORDER BY (success_count - fail_count * 2) DESC, updated_at DESC
+             LIMIT 600`
+          ).bind(...pkgs).all();
+        } else {
+          res = await env.DB.prepare(
+            `SELECT * FROM app_guides
+             WHERE status = 'active' AND (fail_count < 3 OR success_count > fail_count * 2)
+             ORDER BY (success_count - fail_count * 2) DESC, updated_at DESC
+             LIMIT 2000`
+          ).all();
+        }
 
         const rows = res.results || [];
         const pkgSet = new Set(pkgs);
