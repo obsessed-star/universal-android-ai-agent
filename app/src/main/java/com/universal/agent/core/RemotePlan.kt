@@ -900,20 +900,23 @@ Return only one JSON object with proofs and a boolean "verified", a short "reaso
             }
         }
         if (toVerify.isEmpty()) return result
-        val systemPrompt = """You are Zerage's workflow safety verifier. Check whether each proposed saved workflow STRICTLY accomplishes the step's goal and the user's request.
+        val systemPrompt = """You are Zerage's micro-workflow safety verifier. A multi-step plan breaks a user request into small micro-steps, and each proposed saved workflow is meant to accomplish ONLY its own stepGoal (not later steps in the plan).
 Respond ONLY with valid JSON (no markdown, no explanation):
 {"decisions":[{"index":0,"approve":true,"reason":"short reason"}]}
 
 Rules:
-- Approve (true) ONLY if the workflow's recorded actions strictly accomplish the exact target/folder/tab/feature requested (for example, a parametric calculator skill @skill:calc_expr matches any math calculation in Calculator).
-- Reject (false) if the folder/tab/target differs (e.g. Images vs Downloads, Timer vs Alarm), or if critical requested actions (such as download, install, delete, send, verify, save) are missing from the recorded actions.
-- When in doubt, reject (false)."""
+- Judge each workflow STRICTLY against its own stepGoal (and compatibility with the overall user request).
+- NEVER reject an intermediate micro-workflow because later steps (such as filtering, sorting, extracting results, saving, or checkout) are not in this step's recorded actions — those belong to subsequent steps!
+- Approve (true) if the workflow's recorded actions accurately and safely accomplish its own stepGoal in the right app/tab/section (for example, a parametric calculator skill @skill:calc_expr matches any math calculation in Calculator, or a category-navigation micro-workflow matches an intermediate navigation step).
+- Reject (false) ONLY if the app/folder/tab/target differs from stepGoal (e.g. Images vs Downloads, Timer vs Alarm, Market vs Food), if actions required by THIS stepGoal are missing, or if the recorded actions would perform an unrequested irreversible write/payment/send.
+- When genuinely mismatched or unsafe, reject (false)."""
+        val planOutline = steps.mapIndexed { i, s -> "${i + 1}. ${LightPlan.preview(s)}" }.joinToString(" -> ")
         val candidatesText = toVerify.joinToString("\n") { (idx, step, wf) ->
             val app = wf.appLabel.ifBlank { wf.appPackage.ifBlank { "Device" } }
             val tmpl = if (wf.templateGoal.isNotBlank()) " | template=${wf.templateGoal}" else ""
-            "- index=$idx | stepGoal=${step.fallbackGoal ?: wf.name} | wfName=${wf.name} | app=$app$tmpl | actions=${com.universal.agent.storage.LearnedWorkflowStore.describeActions(wf.actions)}"
+            "- index=$idx | step=${idx + 1}/${steps.size} | stepGoal=${step.fallbackGoal ?: wf.name} | wfName=${wf.name} | app=$app$tmpl | actions=${com.universal.agent.storage.LearnedWorkflowStore.describeActions(wf.actions)}"
         }
-        val userPrompt = "User request: $command\n\nProposed workflows:\n$candidatesText"
+        val userPrompt = "User request: $command\nTotal plan steps: ${steps.size}\nPlan outline: $planOutline\n\nProposed micro-workflows:\n$candidatesText"
         val decisions = try {
             onApiRequest()
             val raw = completeTextJson(settings, systemPrompt, userPrompt, maxTokens = 512)
