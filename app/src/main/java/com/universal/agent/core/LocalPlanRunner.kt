@@ -267,7 +267,10 @@ internal object LocalPlanRunner {
         val plan = if (link == null) {
             val started = java.time.ZonedDateTime.now().toString()
             run.workflowsEnabled = !service.getSharedPreferences("orbit_execution", 0).getBoolean("ai_only", false)
-            val planner = MissionPlanner(settings, run, com.universal.agent.storage.LearnedWorkflowStore(service)) {
+            val appGuideStore = com.universal.agent.storage.AppGuideStore(service)
+            val planner = MissionPlanner(
+                settings, run, com.universal.agent.storage.LearnedWorkflowStore(service), appGuideStore
+            ) {
                 active()
                 check(settings.providerId == initialId && settings.model == initialModel) { "Planner changed." }
             }
@@ -324,9 +327,16 @@ internal object LocalPlanRunner {
             }.getOrDefault(emptyList())
             val pastLessons = com.universal.agent.storage.MistakeLessonStore(service)
                 .promptContext(launchablePackages, maxEntries = 6)
-            val planningCtx = if (pastLessons.isNotBlank()) {
-                "$deviceCtx\nPAST MISTAKES & LESSONS (avoid repeating):\n$pastLessons"
-            } else deviceCtx
+            val appGuides = appGuideStore.promptContext(launchablePackages, maxPerApp = 3, maxTotal = 8)
+            val planningCtx = buildString {
+                append(deviceCtx)
+                if (pastLessons.isNotBlank()) {
+                    append("\nPAST MISTAKES & LESSONS (avoid repeating):\n").append(pastLessons)
+                }
+                if (appGuides.isNotBlank()) {
+                    append("\nAPP NAVIGATION GUIDES (verified UI tips):\n").append(appGuides)
+                }
+            }
             val selected = planner.select(planningCtx, installedPackages = launchablePackages)
             if (selected != null) {
                 AgentState.log("Reviewed plan (${selected.size} steps): " + selected.joinToString(" → ") { LightPlan.preview(it) })
@@ -504,6 +514,8 @@ internal object LocalPlanRunner {
         val mission = run.mission
         val insights = AppInsights(context)
         val mistakeStore = com.universal.agent.storage.MistakeLessonStore(context)
+        val appGuideStore = com.universal.agent.storage.AppGuideStore(context)
+        val pendingGuides = mutableListOf<com.universal.agent.storage.AppGuide>()
         var lastMistakeForApp: Pair<String, Obstacle>? = null
         val providerAtStart = settings.providerId to settings.model
         val verified = VerifiedProgress()
@@ -513,9 +525,11 @@ internal object LocalPlanRunner {
         }
         suspend fun reviewDeviceStep(index: Int, goal: String, trace: List<String>, receipt: String = ""): ReviewDecision {
             val screen = if (receipt.isNotBlank()) JSONObject() else service.snapshot(includeRecentOcr = false)
+            val shot = if (receipt.isBlank()) IndependentVerifier.captureScreenshotDataUrl(service, screen) else null
             return IndependentVerifier.checkScreen(
                 settings, run, goal, screen, trace, claim = "", originalGoal = originalCommand,
-                completed = verified.completed, finalStep = index == activePlan.lastIndex, deviceReceipt = receipt
+                completed = verified.completed, finalStep = index == activePlan.lastIndex, deviceReceipt = receipt,
+                screenshotDataUrl = shot
             )
         }
         val results = mutableListOf<String>()
@@ -821,7 +835,11 @@ internal object LocalPlanRunner {
                 val lessonsBlock = if (appLessons.isNotBlank()) {
                     "\nPast mistakes & learned lessons in this app (avoid repeating):\n$appLessons"
                 } else ""
-                val missionBlock = mission?.let { "\n" + it.state() + "\nVersion-specific hints (verify live): " + hints }.orEmpty() + lessonsBlock
+                val appGuideTips = targetPkg?.let { appGuideStore.promptContext(listOf(it), maxPerApp = 5, maxTotal = 5) }.orEmpty()
+                val guidesBlock = if (appGuideTips.isNotBlank()) {
+                    "\nApp mini navigation guide (verify live):\n$appGuideTips"
+                } else ""
+                val missionBlock = mission?.let { "\n" + it.state() + "\nVersion-specific hints (verify live): " + hints }.orEmpty() + lessonsBlock + guidesBlock
                 val memoryBlock = if (stepMemory.isNotEmpty()) {
                     "\nPREVIOUS PHASE RESULTS (use these values if this phase references an earlier result):\n" +
                         stepMemory.takeLast(6).joinToString("\n")
@@ -1008,8 +1026,7 @@ internal object LocalPlanRunner {
                 run.event("recovery", SystemClock.elapsedRealtime(), "review_unavailable")
                 return false
             }
-            val blockedByWrite = (!inPlace && mission?.needsReadOnlyCheck == true) ||
-                (inPlace && mission?.writePending == true)
+            val blockedByWrite = mission?.needsReadOnlyCheck == true
             if (blockedByWrite ||
                 failedStep is LightStep.Document && failedStep.filename in created ||
                 failedStep is LightStep.Widget && mission?.pinToken != null ||
@@ -1029,8 +1046,12 @@ internal object LocalPlanRunner {
             val diagnostic = try {
                 run.requests++
                 settings.requests++
+                val shot = runCatching {
+                    val snap = service.snapshot(includeRecentOcr = false)
+                    IndependentVerifier.captureScreenshotDataUrl(service, snap)
+                }.getOrNull()
                 withTimeoutOrNull(12_000L) {
-                    RemotePlan().diagnose(settings, mission, LightPlan.preview(failedStep).take(360), reason, diagnostics)
+                    RemotePlan().diagnose(settings, mission, LightPlan.preview(failedStep).take(360), reason, diagnostics, screenshotDataUrl = shot)
                 }
             } catch (e: CancellationException) { throw e }
               catch (e: TaskFailure) { throw e }
@@ -1155,12 +1176,16 @@ internal object LocalPlanRunner {
                 if (currentLessons.isNotBlank()) {
                     append("Past mistakes & learned lessons in this app (avoid repeating):\n").append(currentLessons).append('\n')
                 }
+                val currentGuides = if (currentPkg.isNotBlank()) appGuideStore.promptContext(listOf(currentPkg), maxPerApp = 4, maxTotal = 4) else ""
+                if (currentGuides.isNotBlank()) {
+                    append("App mini navigation guide (verify live):\n").append(currentGuides).append('\n')
+                }
                 if (research.isNotBlank()) {
                     append("Web research findings for this device/issue:\n").append(research)
                 }
             }
             AgentState.log("Revising the incomplete steps using current observations…")
-            val planner = MissionPlanner(settings, run, workflowStore) {
+            val planner = MissionPlanner(settings, run, workflowStore, appGuideStore) {
                 if (!service.unlocked() || AgentController.accessSession.current.value != authorization ||
                     AgentAccessibilityService.instance !== service || providerAtStart != (settings.providerId to settings.model))
                     throw TaskFailure(TaskResult.PERMISSION_REVOKED, "Session or provider changed.")
@@ -1491,11 +1516,19 @@ internal object LocalPlanRunner {
                 val curFg = service.foregroundPackage().orEmpty()
                 val pendingMistake = lastMistakeForApp
                 if (pendingMistake != null && curFg == pendingMistake.first) {
-                    mistakeStore.recordRecovery(
+                    val recovered = mistakeStore.recordRecovery(
                         pendingMistake.first,
                         pendingMistake.second.name,
                         "Verified continuation: ${LightPlan.preview(step).take(140)}"
                     )
+                    if (recovered != null && recovered.lesson.isNotBlank()) {
+                        val savedGuide = appGuideStore.recordLocalTip(
+                            appPackage = curFg,
+                            category = pendingMistake.second.name.lowercase(),
+                            tip = recovered.lesson
+                        )
+                        if (savedGuide != null) pendingGuides.add(savedGuide)
+                    }
                     lastMistakeForApp = null
                 }
                 run.event("step_review", SystemClock.elapsedRealtime(), "approved")
@@ -1571,14 +1604,19 @@ internal object LocalPlanRunner {
         val succeededIds = replayedWorkflowIds.distinct()
         succeededIds.forEach { workflowStore.markReplaySuccess(it) }
         if (run.workflowsEnabled && settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank() &&
-            (savedWorkflows.isNotEmpty() || succeededIds.isNotEmpty())
+            (savedWorkflows.isNotEmpty() || succeededIds.isNotEmpty() || pendingGuides.isNotEmpty())
         ) {
             val wfUrl = settings.cloudWorkflowUrl
+            val guidesToUpload = pendingGuides.toList()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 runCatching {
                     if (savedWorkflows.isNotEmpty()) {
                         val uploaded = com.universal.agent.storage.CloudWorkflowClient.upsert(wfUrl, savedWorkflows)
                         if (uploaded > 0) AgentState.log("Uploaded $uploaded new micro-workflow(s) to Cloudflare D1")
+                    }
+                    if (guidesToUpload.isNotEmpty()) {
+                        val uploadedGuides = com.universal.agent.storage.CloudWorkflowClient.upsertGuides(wfUrl, guidesToUpload)
+                        if (uploadedGuides > 0) AgentState.log("Uploaded $uploadedGuides app guide tip(s) to Cloudflare D1")
                     }
                     for (id in succeededIds) {
                         com.universal.agent.storage.CloudWorkflowClient.report(wfUrl, id, true)

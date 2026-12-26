@@ -17,6 +17,7 @@ jobs:
       - run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest \
+            --tests com.universal.agent.storage.AppGuideStoreTest \
             --tests com.universal.agent.storage.MistakeLessonStoreTest \
             --tests com.universal.agent.vd.VirtualDisplayControllerTest \
             --tests com.universal.agent.storage.ChatHistoryStoreTest \

@@ -1,10 +1,14 @@
 package com.universal.agent.core
 
+import android.graphics.Bitmap
 import android.os.SystemClock
+import android.util.Base64
+import com.universal.agent.control.AgentAccessibilityService
 import com.universal.agent.security.CloudPrivacy
 import com.universal.agent.storage.SecureSettings
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 internal data class ReviewRequest(
     val originalGoal: String, val stepGoal: String, val observation: String,
@@ -95,10 +99,32 @@ internal object IndependentVerifier {
         return WorkflowVerifier.checkSequenceDurability(actions).durable
     }
 
+    suspend fun captureScreenshotDataUrl(service: AgentAccessibilityService, screen: JSONObject): String? {
+        if (CloudPrivacy.blockedScreen(screen)) return null
+        val raw = runCatching { service.screenshot() }.getOrNull() ?: return null
+        var scaled: Bitmap? = null
+        return try {
+            val target = if (raw.width > 720) {
+                val h = (raw.height.toLong() * 720L / raw.width.toLong()).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(raw, 720, h, true).also { scaled = it }
+            } else raw
+            val out = ByteArrayOutputStream()
+            target.compress(Bitmap.CompressFormat.JPEG, 68, out)
+            val bytes = out.toByteArray()
+            if (bytes.isEmpty()) null else "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        } finally {
+            scaled?.let { if (it !== raw && !it.isRecycled) it.recycle() }
+            if (!raw.isRecycled) raw.recycle()
+        }
+    }
+
     suspend fun checkScreen(
         settings: SecureSettings, run: TaskRun, command: String, screen: JSONObject, actions: List<String>,
         claim: String, originalGoal: String = command, completed: List<String> = emptyList(),
-        finalStep: Boolean = true, deviceReceipt: String = "", rejection: String = ""
+        finalStep: Boolean = true, deviceReceipt: String = "", rejection: String = "",
+        screenshotDataUrl: String? = null
     ): ReviewDecision {
         val facts = listOf(clean(deviceReceipt, 14_000), observation(screen)).filter { it.isNotBlank() }
             .joinToString("\n")
@@ -119,14 +145,56 @@ internal object IndependentVerifier {
         run.requests++
         settings.requests++
         if (rejection.isNotBlank()) run.event("review_appeal",SystemClock.elapsedRealtime(),"fresh_evidence")
-        val response = withTimeoutOrNull(25_000L) {
-            RemotePlan().independentlyReview(selected, review) {
-                run.requests++
-                settings.requests++
-                run.event("review_retry", SystemClock.elapsedRealtime(), "read_only")
+        var response = withTimeoutOrNull(25_000L) {
+            RemotePlan().independentlyReview(
+                selected, review,
+                retryProof = {
+                    run.requests++
+                    settings.requests++
+                    run.event("review_retry", SystemClock.elapsedRealtime(), "read_only")
+                },
+                screenshotDataUrl = screenshotDataUrl
+            )
+        }
+        if (response == null && selected.agentReady && selected.model == model) {
+            kotlinx.coroutines.delay(2_000L)
+            run.requests++
+            settings.requests++
+            run.event("review_retry", SystemClock.elapsedRealtime(), "unavailable_retry")
+            response = withTimeoutOrNull(25_000L) {
+                RemotePlan().independentlyReview(
+                    selected, review,
+                    retryProof = {
+                        run.requests++
+                        settings.requests++
+                        run.event("review_retry", SystemClock.elapsedRealtime(), "read_only")
+                    },
+                    screenshotDataUrl = screenshotDataUrl
+                )
             }
         }
-        val decision = if (selected.agentReady && selected.model == model && response != null) response
+        if (response == null) {
+            val backup = runCatching {
+                settings.executionCandidates(true).firstOrNull { it.providerId != selected.providerId && it.agentReady }
+            }.getOrNull()
+            if (backup != null) {
+                run.requests++
+                settings.requests++
+                run.event("review_retry", SystemClock.elapsedRealtime(), "backup:${backup.providerId}")
+                response = withTimeoutOrNull(25_000L) {
+                    RemotePlan().independentlyReview(
+                        backup, review,
+                        retryProof = {
+                            run.requests++
+                            settings.requests++
+                            run.event("review_retry", SystemClock.elapsedRealtime(), "read_only")
+                        },
+                        screenshotDataUrl = screenshotDataUrl
+                    )
+                }
+            }
+        }
+        val decision = if (response != null && (selected.agentReady && selected.model == model)) response
             else {
                 run.mission?.missingReview()
                 ReviewDecision(false, "Independent review unavailable. Completion unconfirmed.")

@@ -13,7 +13,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * a state change, never blindly replayed from the beginning. */
 internal class MissionPlanner(
     private val settings: SecureSettings, private val run: TaskRun,
-    private val store: LearnedWorkflowStore, private val active: () -> Unit
+    private val store: LearnedWorkflowStore,
+    private val guideStore: com.universal.agent.storage.AppGuideStore? = null,
+    private val active: () -> Unit
 ) {
     private val remote = RemotePlan()
     val unavailable get() = remote.planUnavailable.isNotBlank()
@@ -48,26 +50,34 @@ internal class MissionPlanner(
     ): List<LightStep>? {
         val mission = checkNotNull(run.mission)
         if (run.workflowsEnabled && mission.allowWeb && settings.cloudWorkflowSyncEnabled && settings.cloudWorkflowUrl.isNotBlank()) {
-            val fetched = withTimeoutOrNull(3_500L) {
+            val (fetched, fetchedGuides) = withTimeoutOrNull(3_500L) {
                 withContext(Dispatchers.IO) {
-                    CloudWorkflowClient.search(settings.cloudWorkflowUrl, installedPackages, mission.command)
+                    val wfs = CloudWorkflowClient.search(settings.cloudWorkflowUrl, installedPackages, mission.command)
+                    val guides = if (guideStore != null) {
+                        CloudWorkflowClient.searchGuides(settings.cloudWorkflowUrl, installedPackages, mission.command)
+                    } else emptyList()
+                    wfs to guides
                 }
-            }.orEmpty()
+            } ?: (emptyList<com.universal.agent.storage.LearnedWorkflow>() to emptyList())
             val mergedCount = store.mergeRemote(fetched)
             if (mergedCount > 0) {
                 AgentState.log("Synced $mergedCount micro-workflow(s) from Cloudflare D1")
                 run.event("cloud_wf_sync", SystemClock.elapsedRealtime(), mergedCount.toString())
             }
+            val mergedGuides = guideStore?.mergeRemote(fetchedGuides) ?: 0
+            if (mergedGuides > 0) {
+                AgentState.log("Synced $mergedGuides app guide tip(s) from Cloudflare D1")
+                run.event("cloud_guide_sync", SystemClock.elapsedRealtime(), mergedGuides.toString())
+            }
         }
         val learned = if (run.workflowsEnabled && mission.allowWeb) store.plannerSummary() else ""
         val initial = recovery.isBlank()
-        val candidates = mutableListOf<List<LightStep>>()
-        val previous = mission.alternatives.firstOrNull()?.joinToString(" / ") { LightPlan.preview(it) }.orEmpty().take(1800)
-        suspend fun propose(hint: String, repair: Boolean = false) {
+        val repair = !initial && pending.isNotEmpty()
+        suspend fun propose(hint: String, repairMode: Boolean = false): List<LightStep>? {
             request()
             val proposed = withTimeoutOrNull(20_000L) {
                 remote.planHybrid(settings, mission.command, learned, deviceContext = device,
-                    pending = if (repair) pending else emptyList(),
+                    pending = if (repairMode) pending else emptyList(),
                     replanContext = if (initial) "" else "$recovery\n$hint",
                     prePlanResearch = mission.state() + "\nRoute to consider if feasible: " + hint +
                         remote.planError.takeIf { it.isNotBlank() }?.let { "\nCorrect previous response: $it" }.orEmpty())
@@ -76,96 +86,57 @@ internal class MissionPlanner(
                 if (remote.planError.isBlank() && !unavailable) {
                     mission.lastProblem = "Planner timed out before returning a valid plan."
                 }
-                return
+                return null
             }
-            val plan = if (repair) PlanDependencies.repair(proposed, pending) ?: run {
+            val plan = if (repairMode) PlanDependencies.repair(proposed, pending) ?: run {
                 mission.lastProblem = "Repair plan did not cleanly precede pending steps."
-                return
+                return null
             } else proposed
             if (plan.any { it is LightStep.Workflow } && (!run.workflowsEnabled || !mission.allowWeb)) {
                 mission.lastProblem = "Saved workflows are disabled or web access is prohibited."
-                return
+                return null
             }
             val checked = if (plan.any { it is LightStep.Workflow })
                 remote.verifyWorkflowSelections(settings, mission.command, plan, store, ::request) else plan
             val grounded = checked.map { if (it is LightStep.Web) it.copy(live = mission.requiresLiveSources) else it }
             if (mission.requiresLiveSources && mission.sources.isEmpty() && grounded.none { it is LightStep.Web }) {
                 mission.lastProblem = "A fresh public fact requires a live web lookup before any output."
-                return
+                return null
             }
             val inadmissible = mission.admissibilityError(grounded)
             if (inadmissible != null) {
                 mission.lastProblem = inadmissible
                 AgentState.log("Plan candidate rejected locally: $inadmissible")
-                return
+                return null
             }
-            if (grounded !in candidates) candidates.add(grounded)
+            return grounded
         }
-        val routes = mission.strategies.distinctBy { it.trim().lowercase() }.take(mission.effort.candidates)
-        val repair = !initial && pending.isNotEmpty()
-        if (initial) {
-            propose(routes.firstOrNull() ?: "Simplest complete solution")
+        val primaryHint = if (initial) {
+            mission.strategies.firstOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: "Simplest complete solution"
         } else if (repair) {
-            propose("Return ONLY the replacement for the failed phase. Zerage will automatically append the pending steps. Preserve their inputs.", true)
+            "Return ONLY the replacement for the failed phase. Zerage will automatically append the pending steps. Preserve their inputs."
         } else {
-            propose("Adapt unused alternative to current state if appropriate: $previous")
+            "Continue directly from the current state with the simplest remaining plan."
         }
-        repeat(3) { attempt ->
-            active()
-            if (candidates.isEmpty() && unavailable) {
+        var plan = propose(primaryHint, repair)
+        if (plan == null && !unavailable) {
+            val problem = mission.lastProblem.ifBlank { remote.planError.ifBlank { "No usable plan returned." } }
+            mission.lastProblem = IndependentVerifier.clean(problem, 200)
+            AgentState.log("Plan retry: " + mission.lastProblem)
+            plan = propose("Fix previous planning issue: ${mission.lastProblem}", repair)
+        }
+        if (plan == null) {
+            if (unavailable) {
                 mission.lastProblem = remote.planUnavailable
                 run.event("plan_generation", SystemClock.elapsedRealtime(), "unavailable")
-                return null
             }
-            val decision = if (candidates.isEmpty()) null else withTimeoutOrNull(20_000L) {
-                submittedForReview = true
-                remote.reviewPlanBeforeExecution(settings, mission.command, device,
-                    mission.research.lastOrNull().orEmpty(), candidates.first(), candidates.drop(1),
-                    mission.state() + "\n" + recovery, ::request)
-            }
-            if (candidates.isNotEmpty() && decision == null) {
-                // A missing verdict is not a rejection. Changing the plan cannot fix the reviewer.
-                mission.lastProblem = "Plan review unavailable or invalid. No revised action was executed."
-                run.event("plan_critic", SystemClock.elapsedRealtime(), "unavailable")
-                return null
-            }
-            val selected = decision?.takeIf { it.approved }?.let { candidates.getOrNull(it.choice) }
-            run.event("plan_critic", SystemClock.elapsedRealtime(), if (selected == null) "rejected" else "approved")
-            if (selected != null) {
-                active()
-                mission.lastProblem = ""
-                mission.sizePlan(selected.size)
-                if (initial) {
-                    mission.alternatives.addAll(candidates.filter { it != selected })
-                } else if (mission.alternatives.isNotEmpty()) mission.alternatives.removeAt(0)
-                run.event("plan_choice", SystemClock.elapsedRealtime(), "${decision.choice}/${candidates.size}")
-                return selected
-            }
-            val problem = decision?.critique?.takeIf { it.isNotBlank() }
-                ?: mission.lastProblem.takeIf { candidates.isEmpty() && it.isNotBlank() }
-                ?: if (candidates.isEmpty()) remote.planError.ifBlank { "No usable candidate" } else "Missing or invalid review"
-            AgentState.log("Plan review: " + IndependentVerifier.clean(problem, 200))
-            mission.lastProblem = IndependentVerifier.clean(problem, 200)
-            if (attempt < 2) {
-                val rejected = candidates.firstOrNull()?.joinToString { LightPlan.preview(it) }.orEmpty().take(1800)
-                candidates.clear()
-                if (mission.allowWeb && run.requests + 4 < mission.cap) {
-                    val findings = withTimeoutOrNull(18_000L) {
-                        remote.researchWithWebSynthesis(settings, device, mission.command,
-                            failedPreview = rejected.take(360), failureReason = mission.lastProblem,
-                            onApiRequest = ::request)
-                    }
-                    if (!findings.isNullOrBlank()) mission.research.add(findings)
-                    run.event("critic_research", SystemClock.elapsedRealtime(),
-                        if (findings.isNullOrBlank()) "empty" else "web")
-                }
-                val nextRoute = if (initial) routes.getOrNull(attempt + 1) else previous
-                val revisePrefix = if (rejected.isNotBlank()) "Revise $rejected. " else "Previous plan was unusable. "
-                propose(revisePrefix + "Return the entire remaining plan including any pending steps. " +
-                    (decision?.critique ?: problem) +
-                    nextRoute?.takeIf { it.isNotBlank() }?.let { " Consider this alternative if feasible: $it" }.orEmpty())
-            }
+            return null
         }
-        return null
+        active()
+        submittedForReview = true
+        mission.lastProblem = ""
+        mission.sizePlan(plan.size)
+        run.event("plan_choice", SystemClock.elapsedRealtime(), "direct/1")
+        return plan
     }
 }

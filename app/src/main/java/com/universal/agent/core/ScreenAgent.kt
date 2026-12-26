@@ -464,7 +464,7 @@ internal class ScreenAgent(
             deviceProof.read(service.foregroundPackage().orEmpty()).newCalendarEntry
         } else false
         val outcome = assessScreenCompletion(result.optBoolean("verified") || localConfirmation || inspectEffect, usesCloud, onRejected = { reason ->
-            run.mission?.signal = Obstacle.UNCERTAIN
+            run.mission?.signal = if (run.mission?.reviewUnavailable == true) Obstacle.UNCERTAIN else Obstacle.STRATEGY
             onTaskSummary?.invoke(reason)
             run.event("review_failure", SystemClock.elapsedRealtime(), "unconfirmed")
             AgentState.log(reason)
@@ -509,18 +509,21 @@ internal class ScreenAgent(
                     run.mission?.phaseSignals?.add(AppSignal.DEVICE_READBACK)
                     run.event("native_receipt",SystemClock.elapsedRealtime(),"available")
                 }
+                val shot = if (taskImagesApproved && !CloudPrivacy.blockedScreen(sample)) {
+                    IndependentVerifier.captureScreenshotDataUrl(service, sample)
+                } else null
                 return IndependentVerifier.checkScreen(
                 settings = settings, run = run, rejection = rejection,
                 command = if (originalGoalForReview == null) command else command.substringBefore("\nOriginal request (preserve all constraints): "),
                 screen = sample, actions = reviewTrace.snapshot(appeal = inspectEffect || rejection.isNotBlank()), claim = claim.toString(),
                 originalGoal = originalGoalForReview ?: command, completed = priorResultsForReview,
-                finalStep = finalStepForReview, deviceReceipt = listOf(localReceipt, proof?.text.orEmpty()).filter(String::isNotBlank).joinToString("\n")
+                finalStep = finalStepForReview, deviceReceipt = listOf(localReceipt, proof?.text.orEmpty()).filter(String::isNotBlank).joinToString("\n"),
+                screenshotDataUrl = shot
                 )
             }
             val initial = inspect(fresh, receipt)
             val mission = run.mission
             val decision = if (!initial.verified && mission != null && !mission.reviewUnavailable && (mission.writePending || deviceProof != null) && run.requests + 1 < mission.cap) {
-                mission.signal = Obstacle.UNCERTAIN
                 run.event("recovery",SystemClock.elapsedRealtime(),"observe_only")
                 delay(1200)
                 checkAccess()
@@ -1020,6 +1023,13 @@ internal class ScreenAgent(
                         AgentState.log("Loop guard: escalating to vision after repeated action ($sig)")
                         input.put(JSONObject().put("role","user").put("content",
                             "LOOP GUARD: You repeated the same control or cycle ($sig). Stop repeating it. Remember that Android toggle button descriptions often describe the NEXT action rather than the current state. Check the live screenshot/state and either advance to the next required action or call finish_task."))
+                    } else if (actionHistory.size >= 2 &&
+                        actionHistory.takeLast(2).all { it.startsWith("swipe") || it.startsWith("press_back") }) {
+                        needVisionForTurn = true
+                        val navTrail = actionHistory.takeLast(2).joinToString(" -> ")
+                        AgentState.log("Navigation guard: escalating to vision after consecutive navigation actions ($navTrail)")
+                        input.put(JSONObject().put("role","user").put("content",
+                            "NAVIGATION CHECK: You performed consecutive swipe/back actions ($navTrail). Inspect the live screenshot and verify you are in the requested app section/tab. If you strayed into the wrong section, go back to the app home or call finish_task(verified=false, summary=\"REPLAN: wrong section\") instead of swiping blindly."))
                     }
                     continue
                 } else {

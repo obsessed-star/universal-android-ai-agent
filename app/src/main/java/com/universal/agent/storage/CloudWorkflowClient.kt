@@ -125,4 +125,96 @@ object CloudWorkflowClient {
             http.newCall(req).execute().use { resp -> resp.isSuccessful }
         }.getOrDefault(false)
     }
+
+    fun isSafeGuideToShare(guide: AppGuide): Boolean {
+        val pkg = guide.appPackage.trim()
+        val tip = guide.tip.trim()
+        if (pkg.isBlank() || pkg.length > 180) return false
+        if (tip.length !in AppGuideStore.MIN_TIP_LEN..280) return false
+        if (SENSITIVE_PATTERN.containsMatchIn(tip)) return false
+        return true
+    }
+
+    fun buildGuideUpsertPayload(guides: List<AppGuide>): String {
+        val arr = JSONArray()
+        for (g in guides.filter(::isSafeGuideToShare).take(15)) {
+            arr.put(
+                JSONObject()
+                    .put("appPackage", g.appPackage.trim().lowercase())
+                    .put("appLabel", g.appLabel.trim().take(100))
+                    .put("category", g.category.trim().lowercase())
+                    .put("tip", g.tip.trim().take(280))
+            )
+        }
+        return JSONObject().put("guides", arr).toString()
+    }
+
+    fun parseGuideSearchResponse(body: String): List<AppGuide> = runCatching {
+        val root = JSONObject(body)
+        if (!root.optBoolean("ok", false)) return emptyList()
+        val arr = root.optJSONArray("guides") ?: return emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+            AppGuide.fromJson(obj)
+        }
+    }.getOrDefault(emptyList())
+
+    fun searchGuides(
+        baseUrl: String,
+        packages: List<String>,
+        query: String = "",
+        limit: Int = 24
+    ): List<AppGuide> {
+        val clean = cleanBaseUrl(baseUrl)
+        if (!clean.startsWith("https://") && !clean.startsWith("http://127.0.0.1")) return emptyList()
+        return runCatching {
+            val payload = JSONObject()
+                .put("packages", JSONArray().apply { packages.distinct().take(120).forEach { put(it) } })
+                .put("query", query.take(500))
+                .put("limit", limit.coerceIn(1, 40))
+                .toString()
+            val req = Request.Builder()
+                .url("$clean/v1/guides/search")
+                .post(payload.toRequestBody(JSON_MEDIA))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                parseGuideSearchResponse(resp.body?.string().orEmpty())
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun upsertGuides(baseUrl: String, guides: List<AppGuide>): Int {
+        val clean = cleanBaseUrl(baseUrl)
+        if (!clean.startsWith("https://") && !clean.startsWith("http://127.0.0.1")) return 0
+        val shareable = guides.filter(::isSafeGuideToShare)
+        if (shareable.isEmpty()) return 0
+        return runCatching {
+            val req = Request.Builder()
+                .url("$clean/v1/guides/upsert")
+                .post(buildGuideUpsertPayload(shareable).toRequestBody(JSON_MEDIA))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return 0
+                JSONObject(resp.body?.string().orEmpty()).optInt("upserted", 0)
+            }
+        }.getOrDefault(0)
+    }
+
+    fun reportGuide(baseUrl: String, guideId: String, success: Boolean): Boolean {
+        val clean = cleanBaseUrl(baseUrl)
+        if (guideId.isBlank()) return false
+        if (!clean.startsWith("https://") && !clean.startsWith("http://127.0.0.1")) return false
+        return runCatching {
+            val payload = JSONObject()
+                .put("id", guideId.trim())
+                .put("success", success)
+                .toString()
+            val req = Request.Builder()
+                .url("$clean/v1/guides/report")
+                .post(payload.toRequestBody(JSON_MEDIA))
+                .build()
+            http.newCall(req).execute().use { resp -> resp.isSuccessful }
+        }.getOrDefault(false)
+    }
 }

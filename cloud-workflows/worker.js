@@ -6,6 +6,21 @@ const CORS_HEADERS = {
 
 const SENSITIVE_RE = /(?:password|passwd|parola|sifre|pin_code|otp|cvv|cvc|iban|credit[_ -]?card|card[_ -]?number|kart[_ -]?no|bearer\s+[a-z0-9._-]+|sk-[a-z0-9_-]{12,}|gsk_[a-z0-9_-]{12,}|aiza[a-z0-9_-]{20,}|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\+?\d[\d\s()-]{8,}\d)/i;
 const TOO_GENERIC = new Set(["tap", "swipe", "click", "type", "open", "back", ""]);
+const GUIDE_CATEGORIES = new Set(["navigation", "search", "filter", "checkout", "overlay", "safety", "recovery"]);
+
+function rowToGuide(r) {
+  return {
+    id: r.id,
+    appPackage: r.app_package,
+    appLabel: r.app_label || "",
+    category: r.category || "navigation",
+    tip: r.tip,
+    successCount: r.success_count || 1,
+    failCount: r.fail_count || 0,
+    status: r.status || "active",
+    updatedAt: r.updated_at || Date.now()
+  };
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -80,7 +95,15 @@ export default {
         const countRow = await env.DB.prepare(
           "SELECT COUNT(*) AS cnt FROM micro_workflows WHERE status = 'verified'"
         ).first();
-        return json({ ok: true, service: "zerage-workflows-api", workflows: countRow?.cnt ?? 0 });
+        const guideCountRow = await env.DB.prepare(
+          "SELECT COUNT(*) AS cnt FROM app_guides WHERE status = 'active'"
+        ).first();
+        return json({
+          ok: true,
+          service: "zerage-workflows-api",
+          workflows: countRow?.cnt ?? 0,
+          guides: guideCountRow?.cnt ?? 0
+        });
       }
 
       if (request.method === "POST" && path === "/v1/workflows/search") {
@@ -197,6 +220,137 @@ export default {
         } else {
           await env.DB.prepare(
             `UPDATE micro_workflows
+             SET fail_count = fail_count + 1,
+                 status = CASE WHEN fail_count + 1 >= 3 AND fail_count + 1 >= success_count THEN 'deprecated' ELSE status END,
+                 updated_at = ?
+             WHERE id = ?`
+          ).bind(now, id).run();
+        }
+        return json({ ok: true });
+      }
+
+      if (request.method === "GET" && path === "/v1/guides/stats") {
+        const res = await env.DB.prepare(
+          `SELECT app_package, app_label, COUNT(*) AS tips
+           FROM app_guides
+           WHERE status = 'active'
+           GROUP BY app_package
+           ORDER BY tips DESC, app_package ASC`
+        ).all();
+        const rows = res.results || [];
+        const apps = rows.map(r => ({
+          appPackage: r.app_package,
+          appLabel: r.app_label || "",
+          tips: Number(r.tips) || 0
+        }));
+        const totalGuides = apps.reduce((sum, a) => sum + a.tips, 0);
+        return json({ ok: true, totalApps: apps.length, totalGuides, apps });
+      }
+
+      if (request.method === "POST" && path === "/v1/guides/search") {
+        const body = await request.json().catch(() => ({}));
+        const rawPkgs = Array.isArray(body.packages) ? body.packages : [];
+        const pkgs = [...new Set(rawPkgs.map(p => String(p || "").trim().toLowerCase()).filter(p => p.length > 0 && p.length < 180))].slice(0, 120);
+        const query = String(body.query || "").slice(0, 500);
+        const qTokens = tokenize(query);
+        const limit = Math.max(1, Math.min(Number(body.limit) || 24, 40));
+
+        const res = await env.DB.prepare(
+          `SELECT * FROM app_guides
+           WHERE status = 'active' AND (fail_count < 3 OR success_count > fail_count * 2)
+           ORDER BY (success_count - fail_count * 2) DESC, updated_at DESC
+           LIMIT 600`
+        ).all();
+
+        const rows = res.results || [];
+        const pkgSet = new Set(pkgs);
+        const scored = [];
+        for (const r of rows) {
+          const pkgLower = String(r.app_package || "").toLowerCase();
+          if (pkgs.length > 0 && !pkgSet.has(pkgLower)) continue;
+          const haystack = tokenize([r.app_label, r.category, r.tip].join(" "));
+          let overlap = 0;
+          for (const t of qTokens) {
+            if (haystack.some(h => h === t || (h.length >= 4 && t.startsWith(h)))) overlap++;
+          }
+          const trust = (r.success_count || 0) - (r.fail_count || 0) * 2;
+          scored.push({ r, pkgLower, score: overlap * 80 + trust });
+        }
+        scored.sort((a, b) => b.score - a.score || (b.r.updated_at || 0) - (a.r.updated_at || 0));
+
+        const perApp = new Map();
+        const selected = [];
+        for (const item of scored) {
+          const cnt = perApp.get(item.pkgLower) || 0;
+          if (cnt >= 6) continue;
+          perApp.set(item.pkgLower, cnt + 1);
+          selected.push(rowToGuide(item.r));
+          if (selected.length >= limit) break;
+        }
+        return json({ ok: true, guides: selected });
+      }
+
+      if (request.method === "POST" && path === "/v1/guides/upsert") {
+        const body = await request.json().catch(() => ({}));
+        const items = Array.isArray(body.guides) ? body.guides.slice(0, 15) : [];
+        if (items.length === 0) return json({ ok: true, upserted: 0, skipped: 0, ids: [] });
+
+        const now = Date.now();
+        const ids = [];
+        let skipped = 0;
+
+        for (const g of items) {
+          if (!g || typeof g !== "object") { skipped++; continue; }
+          const appPackage = String(g.appPackage || "").trim().toLowerCase().slice(0, 180);
+          const appLabel = String(g.appLabel || "").trim().slice(0, 100);
+          const rawCat = String(g.category || "navigation").trim().toLowerCase();
+          const category = GUIDE_CATEGORIES.has(rawCat) ? rawCat : "navigation";
+          const tip = String(g.tip || "").replace(/\s+/g, " ").trim();
+
+          if (!appPackage || tip.length < 12 || tip.length > 280 || SENSITIVE_RE.test(tip)) {
+            skipped++;
+            continue;
+          }
+
+          const tokens = tokenize(tip).slice(0, 10).join(" ");
+          const fingerprint = (appPackage + "|" + tokens).trim();
+          const digest = await sha256Hex(fingerprint);
+          const id = "ag_" + digest.slice(0, 16);
+
+          await env.DB.prepare(
+            `INSERT INTO app_guides
+              (id, fingerprint, app_package, app_label, category, tip, success_count, fail_count, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, 1, 0, 'active', ?, ?)
+             ON CONFLICT(fingerprint) DO UPDATE SET
+               tip = excluded.tip,
+               app_label = CASE WHEN excluded.app_label != '' THEN excluded.app_label ELSE app_guides.app_label END,
+               category = excluded.category,
+               success_count = app_guides.success_count + 1,
+               status = 'active',
+               updated_at = excluded.updated_at`
+          ).bind(id, fingerprint, appPackage, appLabel, category, tip, now, now).run();
+
+          ids.push(id);
+        }
+        return json({ ok: true, upserted: ids.length, skipped, ids });
+      }
+
+      if (request.method === "POST" && path === "/v1/guides/report") {
+        const body = await request.json().catch(() => ({}));
+        const id = String(body.id || "").trim();
+        const success = Boolean(body.success);
+        if (!id || id.length > 80) return json({ ok: false, error: "Invalid id" }, 400);
+
+        const now = Date.now();
+        if (success) {
+          await env.DB.prepare(
+            `UPDATE app_guides
+             SET success_count = success_count + 1, updated_at = ?
+             WHERE id = ?`
+          ).bind(now, id).run();
+        } else {
+          await env.DB.prepare(
+            `UPDATE app_guides
              SET fail_count = fail_count + 1,
                  status = CASE WHEN fail_count + 1 >= 3 AND fail_count + 1 >= success_count THEN 'deprecated' ELSE status END,
                  updated_at = ?

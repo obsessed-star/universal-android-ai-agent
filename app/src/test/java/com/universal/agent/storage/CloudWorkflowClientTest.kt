@@ -88,4 +88,27 @@ class CloudWorkflowClientTest {
         assertTrue(CloudWorkflowClient.parseSearchResponse("not-json").isEmpty())
         assertTrue(CloudWorkflowClient.parseSearchResponse("""{"ok":false,"workflows":[]}""").isEmpty())
     }
+
+    @Test fun guideShareFilterAndResponseParserWorkCleanly() {
+        val safe = AppGuide("ag_1", "com.example.shop", "Shop", "navigation", "Use top-left close icon to return to the service selector")
+        val short = AppGuide("ag_2", "com.example.shop", "Shop", "navigation", "Too short")
+        val sensitive = AppGuide("ag_3", "com.example.shop", "Shop", "safety", "Enter user password or secret@example.com to continue")
+        assertTrue(CloudWorkflowClient.isSafeGuideToShare(safe))
+        assertFalse(CloudWorkflowClient.isSafeGuideToShare(short))
+        assertFalse(CloudWorkflowClient.isSafeGuideToShare(sensitive))
+
+        val payload = CloudWorkflowClient.buildGuideUpsertPayload(listOf(safe, short, sensitive))
+        val arr = JSONObject(payload).getJSONArray("guides")
+        assertEquals(1, arr.length())
+        assertEquals("com.example.shop", arr.getJSONObject(0).getString("appPackage"))
+
+        val searchBody = JSONObject()
+            .put("ok", true)
+            .put("guides", JSONArray().put(safe.toJson()))
+            .toString()
+        val parsed = CloudWorkflowClient.parseGuideSearchResponse(searchBody)
+        assertEquals(1, parsed.size)
+        assertEquals("ag_1", parsed.first().id)
+        assertTrue(CloudWorkflowClient.parseGuideSearchResponse("bad-json").isEmpty())
+    }
 }
